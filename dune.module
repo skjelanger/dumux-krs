@@ -1,0 +1,12 @@
+################################
+# Dune module information file #
+################################
+
+# Name of the module
+Module: dumux-krs
+Version: 1.0
+Maintainer: k.skjelanger@gmail.com
+# Required build dependencies
+Depends: dumux
+# Optional build dependencies
+#Suggests:
