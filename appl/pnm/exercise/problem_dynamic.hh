@@ -9,8 +9,8 @@
  *
  * \brief The problem file for the dynamic pnm in pore-network exercise.
  */
-#ifndef DUMUX_COURSE_PNMEXERCISE_PROBLEM_HH
-#define DUMUX_COURSE_PNMEXERCISE_PROBLEM_HH
+#ifndef DUMUX_COURSE_PNMEXERCISE_PROBLEM_HH_KRS
+#define DUMUX_COURSE_PNMEXERCISE_PROBLEM_HH_KRS
 
 #include <dune/foamgrid/foamgrid.hh>
 

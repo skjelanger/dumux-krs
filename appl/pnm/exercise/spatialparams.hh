@@ -10,8 +10,8 @@
  * \ingroup SpatialParameters
  * \brief Spatial parameters for an isothermal 2p pore-network model
  */
-#ifndef DUMUX_COURSE_PNMEXERCISE_SPATIAL_PARAMS_HH
-#define DUMUX_COURSE_PNMEXERCISE_SPATIAL_PARAMS_HH
+#ifndef DUMUX_COURSE_PNMEXERCISE_SPATIAL_PARAMS_HH_KRS
+#define DUMUX_COURSE_PNMEXERCISE_SPATIAL_PARAMS_HH_KRS
 
 #include <dumux/porenetwork/2p/spatialparams.hh>
 
