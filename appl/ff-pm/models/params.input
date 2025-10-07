@@ -1,0 +1,56 @@
+[TimeLoop]
+DtInitial = 100 # s
+EpisodeLength = -360 # s # 0.25 days
+TEnd = 256000 # s # 2 days
+
+[Freeflow.Grid]
+LowerLeft = 0 1
+UpperRight = 1 2
+Cells = 16 16
+
+[PorousMedium.Grid]
+UpperRight = 1 1
+Cells = 16 16
+
+[Freeflow.Problem]
+Name = freeflow
+EnableGravity = true
+EnableInertiaTerms = true
+MoleFraction = 0.0 # -
+Pressure = 1e5 # Pa
+Velocity = 1 # m/s
+
+[PorousMedium.Problem]
+Name = porousmedium
+EnableGravity = true
+Saturation = 0.1 # -
+MoleFraction = 0.1 # -
+Pressure = 1e5 # Pa
+
+[SpatialParams]
+Permeability = 2.65e-10 # m^2
+Porosity = 0.4 # -
+AlphaBeaversJoseph = 1.0 # -
+VanGenuchtenN = 8.0
+VanGenuchtenAlpha = 6.5e-4
+Swr = 0.005
+Snr = 0.01
+VanGenuchtenPcLowSweThreshold = 0.01
+VanGenuchtenPcHighSweThreshold = 0.99
+Temperature = 293.15
+
+[Problem]
+Name = models_coupling
+# TODO: dumux-course-task 2.B: Enable ExportFluxes to export to .json file
+ExportFluxes = false
+
+[Newton]
+MaxSteps = 12
+MaxRelativeShift = 1e-7
+TargetSteps = 5
+
+[Vtk]
+AddVelocity = 1
+
+[Assembly]
+NumericDifference.BaseEpsilon = 1e-8

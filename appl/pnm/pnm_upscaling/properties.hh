@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 
-#ifndef DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROPERTIES_HH
-#define DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROPERTIES_HH
+#ifndef DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROPERTIES_HH_KRS
+#define DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROPERTIES_HH_KRS
 
 // ## Compile-time settings (`properties.hh`)
 // This file defines the `TypeTag` used for the simulation in this example, for

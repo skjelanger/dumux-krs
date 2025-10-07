@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 
-#ifndef DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROBLEM_HH
-#define DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROBLEM_HH
+#ifndef DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROBLEM_HH_KRS
+#define DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_PROBLEM_HH_KRS
 
 // ## The problem class (`problem.hh`)
 // This file contains the __problem class__ which defines the initial and boundary

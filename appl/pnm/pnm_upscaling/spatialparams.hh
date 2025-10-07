@@ -10,8 +10,8 @@
  * \ingroup SpatialParameters
  * \brief The default class for spatial parameters for single-phase pore-network models.
  */
-#ifndef DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_SPATIAL_PARAMS_1P_HH
-#define DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_SPATIAL_PARAMS_1P_HH
+#ifndef DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_SPATIAL_PARAMS_1P_HH_KRS
+#define DUMUX_PNM_ONEP_PERMEABILITY_UPSCALING_SPATIAL_PARAMS_1P_HH_KRS
 
 #include <dumux/porenetwork/common/spatialparams.hh>
 
