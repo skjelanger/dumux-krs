@@ -9,8 +9,8 @@
  * \ingroup TwoPTests
  * \brief The spatial parameters class for the test problem using the 2p cc model
  */
-#ifndef DUMUX_COURSE_TWOPHASE_SPATIAL_PARAMS_HH
-#define DUMUX_COURSE_TWOPHASE_SPATIAL_PARAMS_HH
+#ifndef DUMUX_COURSE_TWOPHASE_SPATIAL_PARAMS_HH_KRS
+#define DUMUX_COURSE_TWOPHASE_SPATIAL_PARAMS_HH_KRS
 
 #include <dumux/porousmediumflow/fvspatialparamsmp.hh>
 #include <dumux/material/fluidmatrixinteractions/2p/vangenuchten.hh>

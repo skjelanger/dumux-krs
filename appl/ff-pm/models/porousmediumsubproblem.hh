@@ -9,8 +9,8 @@
  *
  * \brief A simple Darcy test problem (cell-centered finite volume method).
  */
-#ifndef DUMUX_COURSE_EX_COUPLING_MODELS_PM_SUBPROBLEM_HH
-#define DUMUX_COURSE_EX_COUPLING_MODELS_PM_SUBPROBLEM_HH
+#ifndef DUMUX_COURSE_EX_COUPLING_MODELS_PM_SUBPROBLEM_HH_KRS
+#define DUMUX_COURSE_EX_COUPLING_MODELS_PM_SUBPROBLEM_HH_KRS
 
 #include <dumux/common/properties.hh>
 #include <dumux/common/boundarytypes.hh>
@@ -53,9 +53,9 @@ class PorousMediumSubProblem : public PorousMediumFlowProblem<TypeTag>
     static constexpr int conti0EqIdx = Indices::conti0EqIdx;
     static constexpr int pressureIdx = Indices::pressureIdx;
     static constexpr int phaseIdx = 0;
-    // TODO: dumux-course-task 2.A
+
     // set the `transportCompIdx` to `Indices::switchIdx`.
-    static constexpr int transportCompIdx = 1;
+    static constexpr int transportCompIdx = Indices::switchIdx;
 
     using Element = typename GridView::template Codim<0>::Entity;
     using GlobalPosition = Dune::FieldVector<Scalar, dimworld>;
@@ -71,6 +71,8 @@ public:
     couplingManager_(couplingManager)
     {
         moleFraction_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.MoleFraction");
+        saturation_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.Saturation");
+        bottommolarflux_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.BottomMolarFlux", 0.0);
 
         // initialize flux output file (.json)
         exportFluxes_ = getParamFromGroup<bool>(this->paramGroup(), "Problem.ExportFluxes", false);
@@ -151,16 +153,28 @@ public:
                 if (!couplingManager().isCoupledEntity(CouplingManager::darcyIdx, scvf))
                     continue;
 
-                // TODO: dumux-course-task 2.B
                 // Use "massCouplingCondition" from the couplingManager here
-                NumEqVector flux(0.0);
-                faceEvaporation.push_back(flux[transportCompIdx]);
+                NumEqVector values = couplingManager().couplingData().massCouplingCondition(element, fvGeometry, elemVolVars, scvf);
+
+                const Scalar A = scvf.area(); // [m] in 2D (face length), [m^2] in 3D
+                Scalar extr = 1.0;
+                if constexpr (requires { this->gridGeometry().extrusionFactor(scvf); })
+                    extr = this->gridGeometry().extrusionFactor(scvf); // [m] in 2D, 1 in 3D
+                // unit conversion to [mm/d] (water-equivalent layer)
+                const Scalar Jmol = values[transportCompIdx]; // [mol/(m^2 s)]
+                const Scalar Mw = FluidSystem::molarMass(FluidSystem::H2OIdx); // [kg/mol]
+                const Scalar rhoW = 1000.0;                  // [kg/m^3]
+                const Scalar secPerDay = 86400.0;
+
+                // In 2D: A[m] * extr[m] -> area [m^2]; in 3D: extr=1 and A is already [m^2]
+                const Scalar faceFluxMmPerDay = (Jmol * Mw / rhoW) * A * extr * secPerDay * 1000.0; // -> [mm/d] per face
+
+                faceEvaporation.push_back(faceFluxMmPerDay);
             }
         }
         Scalar fluxOverFullSurface = std::accumulate(faceEvaporation.begin(), faceEvaporation.end(), 0.0);
 
-        if (exportFluxes_)
-        {
+        if (exportFluxes_){
             Dumux::MetaData::Collector collector;
             if (Dumux::MetaData::jsonFileExists(fluxFileName_))
                 Dumux::MetaData::readJsonFile(collector, fluxFileName_);
@@ -184,6 +198,14 @@ public:
     {
         BoundaryTypes values;
         values.setAllNeumann();
+
+        const auto& pos = scvf.center();
+
+        if (onLowerBoundary_(pos)){
+            values.setDirichlet(Indices::pressureIdx);
+            values.setNeumann(Indices::conti0EqIdx + FluidSystem::H2OIdx);
+            values.setNeumann(Indices::conti0EqIdx + FluidSystem::AirIdx);
+        }
 
         if (couplingManager().isCoupledEntity(CouplingManager::darcyIdx, scvf))
             values.setAllCouplingNeumann();
@@ -210,8 +232,17 @@ public:
     {
         NumEqVector values(0.0);
 
-        if (couplingManager().isCoupledEntity(CouplingManager::darcyIdx, scvf))
+        if (couplingManager().isCoupledEntity(CouplingManager::darcyIdx, scvf)){
             values = couplingManager().couplingData().massCouplingCondition(element, fvGeometry, elemVolVars, scvf);
+        } else if (onLowerBoundary_(scvf.center())){ 
+            // bottom injection: component molar fluxes [mol/(m^2 s)], positive INTO domain
+            const Scalar Jtot = bottommolarflux_;     // set via input params (mol m^-2 s^-1)
+            const Scalar yAir = 1.0;                  // dry air
+            const Scalar yH2O = 0.0;                  // no water in inflow gas
+
+            values[Indices::conti0EqIdx + FluidSystem::AirIdx] =  Jtot * yAir;
+            values[Indices::conti0EqIdx + FluidSystem::H2OIdx] =  Jtot * yH2O;
+        }
 
         return values;
     }
@@ -242,16 +273,17 @@ public:
      */
     PrimaryVariables initialAtPos(const GlobalPosition& globalPos) const
     {
-        static const Scalar freeflowPressure = getParamFromGroup<Scalar>("Freeflow", "Problem.Pressure");
+        static const Scalar porousmediumPressure = getParamFromGroup<Scalar>("PorousMedium", "Problem.Pressure");
 
         PrimaryVariables values(0.0);
-        values[pressureIdx] = freeflowPressure;
+        values[pressureIdx] = porousmediumPressure;
 
-        // TODO: dumux-course-task 2.A:
         // Declare here which phases are present.
+        values.setState(Indices::bothPhases);
+
         // TODO: dumux-course-task 2.C:
         // Change initial condition to 2p system with liquid saturation of 0.1
-        values[transportCompIdx] = moleFraction_;
+        values[transportCompIdx] = saturation_;
 
         return values;
     }
@@ -288,6 +320,8 @@ private:
 
     Scalar eps_;
     Scalar moleFraction_;
+    Scalar saturation_;
+    Scalar bottommolarflux_;
     TimeLoopPtr timeLoop_;
     std::shared_ptr<CouplingManager> couplingManager_;
 

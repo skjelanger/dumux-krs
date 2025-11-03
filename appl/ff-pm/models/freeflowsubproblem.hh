@@ -9,8 +9,8 @@
  * \ingroup NavierStokesTests
  * \brief A simple Stokes test problem for the staggered grid (Navier-)Stokes model.
  */
-#ifndef DUMUX_COURSE_FREEFLOW1P2C_SUBPROBLEM_HH
-#define DUMUX_COURSE_FREEFLOW1P2C_SUBPROBLEM_HH
+#ifndef DUMUX_COURSE_FREEFLOW1P2C_SUBPROBLEM_HH_KRS
+#define DUMUX_COURSE_FREEFLOW1P2C_SUBPROBLEM_HH_KRS
 
 #include <dumux/common/properties.hh>
 #include <dumux/common/boundarytypes.hh>
@@ -63,7 +63,7 @@ public:
     eps_(1e-6),
     couplingManager_(couplingManager)
     {
-        velocity_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.Velocity");
+        leftinletvelocity_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.LeftInletVelocity");
         pressure_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.Pressure");
         moleFraction_ = getParamFromGroup<Scalar>(this->paramGroup(), "Problem.MoleFraction");
     }
@@ -176,7 +176,7 @@ public:
 
         // gravity has negative sign
         values[Indices::conti0EqIdx + 1] = moleFraction_;
-        values[Indices::velocityXIdx] = 4.0 * velocity_ * (globalPos[1] - this->gridGeometry().bBoxMin()[1])
+        values[Indices::velocityXIdx] = 4.0 * leftinletvelocity_ * (globalPos[1] - this->gridGeometry().bBoxMin()[1])
                                                         * (this->gridGeometry().bBoxMax()[1] - globalPos[1])
                                                         / (height_() * height_());
 
@@ -259,7 +259,7 @@ private:
 
     Scalar eps_;
 
-    Scalar velocity_;
+    Scalar leftinletvelocity_;
     Scalar pressure_;
     Scalar moleFraction_;
 

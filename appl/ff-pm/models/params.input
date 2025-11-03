@@ -4,13 +4,14 @@ EpisodeLength = -360 # s # 0.25 days
 TEnd = 256000 # s # 2 days
 
 [Freeflow.Grid]
-LowerLeft = 0 1
-UpperRight = 1 2
-Cells = 16 16
+LowerLeft = 0 0.3e-3
+UpperRight = 20.0e-3 1.3e-3
+Cells = 50 13
 
 [PorousMedium.Grid]
-UpperRight = 1 1
-Cells = 16 16
+LowerLeft = 0 0
+UpperRight = 20.0e-3 0.3e-3
+Cells = 50 6
 
 [Freeflow.Problem]
 Name = freeflow
@@ -18,18 +19,19 @@ EnableGravity = true
 EnableInertiaTerms = true
 MoleFraction = 0.0 # -
 Pressure = 1e5 # Pa
-Velocity = 1 # m/s
+LeftInletVelocity = 0.04 # m/s
 
 [PorousMedium.Problem]
 Name = porousmedium
 EnableGravity = true
-Saturation = 0.1 # -
-MoleFraction = 0.1 # -
+Saturation = 0.5 # -
+MoleFraction = 0.5 # -
 Pressure = 1e5 # Pa
+BottomMolarFlux = -0.0777 #mol/m²s
 
 [SpatialParams]
-Permeability = 2.65e-10 # m^2
-Porosity = 0.4 # -
+Permeability = 1.248e-10 # m^2
+Porosity = 0.7 # -
 AlphaBeaversJoseph = 1.0 # -
 VanGenuchtenN = 8.0
 VanGenuchtenAlpha = 6.5e-4
@@ -41,8 +43,7 @@ Temperature = 293.15
 
 [Problem]
 Name = models_coupling
-# TODO: dumux-course-task 2.B: Enable ExportFluxes to export to .json file
-ExportFluxes = false
+ExportFluxes = true
 
 [Newton]
 MaxSteps = 12

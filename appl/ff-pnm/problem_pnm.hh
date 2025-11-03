@@ -168,8 +168,6 @@ public:
                 scv,
                 elemVolVars);
 #endif
-        } else if (){
-            
         }
 
         values /= this->gridGeometry().poreVolume(scv.dofIndex());
