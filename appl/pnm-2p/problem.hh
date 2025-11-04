@@ -37,6 +37,10 @@ class DrainageProblem : public PorousMediumFlowProblem<TypeTag>
     using FluidSystem = GetPropType<TypeTag, Properties::FluidSystem>;
     using GridVariables = GetPropType<TypeTag, Properties::GridVariables>;
 
+    using GlobalPosition = Dune::FieldVector<Scalar, GridView::dimensionworld>;
+    using GravityVector  = Dune::FieldVector<Scalar, GridView::dimensionworld>;
+    using Vector = Dune::FieldVector<Scalar, GridView::dimensionworld>;
+
     // copy some indices for convenience
     using Indices = typename GetPropType<TypeTag, Properties::ModelTraits>::Indices;
     using Labels = GetPropType<TypeTag, Properties::Labels>;
@@ -62,6 +66,14 @@ public:
         vtpOutputFrequency_ = getParam<int>("Problem.VtpOutputFrequency");
         useFixedPressureAndSaturationBoundary_ = getParam<bool>("Problem.UseFixedPressureAndSaturationBoundary", false);
         pc_ = getParam<Scalar>("Problem.CapillaryPressure");
+        
+        // --- PRINT GRAVITY ONCE (rank 0) ---
+        GlobalPosition x(0.0); // all zeros, works for any dimWorld
+        const GravityVector& g = this->spatialParams().gravity(x); // <-- correct type
+        if (Dune::MPIHelper::instance().rank() == 0)
+            std::cout << "Gravity enabled? "
+                      << std::boolalpha << getParam<bool>("Problem.EnableGravity", false)
+                      << " , g = " << g << " [m/s^2]\n";
     }
 
     /*!
@@ -100,29 +112,6 @@ public:
         bcTypes.setDirichlet(temperatureIdx);
 #endif
         return bcTypes;
-    }
-
-
-    //! Evaluate the boundary conditions for a Dirichlet control volume.
-    PrimaryVariables dirichlet(const Element& element,
-                               const SubControlVolume& scv) const
-    {
-        PrimaryVariables values(0.0);
-        values[pwIdx] = 1e5;
-        values[snIdx] = 1.0;
-
-        // If a global phase pressure difference (pn,inlet - pw,outlet) is specified and the saturation shall also be fixed, apply:
-        // pw,inlet = pw,outlet = 1e5; pn,outlet = pw,outlet + pc(S=0) = pw,outlet; pn,inlet = pw,inlet + pc_
-        if (useFixedPressureAndSaturationBoundary_ && isInletPore_(scv))
-            values[snIdx] = 0.5 - this->spatialParams().fluidMatrixInteraction(element, scv, int()/*dummyElemsol*/).sw(pc_);
-
-#if !ISOTHERMAL
-        if (isInletPore_(scv))
-            values[temperatureIdx] = 273.15 + 20;
-        else
-            values[temperatureIdx] = 273.15 + 20;
-#endif
-        return values;
     }
 
     // \}

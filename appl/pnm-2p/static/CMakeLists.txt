@@ -3,7 +3,7 @@
 
 add_input_file_links()
 
-dumux_add_test(NAME test_pnm_2p_static
+dumux_add_test(NAME pnm_2p_static
                SOURCES main.cc
                LABELS porenetwork
                COMMAND ${DUMUX_RUNTEST}

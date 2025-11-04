@@ -28,16 +28,21 @@ class TwoPDrainageSpatialParams
     using FVElementGeometry = typename GridGeometry::LocalView;
     using SubControlVolume = typename GridGeometry::SubControlVolume;
     using GlobalPosition = typename Element::Geometry::GlobalCoordinate;
+    using GravityVector = Dune::FieldVector<Scalar, GridView::dimensionworld>;
+
 public:
     using PermeabilityType = Scalar;
     using ParentType::ParentType;
 
     TwoPDrainageSpatialParams(std::shared_ptr<const GridGeometry> gridGeometry)
     : ParentType(gridGeometry)
+    , gravity_(0.0)
     {
         temperature_ = getParam<Scalar>("SpatialParams.Temperature", 283.15);
         gamma_ = getParam<Scalar>("SpatialParams.SurfaceTension", 0.0725); // default to surface tension of water/air
         theta_ = getParam<Scalar>("SpatialParams.ContactAngle", 0.0);
+        omega_ = getParam<Scalar>("Problem.Omega", 100.0);
+        std::cout << "[TwoPDrainageSpatialParams] custom gravity active, Omega=" << omega_ << "\n";
     }
 
     //! \brief Function for defining the temperature
@@ -58,10 +63,33 @@ public:
     Scalar surfaceTensionAtPos(const GlobalPosition& globalPos) const
     { return gamma_; }
 
+    /*!
+     * \brief Returns the acceleration due to gravity \f$\mathrm{[m/s^2]}\f$.
+     *
+     * The default behaviour is a constant gravity vector;
+     * if the <tt>Problem.EnableGravity</tt> parameter is true,
+     * \f$\boldsymbol{g} = ( 0,\dots,\ -9.81)^T \f$,
+     * else \f$\boldsymbol{g} = ( 0,\dots, 0)^T \f$.
+     *
+     * \param pos the spatial position at which to evaluate the gravity vector
+     */
+    const GravityVector& gravity(const GlobalPosition& pos) const
+    { 
+        gravity_ = GravityVector(0.0);
+
+        // add centrifugal: a = ω² (x, y, 0) for rotation about z-axis
+        const Scalar w2 = omega_*omega_;
+        gravity_[0] += w2 * (pos[0]+0.06);
+        gravity_[2] += -9.81;
+        return gravity_;
+    }
+
 private:
     Scalar temperature_;
     Scalar gamma_;
     Scalar theta_;
+    Scalar omega_;
+    mutable GravityVector gravity_;
 };
 } // end namespace Dumux::PoreNetwork
 
