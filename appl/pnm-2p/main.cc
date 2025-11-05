@@ -106,6 +106,18 @@ int main(int argc, char** argv)
     PoreNetwork::VtkOutputModule<GridVariables, GetPropType<TypeTag, Properties::FluxVariables>, SolutionVector> vtkWriter(*gridVariables, x, problem->name());
     IOFields::initOutputModule(vtkWriter); //! Add model specific output fields
 
+    // assemble graviy vector and add it to the vtk
+    using GravityVector = Dune::FieldVector<double, GridView::dimensionworld>;
+    std::vector<GravityVector> gravityField(gridGeometry->numDofs(), GravityVector(0.0));
+    for (const auto& v : vertices(leafGridView)) {
+        const auto dof = gridGeometry->vertexMapper().index(v);
+        const auto& x  = v.geometry().center();                 // GlobalPosition
+        const auto& g  = problem->spatialParams().gravity(x);   
+        gravityField[dof] = g;
+    }
+
+    vtkWriter.addField(gravityField, "GravityField");
+
     vtkWriter.write(0.0);
 
     // instantiate time loop

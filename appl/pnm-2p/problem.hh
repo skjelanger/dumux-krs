@@ -68,8 +68,8 @@ public:
         pc_ = getParam<Scalar>("Problem.CapillaryPressure");
         
         // --- PRINT GRAVITY ONCE (rank 0) ---
-        GlobalPosition x(0.0); // all zeros, works for any dimWorld
-        const GravityVector& g = this->spatialParams().gravity(x); // <-- correct type
+        GlobalPosition x(0.0);
+        const GravityVector& g = this->spatialParams().gravity(x); 
         if (Dune::MPIHelper::instance().rank() == 0)
             std::cout << "Gravity enabled? "
                       << std::boolalpha << getParam<bool>("Problem.EnableGravity", false)
@@ -132,8 +132,8 @@ public:
         // If we do not want to use global phase pressure difference with fixed saturations and pressures,
         // we can instead only fix the non-wetting phase pressure and allow the wetting phase saturation to changle freely
         // by applying a Nitsche-type boundary condition which tries to minimize the difference between the present pn and the given value
-        if (!useFixedPressureAndSaturationBoundary_ && isInletPore_(scv))
-            values[snIdx] = 0.0; //(elemVolVars[scv].pressure(nPhaseIdx) - (1e5 + pc_)) * 1e8;
+        //if (!useFixedPressureAndSaturationBoundary_ && isInletPore_(scv))
+          //  values[snIdx] = 0.0; //(elemVolVars[scv].pressure(nPhaseIdx) - (1e5 + pc_)) * 1e8;
 
         return values;
     }
