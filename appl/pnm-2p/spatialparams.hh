@@ -42,6 +42,8 @@ public:
         gamma_ = getParam<Scalar>("SpatialParams.SurfaceTension", 0.0725); // default to surface tension of water/air
         theta_ = getParam<Scalar>("SpatialParams.ContactAngle", 0.0);
         omega_ = getParam<Scalar>("Problem.Omega", 100.0);
+        currentTime_ = 0.0; 
+        currentStep_ = 0;
         std::cout << "[TwoPDrainageSpatialParams] custom gravity active, Omega=" << omega_ << "\n";
     }
 
@@ -53,7 +55,6 @@ public:
     template<class FluidSystem>
     int wettingPhaseAtPos(const GlobalPosition& globalPos) const
     { return FluidSystem::phase0Idx; }
-
 
     //! \brief Function for defining the contact angle
     Scalar contactAngleAtPos(const GlobalPosition& globalPos) const
@@ -78,17 +79,24 @@ public:
         gravity_ = GravityVector(0.0);
 
         // add centrifugal: a = ω² (x, y, 0) for rotation about z-axis
-        const Scalar w2 = omega_*omega_;
-        gravity_[0] += w2 * (pos[0]+0.06);
-        gravity_[2] += -9.81;
+        const Scalar w2 = omega_ ;
+        const Scalar timescale = std::min(0.1+ currentStep_ / 20.0, 1.0);
+        gravity_[0] += std::min (timescale * w2 * 9.81, timescale * w2 *9.81);
+        gravity_[1] += 0.0; 
+        gravity_[2] += 0.0; // -9.81;
         return gravity_;
     }
+
+    void setTime(Scalar t) { currentTime_ = t; }
+    void setStepIndex(int stepIdx) { currentStep_ = stepIdx; }
 
 private:
     Scalar temperature_;
     Scalar gamma_;
     Scalar theta_;
     Scalar omega_;
+    Scalar currentTime_;
+    int currentStep_;
     mutable GravityVector gravity_;
 };
 } // end namespace Dumux::PoreNetwork

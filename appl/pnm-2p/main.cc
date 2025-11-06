@@ -107,18 +107,23 @@ int main(int argc, char** argv)
     IOFields::initOutputModule(vtkWriter); //! Add model specific output fields
 
     // assemble graviy vector and add it to the vtk
+
     using GravityVector = Dune::FieldVector<double, GridView::dimensionworld>;
     std::vector<GravityVector> gravityField(gridGeometry->numDofs(), GravityVector(0.0));
-    for (const auto& v : vertices(leafGridView)) {
-        const auto dof = gridGeometry->vertexMapper().index(v);
-        const auto& x  = v.geometry().center();                 // GlobalPosition
-        const auto& g  = problem->spatialParams().gravity(x);   
-        gravityField[dof] = g;
-    }
-
     vtkWriter.addField(gravityField, "GravityField");
 
-    vtkWriter.write(0.0);
+    auto writeGravityField = [&] (Scalar t)    {
+        // recompute gravity per vertex
+        for (const auto& v : vertices(leafGridView)) {
+            const auto dof = gridGeometry->vertexMapper().index(v);
+            const auto& xg = v.geometry().center();
+            gravityField[dof] = problem->spatialParams().gravity(xg);
+        }
+        vtkWriter.write(t);
+        std::cout << "[VTK] wrote GravityField at t = " << t << " | g = " << gravityField[0] << " m/s²\n";
+        };
+
+    writeGravityField(Scalar(0));
 
     // instantiate time loop
     auto timeLoop = std::make_shared<TimeLoop<Scalar>>(restartTime, dt, tEnd);
@@ -139,6 +144,9 @@ int main(int argc, char** argv)
     // time loop
     timeLoop->start(); do
     {
+        spatialParams->setTime(timeLoop->time());
+        spatialParams->setStepIndex(timeLoop->timeStepIndex());  
+        
         // try solving the non-linear system
         nonLinearSolver.solve(x, *timeLoop);
 
@@ -151,7 +159,8 @@ int main(int argc, char** argv)
 
         // write vtk output
         if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
-            vtkWriter.write(timeLoop->time());
+            writeGravityField(timeLoop->time());    
+            //vtkWriter.write(timeLoop->time());
 
         // report statistics of this time step
         timeLoop->reportTimeStep();
