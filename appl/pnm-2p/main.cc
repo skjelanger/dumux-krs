@@ -144,9 +144,6 @@ int main(int argc, char** argv)
     // time loop
     timeLoop->start(); do
     {
-        spatialParams->setTime(timeLoop->time());
-        spatialParams->setStepIndex(timeLoop->timeStepIndex());  
-        
         // try solving the non-linear system
         nonLinearSolver.solve(x, *timeLoop);
 
@@ -157,10 +154,9 @@ int main(int argc, char** argv)
         // advance the time loop to the next step
         timeLoop->advanceTimeStep();
 
-        // write vtk output
+        // write vtk output and refresh gravity field
         if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
-            writeGravityField(timeLoop->time());    
-            //vtkWriter.write(timeLoop->time());
+            vtkWriter.write(timeLoop->time());
 
         // report statistics of this time step
         timeLoop->reportTimeStep();

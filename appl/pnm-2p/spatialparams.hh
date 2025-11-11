@@ -36,16 +36,18 @@ public:
 
     TwoPDrainageSpatialParams(std::shared_ptr<const GridGeometry> gridGeometry)
     : ParentType(gridGeometry)
-    , gravity_(0.0)
     {
         temperature_ = getParam<Scalar>("SpatialParams.Temperature", 283.15);
         gamma_ = getParam<Scalar>("SpatialParams.SurfaceTension", 0.0725); // default to surface tension of water/air
         theta_ = getParam<Scalar>("SpatialParams.ContactAngle", 0.0);
-        omega_ = getParam<Scalar>("Problem.Omega", 100.0);
-        currentTime_ = 0.0; 
-        currentStep_ = 0;
-        std::cout << "[TwoPDrainageSpatialParams] custom gravity active, Omega=" << omega_ << "\n";
-    }
+        rpm_ = getParam<Scalar>("Problem.RPM", 1000.0);
+        axisX_ = getParam<Scalar>("Problem.SpinAxisX", 0.0);
+        axisY_ = getParam<Scalar>("Problem.SpinAxisY", 0.0);
+        omega_  = (2.0 * 3.14159265 * rpm_) / 60.0;
+        omega2_ = omega_ * omega_;
+        std::cout << "[TwoPDrainageSpatialParams] custom body force active, RPM=" << rpm_
+                  << ", omega=" << omega_ << " rad/s\n";
+        }
 
     //! \brief Function for defining the temperature
     Scalar temperatureAtPos(const GlobalPosition& globalPos) const
@@ -74,30 +76,24 @@ public:
      *
      * \param pos the spatial position at which to evaluate the gravity vector
      */
-    const GravityVector& gravity(const GlobalPosition& pos) const
+    const GravityVector gravity(const GlobalPosition& pos) const
     { 
-        gravity_ = GravityVector(0.0);
-
-        // add centrifugal: a = ω² (x, y, 0) for rotation about z-axis
-        const Scalar w2 = omega_ ;
-        const Scalar timescale = std::min(0.1+ currentStep_ / 20.0, 1.0);
-        gravity_[0] += std::min (timescale * w2 * 9.81, timescale * w2 *9.81);
-        gravity_[1] += 0.0; 
-        gravity_[2] += 0.0; // -9.81;
-        return gravity_;
+        auto gravity = GravityVector(0.0);
+        gravity[0] = omega2_ * (pos[0] - axisX_);
+        gravity[1] = omega2_ * (pos[1] - axisY_); 
+        gravity[2] = -9.81;
+        return gravity;
     }
-
-    void setTime(Scalar t) { currentTime_ = t; }
-    void setStepIndex(int stepIdx) { currentStep_ = stepIdx; }
 
 private:
     Scalar temperature_;
     Scalar gamma_;
     Scalar theta_;
+    Scalar rpm_;
+    Scalar axisX_;
+    Scalar axisY_;
     Scalar omega_;
-    Scalar currentTime_;
-    int currentStep_;
-    mutable GravityVector gravity_;
+    Scalar omega2_;
 };
 } // end namespace Dumux::PoreNetwork
 
