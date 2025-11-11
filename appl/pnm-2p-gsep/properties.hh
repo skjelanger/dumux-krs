@@ -9,8 +9,8 @@
  *
  * \brief The properties for the two-phase pore network model.
  */
-#ifndef DUMUX_PNM2P_PROPERTIES_HH_KRS
-#define DUMUX_PNM2P_PROPERTIES_HH_KRS
+#ifndef DUMUX_PNM2P_PROPERTIES_HH_KRS_GSEP
+#define DUMUX_PNM2P_PROPERTIES_HH_KRS_GSEP
 
 #include <dune/foamgrid/foamgrid.hh>
 

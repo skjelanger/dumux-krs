@@ -9,8 +9,8 @@
  *
  * \brief A test problem for the two-phase pore network model.
  */
-#ifndef DUMUX_PNM2P_PROBLEM_HH_KRS
-#define DUMUX_PNM2P_PROBLEM_HH_KRS
+#ifndef DUMUX_PNM2P_PROBLEM_HH_KRS_GSEP
+#define DUMUX_PNM2P_PROBLEM_HH_KRS_GSEP
 
 #include <dumux/common/boundarytypes.hh>
 #include <dumux/common/parameters.hh>

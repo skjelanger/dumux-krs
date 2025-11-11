@@ -10,8 +10,8 @@
  * \ingroup SpatialParameters
  * \brief Spatial parameters for an isothermal 2p pore-network model
  */
-#ifndef DUMUX_PNM_2P_DRAINAGE_SPATIAL_PARAMS_HH_KRS
-#define DUMUX_PNM_2P_DRAINAGE_SPATIAL_PARAMS_HH_KRS
+#ifndef DUMUX_PNM_2P_DRAINAGE_SPATIAL_PARAMS_HH_KRS_GSEP
+#define DUMUX_PNM_2P_DRAINAGE_SPATIAL_PARAMS_HH_KRS_GSEP
 
 #include <dumux/porenetwork/2p/spatialparams.hh>
 
