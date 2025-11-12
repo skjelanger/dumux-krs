@@ -47,6 +47,7 @@ class DrainageProblem : public PorousMediumFlowProblem<TypeTag>
     enum {
         pwIdx = Indices::pressureIdx,
         snIdx = Indices::saturationIdx,
+        wPhaseIdx = FluidSystem::phase0Idx,
         nPhaseIdx = FluidSystem::phase1Idx,
 
 #if !ISOTHERMAL
@@ -64,9 +65,13 @@ public:
     : ParentType(gridGeometry, spatialParams)
     {
         vtpOutputFrequency_ = getParam<int>("Problem.VtpOutputFrequency");
-        useFixedPressureAndSaturationBoundary_ = getParam<bool>("Problem.UseFixedPressureAndSaturationBoundary", false);
         pc_ = getParam<Scalar>("Problem.CapillaryPressure");
-        
+        pressureGradient_ = getParam<Scalar>("Problem.PressureGradient", 1e4);
+        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3);
+        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7);
+        clPoreBodies_ = getParam<Scalar>("Problem.ClPoreBodies", 25);
+        poreSourceTerm_ = oxygenFlux_ *clSurfaceArea_ / clPoreBodies_ ; // [kg/s]
+
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x); 
@@ -106,12 +111,32 @@ public:
     BoundaryTypes boundaryTypes(const Element& element, const SubControlVolume& scv) const
     {
         BoundaryTypes bcTypes;
-        bcTypes.setAllNeumann();
+        // If a global phase pressure difference (pn,inlet - pw,outlet) with fixed saturations is specified, use a Dirichlet BC here
+        if (isTopBoundaryPore_(scv)){
+            bcTypes.setAllDirichlet();
+        } else {
+            bcTypes.setAllNeumann();
+        }
 
 #if !ISOTHERMAL
         bcTypes.setDirichlet(temperatureIdx);
 #endif
         return bcTypes;
+    }
+
+    // The following function specifies the __values on Dirichlet boundaries__ (pressures).
+    // We set 0 Pa at the outlet and a value based on the given pressure gradient
+    // and the length of the domain at the inlet.
+     PrimaryVariables dirichlet(const Element& element,
+                                const SubControlVolume& scv) const
+     {
+        PrimaryVariables values(0.0);
+
+        if (isTopBoundaryPore_(scv)){
+            values[pwIdx] = 1e5 + pressureGradient_ * scv.center()[0];
+            values[snIdx] = 0.0;
+        }
+        return values;
     }
 
     // \}
@@ -129,12 +154,11 @@ public:
     {
         PrimaryVariables values(0.0);
 
-        // If we do not want to use global phase pressure difference with fixed saturations and pressures,
-        // we can instead only fix the non-wetting phase pressure and allow the wetting phase saturation to changle freely
-        // by applying a Nitsche-type boundary condition which tries to minimize the difference between the present pn and the given value
-        //if (!useFixedPressureAndSaturationBoundary_ && isInletPore_(scv))
-          //  values[snIdx] = 0.0; //(elemVolVars[scv].pressure(nPhaseIdx) - (1e5 + pc_)) * 1e8;
-
+        if (isBottomBoundaryPore_(scv)) {
+            Scalar poreSource = poreSourceTerm_ / scv.volume(); // [kg/m³s]
+            values[nPhaseIdx] = poreSource;  
+            values[wPhaseIdx] = -poreSource;  
+        }
         return values;
     }
     // \}
@@ -143,15 +167,16 @@ public:
     PrimaryVariables initial(const Vertex& vertex) const
     {
         PrimaryVariables values(0.0);
-        values[pwIdx] = 1e5;
+        values[pwIdx] = 1e5 + pressureGradient_ * vertex.geometry().center()[0];
 
         // get global index of pore
         const auto dofIdxGlobal = this->gridGeometry().vertexMapper().index(vertex);
-        if (isInletPore_(dofIdxGlobal))
-            values[snIdx] = 0.5;
-        else
-            values[snIdx] = 0.5;
-
+        if (isTopBoundaryPore_(dofIdxGlobal)){
+            values[snIdx] = 0.0;
+        } else {
+            values[snIdx] = 0.0;
+        }
+        
 #if !ISOTHERMAL
         values[temperatureIdx] = 273.15 + 10;
 #endif
@@ -160,30 +185,34 @@ public:
 
     //!  Evaluate the initial invasion state of a pore throat
     bool initialInvasionState(const Element& element) const
-    { return true; }
+    { return false; }
 
     // \}
 
 private:
 
-    bool isInletPore_(const SubControlVolume& scv) const
+    bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
     {
-        return isInletPore_(scv.dofIndex());
+        return this->gridGeometry().poreLabel(dofIdxGlobal) == 6;
     }
 
-    bool isInletPore_(const std::size_t dofIdxGlobal) const
+    bool isBottomBoundaryPore_(const SubControlVolume& scv) const
     {
-        return this->gridGeometry().poreLabel(dofIdxGlobal) == Labels::inlet;
+        return this->gridGeometry().poreLabel(scv.dofIndex()) == 4;
     }
 
-    bool isOutletPore_(const SubControlVolume& scv) const
+    bool isTopBoundaryPore_(const SubControlVolume& scv) const
     {
-        return this->gridGeometry().poreLabel(scv.dofIndex()) == Labels::outlet;
+        return this->gridGeometry().poreLabel(scv.dofIndex()) == 6;
     }
 
     int vtpOutputFrequency_;
-    bool useFixedPressureAndSaturationBoundary_;
     Scalar pc_;
+    Scalar pressureGradient_;
+    Scalar oxygenFlux_;
+    Scalar clSurfaceArea_;
+    Scalar clPoreBodies_;
+    Scalar poreSourceTerm_;
 };
 } //end namespace Dumux
 

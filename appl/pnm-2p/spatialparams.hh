@@ -67,12 +67,12 @@ public:
     { return gamma_; }
 
     /*!
-     * \brief Returns the acceleration due to gravity \f$\mathrm{[m/s^2]}\f$.
+     * \brief Returns the acceleration due to gravity and centripetal forces \f$\mathrm{[m/s^2]}\f$.
      *
-     * The default behaviour is a constant gravity vector;
-     * if the <tt>Problem.EnableGravity</tt> parameter is true,
-     * \f$\boldsymbol{g} = ( 0,\dots,\ -9.81)^T \f$,
-     * else \f$\boldsymbol{g} = ( 0,\dots, 0)^T \f$.
+     * The gravity is enable if the <tt>Problem.EnableGravity</tt> parameter is true,
+     * gravity acceleration \f$\boldsymbol{g} = ( 0,\dots,\ -9.81)^T \f$,
+     * centripetal acceleration \f$\boldsymbol{a} = ( \omega^2 (\vec x - x_0),\omega^2 (\vec y - y_0), 0)^T \f$.
+     * where \f$ x_0 \f$ and \f$ y_0 \f$ is the offset in he xy-plane from the axis of rotation.
      *
      * \param pos the spatial position at which to evaluate the gravity vector
      */
