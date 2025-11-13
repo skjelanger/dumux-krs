@@ -68,10 +68,33 @@ public:
         pc_ = getParam<Scalar>("Problem.CapillaryPressure");
         outletPressure_ = getParam<Scalar>("Problem.OutletPressure", 1e5);
         pressureGradient_ = getParam<Scalar>("Problem.PressureGradient", 1e4);
-        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3);
-        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7);
-        clPoreBodies_ = getParam<Scalar>("Problem.ClPoreBodies", 25);
-        poreSourceTerm_ = oxygenFlux_ *clSurfaceArea_ / clPoreBodies_ ; // [kg/s]
+        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
+        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
+
+        // Count how many SCVs belong to bottom boundary pores
+        bottomScvCount_ = 0;
+        const auto& gv = gridGeometry->gridView();
+        // Loop over all elements
+        for (const auto& element : elements(gv))
+        {
+            auto fvGeometry = localView(*gridGeometry).bind(element);
+
+            // Loop over SCVs of this element
+            for (const auto& scv : scvs(fvGeometry))
+            {
+                if (isBottomBoundaryPore_(scv))
+                    bottomScvCount_++;
+            }
+        }
+
+        scvSourceTerm_ = oxygenFlux_ *clSurfaceArea_ / bottomScvCount_ ; // [kg/s]
+
+        // Print the result
+        if (Dune::MPIHelper::instance().rank() == 0)
+        {
+            std::cout << "Number of bottom-boundary SCVs = " 
+                    << bottomScvCount_ << std::endl;
+        }
 
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
@@ -81,7 +104,7 @@ public:
                       << std::boolalpha << getParam<bool>("Problem.EnableGravity", false)
                       << " , g = " << g << " [m/s^2]\n";
             std::cout <<  "pwIdx: " << pwIdx << ". snIdx: " << snIdx << ". wPhaseIdx: " << wPhaseIdx << ". nPhaseIdx: " << nPhaseIdx << " \n";
-            std::cout <<  "oxygenFlux_: " << oxygenFlux_ << ". clSurfaceArea_: " << clSurfaceArea_ << ". clPoreBodies_: " << clPoreBodies_  << " \n";
+            std::cout <<  "oxygenFlux_: " << oxygenFlux_ << ". clSurfaceArea_: " << clSurfaceArea_ << " \n";
         }
     }
 
@@ -159,7 +182,8 @@ public:
         PrimaryVariables values(0.0);
 
         if (isBottomBoundaryPore_(scv)) {
-            Scalar poreSource = poreSourceTerm_ / scv.volume(); // [kg/m³s]
+            Scalar poreSource = scvSourceTerm_ / scv.volume(); // [kg/m³s]
+            //std::cout <<"scvSourceTerm_ : " << scvSourceTerm_  << ". scv.volume(): " << scv.volume() << ". pore souce: " << poreSource << "\n";
             values[nPhaseIdx] = poreSource;  
             values[wPhaseIdx] = -1.0 * poreSource;  
         }
@@ -216,8 +240,8 @@ private:
     Scalar outletPressure_;
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
-    Scalar clPoreBodies_;
-    Scalar poreSourceTerm_;
+    Scalar bottomScvCount_;
+    Scalar scvSourceTerm_;
 };
 } //end namespace Dumux
 

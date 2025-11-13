@@ -1,6 +1,6 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 10.0 # [s]
+TEnd = 600.0 # [s]
 
 [Grid]
 UpperRight = 8.5e-4 8.5e-4 8.5e-4
