@@ -66,6 +66,7 @@ public:
     {
         vtpOutputFrequency_ = getParam<int>("Problem.VtpOutputFrequency");
         pc_ = getParam<Scalar>("Problem.CapillaryPressure");
+        outletPressure_ = getParam<Scalar>("Problem.OutletPressure", 1e5);
         pressureGradient_ = getParam<Scalar>("Problem.PressureGradient", 1e4);
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3);
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7);
@@ -75,10 +76,13 @@ public:
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x); 
-        if (Dune::MPIHelper::instance().rank() == 0)
+        if (Dune::MPIHelper::instance().rank() == 0){
             std::cout << "Gravity enabled? "
                       << std::boolalpha << getParam<bool>("Problem.EnableGravity", false)
                       << " , g = " << g << " [m/s^2]\n";
+            std::cout <<  "pwIdx: " << pwIdx << ". snIdx: " << snIdx << ". wPhaseIdx: " << wPhaseIdx << ". nPhaseIdx: " << nPhaseIdx << " \n";
+            std::cout <<  "oxygenFlux_: " << oxygenFlux_ << ". clSurfaceArea_: " << clSurfaceArea_ << ". clPoreBodies_: " << clPoreBodies_  << " \n";
+        }
     }
 
     /*!
@@ -133,7 +137,7 @@ public:
         PrimaryVariables values(0.0);
 
         if (isTopBoundaryPore_(scv)){
-            values[pwIdx] = 1e5 + pressureGradient_ * scv.center()[0];
+            values[pwIdx] = outletPressure_ + (pressureGradient_ * scv.center()[0]);
             values[snIdx] = 0.0;
         }
         return values;
@@ -157,7 +161,7 @@ public:
         if (isBottomBoundaryPore_(scv)) {
             Scalar poreSource = poreSourceTerm_ / scv.volume(); // [kg/m³s]
             values[nPhaseIdx] = poreSource;  
-            values[wPhaseIdx] = -poreSource;  
+            values[wPhaseIdx] = -1.0 * poreSource;  
         }
         return values;
     }
@@ -167,7 +171,7 @@ public:
     PrimaryVariables initial(const Vertex& vertex) const
     {
         PrimaryVariables values(0.0);
-        values[pwIdx] = 1e5 + pressureGradient_ * vertex.geometry().center()[0];
+        values[pwIdx] = outletPressure_ + (pressureGradient_ * vertex.geometry().center()[0]);
 
         // get global index of pore
         const auto dofIdxGlobal = this->gridGeometry().vertexMapper().index(vertex);
@@ -209,6 +213,7 @@ private:
     int vtpOutputFrequency_;
     Scalar pc_;
     Scalar pressureGradient_;
+    Scalar outletPressure_;
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
     Scalar clPoreBodies_;
