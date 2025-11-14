@@ -38,24 +38,18 @@
 #include <dumux/assembly/fvlocalresidual.hh>
 
 namespace {
-
-// Mass-balance debug helper for your DrainageProblem TypeTag
+// Mass-balance debug helper (only fluxes at final state)
 template<class TypeTag>
 void printMassBalance(const Dumux::GetPropType<TypeTag, Dumux::Properties::Problem>& problem,
-                      const Dumux::GetPropType<TypeTag, Dumux::Properties::GridGeometry>& gridGeometry,
                       const Dumux::GetPropType<TypeTag, Dumux::Properties::GridVariables>& gridVariables,
-                      const Dumux::GetPropType<TypeTag, Dumux::Properties::SolutionVector>& x,
-                      const Dumux::TimeLoop<typename Dumux::GetPropType<TypeTag, Dumux::Properties::Scalar>>& timeLoop)
+                      const Dumux::GetPropType<TypeTag, Dumux::Properties::SolutionVector>& x)
 {
-    using namespace Dumux;
+    using Dumux::GetPropType;
 
-    using GridGeometry   = GetPropType<TypeTag, Properties::GridGeometry>;
-    using GridVariables  = GetPropType<TypeTag, Properties::GridVariables>;
-    using SolutionVector = GetPropType<TypeTag, Properties::SolutionVector>;
-    using Scalar         = GetPropType<TypeTag, Properties::Scalar>;
-    using FluidSystem    = GetPropType<TypeTag, Properties::FluidSystem>;
-    using Extrusion      = Extrusion_t<GridGeometry>;
-    using LocalResidual  = FVLocalResidual<TypeTag>;
+    using FluidSystem   = GetPropType<TypeTag, Dumux::Properties::FluidSystem>;
+    using GridVariables = GetPropType<TypeTag, Dumux::Properties::GridVariables>;
+    using SolutionVector= GetPropType<TypeTag, Dumux::Properties::SolutionVector>;
+    using LocalResidual = Dumux::FVLocalResidual<TypeTag>;
 
     enum {
         wPhaseIdx = FluidSystem::phase0Idx,
@@ -64,37 +58,9 @@ void printMassBalance(const Dumux::GetPropType<TypeTag, Dumux::Properties::Probl
 
     const auto& mpiHelper = Dune::MPIHelper::instance();
 
-    // ---------- 1) Sum all sources in the domain ----------
-    Scalar totalNSource = 0.0;
-    Scalar totalWSource = 0.0;
-
-    const auto& gv = gridGeometry.gridView();
-    const auto& curGridVolVars = gridVariables.curGridVolVars();
-
-    for (const auto& element : elements(gv))
-    {
-        auto fvGeometry  = localView(gridGeometry).bind(element);
-        auto elemVolVars = localView(curGridVolVars).bind(element, fvGeometry, x);
-
-        for (const auto& scv : scvs(fvGeometry))
-        {
-            // Problem::source returns volumetric source density [kg/m³ s]
-            auto srcDensity = problem.source(element, fvGeometry, elemVolVars, scv);
-
-            const auto& volVars = elemVolVars[scv];
-            Scalar V = Extrusion::volume(fvGeometry, scv) * volVars.extrusionFactor(); // [m³]
-
-            Scalar nMass = srcDensity[nPhaseIdx] * V; // [kg/s]
-            Scalar wMass = srcDensity[wPhaseIdx] * V; // [kg/s]
-
-            totalNSource += nMass;
-            totalWSource += wMass;
-        }
-    }
-
-    // ---------- 2) Boundary fluxes using BoundaryFlux ----------
-    LocalResidual localResidual(&problem, &timeLoop);
-    PoreNetwork::BoundaryFlux<GridVariables, LocalResidual, SolutionVector>
+    // Local residual *without* time loop → treated as stationary
+    LocalResidual localResidual(&problem);
+    Dumux::PoreNetwork::BoundaryFlux<GridVariables, LocalResidual, SolutionVector>
         bf(gridVariables, localResidual, x);
 
     // coord = 2 -> z direction
@@ -103,9 +69,7 @@ void printMassBalance(const Dumux::GetPropType<TypeTag, Dumux::Properties::Probl
 
     if (mpiHelper.rank() == 0)
     {
-        std::cout << "==== Mass balance debug at t = " << timeLoop.time() << " s ====\n";
-        std::cout << "Total non-wetting volume source:     " << totalNSource << " kg/s\n";
-        std::cout << "Total   wetting volume source:       " << totalWSource << " kg/s\n";
+        std::cout << "\n==============================================\n";
         std::cout << "Top    boundary non-wetting flux:    " << topFlux[nPhaseIdx] << " kg/s\n";
         std::cout << "Top    boundary   wetting flux:      " << topFlux[wPhaseIdx] << " kg/s\n";
         std::cout << "Bottom boundary non-wetting flux:    " << bottomFlux[nPhaseIdx] << " kg/s\n";
@@ -113,7 +77,6 @@ void printMassBalance(const Dumux::GetPropType<TypeTag, Dumux::Properties::Probl
         std::cout << "==============================================\n";
     }
 }
-
 } // end anonymous namespace
 
 
@@ -227,9 +190,7 @@ int main(int argc, char** argv)
         // make the new solution the old solution
         xOld = x;
         gridVariables->advanceTimeStep();
-            
-        printMassBalance<TypeTag>(*problem, *gridGeometry, *gridVariables, x, *timeLoop);
-        
+                    
         // advance the time loop to the next step
         timeLoop->advanceTimeStep();
 
@@ -245,6 +206,9 @@ int main(int argc, char** argv)
 
     } while (!timeLoop->finished());
 
+    // check that the masses are balanced.
+    printMassBalance<TypeTag>(*problem, *gridVariables, x);
+    
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye
     ////////////////////////////////////////////////////////////

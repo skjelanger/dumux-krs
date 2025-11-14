@@ -1,6 +1,6 @@
 [TimeLoop]
-DtInitial = 1e-6 # [s]
-TEnd = 600.0 # [s]
+DtInitial = 1e-7 # [s]
+TEnd = 10.0 # [s]
 
 [Grid]
 UpperRight = 8.5e-4 8.5e-4 8.5e-4
@@ -23,7 +23,7 @@ ParameterRandomNumberSeed = 22
 Name = test_pnm_2p
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-RPM = 0
+RPM = 500
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5
@@ -39,7 +39,7 @@ AddVelocity = 1
 [Newton]
 MaxSteps = 10
 TargetSteps = 4
-MaxRelativeShift = 1e-8
+MaxRelativeShift = 1e-7
 
 [InvasionState]
 Verbosity = true

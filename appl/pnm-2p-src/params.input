@@ -1,0 +1,52 @@
+[TimeLoop]
+DtInitial = 1e-7 # [s]
+TEnd = 10.0 # [s]
+
+[Grid]
+UpperRight = 8.5e-4 8.5e-4 8.5e-4
+NumPores = 5 5 5
+PoreGeometry = Cube
+ThroatCrossSectionShape = Square
+ParameterType = lognormal
+MeanPoreInscribedRadius = 8e-5
+StandardDeviationPoreInscribedRadius = 1e-5
+BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
+PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
+MinThroatLength = 1e-9
+#DeletionProbability = 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85
+RemoveThroatsOnBoundary = 4
+Sanitize = true
+DeletionRandomNumberSeed = 33
+ParameterRandomNumberSeed = 22
+
+[Problem]
+Name = pnm_2p_src
+VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
+EnableGravity = true
+RPM = 0
+SpinAxisX = -0.06
+SpinAxisY = 0.0
+OutletPressure = 1e5
+CapillaryPressure = 1000
+PressureGradient = 5000 # [Pa/m]
+OxygenFlux = 2.49e-3 # [kg/m²s]
+ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
+ClPoreBodies = 25
+
+[Vtk]
+AddVelocity = 1
+
+[Newton]
+MaxSteps = 10
+TargetSteps = 4
+MaxRelativeShift = 1e-7
+
+[InvasionState]
+Verbosity = true
+#AccuracyCriterion = 0.99
+
+[SpatialParams]
+HighSwRegularizationMethod = Spline
+ContactAngle = 0.8727 # rad
+SurfaceTension = 0.0662
+Temperature = 333.15
