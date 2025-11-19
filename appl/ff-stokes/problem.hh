@@ -60,6 +60,8 @@ public:
     : ParentType(gridGeometry, couplingManager)
     {
         // gradP is 1/m
+        g_ = getParam<Scalar>("Problem.GForce", 1);
+        liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 1000.0);
         deltaP_ = (this->gridGeometry().bBoxMax()[0]-this->gridGeometry().bBoxMin()[0]);
     }
 
@@ -140,8 +142,31 @@ private:
     bool isOutlet_(const GlobalPosition& globalPos) const
     { return globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_; }
 
+    bool isBubble_(const GlobalPosition& globalPos) const
+    {
+        // center of the domain
+        GlobalPosition c = 0.5*(this->gridGeometry().bBoxMin() + this->gridGeometry().bBoxMax());
+
+        const auto dx = globalPos[0] - c[0];
+        const auto dy = globalPos[1] - c[1];
+        const auto dz = globalPos[2] - c[2];
+        const auto r  = std::sqrt(dx*dx + dy*dy + dz*dz);
+
+        // bubble radius in *physical* units [m]:
+        const Scalar Rbubble = 25e-6; // 25 µm
+
+        // tolerance: almost a full cell size
+        const Scalar h = (this->gridGeometry().bBoxMax()[0] - this->gridGeometry().bBoxMin()[0])
+                        / getParam<std::array<double, GridGeometry::GridView::dimension>>("Grid.Cells")[0];
+        const Scalar tol = 0.75*h;
+
+        return std::abs(r - Rbubble) < tol;
+    }
+
     static constexpr Scalar eps_ = 1e-8;
     Scalar deltaP_;
+    Scalar liquidDensity_;
+    Scalar g_;
 };
 
 } // end namespace Dumux

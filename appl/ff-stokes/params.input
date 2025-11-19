@@ -1,21 +1,24 @@
 [Grid]
 BinaryMask = sphere.raw
-Cells = 13 11 15
-PixelDimensions = 2 2 2
+Cells = 20 20 20
+PixelDimensions = 5 5 5
 
 [Problem]
 Name = test_stokes_upscaling
-EnableGravity = false
+EnableGravity = true
+GForce = 1
 EnableInertiaTerms = false
 
 [Component]
 # this test requires a unit fluid
-LiquidDensity = 1
-LiquidDynamicViscosity = 1
+LiquidDensity = 1 #983.19  kg/m³
+LiquidDynamicViscosity = 1 # 4.656e-4  Pa/s
+GasDensity = 1.156 # kg/m³
+GasDynamicViscosity = 2.253e-5 # Pa/s
 
 [ Newton ]
 MaxSteps = 20
-MaxRelativeShift = 1e-8
+MaxRelativeShift = 1e-7
 
 [LinearSolver]
 MaxIterations = 500
