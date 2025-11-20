@@ -6,13 +6,13 @@ PixelDimensions = 4 4 4
 [Problem]
 Name = test_stokes_upscaling
 EnableGravity = true
-GForce = 1
+GForce = 10
 EnableInertiaTerms = false
 
 [Component]
 # this test requires a unit fluid
-LiquidDensity = 1.0
-LiquidDynamicViscosity = 1.0
+LiquidDensity = 1.0 # 983.19
+LiquidDynamicViscosity = 1.0 #4.6e-4
 GasDensity = 1.156 # kg/m³
 GasDynamicViscosity = 2.253e-5 # Pa/s
 SurfaceTension = 0.0662 #N/m³

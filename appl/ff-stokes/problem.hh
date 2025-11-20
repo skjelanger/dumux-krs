@@ -63,7 +63,7 @@ public:
         g_ = getParam<Scalar>("Problem.GForce", 1);
         liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 1000.0);
         liquidViscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity", 4.656e-4);
-        deltaP_ = (this->gridGeometry().bBoxMax()[dimWorld-1]-this->gridGeometry().bBoxMin()[dimWorld-1]);
+        deltaP_ = 100 * (this->gridGeometry().bBoxMax()[0]-this->gridGeometry().bBoxMin()[0]);;
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
         bubbleRadius_ = getParam<Scalar>("Component.BubbleRadius", 1e-5);
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
@@ -82,20 +82,14 @@ public:
         if constexpr (ParentType::isMomentumProblem())
         {
             values.setAllDirichlet();
-            if (isOutlet_(globalPos) || isInlet_(globalPos)){
+            if (isOutlet_(globalPos) || isInlet_(globalPos) || isBubble_(globalPos)){
                 values.setAllNeumann();
             }
-            else if(isBubble_(globalPos)){
-                values.setAllDirichlet();
-            }
         }
-        else
-            if (isBubble_(globalPos)){
-                values.setDirichlet(Indices::conti0EqIdx); // fix pressure here
-            }
-            else {
-                values.setNeumann(Indices::conti0EqIdx);
-            }
+        else 
+        {
+            values.setNeumann(Indices::conti0EqIdx);
+        }
 
         return values;
     }
@@ -106,19 +100,9 @@ public:
      */
     DirichletValues dirichletAtPos(const GlobalPosition &globalPos) const
     {
+        // no-flow / no-slip
         DirichletValues values(0.0);
-        if constexpr (ParentType::isMomentumProblem())
-        {
-            return values; // no slip
-        }
-        else
-        {
-            if (isBubble_(globalPos))
-            {
-                values[Indices::conti0EqIdx] = bubblePressure_; // assuming conti0 corresponds to pressure
-            }
-            return values;
-        }
+        return values;
     }
 
     /*!
@@ -139,6 +123,9 @@ public:
             Scalar p = 0.0;
             if (isInlet_(globalPos)){
                 p = deltaP_ ;
+            } 
+            else if (isBubble_(globalPos)) {
+                p = bubblePressure_;
             }
             values.axpy(p, scvf.unitOuterNormal());
         }
