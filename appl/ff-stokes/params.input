@@ -1,7 +1,7 @@
 [Grid]
 BinaryMask = sphere.raw
-Cells = 20 20 20
-PixelDimensions = 5 5 5
+Cells = 25 25 25
+PixelDimensions = 4 4 4
 
 [Problem]
 Name = test_stokes_upscaling
@@ -11,10 +11,12 @@ EnableInertiaTerms = false
 
 [Component]
 # this test requires a unit fluid
-LiquidDensity = 1 #983.19  kg/m³
-LiquidDynamicViscosity = 1 # 4.656e-4  Pa/s
+LiquidDensity = 1.0
+LiquidDynamicViscosity = 1.0
 GasDensity = 1.156 # kg/m³
 GasDynamicViscosity = 2.253e-5 # Pa/s
+SurfaceTension = 0.0662 #N/m³
+BubbleRadius = 24e-6 # m
 
 [ Newton ]
 MaxSteps = 20

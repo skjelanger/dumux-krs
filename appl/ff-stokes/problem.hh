@@ -7,7 +7,7 @@
 /*!
  * \file
  * \ingroup NavierStokesTests
- * \brief Pore flow test for the staggered grid (Navier-)Stokes model.
+ * \brief Pore flow test for the diamond grid (Navier-)Stokes model.
  */
 
 #ifndef DUMUX_TEST_STOKES_PERMEABILITY_UPSCALING_PROBLEM_HH_KRS
@@ -62,7 +62,11 @@ public:
         // gradP is 1/m
         g_ = getParam<Scalar>("Problem.GForce", 1);
         liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 1000.0);
-        deltaP_ = (this->gridGeometry().bBoxMax()[0]-this->gridGeometry().bBoxMin()[0]);
+        liquidViscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity", 4.656e-4);
+        deltaP_ = (this->gridGeometry().bBoxMax()[dimWorld-1]-this->gridGeometry().bBoxMin()[dimWorld-1]);
+        surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
+        bubbleRadius_ = getParam<Scalar>("Component.BubbleRadius", 1e-5);
+        bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
     }
 
     /*!
@@ -78,11 +82,20 @@ public:
         if constexpr (ParentType::isMomentumProblem())
         {
             values.setAllDirichlet();
-            if (isOutlet_(globalPos) || isInlet_(globalPos))
+            if (isOutlet_(globalPos) || isInlet_(globalPos)){
                 values.setAllNeumann();
+            }
+            else if(isBubble_(globalPos)){
+                values.setAllDirichlet();
+            }
         }
         else
-            values.setNeumann(Indices::conti0EqIdx);
+            if (isBubble_(globalPos)){
+                values.setDirichlet(Indices::conti0EqIdx); // fix pressure here
+            }
+            else {
+                values.setNeumann(Indices::conti0EqIdx);
+            }
 
         return values;
     }
@@ -93,8 +106,19 @@ public:
      */
     DirichletValues dirichletAtPos(const GlobalPosition &globalPos) const
     {
-        // no-flow/no-slip
-        return DirichletValues(0.0);
+        DirichletValues values(0.0);
+        if constexpr (ParentType::isMomentumProblem())
+        {
+            return values; // no slip
+        }
+        else
+        {
+            if (isBubble_(globalPos))
+            {
+                values[Indices::conti0EqIdx] = bubblePressure_; // assuming conti0 corresponds to pressure
+            }
+            return values;
+        }
     }
 
     /*!
@@ -112,17 +136,11 @@ public:
 
         if constexpr (ParentType::isMomentumProblem())
         {
-            const auto p = isInlet_(globalPos) ? deltaP_ : 0.0;
-
-            if constexpr (GridGeometry::discMethod == DiscretizationMethods::fcstaggered)
-            {
-                using FluxHelper = NavierStokesMomentumBoundaryFlux<typename GridGeometry::DiscretizationMethod>;
-                values = FluxHelper::fixedPressureMomentumFlux(
-                    *this, fvGeometry, scvf, elemVolVars, elemFluxVarsCache, p
-                );
+            Scalar p = 0.0;
+            if (isInlet_(globalPos)){
+                p = deltaP_ ;
             }
-            else
-                values.axpy(p, scvf.unitOuterNormal());
+            values.axpy(p, scvf.unitOuterNormal());
         }
         else
         {
@@ -134,13 +152,23 @@ public:
         return values;
     }
 
+    Scalar densityAtPos(const GlobalPosition& /*x*/) const
+    {
+        return liquidDensity_;
+    }
+
+    Scalar effectiveViscosityAtPos(const GlobalPosition& /*x*/) const
+    {
+        return liquidViscosity_;
+    }
+
 private:
 
     bool isInlet_(const GlobalPosition& globalPos) const
-    { return globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_; }
+    { return globalPos[dimWorld-1] < this->gridGeometry().bBoxMin()[dimWorld-1] + eps_; }
 
     bool isOutlet_(const GlobalPosition& globalPos) const
-    { return globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_; }
+    { return globalPos[dimWorld-1] > this->gridGeometry().bBoxMax()[dimWorld-1] - eps_; }
 
     bool isBubble_(const GlobalPosition& globalPos) const
     {
@@ -152,21 +180,22 @@ private:
         const auto dz = globalPos[2] - c[2];
         const auto r  = std::sqrt(dx*dx + dy*dy + dz*dz);
 
-        // bubble radius in *physical* units [m]:
-        const Scalar Rbubble = 25e-6; // 25 µm
-
         // tolerance: almost a full cell size
         const Scalar h = (this->gridGeometry().bBoxMax()[0] - this->gridGeometry().bBoxMin()[0])
                         / getParam<std::array<double, GridGeometry::GridView::dimension>>("Grid.Cells")[0];
         const Scalar tol = 0.75*h;
 
-        return std::abs(r - Rbubble) < tol;
+        return std::abs(r - bubbleRadius_) < tol;
     }
 
     static constexpr Scalar eps_ = 1e-8;
     Scalar deltaP_;
     Scalar liquidDensity_;
+    Scalar liquidViscosity_;
     Scalar g_;
+    Scalar surfaceTension_;
+    Scalar bubbleRadius_;
+    Scalar bubblePressure_;
 };
 
 } // end namespace Dumux
