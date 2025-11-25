@@ -63,10 +63,13 @@ public:
         g_ = getParam<Scalar>("Problem.GForce", 1);
         liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 1000.0);
         liquidViscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity", 4.656e-4);
-        deltaP_ = 100 * (this->gridGeometry().bBoxMax()[0]-this->gridGeometry().bBoxMin()[0]);;
+        deltaP_ = (this->gridGeometry().bBoxMax()[0]-this->gridGeometry().bBoxMin()[0]);;
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
         bubbleRadius_ = getParam<Scalar>("Component.BubbleRadius", 1e-5);
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
+        bubbleVelocity_ = std::abs((1.0/3.0)*bubbleRadius_*bubbleRadius_ * g_ * 9.81 * (983.19-1.156)/(4.656e-4));
+        std::cout << "Delta P: " << deltaP_ << ".\n";
+        std::cout << "Bubble velocity at walls: " << bubbleVelocity_ << ".\n";
     }
 
     /*!
@@ -81,9 +84,11 @@ public:
 
         if constexpr (ParentType::isMomentumProblem())
         {
-            values.setAllDirichlet();
             if (isOutlet_(globalPos) || isInlet_(globalPos) || isBubble_(globalPos)){
                 values.setAllNeumann();
+            }
+            else {
+                values.setAllDirichlet();
             }
         }
         else 
@@ -102,6 +107,8 @@ public:
     {
         // no-flow / no-slip
         DirichletValues values(0.0);
+        values[2] = bubbleVelocity_;
+        
         return values;
     }
 
@@ -183,6 +190,7 @@ private:
     Scalar surfaceTension_;
     Scalar bubbleRadius_;
     Scalar bubblePressure_;
+    Scalar bubbleVelocity_;
 };
 
 } // end namespace Dumux

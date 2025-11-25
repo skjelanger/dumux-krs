@@ -38,6 +38,8 @@
 #include <dumux/freeflow/navierstokes/velocityoutput.hh>
 #include <dumux/freeflow/navierstokes/fluxoveraxisalignedsurface.hh>
 
+#include <dumux/geometry/intersectionentityset.hh>
+
 #include "properties.hh"
 
 template<class Position>
@@ -112,6 +114,109 @@ auto dirichletDofs(std::shared_ptr<MomGG> momentumGridGeometry,
     return dirichletDofs;
 }
 
+template<class MomentumProblem,
+         class MassProblem,
+         class MomentumSolutionVector,
+         class Intersections,
+         class REVGeo,
+         typename MomentumGridGeometry = std::decay_t<decltype(std::declval<MomentumProblem>().gridGeometry())>,
+         typename std::enable_if_t<Dumux::DiscretizationMethods::isCVFE<typename MomentumGridGeometry::DiscretizationMethod>, int> = 0>
+auto average(const MomentumProblem& momentumProblem,
+             const MassProblem& massProblem,
+             const MomentumSolutionVector& x,
+             const Intersections& iset,
+             const REVGeo& rev)
+{
+    using GlobalPosition = Dune::FieldVector<double, MomentumGridGeometry::GridView::dimensionworld>;
+
+    double phiAvg(0.0);
+    GlobalPosition vAvg(0.0);
+
+    const auto& momentumGridGeometry = momentumProblem.gridGeometry();
+    for(const auto& is : intersections(iset))
+    {
+        const auto isGeo = is.geometry();
+        const auto volume = isGeo.volume();
+        const auto center = isGeo.center();
+        const auto element = is.domainEntity();
+
+        phiAvg += volume;
+        // For CVFE schemes we can interpolate the velocity at the centroid of the intersecting geometry
+        const auto elemSol = elementSolution(element, x, momentumGridGeometry);
+        const auto vel = evalSolution(element, element.geometry(), momentumGridGeometry, elemSol, center);
+        vAvg += vel*volume;
+    }
+
+    phiAvg /= rev.volume();
+    vAvg /= rev.volume();
+    auto KAvg = vAvg[2]*1e-12;
+
+    // these reference values are just regression test references
+    // computed at the time this test was set up
+    // with grid refinement these values would change
+    const auto phiRef = 0.439627;
+    const auto KRef = 2.4471e-13;
+
+    return std::make_tuple(phiAvg, phiRef, KAvg, KRef);
+}
+
+template<class MomentumProblem,
+         class MassProblem,
+         class MomentumSolutionVector,
+         class Intersections,
+         class REVGeo,
+         typename MomentumGridGeometry = std::decay_t<decltype(std::declval<MomentumProblem>().gridGeometry())>,
+         typename std::enable_if_t<MomentumGridGeometry::discMethod == Dumux::DiscretizationMethods::fcstaggered, int> = 0>
+auto average(const MomentumProblem& momentumProblem,
+             const MassProblem& massProblem,
+             const MomentumSolutionVector& x,
+             const Intersections& iset,
+             const REVGeo& rev)
+{
+    using GlobalPosition = Dune::FieldVector<double, MomentumGridGeometry::GridView::dimensionworld>;
+
+    double phiAvg(0.0);
+
+    GlobalPosition vAvg(0.0);
+
+    const auto& massGridGeometry = massProblem.gridGeometry();
+
+    // Calculate element velocities
+    std::vector<GlobalPosition> velocity(massGridGeometry.gridView().size(0));
+    auto fvGeometry = localView(massGridGeometry);
+    for (const auto& element : elements(massGridGeometry.gridView()))
+    {
+        const auto eIdx = massGridGeometry.elementMapper().index(element);
+        fvGeometry.bind(element);
+        const auto getFaceVelocity = [&](const auto&, const auto& scvf)
+        { return massProblem.faceVelocity(element, fvGeometry, scvf); };
+
+        velocity[eIdx] = Dumux::StaggeredVelocityReconstruction::cellCenterVelocity(getFaceVelocity, fvGeometry);
+    }
+
+    for(const auto& is : intersections(iset))
+    {
+        const auto isGeo = is.geometry();
+        const auto volume = isGeo.volume();
+        const auto eIdx = massGridGeometry.elementMapper().index(is.domainEntity());
+
+        phiAvg += volume;
+        // Here we apply a piecewise-constant interpolation (because of staggered scheme)
+        vAvg += velocity[eIdx]*volume;
+    }
+
+    phiAvg /= rev.volume();
+    vAvg /= rev.volume();
+    auto KAvg = vAvg[2]*1e-12;
+
+    // these reference values are just regression test references
+    // computed at the time this test was set up
+    // with grid refinement these values would change
+    const auto phiRef = 0.439627;
+    const auto KRef = 3.43761e-13;
+
+    return std::make_tuple(phiAvg, phiRef, KAvg, KRef);
+}
 
 int main(int argc, char** argv)
 {
@@ -230,11 +335,11 @@ int main(int argc, char** argv)
 
     // the first plane is at the inlet
     const auto inletLowerLeft = GlobalPosition{xMin, yMin, zMin};
-    const auto inletUpperRight = GlobalPosition{xMin, yMax, zMax};
+    const auto inletUpperRight = GlobalPosition{xMax, yMax, zMin};
     flux.addAxisAlignedSurface("inlet", inletLowerLeft, inletUpperRight);
 
     // The last plane is placed at the outlet of the channel.
-    const auto outletLowerLeft = GlobalPosition{xMax, yMin, zMin};
+    const auto outletLowerLeft = GlobalPosition{xMin, yMin, zMax};
     const auto outletUpperRight = GlobalPosition{xMax, yMax, zMax};
     flux.addAxisAlignedSurface("outlet", outletLowerLeft, outletUpperRight);
 
@@ -246,6 +351,39 @@ int main(int argc, char** argv)
     // make sure solver is converged enough
     if (Dune::FloatCmp::ne(flux.flux("inlet"), -flux.flux("outlet"), 1e-5))
         DUNE_THROW(Dune::Exception, "Inlet and outlet fluxes do not match by " << flux.flux("inlet")+flux.flux("outlet"));
+
+    const auto cells = getParam<std::array<double, Grid::dimension>>("Grid.Cells");
+    const auto dims = getParam<std::array<double, Grid::dimension>>("Grid.PixelDimensions");
+    const auto totalAreaOutlet = dims[1]*cells[1]*dims[2]*cells[2];
+    // viscosity, density, and pressure gradient are 1.0
+    // With the pressure difference across the domain defined as 1/m,
+    // the permeability can be determined by dividing the flux at the outlet by the area of the outlet.
+    const auto K = std::abs(flux.flux("outlet")/totalAreaOutlet)*1e-12; // domain is in µm
+    // The porosity can be calculated for uniform sized grid cells by dividing
+    // the number of cells in the leafGridView by the number of cells used in the original hostgrid.
+    const auto phi = double(leafGridView.size(0))/double(cells[0]*cells[1]*cells[2]);
+    std::cout << "Permeability is: " << K << " m^2" << std::endl;
+    std::cout << "Porosity is: " << phi << std::endl;
+
+    ////////////////////////////////////////////////////////////
+    // do the same calculations by using volume averaging
+    ////////////////////////////////////////////////////////////
+
+    const auto size = massGridGeometry->bBoxMax() - massGridGeometry->bBoxMin();
+    const auto center = 0.5*(massGridGeometry->bBoxMax() + massGridGeometry->bBoxMin());
+    const auto avgGeo = makeAveragingVolume(center, size);
+
+    using GES = GridViewGeometricEntitySet<GridView>;
+    using AES = SingleGeometryEntitySet<std::decay_t<decltype(avgGeo)>>;
+    using IntersectionSet = IntersectionEntitySet<GES, AES>;
+    const auto gridEntitySet = std::make_shared<GES>(leafGridView);
+    const auto averagingEntitySet = std::make_shared<AES>(avgGeo);
+    IntersectionSet iset;
+    iset.build(gridEntitySet, averagingEntitySet);
+    auto [phiAvg, phiRef, KAvg, KRef] = average(*momentumProblem, *massProblem, x[momentumIdx], iset, avgGeo);
+
+    std::cout << "Permeability by volume averaging is: " << KAvg << " m^2" << std::endl;
+    std::cout << "Porosity by volume averaging is: " << phiAvg << std::endl;
 
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye

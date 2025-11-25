@@ -13,7 +13,7 @@ def mask_sphere_3d(img, center, radius):
     return (dist2 <= radius**2).T
 
 img = np.zeros((25, 25, 25), dtype=np.uint8)  # start with all solid
-bubble = mask_sphere_3d(img, center=(12, 12, 12), radius=6)
+bubble = mask_sphere_3d(img, center=(12, 12, 12), radius=7)
 img[:] = 1          # everything is fluid
 img[bubble] = 0     # bubble region is solid (no fluid grid there)
 
