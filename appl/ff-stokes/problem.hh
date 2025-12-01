@@ -59,16 +59,17 @@ public:
                         std::shared_ptr<CouplingManager> couplingManager)
     : ParentType(gridGeometry, couplingManager)
     {
-        // gradP is 1/m
         g_ = getParam<Scalar>("Problem.GForce", 1);
         liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 1000.0);
         liquidViscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity", 4.656e-4);
-        deltaP_ = (this->gridGeometry().bBoxMax()[0]-this->gridGeometry().bBoxMin()[0]);;
+        length_ = (this->gridGeometry().bBoxMax()[2]-this->gridGeometry().bBoxMin()[2]);
+        deltaP_ = -g_ * 9.81 * liquidDensity_ * length_;
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
         bubbleRadius_ = getParam<Scalar>("Component.BubbleRadius", 1e-5);
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
         bubbleVelocity_ = std::abs((1.0/3.0)*bubbleRadius_*bubbleRadius_ * g_ * 9.81 * (983.19-1.156)/(4.656e-4));
-        std::cout << "Delta P: " << deltaP_ << ".\n";
+        velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
+        std::cout << "Delta P: " << deltaP_ << ". length: " << length_ << ". g "<< g_ << ".\n";
         std::cout << "Bubble velocity at walls: " << bubbleVelocity_ << ".\n";
     }
 
@@ -84,8 +85,11 @@ public:
 
         if constexpr (ParentType::isMomentumProblem())
         {
-            if (isOutlet_(globalPos) || isInlet_(globalPos) || isBubble_(globalPos)){
+            if (isOutlet_(globalPos) || isInlet_(globalPos)){
                 values.setAllNeumann();
+            }
+            else if (isBubble_(globalPos)){
+                values.setAllDirichlet();
             }
             else {
                 values.setAllDirichlet();
@@ -106,9 +110,10 @@ public:
     DirichletValues dirichletAtPos(const GlobalPosition &globalPos) const
     {
         // no-flow / no-slip
-        DirichletValues values(0.0);
-        values[2] = bubbleVelocity_;
-        
+        DirichletValues values(0.0); 
+        if (!isBubble_(globalPos) && velocityWalls_){
+            values[2] = bubbleVelocity_;
+        }       
         return values;
     }
 
@@ -132,7 +137,7 @@ public:
                 p = deltaP_ ;
             } 
             else if (isBubble_(globalPos)) {
-                p = bubblePressure_;
+                p = 0.0;
             }
             values.axpy(p, scvf.unitOuterNormal());
         }
@@ -147,14 +152,19 @@ public:
     }
 
     Scalar densityAtPos(const GlobalPosition& /*x*/) const
-    {
-        return liquidDensity_;
-    }
+    { return liquidDensity_; }
 
     Scalar effectiveViscosityAtPos(const GlobalPosition& /*x*/) const
-    {
-        return liquidViscosity_;
-    }
+    { return liquidViscosity_; }
+
+    Scalar liquidViscosity() const
+    { return liquidViscosity_; }
+
+    Scalar length() const
+    { return length_; }
+
+    Scalar deltaP() const
+    { return deltaP_; }
 
 private:
 
@@ -187,10 +197,12 @@ private:
     Scalar liquidDensity_;
     Scalar liquidViscosity_;
     Scalar g_;
+    Scalar length_;
     Scalar surfaceTension_;
     Scalar bubbleRadius_;
     Scalar bubblePressure_;
     Scalar bubbleVelocity_;
+    bool velocityWalls_;
 };
 
 } // end namespace Dumux

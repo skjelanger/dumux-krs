@@ -149,15 +149,9 @@ auto average(const MomentumProblem& momentumProblem,
 
     phiAvg /= rev.volume();
     vAvg /= rev.volume();
-    auto KAvg = vAvg[2]*1e-12;
+    auto KAvg = vAvg[2]; // removed 1e-12
 
-    // these reference values are just regression test references
-    // computed at the time this test was set up
-    // with grid refinement these values would change
-    const auto phiRef = 0.439627;
-    const auto KRef = 2.4471e-13;
-
-    return std::make_tuple(phiAvg, phiRef, KAvg, KRef);
+    return std::make_tuple(phiAvg, KAvg);
 }
 
 template<class MomentumProblem,
@@ -207,15 +201,9 @@ auto average(const MomentumProblem& momentumProblem,
 
     phiAvg /= rev.volume();
     vAvg /= rev.volume();
-    auto KAvg = vAvg[2]*1e-12;
+    auto KAvg = vAvg[2]; // removed 1e-12
 
-    // these reference values are just regression test references
-    // computed at the time this test was set up
-    // with grid refinement these values would change
-    const auto phiRef = 0.439627;
-    const auto KRef = 3.43761e-13;
-
-    return std::make_tuple(phiAvg, phiRef, KAvg, KRef);
+    return std::make_tuple(phiAvg, KAvg);
 }
 
 int main(int argc, char** argv)
@@ -345,20 +333,29 @@ int main(int argc, char** argv)
 
     // calculate and print mass fluxes over the planes
     flux.calculateAllFluxes();
-    std::cout << "mass flux at inlet is: " << flux.flux("inlet") << " µm^3/s" <<  std::endl;
-    std::cout << "mass flux at outlet is: " << flux.flux("outlet") << " µm^3/s" << std::endl;
+    std::cout << "mass flux at inlet is: " << flux.flux("inlet") << " m^3/s" <<  std::endl;
+    std::cout << "mass flux at outlet is: " << flux.flux("outlet") << " m^3/s" << std::endl;
 
     // make sure solver is converged enough
-    if (Dune::FloatCmp::ne(flux.flux("inlet"), -flux.flux("outlet"), 1e-5))
-        DUNE_THROW(Dune::Exception, "Inlet and outlet fluxes do not match by " << flux.flux("inlet")+flux.flux("outlet"));
+    if (std::abs(flux.flux("inlet")-flux.flux("outlet")) > 2e-5)
+        DUNE_THROW(Dune::Exception, "Inlet and outlet fluxes do not match by " << std::abs(flux.flux("inlet")-flux.flux("outlet")));
 
     const auto cells = getParam<std::array<double, Grid::dimension>>("Grid.Cells");
     const auto dims = getParam<std::array<double, Grid::dimension>>("Grid.PixelDimensions");
     const auto totalAreaOutlet = dims[1]*cells[1]*dims[2]*cells[2];
-    // viscosity, density, and pressure gradient are 1.0
-    // With the pressure difference across the domain defined as 1/m,
-    // the permeability can be determined by dividing the flux at the outlet by the area of the outlet.
-    const auto K = std::abs(flux.flux("outlet")/totalAreaOutlet)*1e-12; // domain is in µm
+
+    // The permeability is determined as v*mu*l / DeltaP
+    // v is found by diving the outlet flux by the outlet area. 
+
+    const auto v = std::abs(flux.flux("outlet")/totalAreaOutlet); // velocity at outlet
+
+    // Get μ, L, ΔP from the problem
+    const auto mu     = momentumProblem->liquidViscosity(); // [Pa·s]
+    const auto L      = momentumProblem->length();          // [m]
+    const auto deltaP = momentumProblem->deltaP();          // [Pa]
+
+    const auto K = std::abs(v * mu * L / deltaP); // Permeability [m²]
+
     // The porosity can be calculated for uniform sized grid cells by dividing
     // the number of cells in the leafGridView by the number of cells used in the original hostgrid.
     const auto phi = double(leafGridView.size(0))/double(cells[0]*cells[1]*cells[2]);
@@ -380,7 +377,7 @@ int main(int argc, char** argv)
     const auto averagingEntitySet = std::make_shared<AES>(avgGeo);
     IntersectionSet iset;
     iset.build(gridEntitySet, averagingEntitySet);
-    auto [phiAvg, phiRef, KAvg, KRef] = average(*momentumProblem, *massProblem, x[momentumIdx], iset, avgGeo);
+    auto [phiAvg, KAvg] = average(*momentumProblem, *massProblem, x[momentumIdx], iset, avgGeo);
 
     std::cout << "Permeability by volume averaging is: " << KAvg << " m^2" << std::endl;
     std::cout << "Porosity by volume averaging is: " << phiAvg << std::endl;

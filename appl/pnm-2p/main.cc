@@ -163,6 +163,27 @@ int main(int argc, char** argv)
         const auto& xg = v.geometry().center();
         gravityField[dof] = problem->spatialParams().gravity(xg);
     }
+
+    // convenience references
+    const auto& gg      = *gridGeometry;
+    const auto& bt      = problem->bestThroatOfPore();
+    const auto& balign  = problem->bestAlignOfPore();
+    const auto  numDofs = gg.numDofs();
+
+    // 1) scalar field: best alignment value per pore
+    std::vector<double> bestAlignField(numDofs, -1.0);
+    for (std::size_t i = 0; i < numDofs; ++i)
+        bestAlignField[i] = balign[i];
+
+    vtkWriter.addField(bestAlignField, "BestAlign");
+
+    // 2) scalar field: preferred throat index per pore (as double for coloring)
+    std::vector<double> bestThroatIdxField(numDofs, -1.0);
+    for (std::size_t i = 0; i < numDofs; ++i)
+        bestThroatIdxField[i] = static_cast<double>(bt[i]); // -1 means "no preferred throat"
+
+    vtkWriter.addField(bestThroatIdxField, "BestThroatIdx");
+
     vtkWriter.write(0.0);
 
     // instantiate time loop

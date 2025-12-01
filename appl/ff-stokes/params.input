@@ -1,21 +1,21 @@
 [Grid]
 BinaryMask = sphere.raw
 Cells = 25 25 25
-PixelDimensions = 4 4 4
+PixelDimensions = 4e-6 4e-6 4e-6
 
 [Problem]
 Name = test_stokes_upscaling
 EnableGravity = true
-GForce = -1
+GForce = -0
 EnableInertiaTerms = false
+VelocityWalls = true
 
 [Component]
-# this test requires a unit fluid
-LiquidDensity = 1.0 # 983.19
-LiquidDynamicViscosity = 1.0 #4.6e-4
+LiquidDensity = 983.19 # kg/m³
+LiquidDynamicViscosity = 4.656e-4 # Pa/s
 GasDensity = 1.156 # kg/m³
 GasDynamicViscosity = 2.253e-5 # Pa/s
-SurfaceTension = 0.0662 #N/m³
+SurfaceTension = 0.0662 # N/m³
 BubbleRadius = 28e-6 # m
 
 [ Newton ]
@@ -27,7 +27,7 @@ Temperature = 333.15
 
 [LinearSolver]
 MaxIterations = 1000
-ResidualReduction = 1e-9
+ResidualReduction = 1e-10
 SymmetrizeDirichlet = true
 DirectSolverForVelocity = false
 GMResRestart = 500
