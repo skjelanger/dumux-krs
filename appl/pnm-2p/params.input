@@ -32,7 +32,7 @@ PressureGradient = 5000 # [Pa/m]
 OxygenFlux = 2.49e-3 # [kg/m²s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
 ClPoreBodies = 25
-EnableBubbleFlow = true
+EnableBubbleFlow = false
 HenrySolubilityO2 = 8.55e-6  # mol m^-3 Pa^-1
 
 [Vtk]
