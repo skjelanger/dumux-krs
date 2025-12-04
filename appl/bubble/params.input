@@ -1,0 +1,58 @@
+[Grid]
+File = channel_3d.msh
+
+[Problem]
+Name = bubble
+EnableGravity = false
+EnableInertiaTerms = false
+gForce = 100
+BubbleRadius = 30e-6
+VelocityWalls = false
+
+[FreeFlow]
+EnableUnsymmetrizedVelocityGradient = true
+
+[Flux]
+UpwindWeight = 0.5
+
+[Component]
+LiquidDensity = 983.19 # kg/m³
+LiquidDynamicViscosity = 4.656e-4 # Pa/s
+SurfaceTension = 0.0662 # N/m³
+
+[SpatialParams]
+Temperature = 333.15 #K
+
+[Mass.Assembly.NumericDifference]
+PriVarMagnitude = 1e-2
+BaseEpsilon = 0.01
+
+[Momentum.Assembly.NumericDifference]
+PriVarMagnitude = 1e-4 1e-4 1e-4
+BaseEpsilon = 0.01
+
+[LinearSolver]
+MaxIterations = 500
+ResidualReduction = 1e-10
+SymmetrizeDirichlet = true
+DirectSolverForVelocity = false
+GMResRestart = 500
+Type = gmres
+Verbosity = 1
+UseIterativeSolver = true
+
+[LinearSolver.Preconditioner]
+Mode = Triangular
+Iterations = 5
+AmgSmootherIterations = 2
+AmgDefaultAggregationDimension = 3
+AmgMinAggregateSize = 2
+AmgMaxAggregateSize = 2
+AmgAdditive = false
+AmgGamma = 1 # 1: V-cycle 2: W-cycle
+AmgCriterionSymmetric = true
+
+[Newton]
+MinSteps = 1
+EnableAbsoluteResidualCriterion = true
+MaxAbsoluteResidual = 2e-8

@@ -137,7 +137,7 @@ public:
                 p = deltaP_ ;
             } 
             else if (isBubble_(globalPos)) {
-                p = 0.0;
+                p = 0.0; 
             }
             values.axpy(p, scvf.unitOuterNormal());
         }
