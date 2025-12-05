@@ -1,16 +1,18 @@
 // 3D box (100µm)^3 with a spherical bubble in the middle
+// mesh using: gmsh -3 channel_3d.geo -format msh2 -o channel_3d.msh
+
 SetFactory("OpenCASCADE");
 
 // Parameters
 Lx = 100e-6;
 Ly = 100e-6;
-Lz = 100e-6;
+Lz = 200e-6;
 
 R  = 30e-6;
 
 // Mesh sizes
 cl1_  = Lx/20;
-cl2_ = Lx/40;
+cl2_ = Lx/50;
 
 Mesh.CharacteristicLengthMin = cl2_;
 Mesh.CharacteristicLengthMax = cl1_;

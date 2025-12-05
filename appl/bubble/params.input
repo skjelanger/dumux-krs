@@ -7,7 +7,7 @@ EnableGravity = false
 EnableInertiaTerms = false
 gForce = 100
 BubbleRadius = 30e-6
-VelocityWalls = false
+VelocityWalls = true
 
 [FreeFlow]
 EnableUnsymmetrizedVelocityGradient = true
@@ -18,6 +18,7 @@ UpwindWeight = 0.5
 [Component]
 LiquidDensity = 983.19 # kg/m³
 LiquidDynamicViscosity = 4.656e-4 # Pa/s
+BubbleDensity = 1.156 # kg/m³
 SurfaceTension = 0.0662 # N/m³
 
 [SpatialParams]
