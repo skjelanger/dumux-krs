@@ -143,13 +143,12 @@ public:
         const auto& globalPos = scvf.ipGlobal();
 
         if constexpr (ParentType::isMomentumProblem()){
-            // fix the pressure for the momentum problem
+            // fix the pressure for inlet and outlet, set only normal component on bubble so that there is no tangential stress.
             if (isInlet_(globalPos))
                 values = deltaP_;
             else if (isOutlet_(globalPos))
                 values = 0.0;
             else if (isBubble_(globalPos))
-                // SET ONLY THE NORMAL COMPONENT OF THE STRESS SUCH THAT THE TANGENTIAL IS ZERO
             {
                 auto n = scvf.unitOuterNormal();
                 const auto& fluxVarCache = elemFluxVarsCache[scvf];
