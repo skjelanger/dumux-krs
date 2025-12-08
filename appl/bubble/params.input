@@ -1,5 +1,5 @@
 [Grid]
-File = channel_3d.msh
+File = channel_r30_coarse.msh
 
 [Problem]
 Name = bubble
@@ -25,7 +25,7 @@ SurfaceTension = 0.0662 # N/m³
 Temperature = 333.15 #K
 
 [Mass.Assembly.NumericDifference]
-PriVarMagnitude = 1e-2
+PriVarMagnitude = 1e-3
 BaseEpsilon = 0.01
 
 [Momentum.Assembly.NumericDifference]
@@ -36,11 +36,11 @@ BaseEpsilon = 0.01
 MaxIterations = 500
 ResidualReduction = 1e-10
 SymmetrizeDirichlet = true
-DirectSolverForVelocity = false
+DirectSolverForVelocity = true
 GMResRestart = 500
 Type = gmres
 Verbosity = 1
-UseIterativeSolver = true
+UseIterativeSolver = false
 
 [LinearSolver.Preconditioner]
 Mode = Triangular
@@ -56,4 +56,4 @@ AmgCriterionSymmetric = true
 [Newton]
 MinSteps = 1
 EnableAbsoluteResidualCriterion = true
-MaxAbsoluteResidual = 2e-8
+MaxAbsoluteResidual = 1e-8
