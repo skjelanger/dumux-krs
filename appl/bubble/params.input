@@ -1,16 +1,16 @@
 [Grid]
-File = channel_r30_coarse.msh
+File = channel_r20_coarse_long.msh
 
 [Problem]
 Name = bubble
-EnableGravity = false
+EnableGravity = true
 EnableInertiaTerms = false
-gForce = 100
-BubbleRadius = 30e-6
+gForce = 1
+BubbleRadius = 20e-6
 VelocityWalls = true
 
 [FreeFlow]
-EnableUnsymmetrizedVelocityGradient = true
+EnableUnsymmetrizedVelocityGradient = false # False is symmetrized
 
 [Flux]
 UpwindWeight = 0.5
@@ -18,7 +18,7 @@ UpwindWeight = 0.5
 [Component]
 LiquidDensity = 983.19 # kg/m³
 LiquidDynamicViscosity = 4.656e-4 # Pa/s
-BubbleDensity = 1.156 # kg/m³
+GasDensity = 1.156 # kg/m³
 SurfaceTension = 0.0662 # N/m³
 
 [SpatialParams]

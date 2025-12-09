@@ -8,6 +8,7 @@
 #define DUMUX_TEST_FREEFLOW_NAVIERSTOKES_3D_CHANNEL_PROBLEM_HH_KRS
 
 #include <cmath>
+#include <iostream>
 #include <numeric>
 
 #include <dune/common/float_cmp.hh>
@@ -66,7 +67,7 @@ public:
     : ParentType(gridGeometry, couplingManager, ParentType::isMomentumProblem() ? "Momentum" : "Mass")
     {
         liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 983.15);
-        bubbleDensity_ = getParam<Scalar>("Component.BubbleDensity", 1.156);
+        gasDensity_ = getParam<Scalar>("Component.GasDensity", 1.156);
         viscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity", 4.656e-4);
         gForce_ = getParam<Scalar>("Problem.gForce");
         bubbleRadius_ = getParam<Scalar>("Problem.BubbleRadius");
@@ -75,13 +76,13 @@ public:
         for (int i = 0; i < dimWorld; ++i)
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
 
-        deltaP_  = domainSize_[2] * liquidDensity_ * 9.81 * gForce_;
+        deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (-9.81) * gForce_);
         cx = domainSize_[0]*0.5;
         cy = domainSize_[1]*0.5;
         cz = domainSize_[2]*0.5;
 
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
-        wallVelocity_ = -std::abs((1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * 9.81 * (liquidDensity_-bubbleDensity_)/(viscosity_));
+        wallVelocity_ = (1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(viscosity_);
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         std::cout << "Delta P: " << deltaP_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
         std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
@@ -98,8 +99,10 @@ public:
         BoundaryTypes values;
 
         if constexpr (ParentType::isMomentumProblem()) {
-            if (isBottom_(globalPos) || isTop_(globalPos) || isBubble_(globalPos))
-                values.setAllNeumann(); // Neumann for momentum problem on inlet/outlet/bubble
+            if (isWall_(globalPos)|| isTop_(globalPos))
+                values.setAllDirichlet(); // Dirichlet for momentum on walls and top
+            else if (isBottom_(globalPos) || isBubble_(globalPos))
+                values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
             else 
                 values.setAllDirichlet(); // Dirichlet for momentum on walls
         }
@@ -115,10 +118,10 @@ public:
     DirichletValues dirichletAtPos(const GlobalPosition& globalPos) const
     {
         DirichletValues values(0.0);
-
+        
         if constexpr (ParentType::isMomentumProblem()) {
-            if (velocityWalls_ && !isBottom_(globalPos) && !isTop_(globalPos) && !isBubble_(globalPos))
-                values[2] = wallVelocity_; // fixed z-velocity on walls.            
+            if (velocityWalls_ && !isBubble(globalPos))
+                values[2] = wallVelocity_; // fixed z-velocity on walls and top boundary           
         }
         return values;
     }
@@ -141,27 +144,44 @@ public:
     {
         BoundaryFluxes values(0.0);
         const auto& globalPos = scvf.ipGlobal();
+        auto n = scvf.unitOuterNormal();
 
         if constexpr (ParentType::isMomentumProblem()){
             if (isBottom_(globalPos) || isTop_(globalPos))
             {
                 const Scalar pB = isBottom_(globalPos) ? deltaP_ : 0.0;
+                // todo: will adding a pressure gradient (in addition to gravity) impact the bubble velity?.
 
-                auto traction = -pB * scvf.unitOuterNormal();
+                auto n = scvf.unitOuterNormal();
+                const auto& fluxVarCache = elemFluxVarsCache[scvf];
 
-                values[Indices::momentumXBalanceIdx] = traction[0];
-                values[Indices::momentumYBalanceIdx] = traction[1];
-                values[Indices::momentumZBalanceIdx] = traction[2];
+                // interpolate velocity gradient at scvf
+                Tensor gradV(0.0);
+                for (const auto& scv : scvs(fvGeometry))
+                {
+                    const auto& volVars = elemVolVars[scv];
+                    for (int dir = 0; dir < dim; ++dir)
+                        gradV[dir].axpy(volVars.velocity(dir), fluxVarCache.gradN(scv.indexInElement()));
+                }
+
+                Scalar mu = this->effectiveViscosity(element, fvGeometry, scvf);
+                
+                // todo: why does the gradV dissapear?
+                auto symGradV = getTransposed(gradV);
+                auto sigmaN  = pB * n - mu * mv(symGradV, n); // sigma · n
+
+                values[Indices::momentumXBalanceIdx] = sigmaN[0];
+                values[Indices::momentumYBalanceIdx] = sigmaN[1];
+                values[Indices::momentumZBalanceIdx] = sigmaN[2];
+
             }
             else if (isBubble_(globalPos))
             {
-                auto n = scvf.unitOuterNormal();
-                auto sigmaN = bubbleTraction(element, 
-                            fvGeometry, elemVolVars, 
-                                    elemFluxVarsCache, scvf); // vector
+                auto sigmaN = bubbleTraction(element, fvGeometry, 
+                                            elemVolVars, elemFluxVarsCache, scvf);
 
                 // project onto the normal: (n * sigma_n) * n
-                const Scalar normalStress = n * sigmaN;    // scalar
+                auto normalStress = n * sigmaN;    // scalar
                 auto sigma_n_normal = normalStress * n;     // vector
 
                 values[Indices::momentumXBalanceIdx] = sigma_n_normal[0];
@@ -171,10 +191,11 @@ public:
         }
         else { 
             if (isBottom_(globalPos) || isTop_(globalPos))
-                values[Indices::conti0EqIdx] = this->faceVelocity(element, fvGeometry, scvf) 
-                    * liquidDensity_ * scvf.unitOuterNormal(); // do nothing for inlet/outlet mass flux (this is done by coupling with the velocity).
+                // do nothing for inlet/outlet mass flux (this is done by coupling with the velocity).
+                values[Indices::conti0EqIdx] = this->faceVelocity(element, fvGeometry, scvf) * liquidDensity_ * n; 
             else
-                 values[Indices::conti0EqIdx] = 0.0; // set mass flux to zero on bubble and walls.
+                // set mass flux to zero on bubble and walls.
+                 values[Indices::conti0EqIdx] = 0.0; 
         }
         return values;
     }
@@ -202,7 +223,7 @@ public:
         Scalar p  = this->pressure(element, fvGeometry, scvf);
 
         auto symGradV = gradV + getTransposed(gradV);
-        auto sigmaN  = -p * n + mu * mv(symGradV, n); // sigma · n
+        auto sigmaN  = p * n - mu * mv(symGradV, n); // sigma · n
 
         return sigmaN;
     }
@@ -227,8 +248,9 @@ public:
     { return wallVelocity_; }
 
     Scalar liquidDensity() const { return liquidDensity_; }
+    Scalar gasDensity() const { return gasDensity_; }
     Scalar bubbleRadius() const { return bubbleRadius_; }
-    Scalar gravityAcceleration() const { return 9.81 * gForce_; }
+    Scalar gravityAcceleration() const { return -9.81 * gForce_; }
     Scalar domainLengthZ() const { return domainSize_[2]; }
 
     // public wrappers
@@ -248,18 +270,27 @@ private:
     bool isTop_(const GlobalPosition& globalPos) const
     { return globalPos[2] > this->gridGeometry().bBoxMax()[2] - eps_; }
 
+    bool isWall_(const GlobalPosition& globalPos) const
+    { 
+        bool xwall = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_ || 
+                     globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
+        bool ywall = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_ || 
+                     globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
+        return xwall || ywall ; 
+    }
+
     bool isBubble_(const GlobalPosition& globalPos) const
     {
         return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
                         (globalPos[1]-cy)*(globalPos[1]-cy) +
-                        (globalPos[2]-cz)*(globalPos[2]-cz)) < bubbleRadius_ + eps_;
+                        (globalPos[2]-cz)*(globalPos[2]-cz)) < 1.3*bubbleRadius_ + eps_;
     }
 
-    static constexpr Scalar eps_ = 1e-12;
+    static constexpr Scalar eps_ = 1e-09;
     Scalar liquidDensity_, viscosity_, surfaceTension_;
     Scalar gForce_, deltaP_;
     Scalar cx, cy, cz;
-    Scalar bubblePressure_, bubbleRadius_, bubbleDensity_;
+    Scalar bubblePressure_, bubbleRadius_, gasDensity_;
     Scalar wallVelocity_;
     bool velocityWalls_;
     std::array<Scalar, dimWorld> domainSize_;

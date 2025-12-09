@@ -6,17 +6,17 @@ SetFactory("OpenCASCADE");
 // Parameters
 Lx = 100e-6;
 Ly = 100e-6;
-Lz = 120e-6;
+Lz = 200e-6;
 
-R  = 40e-6;
+R  = 20e-6;
 
 // Mesh sizes
 // coarse, 20/30
-// normal, 40/60
-// fine,   60/80
+// normal, 30/45
+// fine, 40/60
 
-cl1_  = Lx/60;
-cl2_ = Lx/80;
+cl1_  = Lx/20;
+cl2_ = Lx/30;
 
 Mesh.CharacteristicLengthMin = cl2_;
 Mesh.CharacteristicLengthMax = cl1_;

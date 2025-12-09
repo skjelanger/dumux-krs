@@ -62,6 +62,86 @@ auto dirichletDofs(std::shared_ptr<MomGG> momentumGridGeometry,
     return dirichletDofs;
 }
 
+template<class MomentumGridGeometry,
+         class MomentumGridVariables,
+         class MomentumProblem,
+         class MomentumSolutionVector>
+double
+computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
+              const std::shared_ptr<MomentumGridVariables>& gv,
+              const std::shared_ptr<MomentumProblem>& problem,
+              const MomentumSolutionVector& xMomentum)
+{
+    using Scalar = double;
+    using VelocityVector = Dune::FieldVector<
+        Scalar,
+        MomentumGridGeometry::GridView::dimensionworld
+    >;
+
+    VelocityVector traction(0.0); // accumulate full vector traction
+
+    auto fvGeometry      = localView(*gg);
+    auto volVarsLV       = localView(gv->curGridVolVars());
+    auto fluxVarsCacheLV = localView(gv->gridFluxVarsCache());
+
+    // -----------------------------
+    // integrate traction over bubble
+    // -----------------------------
+    for (const auto& element : elements(gg->gridView()))
+    {
+        fvGeometry.bind(element);
+        volVarsLV.bind(element, fvGeometry, xMomentum);
+        fluxVarsCacheLV.bind(element, fvGeometry, volVarsLV);
+
+        for (const auto& scvf : scvfs(fvGeometry))
+        {
+            if (!scvf.boundary())
+                continue;
+
+            const auto& xFace = scvf.ipGlobal();
+            if (!problem->isBubble(xFace))
+                continue;
+
+            auto sigmaN = problem->bubbleTraction(
+                element, fvGeometry, volVarsLV, fluxVarsCacheLV, scvf
+            );
+
+            const Scalar A = scvf.area();
+            traction.axpy(A, sigmaN);  // traction += A * sigmaN
+        }
+    }
+
+    // -----------------------------
+    // buoyancy, drag, drag coeff
+    // -----------------------------
+    const Scalar vb = problem->wallVelocity();
+    const Scalar rb = problem->bubbleRadius();
+    const Scalar rhoL = problem->liquidDensity();
+    const Scalar rhoG = problem->gasDensity();
+    const Scalar deltaRho = std::abs(rhoL - rhoG);
+    const Scalar g = problem->gravityAcceleration();
+    const Scalar V = (4.0/3.0) * M_PI * rb*rb*rb;
+
+    const Scalar buoyancyForce = -deltaRho * V * g;
+    const Scalar dragForce = traction[2] - buoyancyForce; // z-component
+    const Scalar dragCoeff = dragForce / vb;
+
+    std::cout << "\n" << "Traction X " << traction[0]
+              << ", Y " << traction[1]
+              << ", Z " << traction[2] << "\n"
+              << "Buoyancy: "     << buoyancyForce
+              << ", Drag: "         << dragForce
+              << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
+              << "DragCoeff: "    << dragCoeff     << "\n";
+
+    // new wall velocity such that drag + buoyancy ≈ 0
+    const Scalar wallVelocity = -buoyancyForce / dragCoeff;
+    std::cout << "Wall velocity: " << wallVelocity << "\n";
+
+    return wallVelocity;
+}
+
+
 int main(int argc, char** argv)
 {
     using namespace Dumux;
@@ -152,6 +232,9 @@ int main(int argc, char** argv)
     vtkWriter.write(0.0);
 
     // the linearize and solve
+    std::cout << "\n===== FIRST ITERATION =====\n"; 
+    auto const wallVelocity1 = momentumProblem->wallVelocity();
+
     if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
     {
         using Matrix = typename Assembler::JacobianMatrix;
@@ -178,63 +261,16 @@ int main(int argc, char** argv)
     // update coupling manager for output
     couplingManager->updateSolution(x);
 
-    // calculate drag force
-    using Scalar = GetPropType<MomentumTypeTag, Properties::Scalar>;
-    using VelocityVector = Dune::FieldVector<Scalar, MomentumGridGeometry::GridView::dimensionworld>;
-    VelocityVector Fdrag(0.0);
+    // calculate drag force again and set new wall velocity
+    auto wallVelocity2 = computeForces(momentumGridGeometry,
+                  momentumGridVariables,
+                  momentumProblem,
+                  x[momentumIdx]);
 
-    auto fvGeometry = localView(*momentumGridGeometry);
-    auto volVarsLV = localView(momentumGridVariables->curGridVolVars());
-    auto fluxVarsCacheLV = localView(momentumGridVariables->gridFluxVarsCache());
-
-    for (const auto& element : elements(momentumGridGeometry->gridView()))
-    {
-        fvGeometry.bind(element);
-        volVarsLV.bind(element, fvGeometry, x[momentumIdx]);   
-        fluxVarsCacheLV.bind(element, fvGeometry, volVarsLV);
-
-        for (const auto& scvf : scvfs(fvGeometry))
-        {
-            if (!scvf.boundary())
-                continue;
-
-            const auto& xFace = scvf.ipGlobal();
-            if (!momentumProblem->isBubble(xFace))
-                continue;
-
-            // traction from fluid on bubble (sigma·n)
-            auto traction = momentumProblem->bubbleTraction(element, fvGeometry,
-                                                            volVarsLV, fluxVarsCacheLV, scvf);
-            // face area
-            const auto A = scvf.area();
-
-            // accumulate: F += traction * dS
-            Fdrag.axpy(A, traction);
-        }
-    }
-
-    std::cout << "Drag force on bubble: "
-            << "Fx = " << Fdrag[0]
-            << ", Fy = " << Fdrag[1]
-            << ", Fz = " << Fdrag[2]
-            << std::endl;
-
-    // calculate the actual wall velocity based on the drag, 
-    Scalar vb  = momentumProblem->wallVelocity();
-    Scalar rb  = momentumProblem->bubbleRadius();
-    Scalar rho = momentumProblem->liquidDensity();
-    Scalar g   = momentumProblem->gravityAcceleration();
-    Scalar V = (4.0/3.0) * M_PI * rb*rb*rb;
-
-    Scalar dragCoeff = Fdrag[2] / vb;
-    Scalar buoyancy = rho * V * g;
-
-    Scalar newWallVelocity_ = -buoyancy / dragCoeff;
-    std::cout << "\n" << "Bubble radius: " << rb << "\n";
-    std::cout << "Old wall velocity: " << vb << ", new wall velocity: " << newWallVelocity_ << '\n';
-    momentumProblem->setWallVelocity(newWallVelocity_);
+    momentumProblem->setWallVelocity(wallVelocity2);
 
     // Solve system again but with new velocity,
+    std::cout << "\n===== SECOND ITERATION =====\n"; 
     if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
     {
         using Matrix = typename Assembler::JacobianMatrix;
@@ -255,59 +291,54 @@ int main(int argc, char** argv)
         nonLinearSolver.solve(x);
     }
 
+    vtkWriter.write(2.0);
 
-    // calculate volumetric flux at inlet and outlet of the domain
-    Scalar Qin  = 0.0;
-    Scalar Qout = 0.0;
+    // calculate drag force again and set new wall velocity
+    auto wallVelocity3 = computeForces(momentumGridGeometry,
+                  momentumGridVariables,
+                  momentumProblem,
+                  x[momentumIdx]);
 
-    for (const auto& element : elements(momentumGridGeometry->gridView()))
+    momentumProblem->setWallVelocity(wallVelocity3);
+
+    // Solve system again but with new velocity,
+    std::cout << "\n===== THIRD ITERATION =====\n"; 
+    if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
     {
-        fvGeometry.bind(element);
-        volVarsLV.bind(element, fvGeometry, x[momentumIdx]);
-
-        for (const auto& scvf : scvfs(fvGeometry))
-        {
-            if (!scvf.boundary())
-                continue;
-
-            const auto& xFace = scvf.ipGlobal();
-
-            const bool onBottom = momentumProblem->isBottom(xFace);
-            const bool onTop    = momentumProblem->isTop(xFace);
-            if (!onBottom && !onTop)
-                continue;
-
-            // get inside SCV and its volume variables
-            const auto& scv = fvGeometry.scv(scvf.insideScvIdx());
-            const auto& vv  = volVarsLV[scv];
-
-            // velocity at SCV center (CVFE) as approximation for face velocity
-            VelocityVector u(0.0);
-            for (int d = 0; d < int(VelocityVector::dimension); ++d)
-                u[d] = vv.velocity(d);
-
-            const Scalar un = u * scvf.unitOuterNormal(); // normal velocity
-            const Scalar A  = scvf.area();
-            const Scalar dQ = un * A; // volumetric flux
-
-            if (onTop)
-                Qout += dQ;
-            else if (onBottom)
-                Qin += dQ;
-        }
+        using Matrix = typename Assembler::JacobianMatrix;
+        using Vector = typename Assembler::ResidualType;
+        using LinearSolver = StokesSolver<Matrix, Vector, MomentumGridGeometry, MassGridGeometry>;
+        auto dDofs = dirichletDofs<Vector>(momentumGridGeometry, massGridGeometry, momentumProblem, momentumIdx, massIdx);
+        auto linearSolver = std::make_shared<LinearSolver>(momentumGridGeometry, massGridGeometry, dDofs);
+        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
+        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
+        nonLinearSolver.solve(x);
+    }
+    else
+    {
+        using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
+        auto linearSolver = std::make_shared<LinearSolver>();
+        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
+        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
+        nonLinearSolver.solve(x);
     }
 
-    std::cout << "\n" << "Volumetric fluxes:\n"
-              << "  Qin  (bottom) = " << Qin  << " [m^3/s]\n"
-              << "  Qout (top)    = " << Qout << " [m^3/s]\n";
+    vtkWriter.write(3.0);
 
-    // === compute buoyancy-driven throat conductance g_ij ===
-    const Scalar L    = momentumProblem->domainLengthZ();
-    const Scalar gij = Qout / (L * g * rho);
+    // calculate drag force again to see that it cancels
+    auto wallVelocity4 = computeForces(momentumGridGeometry,
+                  momentumGridVariables,
+                  momentumProblem,
+                  x[momentumIdx]);
 
-    std::cout << "Buoyancy-driven throat conductance g_ij = "
-              << gij << std::endl;
+    std::cout << "\n===== SUMMARY =====" << "\n"
+            << "Initial velocity: " << wallVelocity1 
+            << ", first velocity: " << wallVelocity2 
+            << ", second velocity: " << wallVelocity3
+            << ", final velocity: " << wallVelocity4 <<  ".\n";
 
+    // todo: calculate stokes / Hadmaard-Rybczynski velocities and compare.
+    
     timer.stop();
     const auto& comm = leafGridView.comm();
     std::cout << "Simulation took " << timer.elapsed() << " seconds on "
