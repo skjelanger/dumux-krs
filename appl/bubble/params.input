@@ -8,6 +8,7 @@ EnableInertiaTerms = false
 gForce = 1
 BubbleRadius = 20e-6
 VelocityWalls = true
+ForceTolerance = 0.1
 
 [FreeFlow]
 EnableUnsymmetrizedVelocityGradient = false # False is symmetrized

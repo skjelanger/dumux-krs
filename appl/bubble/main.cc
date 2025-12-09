@@ -66,7 +66,7 @@ template<class MomentumGridGeometry,
          class MomentumGridVariables,
          class MomentumProblem,
          class MomentumSolutionVector>
-double
+std::tuple<double, double, double> // wallVelocity, dragForce, buoyancyForce
 computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               const std::shared_ptr<MomentumGridVariables>& gv,
               const std::shared_ptr<MomentumProblem>& problem,
@@ -138,7 +138,7 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
     const Scalar wallVelocity = -buoyancyForce / dragCoeff;
     std::cout << "Wall velocity: " << wallVelocity << "\n";
 
-    return wallVelocity;
+    return {wallVelocity, dragForce, buoyancyForce};
 }
 
 
@@ -229,113 +229,84 @@ int main(int argc, char** argv)
     VtkOutputModule vtkWriter(*massGridVariables, x[massIdx], massProblem->name(), "", mode);
     IOFields::initOutputModule(vtkWriter); // Add model specific output fields
     vtkWriter.addVelocityOutput(std::make_shared<NavierStokesVelocityOutput<MassGridVariables>>());
+
+    auto solveSystem = [&](double timeTag)
+    {
+        if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
+        {
+            using Matrix = typename Assembler::JacobianMatrix;
+            using Vector = typename Assembler::ResidualType;
+            using LinearSolver = StokesSolver<Matrix, Vector, MomentumGridGeometry, MassGridGeometry>;
+            auto dDofs = dirichletDofs<Vector>(momentumGridGeometry, massGridGeometry, momentumProblem, momentumIdx, massIdx);
+            auto linearSolver = std::make_shared<LinearSolver>(momentumGridGeometry, massGridGeometry, dDofs);
+            using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
+            NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
+            nonLinearSolver.solve(x);
+        }
+        else
+        {
+            using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
+            auto linearSolver = std::make_shared<LinearSolver>();
+            using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
+            NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
+            nonLinearSolver.solve(x);
+        }
+
+        vtkWriter.write(timeTag);
+        couplingManager->updateSolution(x);
+    };
+
+    // write initial field (u=0 etc.)
     vtkWriter.write(0.0);
 
-    // the linearize and solve
-    std::cout << "\n===== FIRST ITERATION =====\n"; 
-    auto const wallVelocity1 = momentumProblem->wallVelocity();
+    std::cout << "\n===== ITERATIVE COUPLING START =====\n";
+    double wallVelocity = momentumProblem->wallVelocity();
+    std::cout << "Initial wall velocity: " << wallVelocity << "\n";
 
-    if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
+    const int maxIter = 10;
+    const double forceTolerance = getParam<double>("Problem.ForceTolerance", 0.1);
+    const double tiny = 1e-12;
+
+    for (int it = 0; it < maxIter; ++it)
     {
-        using Matrix = typename Assembler::JacobianMatrix;
-        using Vector = typename Assembler::ResidualType;
-        using LinearSolver = StokesSolver<Matrix, Vector, MomentumGridGeometry, MassGridGeometry>;
-        auto dDofs = dirichletDofs<Vector>(momentumGridGeometry, massGridGeometry, momentumProblem, momentumIdx, massIdx);
-        auto linearSolver = std::make_shared<LinearSolver>(momentumGridGeometry, massGridGeometry, dDofs);
-        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-        nonLinearSolver.solve(x);
-    }
-    else
-    {
-        using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
-        auto linearSolver = std::make_shared<LinearSolver>();
-        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-        nonLinearSolver.solve(x);
-    }
+        std::cout << "\n===== ITERATION " << (it+1) << " =====\n";
 
-    // write vtk output
-    vtkWriter.write(1.0);
+        // 1) solve with current wall velocity
+        solveSystem(/*timeTag=*/it+1);
 
-    // update coupling manager for output
-    couplingManager->updateSolution(x);
+        // 2) compute forces and propose new wall velocity
+        auto [newWallVelocity, drag, buoyancy] =
+            computeForces(momentumGridGeometry,
+                        momentumGridVariables,
+                        momentumProblem,
+                        x[momentumIdx]);
 
-    // calculate drag force again and set new wall velocity
-    auto wallVelocity2 = computeForces(momentumGridGeometry,
-                  momentumGridVariables,
-                  momentumProblem,
-                  x[momentumIdx]);
+        double ratio = std::abs(drag) / std::max(std::abs(buoyancy), tiny);
 
-    momentumProblem->setWallVelocity(wallVelocity2);
+        std::cout << "|Drag| / |Buoyancy| = " << ratio << "\n";
 
-    // Solve system again but with new velocity,
-    std::cout << "\n===== SECOND ITERATION =====\n"; 
-    if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
-    {
-        using Matrix = typename Assembler::JacobianMatrix;
-        using Vector = typename Assembler::ResidualType;
-        using LinearSolver = StokesSolver<Matrix, Vector, MomentumGridGeometry, MassGridGeometry>;
-        auto dDofs = dirichletDofs<Vector>(momentumGridGeometry, massGridGeometry, momentumProblem, momentumIdx, massIdx);
-        auto linearSolver = std::make_shared<LinearSolver>(momentumGridGeometry, massGridGeometry, dDofs);
-        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-        nonLinearSolver.solve(x);
-    }
-    else
-    {
-        using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
-        auto linearSolver = std::make_shared<LinearSolver>();
-        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-        nonLinearSolver.solve(x);
+        // 3) check stopping criterion: within factor 1.1
+        if (std::abs(ratio - 1.0) <= forceTolerance)        
+        {
+            std::cout << "\n" << "Converged, drag and buoyancy within factor " << forceTolerance << ".\n" 
+                      << "Final wall velocity: " << newWallVelocity << ".\n";
+            wallVelocity = newWallVelocity;
+            break;
+        }
+        else {
+            std::cout << "\n" << "Going to next iteration.\n" 
+                      << "Updating wall velocity from " << wallVelocity
+                      << " to " << newWallVelocity << "\n";
+        }
+
+        // 4) update wall velocity and repeat
+        std::cout 
+        wallVelocity = newWallVelocity;
+        momentumProblem->setWallVelocity(wallVelocity);
     }
 
-    vtkWriter.write(2.0);
-
-    // calculate drag force again and set new wall velocity
-    auto wallVelocity3 = computeForces(momentumGridGeometry,
-                  momentumGridVariables,
-                  momentumProblem,
-                  x[momentumIdx]);
-
-    momentumProblem->setWallVelocity(wallVelocity3);
-
-    // Solve system again but with new velocity,
-    std::cout << "\n===== THIRD ITERATION =====\n"; 
-    if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
-    {
-        using Matrix = typename Assembler::JacobianMatrix;
-        using Vector = typename Assembler::ResidualType;
-        using LinearSolver = StokesSolver<Matrix, Vector, MomentumGridGeometry, MassGridGeometry>;
-        auto dDofs = dirichletDofs<Vector>(momentumGridGeometry, massGridGeometry, momentumProblem, momentumIdx, massIdx);
-        auto linearSolver = std::make_shared<LinearSolver>(momentumGridGeometry, massGridGeometry, dDofs);
-        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-        nonLinearSolver.solve(x);
-    }
-    else
-    {
-        using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
-        auto linearSolver = std::make_shared<LinearSolver>();
-        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-        nonLinearSolver.solve(x);
-    }
-
-    vtkWriter.write(3.0);
-
-    // calculate drag force again to see that it cancels
-    auto wallVelocity4 = computeForces(momentumGridGeometry,
-                  momentumGridVariables,
-                  momentumProblem,
-                  x[momentumIdx]);
-
-    std::cout << "\n===== SUMMARY =====" << "\n"
-            << "Initial velocity: " << wallVelocity1 
-            << ", first velocity: " << wallVelocity2 
-            << ", second velocity: " << wallVelocity3
-            << ", final velocity: " << wallVelocity4 <<  ".\n";
+    std::cout << "\n===== SUMMARY =====\n"
+            << "Final wall velocity used: " << wallVelocity << "\n";
 
     // todo: calculate stokes / Hadmaard-Rybczynski velocities and compare.
     
