@@ -111,9 +111,6 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
         }
     }
 
-    // -----------------------------
-    // buoyancy, drag, drag coeff
-    // -----------------------------
     const Scalar vb = problem->wallVelocity();
     const Scalar rb = problem->bubbleRadius();
     const Scalar rhoL = problem->liquidDensity();
@@ -263,7 +260,7 @@ int main(int argc, char** argv)
     double wallVelocity = momentumProblem->wallVelocity();
     std::cout << "Initial wall velocity: " << wallVelocity << "\n";
 
-    const int maxIter = 10;
+    const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 1);
     const double forceTolerance = getParam<double>("Problem.ForceTolerance", 0.1);
     const double tiny = 1e-12;
 
@@ -300,7 +297,6 @@ int main(int argc, char** argv)
         }
 
         // 4) update wall velocity and repeat
-        std::cout 
         wallVelocity = newWallVelocity;
         momentumProblem->setWallVelocity(wallVelocity);
     }
