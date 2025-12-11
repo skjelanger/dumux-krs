@@ -267,7 +267,7 @@ int main(int argc, char** argv)
     double prevWallVelocity = wallVelocity;
 
     // solver settings
-    const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 1);
+    const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 10);
     const double forceTolerance = getParam<double>("Problem.ForceTolerance", 0.1);
     int iterations = 0;
     double ratio = 100.0;
@@ -301,6 +301,9 @@ int main(int argc, char** argv)
             buoyancyFinal = buoyancy;
             dragFinal = drag;
             break;
+        }
+        else {
+            std::cout << "Not yet converged.\n";
         }
 
         // 4) update wall velocity
