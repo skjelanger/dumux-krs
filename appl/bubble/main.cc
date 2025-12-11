@@ -66,7 +66,7 @@ template<class MomentumGridGeometry,
          class MomentumGridVariables,
          class MomentumProblem,
          class MomentumSolutionVector>
-std::tuple<double, double, double> // wallVelocity, dragForce, buoyancyForce
+std::tuple<double, double, double> // tractionZ, dragForce, buoyancyForce
 computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               const std::shared_ptr<MomentumGridVariables>& gv,
               const std::shared_ptr<MomentumProblem>& problem,
@@ -78,15 +78,12 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
         MomentumGridGeometry::GridView::dimensionworld
     >;
 
-    VelocityVector traction(0.0); // accumulate full vector traction
+    VelocityVector traction(0.0);
 
     auto fvGeometry      = localView(*gg);
     auto volVarsLV       = localView(gv->curGridVolVars());
     auto fluxVarsCacheLV = localView(gv->gridFluxVarsCache());
 
-    // -----------------------------
-    // integrate traction over bubble
-    // -----------------------------
     for (const auto& element : elements(gg->gridView()))
     {
         fvGeometry.bind(element);
@@ -107,35 +104,29 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
             );
 
             const Scalar A = scvf.area();
-            traction.axpy(A, sigmaN);  // traction += A * sigmaN
+            traction.axpy(A, sigmaN);
         }
     }
 
-    const Scalar vb = problem->wallVelocity();
-    const Scalar rb = problem->bubbleRadius();
+    // If you still want buoyancy etc (even if only for logging):
+    const Scalar rb  = problem->bubbleRadius();
     const Scalar rhoL = problem->liquidDensity();
     const Scalar rhoG = problem->gasDensity();
     const Scalar deltaRho = std::abs(rhoL - rhoG);
-    const Scalar g = problem->gravityAcceleration();
-    const Scalar V = (4.0/3.0) * M_PI * rb*rb*rb;
+    const Scalar g   = problem->gravityAcceleration();
+    const Scalar V   = (4.0/3.0) * M_PI * rb*rb*rb;
 
-    const Scalar buoyancyForce = -deltaRho * V * g;
-    const Scalar dragForce = traction[2] - buoyancyForce; // z-component
-    const Scalar dragCoeff = dragForce / vb;
+    const Scalar buoyancyForce = -deltaRho * V * g; // constant in u
+    const Scalar dragForce     = traction[2] - buoyancyForce;
 
-    std::cout << "\n" << "Traction X " << traction[0]
+    std::cout << "\nTraction X " << traction[0]
               << ", Y " << traction[1]
               << ", Z " << traction[2] << "\n"
               << "Buoyancy: "     << buoyancyForce
-              << ", Drag: "         << dragForce
-              << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
-              << "DragCoeff: "    << dragCoeff     << "\n";
+              << ", Drag: "       << dragForce
+              << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n";
 
-    // new wall velocity such that drag + buoyancy ≈ 0
-    const Scalar wallVelocity = -buoyancyForce / dragCoeff;
-    std::cout << "Wall velocity: " << wallVelocity << "\n";
-
-    return {wallVelocity, dragForce, buoyancyForce};
+    return {traction[2], dragForce, buoyancyForce};
 }
 
 
@@ -257,52 +248,104 @@ int main(int argc, char** argv)
     vtkWriter.write(0.0);
 
     std::cout << "\n===== ITERATIVE COUPLING START =====\n";
-    double wallVelocity = momentumProblem->wallVelocity();
-    std::cout << "Initial wall velocity: " << wallVelocity << "\n";
 
+    // problem settings
+    const auto bubbleRadius = getParam<double>("Problem.BubbleRadius");
+    double wallVelocity = momentumProblem->wallVelocity();
+    const auto hadamardVelocity = momentumProblem->hadamardVelocity();
+    auto stokesVelocity = 0.0;
+    double viscosity = getParam<double>("Component.LiquidDynamicViscosity");
+    int gForce = getParam<double>("Problem.gForce");
+    std::cout << "Initial wall velocity (Hadamard-Rybczynski): " << wallVelocity << "\n";
+
+    // initializing values
+    double buoyancyFinal = 0.0;
+    double dragFinal = 0.0;
+    double prevTraction  = 0.0;
+    double dragCoeff = 0.0;
+    double newWallVelocity = wallVelocity;
+    double prevWallVelocity = wallVelocity;
+
+    // solver settings
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 1);
     const double forceTolerance = getParam<double>("Problem.ForceTolerance", 0.1);
-    const double tiny = 1e-12;
+    int iterations = 0;
+    double ratio = 100.0;
 
     for (int it = 0; it < maxIter; ++it)
     {
         std::cout << "\n===== ITERATION " << (it+1) << " =====\n";
-
+        iterations += 1;
         // 1) solve with current wall velocity
         solveSystem(/*timeTag=*/it+1);
 
         // 2) compute forces and propose new wall velocity
-        auto [newWallVelocity, drag, buoyancy] =
+        auto [traction, drag, buoyancy] =
             computeForces(momentumGridGeometry,
                         momentumGridVariables,
                         momentumProblem,
                         x[momentumIdx]);
 
-        double ratio = std::abs(drag) / std::max(std::abs(buoyancy), tiny);
-
-        std::cout << "|Drag| / |Buoyancy| = " << ratio << "\n";
+        std::cout << "tractionZ = " << traction << "\n";
+        std::cout << "buoyancy = " << buoyancy << "\n";
+        std::cout << "drag = " << drag << "\n";
 
         // 3) check stopping criterion: within factor 1.1
+        ratio = std::abs(drag) / std::max(std::abs(buoyancy), 1e-12);
+        std::cout << "Drag / Buoyancy = " << ratio << "\n";
+
         if (std::abs(ratio - 1.0) <= forceTolerance)        
         {
             std::cout << "\n" << "Converged, drag and buoyancy within factor " << forceTolerance << ".\n" 
-                      << "Final wall velocity: " << newWallVelocity << ".\n";
-            wallVelocity = newWallVelocity;
+                      << "Final wall velocity: " << wallVelocity << ".\n";
+            buoyancyFinal = buoyancy;
+            dragFinal = drag;
             break;
         }
-        else {
-            std::cout << "\n" << "Going to next iteration.\n" 
-                      << "Updating wall velocity from " << wallVelocity
-                      << " to " << newWallVelocity << "\n";
+
+        // 4) update wall velocity
+        if (it > 0)
+        {
+            // Secant slope approximation f'(v)
+            double denom = (wallVelocity - prevWallVelocity);
+            double tractionDerivative  = (traction - prevTraction) / (std::abs(denom) > 1e-12 ? denom : 1e-12);
+
+            if (std::abs(tractionDerivative) > 1e-12)
+            {
+                newWallVelocity = wallVelocity - traction/tractionDerivative;
+                std::cout << "Newton-like update: v -> " << newWallVelocity << "\n";
+            }
+            else
+            {
+                // Very small slope -> fall back to conservative update
+                dragCoeff = drag / wallVelocity;
+                newWallVelocity = -buoyancy / dragCoeff;
+                std::cout << "df/dv ~ 0, Old style update: " << newWallVelocity << ".\n";
+            }
+        }
+        else if (it == 0) {
+            dragCoeff = drag / wallVelocity;
+            newWallVelocity = -buoyancy / dragCoeff;
+            std::cout << "First iteration, old style update: " << newWallVelocity << ".\n";        
         }
 
-        // 4) update wall velocity and repeat
+        std::cout << "\nUpdating wall velocity to " << newWallVelocity << "\n";
+        prevWallVelocity = wallVelocity;
         wallVelocity = newWallVelocity;
+        prevTraction = traction;
+        buoyancyFinal = buoyancy;
+        dragFinal = drag;
+
+        stokesVelocity = traction / (6*M_PI * viscosity * bubbleRadius);
         momentumProblem->setWallVelocity(wallVelocity);
     }
 
     std::cout << "\n===== SUMMARY =====\n"
-            << "Final wall velocity used: " << wallVelocity << "\n";
+            << "Bubble radius : " << bubbleRadius << ", " << gForce << "G. Solved in " << iterations << " iterations.\n"
+            << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
+            << "Drag / Buoyancy ratio = " << ratio << "\n"
+            << "Hadamard velocity: " << hadamardVelocity << ", Stokes velocity: " << stokesVelocity << "\n"
+            << "Final wall velocity used: " << wallVelocity << "\n\n";
 
     // todo: calculate stokes / Hadmaard-Rybczynski velocities and compare.
     

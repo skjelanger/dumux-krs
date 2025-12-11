@@ -82,7 +82,8 @@ public:
         cz = domainSize_[2]*0.5;
 
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
-        wallVelocity_ = (1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(viscosity_);
+        hadamardVelocity_ = (1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(viscosity_);
+        wallVelocity_ = hadamardVelocity_;
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         std::cout << "Delta P: " << deltaP_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
         std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
@@ -247,6 +248,9 @@ public:
     Scalar wallVelocity() const
     { return wallVelocity_; }
 
+    Scalar hadamardVelocity() const
+    { return hadamardVelocity_; }
+
     Scalar liquidDensity() const { return liquidDensity_; }
     Scalar gasDensity() const { return gasDensity_; }
     Scalar bubbleRadius() const { return bubbleRadius_; }
@@ -291,7 +295,7 @@ private:
     Scalar gForce_, deltaP_;
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
-    Scalar wallVelocity_;
+    Scalar wallVelocity_, hadamardVelocity_ ;
     bool velocityWalls_;
     std::array<Scalar, dimWorld> domainSize_;
 };

@@ -1,15 +1,15 @@
 [Grid]
-File = channel_r40_coarse.msh
+File = channel_r10_coarse.msh
 
 [Problem]
 Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
-gForce = 1
-BubbleRadius = 40e-6
-VelocityWalls = false
-ForceTolerance = 0.01
-MaxBalancingIterations = 1
+gForce = 10
+BubbleRadius = 10e-6
+VelocityWalls = true
+ForceTolerance = 0.001
+MaxBalancingIterations = 10
 
 [FreeFlow]
 EnableUnsymmetrizedVelocityGradient = false # False is symmetrized
