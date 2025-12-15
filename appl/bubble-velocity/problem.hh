@@ -27,13 +27,10 @@
 namespace Dumux {
 
 /*!
- * \brief Test problem for the (Navier-) Stokes model in a 3D channel
+ * \brief Stokes flow in a 3D flow channel around a spherical obstacle.
  *
  * Benchmark case from
- *   Turek, Schaefer et a (1996) Benchmark computations of laminar flow around cylinder.
- *   Flow Simulation with High-Performance Computers II,
- *   Notes on Numerical Fluid Mechanics 52, 547-566, Vieweg 1996
- *   https://doi.org/10.1007/978-3-322-89849-4_39
+ *   Stokes solver for determining the rising velocity of a bubble in square flow channel.
  */
 template <class TypeTag, class BaseProblem>
 class DFGChannelTestProblem : public BaseProblem
