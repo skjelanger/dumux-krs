@@ -3,12 +3,12 @@
 
 SetFactory("OpenCASCADE");
 
-// Parameters
-Lx = 50e-6;
-Ly = 50e-6;
+// Parameters smallchannel= 50, normal =100
+Lx = 100e-6;
+Ly = 100e-6;
 Lz = 200e-6;
 
-R  = 3e-6;
+R  = 49.9e-6;
 
 // Mesh sizes
 // coarse, 20/30

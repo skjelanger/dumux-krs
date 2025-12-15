@@ -1,12 +1,12 @@
 [Grid]
-File = smallchannel_7r5_coarse.msh
+File = channel_r35_coarse.msh
 
 [Problem]
 Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
 gForce = 1
-BubbleRadius = 7.5e-6
+BubbleRadius = 35e-6
 VelocityWalls = true
 ForceTolerance = 0.001
 MaxBalancingIterations = 10
