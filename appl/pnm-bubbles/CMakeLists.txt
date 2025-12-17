@@ -3,6 +3,6 @@
 
 add_input_file_links()
 
-dumux_add_test(NAME test_pnm_2p
+dumux_add_test(NAME test_pnm_bubbles
                SOURCES main.cc
                COMPILE_DEFINITIONS ISOTHERMAL=1)

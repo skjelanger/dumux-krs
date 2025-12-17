@@ -156,7 +156,7 @@ int main(int argc, char** argv)
     IOFields::initOutputModule(vtkWriter); //! Add model specific output fields
 
     // assemble graviy vector and add it to the vtk
-    using GravityVector = Dune::FieldVector<double, GridView::dimensionworld>;
+    using GravityVector  = Dune::FieldVector<Scalar, GridView::dimensionworld>;
     std::vector<GravityVector> gravityField(gridGeometry->numDofs(), GravityVector(0.0));
     vtkWriter.addField(gravityField, "GravityField");
 
@@ -165,26 +165,6 @@ int main(int argc, char** argv)
         const auto& xg = v.geometry().center();
         gravityField[dof] = problem->spatialParams().gravity(xg);
     }
-
-    // convenience references
-    const auto& gg      = *gridGeometry;
-    const auto& bt      = problem->bestThroatOfPore();
-    const auto& balign  = problem->bestAlignOfPore();
-    const auto  numDofs = gg.numDofs();
-
-    // 1) scalar field: best alignment value per pore
-    std::vector<double> bestAlignField(numDofs, -1.0);
-    for (std::size_t i = 0; i < numDofs; ++i)
-        bestAlignField[i] = balign[i];
-
-    vtkWriter.addField(bestAlignField, "BestAlign");
-
-    // 2) scalar field: preferred throat index per pore (as double for coloring)
-    std::vector<double> bestThroatIdxField(numDofs, -1.0);
-    for (std::size_t i = 0; i < numDofs; ++i)
-        bestThroatIdxField[i] = static_cast<double>(bt[i]); // -1 means "no preferred throat"
-
-    vtkWriter.addField(bestThroatIdxField, "BestThroatIdx");
 
     vtkWriter.write(0.0);
 
@@ -204,32 +184,32 @@ int main(int argc, char** argv)
     using NewtonSolver = PoreNetwork::TwoPNewtonSolver<Assembler, LinearSolver>;
     NewtonSolver nonLinearSolver(assembler, linearSolver);
 
-    // Particles
-    IO::Particles::Writer particleWriter(particleAlgorithm.cloud(), "test_particles");
+    // --- Particle setup --------------------------------------------------
+    // Define the particle algorithm's GlobalPosition type
+    using GlobalPosition = Dune::FieldVector<double, GridView::dimensionworld>;
 
-    const auto zOrigin = bulkGridGeometry->bBoxMax()[2] - getParam<double>("Particles.InitialLayerDepth");
-    std::vector<int> domainMarkerParticles(particleAlgorithm.cloud()->size(), 0);
-    std::vector<double> maxDistanceFromOrigin(particleAlgorithm.cloud()->size(), 0.0);
-    const auto updateParticleOutputData = [&]{
-        domainMarkerParticles.resize(particleAlgorithm.cloud()->size(), 0);
-        maxDistanceFromOrigin.resize(particleAlgorithm.cloud()->size(), 0.0);
-        for (const auto& p : particles(*particleAlgorithm.cloud()))
-        {
-            domainMarkerParticles[p.id()] = particleAlgorithm.data()[p.id()].domainIdx;
-            maxDistanceFromOrigin[p.id()] = std::max(
-                maxDistanceFromOrigin[p.id()],
-                std::abs(p.position()[2]-zOrigin)
-            );
-        }
+    // Gravity callback (must match ParticleAlgorithm::GravityFunction)
+    auto gravityFun = [&](const GlobalPosition& x)
+    {
+        return problem->spatialParams().gravity(x);
     };
 
-    updateParticleOutputData();
-    particleWriter.addParticleData(domainMarkerParticles, "domainIdx");
-    particleWriter.addParticleData(maxDistanceFromOrigin, "max_d");
+    // Construct particle algorithm
+    ParticleAlgorithm<GridGeometry, SpatialParams> particleAlgorithm(
+        gridGeometry,
+        spatialParams,
+        gravityFun,
+        problem->rankedThroatsOfPore()
+    );
+    // Particle output
+    Dumux::IO::Particles::Writer particleWriter(particleAlgorithm.cloud(), "bubbles");
 
     // time loop
     timeLoop->start(); do
     {
+        // time at beginning of this PDE step
+        const auto tStart = timeLoop->time();
+        
         // try solving the non-linear system
         nonLinearSolver.solve(x, *timeLoop);
 
@@ -244,32 +224,20 @@ int main(int argc, char** argv)
         if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
             vtkWriter.write(timeLoop->time());
 
-
         // set new dt as suggested by newton solver
         timeLoop->setTimeStepSize(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()));
 
-        // some toher particle preparations?
-        extravasationProbability = vesselFlowProblem->extravasationProbability(lowDimVelocity, sol[vesselIdx], *vesselGridVariables);
-        particleAlgorithm.updateData(lowDimVelocity, bulkVelocity, extravasationProbability);
+        // Move particles with substepping over the PDE step
+        const auto tEndStep = timeLoop->time();
+        const auto dtPde = tEndStep - tStart;
+        const int nSub = 10;
+        const auto dtSub = dtPde / nSub;
 
-        const auto tEndParticles = timeLoop->time();
-        const auto dtParticles = (tEndParticles-tStartParticles)/10;
-        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, dtParticles, tEndParticles);
-
-        // advance particles over the time step as post processing per time step
-        timeLoopParticles->start();
-        while (!timeLoopParticles->finished())
+        for (int k = 0; k < nSub; ++k)
         {
-            particleAlgorithm.run(timeLoopParticles->timeStepSize());
-            std::cout << "Number of particles: " << particleAlgorithm.cloud()->size() << std::endl;
-            timeLoopParticles->advanceTimeStep();
-            updateParticleOutputData();
-            particleWriter.write(timeLoopParticles->time());
-            particleAlgorithm.computeFrequenciesOverDepth(zMin, zMax, reportNumCells, freqOutput);
-            freqWriter.write(timeLoopParticles->time());
-            timeLoopParticles->reportTimeStep();
+            particleAlgorithm.run(dtSub);
+            particleWriter.write(tStart + (k+1)*dtSub);
         }
-        timeLoopParticles->finalize();
 
         // report statistics of this time step
         timeLoop->reportTimeStep();

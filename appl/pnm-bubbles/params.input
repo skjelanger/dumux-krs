@@ -20,7 +20,7 @@ DeletionRandomNumberSeed = 33
 ParameterRandomNumberSeed = 22
 
 [Problem]
-Name = test_pnm_2p
+Name = test_pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
 RPM = 500
@@ -29,11 +29,8 @@ SpinAxisY = 0.0
 OutletPressure = 1e5
 CapillaryPressure = 1000
 PressureGradient = 5000 # [Pa/m]
-OxygenFlux = 2.49e-3 # [kg/m²s]
+OxygenFlux = 0.0 #2.49e-3 # [kg/m²s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
-ClPoreBodies = 25
-EnableBubbleFlow = false
-HenrySolubilityO2 = 8.55e-6  # mol m^-3 Pa^-1
 
 [Vtk]
 AddVelocity = 1
@@ -52,3 +49,11 @@ HighSwRegularizationMethod = Spline
 ContactAngle = 0.8727 # rad
 SurfaceTension = 0.0662
 Temperature = 333.15
+
+
+[Particles]
+ActivateParticlesAtInlet = true
+Particles = 500
+InjectionProbability = 0.25
+Alpha = 0.85
+Beta = 3.2

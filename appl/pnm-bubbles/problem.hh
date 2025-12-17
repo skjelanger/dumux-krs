@@ -89,79 +89,8 @@ public:
 
         scvSourceTerm_ = oxygenFlux_ *clSurfaceArea_ / bottomScvCount_ ; // [kg/s]
 
-
-          // --- compute per-pore "best aligned" throat with gravity ---
-        const auto& gg = *gridGeometry;
-        const auto numPores = gg.numDofs(); // number of pore bodies (one dof per vertex)
-
-        bestThroatOfPore_.assign(numPores, -1);
-        bestAlignOfPore_.assign(numPores, -1.0); // start with "no alignment"
-
-        // local view for FV geometry
-        auto fvGeometry = localView(gg);
-
-        for (const auto& element : elements(gv))
-        {
-            const auto eIdx = gg.elementMapper().index(element);
-            fvGeometry.bind(element);
-
-            // For FoamGrid<1,3>, there should be exactly 2 SCVs per element (two pore bodies)
-            const SubControlVolume* scvPtr[2] = {nullptr, nullptr};
-            int k = 0;
-            for (const auto& scv : scvs(fvGeometry))
-                scvPtr[k++] = &scv;
-            assert(k == 2);
-
-            const auto& scv0 = *scvPtr[0];
-            const auto& scv1 = *scvPtr[1];
-
-            const auto poreIdx0 = scv0.dofIndex(); // pore-body dof index
-            const auto poreIdx1 = scv1.dofIndex();
-
-            auto x0 = scv0.center();
-            auto x1 = scv1.center();
-
-            // direction i -> j
-            auto d01 = x1; d01 -= x0;
-            auto d10 = x0; d10 -= x1;
-            d01 /= d01.two_norm();
-            d10 /= d10.two_norm();
-
-            // gravity at pore centers (you can also use throat center if you prefer)
-            const GravityVector g0 = this->spatialParams().gravity(x0);
-            const GravityVector g1 = this->spatialParams().gravity(x1);
-
-            // alignment with -g: Fb = (- g · d_ij)
-            const Scalar Fb01 = -g0 * d01; // from pore0 to pore1
-            const Scalar Fb10 = -g1 * d10; // from pore1 to pore0
-
-            // update best for pore0
-            if (Fb01 > bestAlignOfPore_[poreIdx0])
-            {
-                bestAlignOfPore_[poreIdx0] = Fb01;
-                bestThroatOfPore_[poreIdx0] = static_cast<int>(eIdx);
-            }
-
-            // update best for pore1
-            if (Fb10 > bestAlignOfPore_[poreIdx1])
-            {
-                bestAlignOfPore_[poreIdx1] = Fb10;
-                bestThroatOfPore_[poreIdx1] = static_cast<int>(eIdx);
-            }
-        }
-
-        if (Dune::MPIHelper::instance().rank() == 0)
-        {
-            std::cout << "Computed best aligned throat for " << numPores
-                    << " pore bodies (by -g alignment)\n";
-        }
-
-        // Print the result
-        if (Dune::MPIHelper::instance().rank() == 0)
-        {
-            std::cout << "Number of bottom-boundary SCVs = " 
-                    << bottomScvCount_ << std::endl;
-        }
+        // --- compute per-pore "best aligned" throat with gravity ---
+        buildThroatRanking_(*gridGeometry);
 
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
@@ -278,42 +207,97 @@ public:
         return values;
     }
 
-    // Is this element the "best aligned" throat for the pore on the inside of this scvf?
-    template<class Element, class FVElementGeometry, class SubControlVolumeFace>
-    bool isMostAlignedBubbleThroat(const Element& element,
-                                   const FVElementGeometry& fvGeometry,
-                                   const SubControlVolumeFace& scvf) const
-    {
-        const auto& gg = this->gridGeometry();
-
-        // we define the “current pore” as the inside SCV’s dof
-        const auto& insideScv = fvGeometry.scv(scvf.insideScvIdx());
-        const auto poreIdx = insideScv.dofIndex();
-        const auto eIdx = gg.elementMapper().index(element);
-
-        if (poreIdx < 0 || poreIdx >= static_cast<int>(bestThroatOfPore_.size())){
-            std::cout << "problem in isMostAlignedBubbleThroat..\n";
-            return false;
-        }
-
-        //std::cout << "bestThroatOfPore  "<< poreIdx << " is: " << eIdx << "\n";
-        return bestThroatOfPore_[poreIdx] == eIdx;
-    }
-
-
     //!  Evaluate the initial invasion state of a pore throat
     bool initialInvasionState(const Element& element) const
     { return false; }
 
-    // \}
+    const std::vector<std::vector<int>>& rankedThroatsOfPore() const
+    { return rankedThroatsOfPore_; }
 
-    const std::vector<int>& bestThroatOfPore() const
-    { return bestThroatOfPore_; }
-
-    const std::vector<Scalar>& bestAlignOfPore() const
-    { return bestAlignOfPore_; }
+    const std::vector<std::vector<Scalar>>& rankedAlignOfPore() const
+    { return rankedAlignOfPore_; }
 
 private:
+
+    // rank the alignment of the pore-throats associated with each pore body.
+    // The alignment is determined from the gravity field.
+    void buildThroatRanking_(const GridGeometry& gg)
+    {
+        const auto numPores = gg.numDofs();
+        const auto& gv = gg.gridView();
+
+        // temporary: per pore list of (score, eIdx)
+        std::vector<std::vector<std::pair<Scalar, int>>> candidates(numPores);
+
+        auto fvGeometry = localView(gg);
+
+        for (const auto& element : elements(gv))
+        {
+            const int eIdx = static_cast<int>(gg.elementMapper().index(element));
+            fvGeometry.bind(element);
+
+            const SubControlVolume* scvPtr[2] = {nullptr, nullptr};
+            int k = 0;
+            for (const auto& scv : scvs(fvGeometry))
+                scvPtr[k++] = &scv;
+            assert(k == 2);
+
+            const auto& scv0 = *scvPtr[0];
+            const auto& scv1 = *scvPtr[1];
+
+            const std::size_t pore0 = scv0.dofIndex();
+            const std::size_t pore1 = scv1.dofIndex();
+
+            const auto x0 = scv0.center();
+            const auto x1 = scv1.center();
+
+            GlobalPosition d01 = x1; d01 -= x0;
+            GlobalPosition d10 = x0; d10 -= x1;
+
+            const Scalar L01 = d01.two_norm();
+            const Scalar L10 = d10.two_norm();
+            if (L01 <= 0.0 || L10 <= 0.0)
+                continue;
+
+            d01 /= L01;
+            d10 /= L10;
+
+            // buoyancy = -g
+            GravityVector b0 = this->spatialParams().gravity(x0); b0 *= -1.0;
+            GravityVector b1 = this->spatialParams().gravity(x1); b1 *= -1.0;
+
+            const Scalar s0 = b0 * d01;
+            const Scalar s1 = b1 * d10;
+
+            candidates[pore0].push_back({s0, eIdx});
+            candidates[pore1].push_back({s1, eIdx});
+        }
+
+        // store results
+        rankedThroatsOfPore_.assign(numPores, {});
+        rankedAlignOfPore_.assign(numPores, {});
+
+        for (std::size_t p = 0; p < numPores; ++p)
+        {
+            auto& c = candidates[p];
+
+            std::sort(c.begin(), c.end(),
+                    [](const auto& a, const auto& b){ return a.first > b.first; });
+
+            rankedThroatsOfPore_[p].reserve(c.size());
+            rankedAlignOfPore_[p].reserve(c.size());
+
+            for (const auto& [score, eIdx] : c)
+            {
+                rankedAlignOfPore_[p].push_back(score);
+                rankedThroatsOfPore_[p].push_back(eIdx);
+            }
+        }
+
+        if (Dune::MPIHelper::instance().rank() == 0)
+            std::cout << "Computed ranked throat lists for " << numPores << " pores.\n";
+    }
+
 
     bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
     {
@@ -338,8 +322,10 @@ private:
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_;
     Scalar scvSourceTerm_;
-    std::vector<int>   bestThroatOfPore_;   // size = numDofs(), element index or -1
-    std::vector<Scalar> bestAlignOfPore_;   // size = numDofs(), alignment value
+
+    std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
+    std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
+
 };
 } //end namespace Dumux
 
