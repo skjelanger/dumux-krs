@@ -321,32 +321,6 @@ void initializeData_()
                 << " -> bottom throats = " << inlets_.size() << "\n";
     }
 
-    // currently unused but ight be use for something later
-    void initializeThroatPores_() 
-    {
-        const auto& gv = gridGeometry1D_->gridView();
-        throatPores_.assign(gv.size(0), {0,0});
-
-        auto fvGeometry = localView(*gridGeometry1D_);
-
-        for (const auto& element : elements(gv))
-        {
-            const auto eIdx = gridGeometry1D_->elementMapper().index(element);
-            fvGeometry.bind(element);
-
-            const SubControlVolume* scvPtr[2] = {nullptr, nullptr};
-            int k = 0;
-            for (const auto& scv : scvs(fvGeometry))
-                scvPtr[k++] = &scv;
-
-            if (k != 2)
-                DUNE_THROW(Dune::Exception, "Expected exactly 2 SCVs in a throat element!");
-
-            throatPores_[eIdx][0] = scvPtr[0]->dofIndex();
-            throatPores_[eIdx][1] = scvPtr[1]->dofIndex();
-        }
-    }
-
     std::size_t findPoreBodyAtS1_(std::size_t throatIdx) const
     {
         const auto& elem = gridGeometry1D_->element(throatIdx);
