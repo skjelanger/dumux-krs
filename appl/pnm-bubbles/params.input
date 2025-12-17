@@ -32,6 +32,10 @@ CapillaryPressure = 1000
 PressureGradient = 5000 # [Pa/m]
 OxygenFlux = 0.0 #2.49e-3 # [kg/m²s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
+LiquidViscosity = 4.656e-4 # Pa*s
+GasViscosity = 2.253e-5 # Pa*s
+LiquidDensity = 983.19 # kg/m³
+GasDensity = 1.156 # kg/m³
 
 [Vtk]
 AddVelocity = 1

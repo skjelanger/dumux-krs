@@ -34,12 +34,8 @@ class ParticleAlgorithm
     using GlobalPosition = Particle::GlobalPosition;
     using Scalar = double;
 
-    using GridView = typename GG1D::GridView;
     using GravityFunction = std::function<GlobalPosition(const GlobalPosition&)>;
     using ThroatRanking = std::vector<std::vector<int>>;
-
-    using FVElementGeometry = typename GG1D::LocalView;
-    using SubControlVolume  = typename FVElementGeometry::SubControlVolume;
 
     // values stored for each particle
     struct ParticleData
@@ -49,17 +45,6 @@ class ParticleAlgorithm
         double remainingTime; // at which time the particle lives
         double radius; // radius of the bubble
     };
-
-    // values stored for each inlet
-    struct Inlet
-    {
-        std::size_t elementIdx;
-        GlobalPosition position;
-    };
-
-    // types of faces within a pore-body, we categorize all facesas inflow/outlow
-    // depending on gravity orientation
-    enum class FaceType1D { outflow, inflow, none };
 
     public:
     ParticleAlgorithm(std::shared_ptr<const GG1D> gg,
@@ -74,10 +59,13 @@ class ParticleAlgorithm
     {
         alpha_ = getParam<Scalar>("Particles.Alpha", 0.85);
         beta_  = getParam<Scalar>("Particles.Beta", 3.2);
-        initializeData_();
         doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.50);
-        minThroatLength_ = getParam<Scalar>("Grid.MinThroatLength", 0.50);
+        muL_  = getParam<Scalar>("Problem.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
+        muG_  = getParam<Scalar>("Problem.GasViscosity", 2.253e-5);     // gas [Pa s]
+        rhoL_ = getParam<Scalar>("Problem.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
+        rhoG_ = getParam<Scalar>("Problem.GasDensity", 1.156);       // gas [kg/m^3]
+        initializeData_();
     }
     // run is more of a "step" where we iterate one dt.
     void run(const double dt)
@@ -99,29 +87,28 @@ private:
     // spawn particles at the inlet during the current dt step
     void activateParticlesAtInlet_(const Scalar dt)
     {
-        if (inlets_.empty())
+        if (inletThroats_.empty())            
             return;
 
         // random distribution for spawning a particle.
         std::bernoulli_distribution spawn(injectionProbability_);
 
-        for (const auto& inlet : inlets_)
+        for (const auto throatIdx : inletThroats_)
         {
-            if (!spawn(rndGen_))
-                continue;
+            if (!spawn(rndGen_)) continue;
 
             auto& particle = cloud_->spawnParticle();
-            particle.setPosition(inlet.position);
 
-            data_.resize(cloud_->size(false)); // ensure we have a slot for the new id
+            data_.resize(cloud_->size(false));
             auto& pd = data_[particle.id()];
-            pd.elementIdx     = inlet.elementIdx;
-            pd.remainingTime  = dt; // optional random sub-step activation
-            pd.radius         = 20e-6; // fixed default
+            pd.elementIdx = throatIdx;
             pd.s = 0.0;
+            pd.remainingTime = dt;
+            pd.radius = 20e-6;
+
+            updateGlobalBubblePosition_(particle, pd);
         }
         doActivateParticlesAtInlet_ = false;
-        updateGlobalBubblePosition_(particle, pd);
     }
 
     void moveParticle_(Particle& particle, const Scalar dt)
@@ -132,32 +119,15 @@ private:
         while (pd.remainingTime > 0.0)
         {
             const auto throatIdx = pd.elementIdx;
-            const auto& elem = gridGeometry1D_->element(throatIdx);
-            const auto geom = elem.geometry();
-
-            // endpoints, oriented so s increases along buoyancy
-            // isn't orientation already managed elsewhere??
-            GlobalPosition a = geom.corner(0);
-            GlobalPosition b = geom.corner(1);
-
-            auto gmid = gravity_((a + b) * 0.5);
-            GlobalPosition buoy = gmid; buoy *= -1.0;
-            GlobalPosition tvec = b - a;
-            if (buoy * tvec < 0.0)
-                std::swap(a, b);
-
-            const Scalar L = (b - a).two_norm();
-            if (L < minThroatLength_)
-            {
-                std::cout << "Found a very short throat...?\n";
-            }
+            const Scalar L = throatLength_[throatIdx]; // lookup: throat length
+            const Scalar gAlong = gAligned_[throatIdx]/9.81; // lookup: buoyancy component along throat
 
             // --- speed on this throat ---
             const Scalar vHR = velocityHadamardRybczynski_(pd.radius);
             const Scalar A_p = M_PI * pd.radius * pd.radius;
             const Scalar A_t = std::max<Scalar>(throatArea_(throatIdx), 1e-30);
             Scalar constriction = 1.0 - std::pow(A_p / A_t, beta_);
-            const Scalar speed = std::max<Scalar>(std::abs(alpha_ * constriction * vHR), 1e-30);
+            const Scalar speed = std::max<Scalar>(std::abs(alpha_ * constriction * vHR * gAlong), 1e-30);
 
             // how much s advances per time
             const Scalar dsdt = speed / L;
@@ -169,6 +139,15 @@ private:
             if (sNew < 1.0)
             {
                 pd.s = sNew;
+                pd.remainingTime = 0.0;
+                updateGlobalBubblePosition_(particle, pd);
+                return;
+            }
+
+            // we have reached the end of the throat, check if this is an outlet.
+            if (throatIdx < isOutletThroat_.size() && isOutletThroat_[throatIdx]) 
+            {
+                cloud_->deactivateParticle(particle);
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
                 return;
@@ -186,6 +165,7 @@ private:
             if (!next)
             {
                 cloud_->deactivateParticle(particle);
+                std::cout << "FOUND NO NEXT THROAT! \n";
                 return;
             }
 
@@ -199,8 +179,7 @@ private:
     }
 
     std::optional<std::size_t>
-    pickNextThroat_(std::size_t poreDofIdx,
-                    std::size_t fromThroatIdx) const
+    pickNextThroat_(std::size_t poreDofIdx, std::size_t fromThroatIdx) const
     {
         if (!rankedThroatsOfPore_) return std::nullopt;
         if (poreDofIdx >= rankedThroatsOfPore_->size()) return std::nullopt;
@@ -215,110 +194,140 @@ private:
         return std::nullopt;
     }
 
-
-    // Unit vector along element chosen to point “upward” according to buoyancy
-    GlobalPosition buoyancyDirectionAlongElement_(std::size_t eIdx) const
+    Scalar velocityHadamardRybczynski_(Scalar r) const
     {
-        const auto& element = gridGeometry1D_->element(eIdx);
-        const auto geom = element.geometry();
-        const auto x0 = geom.corner(0);
-        const auto x1 = geom.corner(1);
+        if (r <= 0.0) return 0.0;
+        if (muL_ <= 0.0) return 0.0;
 
-        GlobalPosition t = x1 - x0;
-        const Scalar len = t.two_norm();
-        if (len <= 0.0)
-            return GlobalPosition(0.0);
+        const Scalar drho = std::max<Scalar>(rhoL_ - rhoG_, 0.0); // buoyant rise only
+        if (drho <= 0.0) return 0.0;
 
-        t /= len;
+        const Scalar ratio = (muL_ + muG_) / (2.0*muL_ + 3.0*muG_);
 
-        // buoyancy direction is opposite gravity
-        const auto gmid = gravity_((x0 + x1) * 0.5);
-        GlobalPosition b = gmid;
-        b *= -1.0;
-
-        // choose sign so that dot(b, t) is positive
-        if (b * t < 0.0)
-            t *= -1.0;
-
-        return t;
+        // terminal rise speed magnitude
+        return (2.0/3.0) * (r*r * 9.81* drho / muL_) * ratio;
     }
 
-    // Hadamard–Rybczynski rise velocity (YOU fill in physics + fluid props)
-    // Keep signature stable: radius + position in case you want spatially varying properties.
-    Scalar velocityHadamardRybczynski_(Scalar radius ) const
-    {
-        // TODO: implement your HR model here.
-        // return 2/9 * (Δρ * g * r^2 / μ) * correction(...)
-        // For now, return a constant value
-        return 0.01;
-    }
-
-void initializeData_()
+    void initializeData_()
     {
         // pool of inactive particles
         const auto poolSize = getParam<std::size_t>("Particles.TotalParticles", 1000);
         cloud_->resize(poolSize);
         data_.resize(poolSize);
 
-        // element orientation vectors (v0->v1)
-        const auto& gv = gridGeometry1D_->gridView();
-        orientation_.resize(gv.size(0));
-
-        for (const auto& element : elements(gv))
-        {
-            const auto eIdx = gridGeometry1D_->elementMapper().index(element);
-            const auto geom = element.geometry();
-            orientation_[eIdx] = geom.corner(1) - geom.corner(0);
-
-            const Scalar n = orientation_[eIdx].two_norm();
-            if (n > 0.0) orientation_[eIdx] /= n;
-        }
-
-        // classify boundary inlets (buoyancy inflow boundaries)
-        faceType_.resize(gv.size(1), FaceType1D::none);
-        initializeInlets_();
-        initializeThroatPores_();
-
-        std::cout << "Particle pool size (inactive initially): " << cloud_->size(false) << std::endl;
-        std::cout << "Number of inlets: " << inlets_.size() << std::endl;
+        // setup throat orientations and inlets/outlets
+        initializeThroatOrientation_();
+        initializeInletsOutlets_();
     }
 
-    void initializeInlets_()
+    void initializeThroatOrientation_()
     {
-        inlets_.clear();
+        const auto& gv = gridGeometry1D_->gridView();
+        const auto numElems = gv.size(0);
 
+        throatDirUp_.assign(numElems, GlobalPosition(0.0));
+        throatX0_.assign(numElems, GlobalPosition(0.0));
+        throatLength_.assign(numElems, 0.0);
+        gAligned_.assign(numElems, 0.0);
+
+        for (const auto& element : elements(gv))
+        {
+            const auto throatIdx = gridGeometry1D_->elementMapper().index(element);
+            const auto geom = element.geometry();
+
+            const auto c0 = geom.corner(0);
+            const auto c1 = geom.corner(1);
+
+            GlobalPosition t = c1 - c0;
+            const Scalar L = t.two_norm();
+            throatLength_[throatIdx] = L;
+
+            GlobalPosition tHat = t;
+            tHat /= L; // unit
+
+            // buoyancy direction at midpoint (opposite gravity)
+            const auto mid = (c0 + c1) * 0.5;
+            GlobalPosition buoy = gravity_(mid);
+            buoy *= -1.0;
+
+            // orient tHat so it points "up" (along buoyancy)
+            if (buoy * tHat < 0.0)
+                tHat *= -1.0;
+
+            throatDirUp_[throatIdx] = tHat;
+
+            // choose x0 so that s=0 is the "down" end consistent with tHat
+            // (smaller projection onto tHat is "down")
+            const Scalar p0 = c0 * tHat;
+            const Scalar p1 = c1 * tHat;
+            throatX0_[throatIdx] = (p0 <= p1) ? c0 : c1;
+
+            // component of buoyancy along the throat direction (m/s^2 if gravity_ is m/s^2)
+            gAligned_[throatIdx] = buoy * tHat; // >= 0 by construction (unless buoy ~ 0)
+        }
+    }
+
+    void initializeInletsOutlets_()
+    {
         const auto& gv = gridGeometry1D_->gridView();
 
-        // 1) local min z of throat midpoints
-        Scalar localMinZ = std::numeric_limits<Scalar>::max();
+        isOutletThroat_.assign(gv.size(0), false);
+        inletThroats_.clear();
+        int inlets = 0;
+        int outlets = 0;
 
         for (const auto& element : elements(gv))
         {
-            const auto geom = element.geometry();
-            const auto mid = (geom.corner(0) + geom.corner(1)) * 0.5;
-            localMinZ = std::min(localMinZ, mid[2]);
+            const auto throatIdx = gridGeometry1D_->elementMapper().index(element);
+
+            const auto pDown = findPoreBodyAtS0_(throatIdx);
+            const auto pUp = findPoreBodyAtS1_(throatIdx);
+
+            // This assumes your gridGeometry provides pore labels like in the problem.hh
+            if (gridGeometry1D_->poreLabel(pUp) == 6)
+            {
+                isOutletThroat_[throatIdx] = true;
+                ++outlets;
+            } 
+            else if (gridGeometry1D_->poreLabel(pDown) == 4)
+            {
+                inletThroats_.push_back(throatIdx);
+                ++inlets;
+            }
         }
 
-        // 2) global min z (MPI-safe)
-        const Scalar globalMinZ = gv.comm().min(localMinZ);
+        std::cout << "Inlets: " << inlets << ", outlets: "<< outlets <<"\n";
+    }
 
-        // 3) tolerance
-        const Scalar tol = getParam<Scalar>("Particles.BottomTol", 1e-9);
+    std::size_t findPoreBodyAtS0_(std::size_t throatIdx) const
+    {
+        const auto& elem = gridGeometry1D_->element(throatIdx);
+        const auto geom = elem.geometry();
 
-        // 4) collect “bottom throats”
-        for (const auto& element : elements(gv))
+        // buoyancy direction at mid
+        auto gmid = gravity_((geom.corner(0) + geom.corner(1)) * 0.5);
+        GlobalPosition buoy = gmid; buoy *= -1.0;
+
+        auto fvGeometry = localView(*gridGeometry1D_);
+        fvGeometry.bind(elem);
+
+        // find the SCV (pore) whose center is highest along buoyancy
+        bool first = true;
+        Scalar bestProj = 0.0;
+        std::size_t bestPore = 0;
+
+        for (const auto& scv : scvs(fvGeometry))
         {
-            const auto eIdx = gridGeometry1D_->elementMapper().index(element);
-            const auto geom = element.geometry();
-            const auto mid = (geom.corner(0) + geom.corner(1)) * 0.5;
-
-            if (std::abs(mid[2] - globalMinZ) <= tol)
-                inlets_.push_back(Inlet{eIdx, mid});
+            const Scalar proj = scv.center() * buoy;
+            if (first || proj < bestProj)
+            {
+                first = false;
+                bestProj = proj;
+                bestPore = scv.dofIndex();
+            }
         }
 
-        std::cout << "Bottom throat z_min(mid) = " << globalMinZ
-                << " tol = " << tol
-                << " -> bottom throats = " << inlets_.size() << "\n";
+        return bestPore;
     }
 
     std::size_t findPoreBodyAtS1_(std::size_t throatIdx) const
@@ -354,49 +363,17 @@ void initializeData_()
 
     void updateGlobalBubblePosition_(Particle& particle, const ParticleData& pd) const
     {
-        const auto& elem = gridGeometry1D_->element(pd.elementIdx);
-        const auto geom = elem.geometry();
+        const auto throatIdx = pd.elementIdx;
+        const Scalar L = throatLength_[throatIdx];
 
-        GlobalPosition a = geom.corner(0);
-        GlobalPosition b = geom.corner(1);
-
-        // orient so that s increases "upwards" (opposite gravity)
-        auto gmid = gravity_((a + b) * 0.5);
-        GlobalPosition buoy = gmid; buoy *= -1.0;
-
-        GlobalPosition t = b - a;
-        if (buoy * t < 0.0)
-            std::swap(a, b);
-
-        GlobalPosition x = a;
-        x.axpy(pd.s, (b - a)); // x = a + s*(b-a)
-
+        GlobalPosition x = throatX0_[throatIdx];
+        x.axpy(pd.s * L, throatDirUp_[throatIdx]); // x = x0 + (s*L)*dirUp
         particle.setPosition(x);
     }
 
-    GlobalPosition projectPointOntoSegment_(const GlobalPosition& p,
-                                           const GlobalPosition& a,
-                                           const GlobalPosition& b) const
+    Scalar throatArea_(std::size_t throatIdx) const
     {
-        // keeps particle on throat centerline (very useful)
-        const auto v = b - a;
-        const auto w = p - a;
-
-        const auto proj1 = v*w;
-        if (proj1 <= 0.0) return a;
-
-        const auto proj2 = v.two_norm2();
-        if (proj2 <= proj1) return b;
-
-        const auto t = proj1 / proj2;
-        auto x = a;
-        x.axpy(t, v);
-        return x;
-    }
-
-    Scalar throatArea_(std::size_t eIdx) const
-    {
-        const auto& element = gridGeometry1D_->element(eIdx);
+        const auto& element = gridGeometry1D_->element(throatIdx);
 
         // If your spatial params implement throatCrossSectionalArea, prefer it:
         // BUT it needs elemVolVars. If you don't have vol vars here, use the
@@ -411,22 +388,23 @@ void initializeData_()
     }
 
 private:
+    Scalar muL_, muG_, rhoL_, rhoG_;
     std::shared_ptr<const GG1D> gridGeometry1D_;
-    std::vector<FaceType1D> faceType_;
-    std::vector<GlobalPosition> orientation_;
-    std::vector<Inlet> inlets_;
+    std::vector<GlobalPosition> throatDirUp_;   // throat direction
+    std::vector<GlobalPosition> throatX0_;      // point for s=0 ("down" end)
+    std::vector<Scalar> throatLength_;          // L
+    std::vector<Scalar> gAligned_;              // buoyancy component along dirUp (m/s^2)
+    std::vector<std::size_t> inletThroats_;
+    std::vector<bool> isOutletThroat_;
     std::vector<ParticleData> data_;
     std::shared_ptr<Cloud> cloud_;
     GravityFunction gravity_;
     bool doActivateParticlesAtInlet_ = true;
     Scalar injectionProbability_;
-    Scalar minThroatLength_;
     Scalar alpha_, beta_;
     std::shared_ptr<const SpatialParams> spatialParams_;
     const ThroatRanking* rankedThroatsOfPore_ = nullptr;
     mutable std::mt19937 rndGen_;
-    std::vector<std::array<std::size_t,2>> throatPores_; // size = numElements
-
 };
 
 } // end namespace Dumux

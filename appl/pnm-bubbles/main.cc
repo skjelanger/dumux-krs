@@ -230,7 +230,7 @@ int main(int argc, char** argv)
         // Move particles with substepping over the PDE step
         const auto tEndStep = timeLoop->time();
         const auto dtPde = tEndStep - tStart;
-        const int nSub = 10;
+        const int nSub = 4;
         const auto dtSub = dtPde / nSub;
 
         for (int k = 0; k < nSub; ++k)
@@ -240,9 +240,8 @@ int main(int argc, char** argv)
         }
 
         // report statistics of this time step
-        std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)   // active
-              << " total="  << particleAlgorithm.cloud()->size(false)  // total
-              << "\n";
+        std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)
+              << ", total="  << particleAlgorithm.cloud()->size(false) << "\n";
         timeLoop->reportTimeStep();
 
     } while (!timeLoop->finished());
