@@ -240,6 +240,9 @@ int main(int argc, char** argv)
         }
 
         // report statistics of this time step
+        std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)   // active
+              << " total="  << particleAlgorithm.cloud()->size(false)  // total
+              << "\n";
         timeLoop->reportTimeStep();
 
     } while (!timeLoop->finished());

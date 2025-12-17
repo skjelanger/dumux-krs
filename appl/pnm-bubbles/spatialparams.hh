@@ -43,6 +43,7 @@ public:
         rpm_ = getParam<Scalar>("Problem.RPM", 1000.0);
         axisX_ = getParam<Scalar>("Problem.SpinAxisX", 0.0);
         axisY_ = getParam<Scalar>("Problem.SpinAxisY", 0.0);
+        gForce_ = getParam<Scalar>("Problem.GForce", 1.0);
         omega_  = (2.0 * 3.14159265 * rpm_) / 60.0;
         omega2_ = omega_ * omega_;
         std::cout << "[TwoPDrainageSpatialParams] custom body force active, RPM=" << rpm_
@@ -79,9 +80,9 @@ public:
     const GravityVector gravity(const GlobalPosition& pos) const
     { 
         auto gravity = GravityVector(0.0);
-        gravity[0] = omega2_ * (pos[0] - axisX_);
-        gravity[1] = omega2_ * (pos[1] - axisY_); 
-        gravity[2] = -9.81;
+        gravity[0] = 0.0; // omega2_ * (pos[0] - axisX_);
+        gravity[1] = 0.0; //omega2_ * (pos[1] - axisY_); 
+        gravity[2] = -9.81 * gForce_;
         return gravity;
     }
 
@@ -94,6 +95,7 @@ private:
     Scalar axisY_;
     Scalar omega_;
     Scalar omega2_;
+    Scalar gForce_;
 };
 } // end namespace Dumux::PoreNetwork
 

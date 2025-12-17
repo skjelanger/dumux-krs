@@ -24,6 +24,7 @@ Name = test_pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
 RPM = 500
+GForce = 10
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5
@@ -53,7 +54,7 @@ Temperature = 333.15
 
 [Particles]
 ActivateParticlesAtInlet = true
-Particles = 500
+TotalParticles = 1000
 InjectionProbability = 0.25
 Alpha = 0.85
 Beta = 3.2
