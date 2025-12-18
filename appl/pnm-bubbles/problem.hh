@@ -87,20 +87,35 @@ public:
             }
         }
 
-        scvSourceTerm_ = oxygenFlux_ *clSurfaceArea_ / bottomScvCount_ ; // [kg/s]
+        if (oxygenFlux_ == 0.0)
+            scvSourceTerm_ = 0.0;
+        else
+        {
+            if (bottomScvCount_ == 0)
+                DUNE_THROW(Dune::InvalidStateException, "No bottom boundary SCVs found (label 4), cannot distribute source.");
+
+            scvSourceTerm_ = oxygenFlux_ * clSurfaceArea_ / bottomScvCount_;
+        }
 
         // --- compute per-pore "best aligned" throat with gravity ---
         buildThroatRanking_(*gridGeometry);
 
+        // create the bubbleGasRate for each pore
+        bubbleGasSource_.assign(gridGeometry->numDofs(), 0.0);
+
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
-        const GravityVector& g = this->spatialParams().gravity(x); 
-        if (Dune::MPIHelper::instance().rank() == 0){
-            std::cout << "Gravity enabled? "
-                      << std::boolalpha << getParam<bool>("Problem.EnableGravity", false)
-                      << " , g = " << g << " [m/s^2]\n";
-            std::cout <<  "pwIdx: " << pwIdx << ". snIdx: " << snIdx << ". wPhaseIdx: " << wPhaseIdx << ". nPhaseIdx: " << nPhaseIdx << " \n";
-            std::cout <<  "oxygenFlux_: " << oxygenFlux_ << ". clSurfaceArea_: " << clSurfaceArea_ << " \n";
+        const GravityVector& g = this->spatialParams().gravity(x);
+
+        if (Dune::MPIHelper::instance().rank() == 0)
+        {
+            std::cout << "EnableGravity = " << std::boolalpha 
+                        << getParam<bool>("Problem.EnableGravity", false) << "\n";
+            std::cout << "Gravity at x = " << x << " : " << g << " [m/s^2]\n";
+            std::cout << "bottomScvCount_ = " << bottomScvCount_ << "\n";
+            std::cout << "oxygenFlux_     = " << oxygenFlux_ << "\n";
+            std::cout << "clSurfaceArea_  = " << clSurfaceArea_ << "\n";
+            std::cout << "scvSourceTerm_  = " << scvSourceTerm_ << "\n";
         }
     }
 
@@ -179,9 +194,16 @@ public:
 
         if (isBottomBoundaryPore_(scv)) {
             Scalar poreSource = scvSourceTerm_ / scv.volume(); // [kg/m³s]
-            //std::cout <<"scvSourceTerm_ : " << scvSourceTerm_  << ". scv.volume(): " << scv.volume() << ". pore souce: " << poreSource << "\n";
             values[nPhaseIdx] = poreSource;  
             values[wPhaseIdx] = -1.0 * poreSource;  
+        }
+        // NEW: bubble dissolution source for this pore (internal point source)
+        const Scalar sourceKg = bubbleGasSource_[scv.dofIndex()]; // [kg]
+        if (sourceKg != 0.0)
+        {
+            const Scalar poreSource = sourceKg / (scv.volume() * currentDt_); // [kg/m^3 s]
+            values[nPhaseIdx] += poreSource;
+            values[wPhaseIdx] -= poreSource;
         }
         return values;
     }
@@ -206,6 +228,19 @@ public:
 #endif
         return values;
     }
+
+    void resetBubbleGasSources()
+    {
+        std::fill(bubbleGasSource_.begin(), bubbleGasSource_.end(), 0.0);
+    }
+
+    void addBubbleGasMass(std::size_t poreDofIdx, Scalar mGasKg)
+    {
+        if (poreDofIdx >= bubbleGasSource_.size()) return;
+        bubbleGasSource_[poreDofIdx] += mGasKg;
+    }
+
+    void setCurrentDt(Scalar dt) { currentDt_ = dt; }
 
     //!  Evaluate the initial invasion state of a pore throat
     bool initialInvasionState(const Element& element) const
@@ -298,7 +333,6 @@ private:
             std::cout << "Computed ranked throat lists for " << numPores << " pores.\n";
     }
 
-
     bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
     {
         return this->gridGeometry().poreLabel(dofIdxGlobal) == 6;
@@ -322,7 +356,8 @@ private:
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_;
     Scalar scvSourceTerm_;
-
+    mutable std::vector<Scalar> bubbleGasSource_; // [kg] per pore (dof)
+    Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
 

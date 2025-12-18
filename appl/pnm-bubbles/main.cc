@@ -201,8 +201,31 @@ int main(int argc, char** argv)
         gravityFun,
         problem->rankedThroatsOfPore()
     );
+
+    particleAlgorithm.setInvadedCallback([&](std::size_t eIdx) -> bool
+    {
+        const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
+
+        const auto elem = gridGeometry->element(eIdx);
+        return inv.invaded(elem);
+    });
+
+    particleAlgorithm.setDissolveCallback([&](std::size_t poreDofIdx, double mGasKg)
+    {
+        problem->addBubbleGasMass(poreDofIdx, mGasKg);
+    });
+
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm.cloud(), "bubbles");
+
+    // write particle id too (optional but nice)
+    particleWriter.addParticleIDs();
+
+    // add radius as scalar point field
+    using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm.cloud())>::Particle;
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        return particleAlgorithm.data()[p.id()].radius;
+    }, "bubbleRadius");
 
     // time loop
     timeLoop->start(); do
@@ -210,8 +233,14 @@ int main(int argc, char** argv)
         // time at beginning of this PDE step
         const auto tStart = timeLoop->time();
         
+        // Set current timestep so that bubble gas sources can calculate injectionr ate
+        problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
+
         // try solving the non-linear system
         nonLinearSolver.solve(x, *timeLoop);
+
+        // reset bubble settings
+        problem->resetBubbleGasSources();
 
         // make the new solution the old solution
         xOld = x;
@@ -230,14 +259,15 @@ int main(int argc, char** argv)
         // Move particles with substepping over the PDE step
         const auto tEndStep = timeLoop->time();
         const auto dtPde = tEndStep - tStart;
-        const int nSub = 4;
+        const int nSub = 10;
         const auto dtSub = dtPde / nSub;
 
         for (int k = 0; k < nSub; ++k)
         {
             particleAlgorithm.run(dtSub);
-            particleWriter.write(tStart + (k+1)*dtSub);
+            //particleWriter.write(tStart + (k+1)*dtSub);
         }
+        particleWriter.write(timeLoop->time());
 
         // report statistics of this time step
         std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)

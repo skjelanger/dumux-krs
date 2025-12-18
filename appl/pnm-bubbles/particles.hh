@@ -34,6 +34,9 @@ class ParticleAlgorithm
     using GlobalPosition = Particle::GlobalPosition;
     using Scalar = double;
 
+    using DissolveCallback = std::function<void(std::size_t poreDofIdx, Scalar mGasKg)>;
+    using InvadedCallback = std::function<bool(std::size_t throatElementIdx)>;
+
     using GravityFunction = std::function<GlobalPosition(const GlobalPosition&)>;
     using ThroatRanking = std::vector<std::vector<int>>;
 
@@ -80,6 +83,9 @@ class ParticleAlgorithm
         });
     }
 
+    void setDissolveCallback(DissolveCallback cb) { dissolveBubble_ = std::move(cb); }
+    void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
+
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
     const std::vector<ParticleData>& data() const { return data_; }
 
@@ -92,6 +98,7 @@ private:
 
         // random distribution for spawning a particle.
         std::bernoulli_distribution spawn(injectionProbability_);
+        std::uniform_real_distribution<Scalar> bubbleRadiusDist(25e-6, 60e-6);
 
         for (const auto throatIdx : inletThroats_)
         {
@@ -104,7 +111,7 @@ private:
             pd.elementIdx = throatIdx;
             pd.s = 0.0;
             pd.remainingTime = dt;
-            pd.radius = 20e-6;
+            pd.radius = bubbleRadiusDist(rndGen_);
 
             updateGlobalBubblePosition_(particle, pd);
         }
@@ -145,8 +152,9 @@ private:
             }
 
             // we have reached the end of the throat, check if this is an outlet.
-            if (throatIdx < isOutletThroat_.size() && isOutletThroat_[throatIdx]) 
+            if (isOutletThroat_[throatIdx]) 
             {
+                std::cout << "Bubble exited domain.\n";
                 cloud_->deactivateParticle(particle);
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
@@ -161,11 +169,14 @@ private:
 
             // figure out which pore we arrived at (using scvfs)
             const auto poreDofIdx = findPoreBodyAtS1_(throatIdx);
-            const auto next = pickNextThroat_(poreDofIdx, throatIdx);
+            const auto next = pickNextThroat_(poreDofIdx, throatIdx, pd.radius);
             if (!next)
             {
+                // dissolving bubble in current throat
+                std::cout << "Dissolved bubble.\n";
+                const Scalar mass = bubbleMass_(pd.radius);
+                dissolveBubble_(poreDofIdx, mass);
                 cloud_->deactivateParticle(particle);
-                std::cout << "FOUND NO NEXT THROAT! \n";
                 return;
             }
 
@@ -179,19 +190,68 @@ private:
     }
 
     std::optional<std::size_t>
-    pickNextThroat_(std::size_t poreDofIdx, std::size_t fromThroatIdx) const
+    pickNextThroat_(std::size_t poreDofIdx, std::size_t fromThroatIdx, Scalar bubbleRadius) const
     {
-        if (!rankedThroatsOfPore_) return std::nullopt;
-        if (poreDofIdx >= rankedThroatsOfPore_->size()) return std::nullopt;
+        if (!rankedThroatsOfPore_)
+            return std::nullopt;
+
+        if (poreDofIdx >= rankedThroatsOfPore_->size())
+            return std::nullopt;
 
         const auto& ranked = (*rankedThroatsOfPore_)[poreDofIdx];
-        for (auto throatIdx : ranked)
+
+        if (ranked.empty())
         {
-            if (throatIdx == fromThroatIdx) continue;
-            // if (isThroatBlocked_(poreDofIdx, throatIdx)) continue; // future logic
-            return static_cast<std::size_t>(throatIdx);
+            debugPick_(poreDofIdx, fromThroatIdx, ranked, "ranked-empty", std::nullopt);
+            return std::nullopt;
         }
+
+        // 1) dissolve if ANY neighbor (including from) is invaded
+        for (int throatIdx : ranked)
+        {
+            const auto tidx = static_cast<std::size_t>(throatIdx);
+            if (isInvaded_(tidx))
+            {
+                debugPick_(poreDofIdx, fromThroatIdx, ranked, "neighbor-invaded", std::nullopt, tidx);
+                return std::nullopt;
+            }
+        }
+
+        // 2) none invaded -> choose highest-ranked neighbor != from
+        for (int throatIdx : ranked)
+        {
+            const auto tidx = static_cast<std::size_t>(throatIdx);
+            if (tidx == fromThroatIdx) continue;
+            if (throatRadius_(tidx) <= bubbleRadius) continue;
+            debugPick_(poreDofIdx, fromThroatIdx, ranked, "choose-best", tidx);
+            return tidx;
+        }
+
+        // only neighbor was fromThroatIdx
+        debugPick_(poreDofIdx, fromThroatIdx, ranked, "dead-end-only-from", std::nullopt);
         return std::nullopt;
+    }
+
+    void debugPick_(std::size_t poreDofIdx,
+                std::size_t fromThroatIdx,
+                const std::vector<int>& ranked,
+                const char* reason,
+                std::optional<std::size_t> chosen,
+                std::optional<std::size_t> invadedNeighbor = std::nullopt) const
+    {
+
+        std::cout << "\n[BubblePickDebug] reason=" << reason
+                << " pore=" << poreDofIdx
+                << " fromThroat=" << fromThroatIdx;
+
+        if (chosen) std::cout << " chosen=" << *chosen;
+        else        std::cout << " chosen=null";
+
+        if (invadedNeighbor) std::cout << " invadedNeighbor=" << *invadedNeighbor;
+
+        std::cout << "\n  ranked: ";
+        for (int t : ranked) std::cout << t << (static_cast<std::size_t>(t) == fromThroatIdx ? "(from) " : " ");
+        std::cout << "\n";
     }
 
     Scalar velocityHadamardRybczynski_(Scalar r) const
@@ -199,7 +259,7 @@ private:
         if (r <= 0.0) return 0.0;
         if (muL_ <= 0.0) return 0.0;
 
-        const Scalar drho = std::max<Scalar>(rhoL_ - rhoG_, 0.0); // buoyant rise only
+        const Scalar drho = rhoL_ - rhoG_; // buoyant rise only
         if (drho <= 0.0) return 0.0;
 
         const Scalar ratio = (muL_ + muG_) / (2.0*muL_ + 3.0*muG_);
@@ -241,6 +301,9 @@ private:
             GlobalPosition t = c1 - c0;
             const Scalar L = t.two_norm();
             throatLength_[throatIdx] = L;
+
+            if (L < 1e-16)
+                std::cout << "VERY short throat detected!\n";
 
             GlobalPosition tHat = t;
             tHat /= L; // unit
@@ -387,6 +450,28 @@ private:
         return M_PI * r * r;
     }
 
+    Scalar throatRadius_(std::size_t throatIdx) const
+    {
+        const auto& element = gridGeometry1D_->element(throatIdx);
+
+        // If your spatial params implement throatCrossSectionalArea, prefer it:
+        // BUT it needs elemVolVars. If you don't have vol vars here, use the
+        // radius interface only if your implementation ignores elemVolVars.
+
+        // Minimal hack (works if your SpatialParams implementation does NOT actually
+        // use elemVolVars for throat geometry):
+        struct DummyElemVolVars {} dummy;
+
+        const Scalar r = spatialParams_->throatInscribedRadius(element, dummy);
+        return r;
+    }
+
+    Scalar bubbleMass_(Scalar r) const
+    {
+        const Scalar V = (4.0/3.0) * M_PI * r*r*r;  // m^3
+        return rhoG_ * V;                           // kg
+    }
+
 private:
     Scalar muL_, muG_, rhoL_, rhoG_;
     std::shared_ptr<const GG1D> gridGeometry1D_;
@@ -398,6 +483,8 @@ private:
     std::vector<bool> isOutletThroat_;
     std::vector<ParticleData> data_;
     std::shared_ptr<Cloud> cloud_;
+    DissolveCallback dissolveBubble_;
+    InvadedCallback isInvaded_;
     GravityFunction gravity_;
     bool doActivateParticlesAtInlet_ = true;
     Scalar injectionProbability_;
