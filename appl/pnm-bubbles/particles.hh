@@ -63,7 +63,7 @@ class ParticleAlgorithm
     {
         alpha_ = getParam<Scalar>("Particles.Alpha", 0.85);
         beta_  = getParam<Scalar>("Particles.Beta", 3.2);
-        doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
+        activateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.50);
         muL_  = getParam<Scalar>("Problem.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
         muG_  = getParam<Scalar>("Problem.GasViscosity", 2.253e-5);     // gas [Pa s]
@@ -82,7 +82,7 @@ class ParticleAlgorithm
     void run(const double dt)
     {
         // activate new particles at the inlet
-        if (doActivateParticlesAtInlet_)
+        if (activateParticlesAtInlet_)
             activateParticlesAtInlet_(dt);
 
         data_.resize(cloud_->size(false));
@@ -155,7 +155,7 @@ private:
                     dissolveBubble_(poreIdx, -existingGasMass); // consume from pore inventory
                 }
             }
-            doActivateParticlesAtInlet_ = true;
+            activateParticlesAtInlet_ = true; // paraview erros if this is set to true. false is OK.
         }
         else {
             // random distribution for spawning a particle.
@@ -177,7 +177,7 @@ private:
 
                 updateGlobalBubblePosition_(particle, pd);
             }
-            doActivateParticlesAtInlet_ = false;
+            activateParticlesAtInlet_ = false;
         }
     }
 
@@ -558,7 +558,7 @@ private:
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
     GravityFunction gravity_;
-    bool doActivateParticlesAtInlet_ = true;
+    bool activateParticlesAtInlet_ = true;
     Scalar injectionProbability_;
     Scalar alpha_, beta_;
     std::shared_ptr<const SpatialParams> spatialParams_;
