@@ -36,6 +36,7 @@ class ParticleAlgorithm
 
     using DissolveCallback = std::function<void(std::size_t poreDofIdx, Scalar mGasKg)>;
     using InvadedCallback = std::function<bool(std::size_t throatElementIdx)>;
+    using PoreGasInfoCallback = std::function<std::tuple<Scalar, Scalar, Scalar>(std::size_t poreDofIdx)>;
 
     using GravityFunction = std::function<GlobalPosition(const GlobalPosition&)>;
     using ThroatRanking = std::vector<std::vector<int>>;
@@ -68,6 +69,13 @@ class ParticleAlgorithm
         muG_  = getParam<Scalar>("Problem.GasViscosity", 2.253e-5);     // gas [Pa s]
         rhoL_ = getParam<Scalar>("Problem.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
         rhoG_ = getParam<Scalar>("Problem.GasDensity", 1.156);       // gas [kg/m^3]
+
+        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
+        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
+        bubbleSource_ = getParam<bool>("Problem.BubbleSource", false);
+
+        sourcePerPore_ = 0.0;
+
         initializeData_();
     }
     // run is more of a "step" where we iterate one dt.
@@ -77,6 +85,8 @@ class ParticleAlgorithm
         if (doActivateParticlesAtInlet_)
             activateParticlesAtInlet_(dt);
 
+        data_.resize(cloud_->size(false));
+
         // move the particles with the given velocity field through the grid
         cloud_->forEachActiveParticle([&](auto& p){
             moveParticle_(p, dt);
@@ -85,6 +95,7 @@ class ParticleAlgorithm
 
     void setDissolveCallback(DissolveCallback cb) { dissolveBubble_ = std::move(cb); }
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
+    void setGetPoreGasInfoCallback(PoreGasInfoCallback cb) { getPoreGasInfo_ = std::move(cb); }
 
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
     const std::vector<ParticleData>& data() const { return data_; }
@@ -96,26 +107,78 @@ private:
         if (inletThroats_.empty())            
             return;
 
-        // random distribution for spawning a particle.
-        std::bernoulli_distribution spawn(injectionProbability_);
-        std::uniform_real_distribution<Scalar> bubbleRadiusDist(25e-6, 60e-6);
-
-        for (const auto throatIdx : inletThroats_)
+        if (bubbleSource_)
         {
-            if (!spawn(rndGen_)) continue;
+            for (const auto throatIdx : inletThroats_)
+            {
+                const auto poreIdx = findPoreBodyAtS0_(throatIdx);
 
-            auto& particle = cloud_->spawnParticle();
+                Scalar sn = 0.0, Vp = 0.0, Vg = 0.0;
+                std::tie(sn, Vp, Vg) = getPoreGasInfo_(poreIdx);
+                //std::cout << "Pore " << poreIdx << " Sn=" << sn << " Vp=" << Vp << " Vg=" << Vg << "\n";
 
-            data_.resize(cloud_->size(false));
-            auto& pd = data_[particle.id()];
-            pd.elementIdx = throatIdx;
-            pd.s = 0.0;
-            pd.remainingTime = dt;
-            pd.radius = bubbleRadiusDist(rndGen_);
+                Scalar existingGasMass = Vg * rhoG_; // kg
 
-            updateGlobalBubblePosition_(particle, pd);
+                Scalar dtSourceMass = dt * sourcePerPore_; // kg
+                Scalar bubbleVolume = (dtSourceMass + existingGasMass) / rhoG_ ; // m^3
+                Scalar bubbleRadius = std::cbrt((3.0 * bubbleVolume) / (4.0 * M_PI));
+
+                // TODO: add proper nucleation theory later.
+                if (bubbleRadius < 1e-5)
+                {
+                    //std::cout << "Bubble too small to nucleate.\n";
+                    dissolveBubble_(poreIdx, dtSourceMass);
+                }
+
+                // TODO: Add proper throat selection later.
+                else if (bubbleRadius >= throatRadius_(throatIdx) )
+                {
+                    //std::cout << "Bubble big to move through pore-throat\n.";
+                    dissolveBubble_(poreIdx, dtSourceMass);
+                }
+
+                // we can actually nucleate a bubble, 
+                else
+                {
+                    auto& particle = cloud_->spawnParticle();
+
+                    data_.resize(cloud_->size(false));
+                    auto& pd = data_[particle.id()];
+                    pd.elementIdx = throatIdx;
+                    pd.s = 0.0;
+                    pd.remainingTime = dt;
+                    pd.radius = bubbleRadius;
+                    updateGlobalBubblePosition_(particle, pd);
+                    std::cout << "Added bubble with radius: " << pd.radius << "\n";
+
+                    // consume the existing gas which is in the pore-body
+                    dissolveBubble_(poreIdx, -existingGasMass); // consume from pore inventory
+                }
+            }
+            doActivateParticlesAtInlet_ = true;
         }
-        doActivateParticlesAtInlet_ = false;
+        else {
+            // random distribution for spawning a particle.
+            std::bernoulli_distribution spawn(injectionProbability_);
+            std::uniform_real_distribution<Scalar> bubbleRadiusDist(25e-6, 60e-6);
+
+            for (const auto throatIdx : inletThroats_)
+            {
+                if (!spawn(rndGen_)) continue;
+
+                auto& particle = cloud_->spawnParticle();
+
+                data_.resize(cloud_->size(false));
+                auto& pd = data_[particle.id()];
+                pd.elementIdx = throatIdx;
+                pd.s = 0.0;
+                pd.remainingTime = dt;
+                pd.radius = bubbleRadiusDist(rndGen_);
+
+                updateGlobalBubblePosition_(particle, pd);
+            }
+            doActivateParticlesAtInlet_ = false;
+        }
     }
 
     void moveParticle_(Particle& particle, const Scalar dt)
@@ -202,7 +265,7 @@ private:
 
         if (ranked.empty())
         {
-            debugPick_(poreDofIdx, fromThroatIdx, ranked, "ranked-empty", std::nullopt);
+            //debugPick_(poreDofIdx, fromThroatIdx, ranked, "ranked-empty", std::nullopt);
             return std::nullopt;
         }
 
@@ -212,7 +275,7 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
-                debugPick_(poreDofIdx, fromThroatIdx, ranked, "neighbor-invaded", std::nullopt, tidx);
+                //debugPick_(poreDofIdx, fromThroatIdx, ranked, "neighbor-invaded", std::nullopt, tidx);
                 return std::nullopt;
             }
         }
@@ -223,7 +286,7 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (tidx == fromThroatIdx) continue;
             if (throatRadius_(tidx) <= bubbleRadius) continue;
-            debugPick_(poreDofIdx, fromThroatIdx, ranked, "choose-best", tidx);
+            //debugPick_(poreDofIdx, fromThroatIdx, ranked, "choose-best", tidx);
             return tidx;
         }
 
@@ -240,18 +303,12 @@ private:
                 std::optional<std::size_t> invadedNeighbor = std::nullopt) const
     {
 
-        std::cout << "\n[BubblePickDebug] reason=" << reason
-                << " pore=" << poreDofIdx
-                << " fromThroat=" << fromThroatIdx;
+        std::cout << "\n[BubblePickDebug] reason=" << reason << " pore=" << poreDofIdx << " fromThroat=" << fromThroatIdx;
 
         if (chosen) std::cout << " chosen=" << *chosen;
         else        std::cout << " chosen=null";
 
-        if (invadedNeighbor) std::cout << " invadedNeighbor=" << *invadedNeighbor;
-
-        std::cout << "\n  ranked: ";
-        for (int t : ranked) std::cout << t << (static_cast<std::size_t>(t) == fromThroatIdx ? "(from) " : " ");
-        std::cout << "\n";
+        if (invadedNeighbor) std::cout << " invadedNeighbor=" << *invadedNeighbor << ".\n";
     }
 
     Scalar velocityHadamardRybczynski_(Scalar r) const
@@ -354,12 +411,26 @@ private:
             } 
             else if (gridGeometry1D_->poreLabel(pDown) == 4)
             {
-                inletThroats_.push_back(throatIdx);
-                ++inlets;
+                const auto poreDofIdx = pDown;
+                if (!rankedThroatsOfPore_ || poreDofIdx >= rankedThroatsOfPore_->size())
+                    continue;
+
+                const auto& ranked = (*rankedThroatsOfPore_)[poreDofIdx];
+                if (ranked.empty())
+                    continue;
+
+                // Only accept this throat if it is the best-ranked for THIS inlet pore
+                if (static_cast<std::size_t>(ranked.front()) == throatIdx)
+                {
+                    inletThroats_.push_back(throatIdx);
+                    ++inlets;
+                }
             }
         }
 
-        std::cout << "Inlets: " << inlets << ", outlets: "<< outlets <<"\n";
+        sourcePerPore_ = oxygenFlux_ * clSurfaceArea_ / inlets;
+        std::cout << "[Particles] Inlets: " << inlets << ", outlets: "<< outlets <<"\n";
+        std::cout << "Source per pore: " << sourcePerPore_ << ", total source: "<< sourcePerPore_ * inlets <<".\n\n";
     }
 
     std::size_t findPoreBodyAtS0_(std::size_t throatIdx) const
@@ -485,6 +556,7 @@ private:
     std::shared_ptr<Cloud> cloud_;
     DissolveCallback dissolveBubble_;
     InvadedCallback isInvaded_;
+    PoreGasInfoCallback getPoreGasInfo_;
     GravityFunction gravity_;
     bool doActivateParticlesAtInlet_ = true;
     Scalar injectionProbability_;
@@ -492,6 +564,9 @@ private:
     std::shared_ptr<const SpatialParams> spatialParams_;
     const ThroatRanking* rankedThroatsOfPore_ = nullptr;
     mutable std::mt19937 rndGen_;
+    bool bubbleSource_;
+    Scalar oxygenFlux_, clSurfaceArea_;
+    Scalar sourcePerPore_;
 };
 
 } // end namespace Dumux

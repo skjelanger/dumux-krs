@@ -36,6 +36,8 @@ LiquidViscosity = 4.656e-4 # Pa*s
 GasViscosity = 2.253e-5 # Pa*s
 LiquidDensity = 983.19 # kg/m³
 GasDensity = 1.156 # kg/m³
+BubbleSource = true 
+ParticleSubSteps = 4
 
 [Vtk]
 AddVelocity = 1

@@ -87,6 +87,7 @@ int main(int argc, char** argv)
     using namespace Dumux;
 
     using TypeTag = Properties::TTag::DrainageProblem;
+    using Indices = typename GetPropType<TypeTag, Properties::ModelTraits>::Indices;
 
     // maybe initialize MPI and/or multithreading backend
     Dumux::initialize(argc, argv);
@@ -215,6 +216,23 @@ int main(int argc, char** argv)
         problem->addBubbleGasMass(poreDofIdx, mGasKg);
     });
 
+    // pore volume function
+    std::vector<Scalar> poreVolume(gridGeometry->numDofs(), 0.0);
+    auto fvGeometry = localView(*gridGeometry);
+    for (const auto& element : elements(leafGridView))
+    {
+        fvGeometry.bind(element);
+        for (const auto& scv : scvs(fvGeometry))
+            poreVolume[scv.dofIndex()] += scv.volume();
+    }
+
+    particleAlgorithm.setGetPoreGasInfoCallback([&](std::size_t poreDofIdx)
+    {
+        const double sn = x[poreDofIdx][Indices::saturationIdx];
+        const double Vp = poreVolume[poreDofIdx];
+        return std::make_tuple(sn, Vp, Vp*sn);
+    });
+
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm.cloud(), "bubbles");
 
@@ -222,16 +240,15 @@ int main(int argc, char** argv)
     particleWriter.addParticleIDs();
 
     // add radius as scalar point field
-    using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm.cloud())>::Particle;
-    particleWriter.addParticleData([&](const Particle& p) -> double {
-        return particleAlgorithm.data()[p.id()].radius;
-    }, "bubbleRadius");
+    //using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm.cloud())>::Particle;
+    //particleWriter.addParticleData([&](const Particle& p) -> double {
+      //  return particleAlgorithm.data()[p.id()].radius; }, "bubbleRadius");
 
     // time loop
     timeLoop->start(); do
     {
         // time at beginning of this PDE step
-        const auto tStart = timeLoop->time();
+        const auto tStartParticles = timeLoop->time();
         
         // Set current timestep so that bubble gas sources can calculate injectionr ate
         problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
@@ -257,17 +274,24 @@ int main(int argc, char** argv)
         timeLoop->setTimeStepSize(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()));
 
         // Move particles with substepping over the PDE step
-        const auto tEndStep = timeLoop->time();
-        const auto dtPde = tEndStep - tStart;
-        const int nSub = 10;
-        const auto dtSub = dtPde / nSub;
+        const auto tEndParticles = timeLoop->time();
+        const int nSub = getParam<Scalar>("Problem.ParticleSubSteps", 5);
+        const auto dtParticles = (tEndParticles-tStartParticles)/nSub;
 
-        for (int k = 0; k < nSub; ++k)
+        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, dtParticles, tEndParticles);
+
+        timeLoopParticles->start();
+        while (!timeLoopParticles->finished())
         {
-            particleAlgorithm.run(dtSub);
-            //particleWriter.write(tStart + (k+1)*dtSub);
+            particleAlgorithm.run(timeLoopParticles->timeStepSize());
+            std::cout << "Number of particles: " << particleAlgorithm.cloud()->size() << std::endl;
+            timeLoopParticles->advanceTimeStep();
+
+            if (mpiHelper.rank() == 0)
+                particleWriter.write(timeLoopParticles->time());
+            timeLoopParticles->reportTimeStep();
         }
-        particleWriter.write(timeLoop->time());
+        timeLoopParticles->finalize();
 
         // report statistics of this time step
         std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)

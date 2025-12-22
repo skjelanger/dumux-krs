@@ -70,6 +70,7 @@ public:
         pressureGradient_ = getParam<Scalar>("Problem.PressureGradient", 1e4);
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
+        bubbleSource_ = getParam<bool>("Problem.BubbleSource", false);
 
         // Count how many SCVs belong to bottom boundary pores
         bottomScvCount_ = 0;
@@ -99,7 +100,7 @@ public:
             if (bottomScvCount_ == 0)
                 DUNE_THROW(Dune::InvalidStateException, "No bottom boundary SCVs found (label 4), cannot distribute source.");
 
-            scvSourceTerm_ = oxygenFlux_ * clSurfaceArea_ / bottomScvVolume_; //# kg/m^3s
+            scvSourceTerm_ = oxygenFlux_ * clSurfaceArea_ / bottomScvVolume_; // kg/m^3s
         }
 
         // --- compute per-pore "best aligned" throat with gravity ---
@@ -114,13 +115,13 @@ public:
 
         if (Dune::MPIHelper::instance().rank() == 0)
         {
-            std::cout << "EnableGravity = " << std::boolalpha 
+            std::cout << "\n[Problem] EnableGravity = " << std::boolalpha 
                         << getParam<bool>("Problem.EnableGravity", false) << "\n";
             std::cout << "Gravity at x = " << x << " : " << g << " [m/s^2]\n";
-            std::cout << "bottomScvCount_ = " << bottomScvCount_ << "\n";
-            std::cout << "oxygenFlux_     = " << oxygenFlux_ << "\n";
-            std::cout << "clSurfaceArea_  = " << clSurfaceArea_ << "\n";
-            std::cout << "scvSourceTerm_  = " << scvSourceTerm_ << "\n";
+            std::cout << "bottomScvCount_ = " << bottomScvCount_ << "[-]\n";
+            std::cout << "oxygenFlux_     = " << oxygenFlux_ << "[kg/m^2s]\n";
+            std::cout << "clSurfaceArea_  = " << clSurfaceArea_ << "[m^2]\n";
+            std::cout << "scvSourceTerm_  = " << scvSourceTerm_ << " [kg/m^3s]\n";
         }
     }
 
@@ -198,10 +199,13 @@ public:
         PrimaryVariables values(0.0);
 
         // Ordinary source term
-        if (isBottomBoundaryPore_(scv)) {
-            Scalar poreSource = scvSourceTerm_; // [kg/m³s]
-            values[nPhaseIdx] = poreSource;  
-            values[wPhaseIdx] = -1.0 * poreSource;  
+        if (!bubbleSource_)
+        {
+            if (isBottomBoundaryPore_(scv)) {
+                Scalar poreSource = scvSourceTerm_; // [kg/m³s]
+                values[nPhaseIdx] = poreSource;  
+                values[wPhaseIdx] = -1.0 * poreSource;  
+            }
         }
         // Bubble dissolution source for this pore (internal point source)
         const Scalar sourceKg = bubbleGasSource_[scv.dofIndex()]; // [kg]
@@ -248,7 +252,6 @@ public:
 
     void setCurrentDt(Scalar dt) { currentDt_ = dt; }
 
-    //!  Evaluate the initial invasion state of a pore throat
     bool initialInvasionState(const Element& element) const
     { return false; }
 
@@ -334,9 +337,6 @@ private:
                 rankedThroatsOfPore_[p].push_back(eIdx);
             }
         }
-
-        if (Dune::MPIHelper::instance().rank() == 0)
-            std::cout << "Computed ranked throat lists for " << numPores << " pores.\n";
     }
 
     bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
@@ -366,7 +366,7 @@ private:
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
-
+    bool bubbleSource_;
 };
 } //end namespace Dumux
 

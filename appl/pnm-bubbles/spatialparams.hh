@@ -46,7 +46,7 @@ public:
         gForce_ = getParam<Scalar>("Problem.GForce", 1.0);
         omega_  = (2.0 * 3.14159265 * rpm_) / 60.0;
         omega2_ = omega_ * omega_;
-        std::cout << "[TwoPDrainageSpatialParams] custom body force active, RPM=" << rpm_
+        std::cout << "\n[TwoPDrainageSpatialParams] custom body force active, RPM=" << rpm_
                   << ", omega=" << omega_ << " rad/s\n";
         }
 
