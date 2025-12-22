@@ -73,6 +73,7 @@ public:
 
         // Count how many SCVs belong to bottom boundary pores
         bottomScvCount_ = 0;
+        bottomScvVolume_ = 0;
         const auto& gv = gridGeometry->gridView();
         // Loop over all elements
         for (const auto& element : elements(gv))
@@ -83,7 +84,11 @@ public:
             for (const auto& scv : scvs(fvGeometry))
             {
                 if (isBottomBoundaryPore_(scv))
+                {
                     bottomScvCount_++;
+                    bottomScvVolume_ += scv.volume();
+                }
+
             }
         }
 
@@ -94,7 +99,7 @@ public:
             if (bottomScvCount_ == 0)
                 DUNE_THROW(Dune::InvalidStateException, "No bottom boundary SCVs found (label 4), cannot distribute source.");
 
-            scvSourceTerm_ = oxygenFlux_ * clSurfaceArea_ / bottomScvCount_;
+            scvSourceTerm_ = oxygenFlux_ * clSurfaceArea_ / bottomScvVolume_; //# kg/m^3s
         }
 
         // --- compute per-pore "best aligned" throat with gravity ---
@@ -192,12 +197,13 @@ public:
     {
         PrimaryVariables values(0.0);
 
+        // Ordinary source term
         if (isBottomBoundaryPore_(scv)) {
-            Scalar poreSource = scvSourceTerm_ / scv.volume(); // [kg/m³s]
+            Scalar poreSource = scvSourceTerm_; // [kg/m³s]
             values[nPhaseIdx] = poreSource;  
             values[wPhaseIdx] = -1.0 * poreSource;  
         }
-        // NEW: bubble dissolution source for this pore (internal point source)
+        // Bubble dissolution source for this pore (internal point source)
         const Scalar sourceKg = bubbleGasSource_[scv.dofIndex()]; // [kg]
         if (sourceKg != 0.0)
         {
@@ -354,7 +360,7 @@ private:
     Scalar outletPressure_;
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
-    Scalar bottomScvCount_;
+    Scalar bottomScvCount_, bottomScvVolume_;
     Scalar scvSourceTerm_;
     mutable std::vector<Scalar> bubbleGasSource_; // [kg] per pore (dof)
     Scalar currentDt_ = 0.0; // [s]
