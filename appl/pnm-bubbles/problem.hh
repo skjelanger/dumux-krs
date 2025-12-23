@@ -125,16 +125,6 @@ public:
         }
     }
 
-    /*!
-     * \name Simulation steering
-     */
-    // \{
-
-    /*!
-     * \name Problem parameters
-     */
-    // \{
-
     bool shouldWriteOutput(const int timeStepIndex, const GridVariables& gridVariables) const
     {
         if (vtpOutputFrequency_ < 0)
@@ -211,9 +201,17 @@ public:
         const Scalar sourceKg = bubbleGasSource_[scv.dofIndex()]; // [kg]
         if (sourceKg != 0.0)
         {
-            const Scalar poreSource = sourceKg / (scv.volume() * currentDt_); // [kg/m^3 s]
+            if (currentDt_ <= 1e-15)
+                DUNE_THROW(Dune::InvalidStateException, "currentDt_ way too small.");
+
+            const Scalar poreSource = sourceKg / (scv.volume() * currentDt_);
             values[nPhaseIdx] += poreSource;
             values[wPhaseIdx] -= poreSource;
+        } 
+        else
+        {
+            values[nPhaseIdx] = 0.0;
+            values[wPhaseIdx] = 0.0;
         }
         return values;
     }
@@ -241,6 +239,7 @@ public:
 
     void resetBubbleGasSources()
     {
+        std::cout << "[Problem] resetBubbleGasSources()\n";
         std::fill(bubbleGasSource_.begin(), bubbleGasSource_.end(), 0.0);
     }
 

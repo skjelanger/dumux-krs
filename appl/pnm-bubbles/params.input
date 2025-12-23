@@ -1,10 +1,10 @@
 [TimeLoop]
-DtInitial = 1e-7 # [s]
+DtInitial = 1e-6 # [s]
 TEnd = 10.0 # [s]
 
 [Grid]
 UpperRight = 8.5e-4 8.5e-4 8.5e-4
-NumPores = 3 3 3
+NumPores = 4 4 4
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -37,7 +37,7 @@ GasViscosity = 2.253e-5 # Pa*s
 LiquidDensity = 983.19 # kg/m³
 GasDensity = 1.156 # kg/m³
 BubbleSource = true 
-ParticleSubSteps = 4
+ParticleSubSteps = 1
 
 [Vtk]
 AddVelocity = 1

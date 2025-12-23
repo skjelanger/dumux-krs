@@ -185,6 +185,9 @@ int main(int argc, char** argv)
     using NewtonSolver = PoreNetwork::TwoPNewtonSolver<Assembler, LinearSolver>;
     NewtonSolver nonLinearSolver(assembler, linearSolver);
 
+    // reset bubble settings
+    problem->resetBubbleGasSources();
+
     // --- Particle setup --------------------------------------------------
     // Define the particle algorithm's GlobalPosition type
     using GlobalPosition = Dune::FieldVector<double, GridView::dimensionworld>;
@@ -200,7 +203,8 @@ int main(int argc, char** argv)
         gridGeometry,
         spatialParams,
         gravityFun,
-        problem->rankedThroatsOfPore()
+        problem->rankedThroatsOfPore(),
+        problem->rankedAlignOfPore()
     );
 
     particleAlgorithm.setInvadedCallback([&](std::size_t eIdx) -> bool
@@ -289,7 +293,7 @@ int main(int argc, char** argv)
 
             if (mpiHelper.rank() == 0)
                 particleWriter.write(timeLoopParticles->time());
-            timeLoopParticles->reportTimeStep();
+            //timeLoopParticles->reportTimeStep();
         }
         timeLoopParticles->finalize();
 
