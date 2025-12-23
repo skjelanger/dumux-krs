@@ -137,7 +137,7 @@ class ParticleAlgorithm
 
         sourceDensity_ = (Vsum > 0.0) ? (mDotTot / Vsum) : 0.0;
 
-        std::cout << "[Particles] inlet pores: " << inletPores_.size()
+        std::cout << "Bubble inlet pores: " << inletPores_.size()
                 << ", Vsum=" << Vsum << " [m^3]"
                 << ", total source=" << mDotTot << " [kg/s]"
                 << ", sourceDensity=" << sourceDensity_ << " [kg/m^3s]\n";
@@ -147,12 +147,15 @@ private:
     // spawn particles at the inlet during the current dt step
     void activateParticlesAtInlet(const Scalar dt)
     {
-        if (inletThroats_.empty())            
+        if (inletThroats_.empty())        
+        {
+            std::cout <<"ERROR NO INLET THROATS!\n";    
             return;
+        }
 
         if (cloud_->size(true) >= cloud_->size(false))
         {
-            std::cout <<"[ERROR] PARTICLE POOL IS FULLL!\n";
+            std::cout <<"ERROR PARTICLE POOL IS FULLL!\n";
             return;
         }
 
@@ -196,9 +199,7 @@ private:
                     continue;
                 }
 
-                // loop over the bubbles add find those who are within the pore-body
-                // this should HOPEFULLY never be more than one, since we are always adding just one contribution
-                // per time step per pore. 
+                // Find existing bubbles within the pore-body
                 Particle* existingParticle = nullptr;
                 std::optional<std::size_t> existingBubbleId;
                 
@@ -219,8 +220,7 @@ private:
                 if (existingParticle && existingBubbleId)
                 {
                     auto& pd = data_[*existingBubbleId];
-
-                    totalGasVolume += sphericalVolume_(pd.radius); //m^3
+                    totalGasVolume += sphericalVolume_(pd.radius);
                     bubbleRadius = sphericalRadius_(totalGasVolume);
 
                     if (bubbleRadius < 1e-5)
@@ -393,7 +393,7 @@ private:
 
         if (ranked.empty())
         {
-            debugPick_(poreDofIdx, fromThroatIdx, ranked, "ranked-empty", std::nullopt);
+            std::cout << "ERROR No ranked throats.\n";
             return std::nullopt;
         }
 
@@ -403,7 +403,7 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
-                debugPick_(poreDofIdx, fromThroatIdx, ranked, "neighbor-invaded", std::nullopt, tidx);
+                std::cout << "[" << fromThroatIdx << "] " << " dissolving bubble, pore"<< poreDofIdx << " invaded.\n";
                 return std::nullopt;
             }
         }
@@ -415,30 +415,13 @@ private:
             if (tidx == fromThroatIdx) continue;
             if (throatRadius_(tidx) <= bubbleRadius) continue;
             if (align[i] <= 1e-10) continue;  // enforcing buoyancy direction
-            debugPick_(poreDofIdx, fromThroatIdx, ranked, "choose-best", tidx);
+            std::cout << "[" << fromThroatIdx << "] " << " bubble moved to throat"<< tidx << ".\n";
             return tidx;
         }
 
         // only neighbor was fromThroatIdx
-        debugPick_(poreDofIdx, fromThroatIdx, ranked, "dead-end-only-from", std::nullopt);
+        std::cout << "[" << fromThroatIdx << "] " << " bubble met dead end, dissolving in pore "<< poreDofIdx << ".\n";
         return std::nullopt;
-    }
-
-    void debugPick_(std::size_t poreDofIdx,
-                std::size_t fromThroatIdx,
-                const std::vector<int>& ranked,
-                const char* reason,
-                std::optional<std::size_t> chosen,
-                std::optional<std::size_t> invadedNeighbor = std::nullopt) const
-    {
-
-        std::cout << "\n[BubblePickDebug] reason=" << reason << " pore=" << poreDofIdx << " fromThroat=" << fromThroatIdx;
-
-        if (chosen) std::cout << " chosen=" << *chosen;
-        else        std::cout << " chosen=null";
-
-        if (invadedNeighbor) std::cout << " invadedNeighbor=" << *invadedNeighbor << ".\n";
-        else std::cout <<"\n";
     }
 
     bool bubbleIsInPoreBody_(std::size_t poreIdx, std::size_t throatIdx, const ParticleData& pd, Scalar Rpore) const
