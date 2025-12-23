@@ -236,6 +236,8 @@ int main(int argc, char** argv)
         const double Vp = poreVolume[poreDofIdx];
         return std::make_tuple(sn, Vp, Vp*sn);
     });
+    
+    particleAlgorithm.updateInletSourceDistribution();
 
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm.cloud(), "bubbles");
@@ -279,10 +281,10 @@ int main(int argc, char** argv)
 
         // Move particles with substepping over the PDE step
         const auto tEndParticles = timeLoop->time();
-        const int nSub = getParam<Scalar>("Problem.ParticleSubSteps", 5);
-        const auto dtParticles = (tEndParticles-tStartParticles)/nSub;
 
-        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, dtParticles, tEndParticles);
+        const auto dtParticles = (tEndParticles-tStartParticles);
+        int nSub = std::max(1, static_cast<int>(std::ceil(dtParticles / 2e-5)));
+        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, nSub, tEndParticles);
 
         timeLoopParticles->start();
         while (!timeLoopParticles->finished())

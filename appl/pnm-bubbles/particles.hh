@@ -24,6 +24,8 @@
 #include <dumux/particles/simpleparticlecloud.hh>
 #include <dumux/io/particles/writer.hh>
 
+#include <unordered_set>
+
 namespace Dumux {
 
 template<class GG1D, class SpatialParams>
@@ -109,6 +111,38 @@ class ParticleAlgorithm
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
     const std::vector<ParticleData>& data() const { return data_; }
 
+    void updateInletSourceDistribution()
+    {
+        if (!getPoreGasInfo_)
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPoreGasInfo_ callback not set");
+
+        inletPores_.clear();
+        inletPoreVolumes_.clear();
+        std::unordered_set<std::size_t> seen;
+
+        for (auto throatIdx : inletThroats_)
+        {
+            const auto poreDofIdx = findPoreBodyAtS0_(throatIdx);
+            if (!seen.insert(poreDofIdx).second) continue;
+
+            Scalar sn=0.0, Vp=0.0, Vg=0.0;
+            std::tie(sn, Vp, Vg) = getPoreGasInfo_(poreDofIdx);
+            inletPores_.push_back(poreDofIdx);
+            inletPoreVolumes_.push_back(Vp);
+        }
+
+        const Scalar mDotTot = oxygenFlux_ * clSurfaceArea_;
+        Scalar Vsum = 0.0;
+        for (auto Vp : inletPoreVolumes_) Vsum += Vp;
+
+        sourceDensity_ = (Vsum > 0.0) ? (mDotTot / Vsum) : 0.0;
+
+        std::cout << "[Particles] inlet pores: " << inletPores_.size()
+                << ", Vsum=" << Vsum << " [m^3]"
+                << ", total source=" << mDotTot << " [kg/s]"
+                << ", sourceDensity=" << sourceDensity_ << " [kg/m^3s]\n";
+    }
+
 private:
     // spawn particles at the inlet during the current dt step
     void activateParticlesAtInlet(const Scalar dt)
@@ -136,7 +170,7 @@ private:
 
                 // calculate the bubble radius based on the available gas in the pore.
                 Scalar dissolvedMass = std::max<Scalar>(0, Vg * rhoG_); // kg TODO: This value is sometimes negative..
-                Scalar sourceMass = dt * sourcePerPore_; // kg
+                const Scalar sourceMass = dt * sourceDensity_ * Vp; // kg  (Vp from getPoreGasInfo_)
                 Scalar totalGasVolume = (dissolvedMass + sourceMass) / rhoG_; //m^3
                 Scalar bubbleRadius = sphericalRadius_(totalGasVolume);
 
@@ -602,6 +636,7 @@ private:
 
         isOutletThroat_.assign(gv.size(0), false);
         inletThroats_.clear();
+
         int inlets = 0;
         int outlets = 0;
 
@@ -610,14 +645,13 @@ private:
             const auto throatIdx = gridGeometry1D_->elementMapper().index(element);
 
             const auto pDown = findPoreBodyAtS0_(throatIdx);
-            const auto pUp = findPoreBodyAtS1_(throatIdx);
+            const auto pUp   = findPoreBodyAtS1_(throatIdx);
 
-            // This assumes your gridGeometry provides pore labels like in the problem.hh
             if (gridGeometry1D_->poreLabel(pUp) == 6)
             {
                 isOutletThroat_[throatIdx] = true;
                 ++outlets;
-            } 
+            }
             else if (gridGeometry1D_->poreLabel(pDown) == 4)
             {
                 const auto poreDofIdx = pDown;
@@ -625,10 +659,8 @@ private:
                     continue;
 
                 const auto& ranked = (*rankedThroatsOfPore_)[poreDofIdx];
-                if (ranked.empty())
-                    continue;
+                if (ranked.empty()) continue;
 
-                // Only accept this throat if it is the best-ranked for THIS inlet pore
                 if (static_cast<std::size_t>(ranked.front()) == throatIdx)
                 {
                     inletThroats_.push_back(throatIdx);
@@ -637,9 +669,8 @@ private:
             }
         }
 
-        sourcePerPore_ = oxygenFlux_ * clSurfaceArea_ / inlets;
-        std::cout << "[Particles] Inlets: " << inlets << ", outlets: "<< outlets <<"\n";
-        std::cout << "Source per pore: " << sourcePerPore_ << ", total source: "<< sourcePerPore_ * inlets <<".\n\n";
+        std::cout << "[Particles] Inlet throats: " << inletThroats_.size()
+                << ", outlets: " << outlets << "\n";
     }
 
     std::size_t findPoreBodyAtS0_(std::size_t throatIdx) const
@@ -775,6 +806,9 @@ private:
     bool bubbleSource_;
     Scalar oxygenFlux_, clSurfaceArea_;
     Scalar sourcePerPore_;
+    std::vector<std::size_t> inletPores_;     // unique pore dof indices at bottom
+    std::vector<Scalar> inletPoreVolumes_;    // corresponding Vp
+    Scalar sourceDensity_;                   // q [kg/(m^3 s)]
 };
 
 } // end namespace Dumux

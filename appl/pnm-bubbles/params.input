@@ -1,6 +1,6 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 10.0 # [s]
+TEnd = 1.0 # [s]
 
 [Grid]
 UpperRight = 8.5e-4 8.5e-4 8.5e-4
@@ -9,7 +9,7 @@ PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
 MeanPoreInscribedRadius = 8e-5
-StandardDeviationPoreInscribedRadius = 1e-5
+StandardDeviationPoreInscribedRadius = 2e-5
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
