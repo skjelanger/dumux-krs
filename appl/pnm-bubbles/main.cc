@@ -293,8 +293,7 @@ int main(int argc, char** argv)
             std::cout << "Number of particles: " << particleAlgorithm.cloud()->size() << std::endl;
             timeLoopParticles->advanceTimeStep();
 
-            if (mpiHelper.rank() == 0)
-                particleWriter.write(timeLoopParticles->time());
+            particleWriter.write(timeLoopParticles->time());
             //timeLoopParticles->reportTimeStep();
         }
         timeLoopParticles->finalize();

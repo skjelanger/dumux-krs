@@ -182,19 +182,23 @@ private:
                 {
                     std::cout << "[" << throatIdx << "] " << "Throat already invaded, dissolving source directly.\n";
                     dissolveBubble_(poreIdx, sourceMass);
-
+                    const auto poreIdxS1 = findPoreBodyAtS1_(throatIdx);
                     cloud_->forEachActiveParticle([&](auto& particle){
                         const auto id = particle.id();
                         auto& pd = data_[id];
                         if (pd.elementIdx != throatIdx) return;
-                        if (bubbleIsInPoreBody_(poreIdx, throatIdx, pd, Rpore)) 
-                        {
-                            std::cout << "[" << throatIdx << "] " << "Found particle in invaded pore-body, dissolving it.";
-                            Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_);
+                        
+                        Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_);
+                        if (pd.s <= 0.5) {
+                            std::cout << "[" << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdx << ".\n";
                             dissolveBubble_(poreIdx, bubbleGasMass);
-                            cloud_->deactivateParticle(particle);
-                            pd.remainingTime = 0.0;
+                        } 
+                        else {
+                            std::cout << "[" << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS1 << ".\n";
+                            dissolveBubble_(poreIdxS1, bubbleGasMass);  
                         }
+                        cloud_->deactivateParticle(particle);
+                        pd.remainingTime = 0.0;
                     });
                     continue;
                 }
