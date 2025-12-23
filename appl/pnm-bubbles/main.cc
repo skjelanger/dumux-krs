@@ -240,9 +240,9 @@ int main(int argc, char** argv)
     particleWriter.addParticleIDs();
 
     // add radius as scalar point field
-    //using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm.cloud())>::Particle;
-    //particleWriter.addParticleData([&](const Particle& p) -> double {
-      //  return particleAlgorithm.data()[p.id()].radius; }, "bubbleRadius");
+    using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm.cloud())>::Particle;
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        return particleAlgorithm.data()[p.id()].radius; }, "bubbleRadius");
 
     // time loop
     timeLoop->start(); do
