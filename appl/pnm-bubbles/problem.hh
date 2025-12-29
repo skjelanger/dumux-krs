@@ -324,8 +324,7 @@ private:
         {
             auto& c = candidates[p];
 
-            std::sort(c.begin(), c.end(),
-                    [](const auto& a, const auto& b){ return a.first > b.first; });
+            std::sort(c.begin(), c.end(), [](const auto& a, const auto& b){ return a.first > b.first; });
 
             rankedThroatsOfPore_[p].reserve(c.size());
             rankedAlignOfPore_[p].reserve(c.size());
