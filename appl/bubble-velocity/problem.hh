@@ -69,11 +69,12 @@ public:
         gForce_ = getParam<Scalar>("Problem.gForce");
         bubbleRadius_ = getParam<Scalar>("Problem.BubbleRadius");
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
+        drivingPressure_ = getParam<Scalar>("Problem.DrivingPressure", 0.0);
 
         for (int i = 0; i < dimWorld; ++i)
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
 
-        deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (-9.81) * gForce_);
+        deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (-9.81) * gForce_) - drivingPressure_;
         cx = domainSize_[0]*0.5;
         cy = domainSize_[1]*0.5;
         cz = domainSize_[2]*0.5;
@@ -97,10 +98,16 @@ public:
         BoundaryTypes values;
 
         if constexpr (ParentType::isMomentumProblem()) {
-            if (isWall_(globalPos)|| isTop_(globalPos))
-                values.setAllDirichlet(); // Dirichlet for momentum on walls and top
+            if (isWall_(globalPos))
+                values.setAllDirichlet(); // Dirichlet for momentum on walls
             else if (isBottom_(globalPos) || isBubble_(globalPos))
                 values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
+            else if (isTop_(globalPos))
+            {
+                // fix the velocity on top boundary if no driving pressure. Neumann if not.
+                if (drivingPressure_ == 0.0) { values.setAllDirichlet(); }
+                else { values.setAllNeumann(); }
+            }
             else 
                 values.setAllDirichlet(); // Dirichlet for momentum on walls
         }
@@ -147,9 +154,7 @@ public:
         if constexpr (ParentType::isMomentumProblem()){
             if (isBottom_(globalPos) || isTop_(globalPos))
             {
-                const Scalar pB = isBottom_(globalPos) ? deltaP_ : 0.0;
-                // todo: will adding a pressure gradient (in addition to gravity) impact the bubble velity?.
-
+                const Scalar pB = isBottom_(globalPos) ? deltaP_ + 1e5 : 1e5;
                 auto n = scvf.unitOuterNormal();
                 const auto& fluxVarCache = elemFluxVarsCache[scvf];
 
@@ -242,17 +247,23 @@ public:
     void setWallVelocity(Scalar uz)
     { wallVelocity_ = uz; }
 
-    Scalar wallVelocity() const
-    { return wallVelocity_; }
-
-    Scalar hadamardVelocity() const
-    { return hadamardVelocity_; }
-
+    Scalar wallVelocity() const { return wallVelocity_; }
+    Scalar hadamardVelocity() const { return hadamardVelocity_; }
     Scalar liquidDensity() const { return liquidDensity_; }
     Scalar gasDensity() const { return gasDensity_; }
     Scalar bubbleRadius() const { return bubbleRadius_; }
     Scalar gravityAcceleration() const { return -9.81 * gForce_; }
     Scalar domainLengthZ() const { return domainSize_[2]; }
+    Scalar domainLengthX() const 
+    { 
+        if (domainSize_[1] != domainSize_[0]) 
+        { 
+            std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; 
+        }
+        return domainSize_[0]; 
+    }
+    Scalar domainArea() const {return domainSize_[0] * domainSize_[1]; } 
+    Scalar drivingPressure() const { return drivingPressure_; }
 
     // public wrappers
     bool isBubble(const GlobalPosition& globalPos) const
@@ -289,7 +300,7 @@ private:
 
     static constexpr Scalar eps_ = 1e-09;
     Scalar liquidDensity_, viscosity_, surfaceTension_;
-    Scalar gForce_, deltaP_;
+    Scalar gForce_, deltaP_, drivingPressure_;
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
     Scalar wallVelocity_, hadamardVelocity_ ;

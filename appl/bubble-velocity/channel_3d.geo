@@ -8,7 +8,7 @@ Lx = 100e-6;
 Ly = 100e-6;
 Lz = 200e-6;
 
-R  = 49.9e-6;
+R  = 38e-6;
 
 // Mesh sizes
 // coarse, 20/30

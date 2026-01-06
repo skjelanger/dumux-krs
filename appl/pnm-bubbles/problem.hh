@@ -71,6 +71,7 @@ public:
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
         bubbleSource_ = getParam<bool>("Problem.BubbleSource", false);
+        randomSource_ = getParam<bool>("Problem.RandomSource", false);
 
         // Count how many SCVs belong to bottom boundary pores
         bottomScvCount_ = 0;
@@ -175,11 +176,6 @@ public:
 
     // \}
 
-    /*!
-     * \name Volume terms
-     */
-    // \{
-
     //! Evaluate the source term for all phases within a given sub-control-volume.
     PrimaryVariables source(const Element& element,
                             const FVElementGeometry& fvGeometry,
@@ -189,7 +185,7 @@ public:
         PrimaryVariables values(0.0);
 
         // Ordinary source term
-        if (!bubbleSource_)
+        if (!bubbleSource_ && !randomSource_)
         {
             if (isBottomBoundaryPore_(scv)) {
                 Scalar poreSource = scvSourceTerm_; // [kg/m³s]
@@ -208,14 +204,8 @@ public:
             values[nPhaseIdx] += poreSource;
             values[wPhaseIdx] -= poreSource;
         } 
-        else
-        {
-            values[nPhaseIdx] = 0.0;
-            values[wPhaseIdx] = 0.0;
-        }
         return values;
     }
-    // \}
 
     //! Evaluate the initial value for a control volume.
     PrimaryVariables initial(const Vertex& vertex) const
@@ -239,7 +229,7 @@ public:
 
     void resetBubbleGasSources()
     {
-        std::cout << "[Problem] resetBubbleGasSources()\n";
+        std::cout << " ==== resetBubbleGasSources =====\n";
         std::fill(bubbleGasSource_.begin(), bubbleGasSource_.end(), 0.0);
     }
 
@@ -364,7 +354,7 @@ private:
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
-    bool bubbleSource_;
+    bool bubbleSource_, randomSource_;
 };
 } //end namespace Dumux
 

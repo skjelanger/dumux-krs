@@ -234,7 +234,7 @@ int main(int argc, char** argv)
     {
         const double sn = x[poreDofIdx][Indices::saturationIdx];
         const double Vp = poreVolume[poreDofIdx];
-        return std::make_tuple(sn, Vp, Vp*sn);
+        return std::make_tuple(sn, Vp);
     });
     
     particleAlgorithm.updateInletSourceDistribution();
@@ -283,7 +283,8 @@ int main(int argc, char** argv)
         const auto tEndParticles = timeLoop->time();
 
         const auto dtParticles = (tEndParticles-tStartParticles);
-        int nSub = std::max(1, static_cast<int>(std::ceil(dtParticles / 2e-5)));
+        const Scalar minParticleDt = getParam<Scalar>("Problem.MinDtParticles", 2e-5);
+        int nSub = std::max(1, static_cast<int>(std::ceil(dtParticles / minParticleDt)));
         auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, nSub, tEndParticles);
 
         timeLoopParticles->start();
@@ -307,6 +308,9 @@ int main(int argc, char** argv)
 
     // check that the masses are balanced.
     printMassBalance<TypeTag>(*problem, *gridVariables, x);
+
+    // Check total number of particles
+    std::cout << "\nTotal particles created: " << particleAlgorithm.bubbleCounter() << ".\n";
     
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye

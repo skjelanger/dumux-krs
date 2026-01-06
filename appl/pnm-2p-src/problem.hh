@@ -183,7 +183,6 @@ public:
 
         if (isBottomBoundaryPore_(scv)) {
             Scalar poreSource = scvSourceTerm_ / scv.volume(); // [kg/m³s]
-            //std::cout <<"scvSourceTerm_ : " << scvSourceTerm_  << ". scv.volume(): " << scv.volume() << ". pore souce: " << poreSource << "\n";
             values[nPhaseIdx] = poreSource;  
             values[wPhaseIdx] = -1.0 * poreSource;  
         }

@@ -43,7 +43,7 @@ public:
         rpm_ = getParam<Scalar>("Problem.RPM", 1000.0);
         axisX_ = getParam<Scalar>("Problem.SpinAxisX", 0.0);
         axisY_ = getParam<Scalar>("Problem.SpinAxisY", 0.0);
-        gForce_ = getParam<Scalar>("Problem.GForce", 1.0);
+        gForce_ = getParam<Scalar>("Problem.gForce", 1.0);
         omega_  = (2.0 * 3.14159265 * rpm_) / 60.0;
         omega2_ = omega_ * omega_;
         std::cout << "\n[TwoPDrainageSpatialParams] custom body force active, RPM=" << rpm_

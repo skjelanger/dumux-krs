@@ -28,7 +28,7 @@
 #include <dumux/multidomain/traits.hh>
 #include <dumux/multidomain/newtonsolver.hh>
 
-#include <dumux/freeflow/navierstokes/velocityoutput.hh>
+#include <dumux/freeflow/navierstokes/momentum/velocityoutput.hh>
 
 #include "properties.hh"
 
@@ -95,8 +95,8 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
             if (!scvf.boundary())
                 continue;
 
-            const auto& xFace = scvf.ipGlobal();
-            if (!problem->isBubble(xFace))
+            const auto& globalPos = scvf.ipGlobal();
+            if (!problem->isBubble(globalPos))
                 continue;
 
             auto sigmaN = problem->bubbleTraction(
@@ -127,6 +127,80 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n";
 
     return {traction[2], dragForce, buoyancyForce};
+}
+
+template<class MomentumGridGeometry,
+         class MomentumGridVariables,
+         class MomentumProblem,
+         class MomentumSolutionVector>
+double computeVolumetricFluxLabFrameAtInlet(
+    const std::shared_ptr<MomentumGridGeometry>& gg,
+    const std::shared_ptr<MomentumGridVariables>& gv,
+    const std::shared_ptr<MomentumProblem>& problem,
+    const MomentumSolutionVector& xMomentum,
+    const double wallVelocity
+)
+{
+    static constexpr int dim = MomentumGridGeometry::GridView::dimension;
+    static constexpr int dimWorld = MomentumGridGeometry::GridView::dimensionworld;
+    using VelocityVector = Dune::FieldVector<double, dimWorld>;
+
+    double Q_local = 0.0;
+    double A_local = 0.0;
+
+    auto fvGeometry = localView(*gg);
+    auto volVarsLV  = localView(gv->curGridVolVars());
+
+    for (const auto& element : elements(gg->gridView()))
+    {
+        fvGeometry.bind(element);
+        volVarsLV.bind(element, fvGeometry, xMomentum);
+
+        for (const auto& scvf : scvfs(fvGeometry))
+        {
+            if (!scvf.boundary())
+                continue;
+
+            const auto& xFace = scvf.ipGlobal();
+            if (!problem->isBottom(xFace))
+                continue;
+
+            const auto n = scvf.unitOuterNormal();
+            const double A = scvf.area();
+
+            const auto& scv = fvGeometry.scv(scvf.insideScvIdx());
+            const auto& volVars = volVarsLV[scv];
+
+            VelocityVector u(0.0);
+            for (int d = 0; d < dim; ++d)
+                u[d] = volVars.velocity(d);
+
+            // bubble-frame -> lab-frame
+            u[2] -= wallVelocity;
+
+            Q_local += (u * n) * A;
+            A_local += A;
+        }
+    }
+
+    // MPI reduction
+    const auto& comm = gg->gridView().comm();
+    const double Q = comm.sum(Q_local);
+    const double A = comm.sum(A_local);
+
+    if (comm.rank() == 0)
+    {
+        const double u_avg = Q / A;
+        std::cout << "[Inlet flux diagnostics]\n"
+                  << "  Integrated area (SCVF): " << A << " m^2\n"
+                  << "  Geometry area:          " << problem->domainArea() << " m^2\n"
+                  << "  Volumetric flux Q:      " << Q << " m^3/s\n"
+                  << "  Average inlet velocity: " << u_avg << " m/s\n"
+                  << "  Area mismatch:          "
+                  << std::abs(A - problem->domainArea()) << " m^2\n";
+    }
+
+    return Q;
 }
 
 
@@ -255,7 +329,7 @@ int main(int argc, char** argv)
     const auto hadamardVelocity = momentumProblem->hadamardVelocity();
     auto stokesVelocity = 0.0;
     double viscosity = getParam<double>("Component.LiquidDynamicViscosity");
-    int gForce = getParam<double>("Problem.gForce");
+    double gForce = getParam<double>("Problem.gForce");
     std::cout << "Initial wall velocity (Hadamard-Rybczynski): " << wallVelocity << "\n";
 
     // initializing values
@@ -344,13 +418,33 @@ int main(int argc, char** argv)
     }
 
     std::cout << "\n===== SUMMARY =====\n"
-            << "Bubble radius : " << bubbleRadius << ", " << gForce << "G. Solved in " << iterations << " iterations.\n"
+            << "Bubble radius : " << bubbleRadius << " m, " << gForce << "G. Solved in " << iterations << " iterations.\n"
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
             << "Drag / Buoyancy ratio = " << ratio << "\n"
-            << "Hadamard velocity: " << hadamardVelocity << ", Stokes velocity: " << stokesVelocity << "\n"
-            << "Final wall velocity used: " << wallVelocity << "\n\n";
+            << "Hadamard velocity: " << hadamardVelocity << " m/s, Stokes velocity: " << stokesVelocity << " m/s\n"
+            << "Final wall velocity: " << wallVelocity << "m/s\n\n";
 
-    // todo: calculate stokes / Hadmaard-Rybczynski velocities and compare.
+    // calculate throat conductance from Q_ij = q_ij  * dP
+    double domainArea = momentumProblem->domainArea();
+    double drivingPressure = momentumProblem->drivingPressure();
+    const double flux = computeVolumetricFluxLabFrameAtInlet(
+        momentumGridGeometry,
+        momentumGridVariables,
+        momentumProblem,
+        x[momentumIdx],
+        wallVelocity
+    );
+    double conductance = flux / drivingPressure;
+
+    // calculate throat conductance from Weishaupt model (2020)
+    double throatRadius = momentumProblem->domainLengthX();
+    double throatLength = momentumProblem->domainLengthZ();
+    double poiseuille = (0.5623 * throatRadius * throatRadius * throatRadius * throatRadius)/(16*viscosity*throatLength);
+
+    std::cout << "Driving pressure: "<< drivingPressure << " Pa, area: " << domainArea << " m^2.\n"
+            << "Flux: " << flux << " m^3/s. \n Calculated conductance: " << conductance << ".\n " 
+            << "Analytical conductance: " << poiseuille << ".\n"
+            << "Difference: " << std::abs(std::abs(poiseuille)-std::abs(conductance)) << ".\n\n";
     
     timer.stop();
     const auto& comm = leafGridView.comm();

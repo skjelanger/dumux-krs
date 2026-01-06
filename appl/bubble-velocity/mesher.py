@@ -8,7 +8,7 @@ gmsh.model.add("BoxWithBubble")
 # Parameters (in meters)
 # -----------------------------
 L = 100e-6       # box size: 100 µm
-R = 20e-6        # bubble radius (change as you like)
+R = 35e-6        # bubble radius (change as you like)
 
 # Some checks
 if R >= L / 2:
