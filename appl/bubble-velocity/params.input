@@ -14,7 +14,7 @@ ForceTolerance = 0.001
 MaxBalancingIterations = 10
 
 [FreeFlow]
-EnableUnsymmetrizedVelocityGradient = false # False is symmetrized
+EnableUnsymmetrizedVelocityGradient = false # False is symmetrized 
 
 [Flux]
 UpwindWeight = 0.5
