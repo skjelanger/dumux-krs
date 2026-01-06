@@ -1,5 +1,25 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+
+
+# parameters
+muw = 4.656e-4          # liquid viscosity
+mun = 2.253e-5          # gas viscosity
+drho = 983.19 - 1.156   # density difference
+
+def HR_velocity(R_um):
+    """Hadamard–Rybczynski terminal velocity [m/s] as function of R in µm."""
+    R_m = R_um * 1e-6
+    factor = (muw + mun) / (2*muw + 3*mun)
+    return ((2/3) * R_m**2 * 9.81 * drho / muw) * factor
+
+# Create smooth curve for the model.
+R_fitlin = np.linspace(1, 50, 400)
+HR_fitlin = HR_velocity(R_fitlin)
+phi_fit = 1.0 - np.pi * R_fitlin**2 / 100.0**2
+my_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
+
 
 # ----------------------------
 # Data 1G
@@ -9,13 +29,13 @@ r_1G = np.array([5, 10, 15, 20,
                 40, 42.5, 45, 47.5], dtype=float)
 
 # Final wall (bubble) velocities [m/s]
-velocity_neg_1G = np.array([-0.781142, -0.775711, -0.768701, -0.762134, 
-                    -0.753821, -0.738233, -0.712091, -0.690954, -0.68546, -0.598989, 
-                    -0.543425, -0.494387, -0.479346, -0.483308], dtype=float)
+velocity_neg_1G = np.array([0.781142, 0.775711, 0.768701, 0.762134, 
+                    0.753821, 0.738233, 0.712091, 0.690954, 0.68546, 0.598989, 
+                    0.543425, 0.494387, 0.479346, 0.483308], dtype=float)
 
-velocity_pos_1G = np.array([ 0.780797, 0.774468, 0.766171, 0.758093,
-                        0.748256, 0.731264, 0.704055, 0.682589, 0.677037, 0.59169,
-                        0.537007, 0.488644, 0.473639, 0.47738], dtype=float)
+velocity_pos_1G = np.array([-0.780797, -0.774468, -0.766171, -0.758093,
+                        -0.748256, -0.731264, -0.704055, -0.682589, -0.677037, -0.59169,
+                        -0.537007, -0.488644, -0.473639, -0.47738], dtype=float)
 
 # Throat transmissibility / conductance [m^3/(s·Pa)]
 conductance_neg_1G = np.array([3.72049e-11, 3.71609e-11, 3.70805e-11, 3.70145e-11, 
@@ -34,13 +54,13 @@ r_100G = np.array([5, 10, 15, 20, 25,
                 42.5, 45, 47.5], dtype=float) # µm
 
 # Final wall (bubble) velocities [m/s]
-velocity_neg_100G = np.array([-0.798245, -0.837237, -0.893953, -0.962129, -1.02929,
-                    -1.08323, -1.10983, -1.10505, -0.861094, 
-                    -0.77871, -0.761863, -0.776767], dtype=float)
+velocity_neg_100G = np.array([0.798245, 0.837237, 0.893953, 0.962129, 1.02929,
+                    1.08323, 1.10983, 1.10505, 0.861094, 
+                    0.77871, 0.761863, 0.776767], dtype=float)
 
-velocity_pos_100G = np.array([0.763695, 0.763695, 0.640919, 0.558098, 0.472704,
-                    0.386374, 0.306253, 0.268561, 0.219258, 
-                    0.204344, 0.191164, 0.183948], dtype=float)
+velocity_pos_100G = np.array([-0.763695, -0.763695, -0.640919, -0.558098, -0.472704,
+                    -0.386374, -0.306253, -0.268561, -0.219258, 
+                    -0.204344, -0.191164, -0.183948], dtype=float)
 
 # Throat transmissibility / conductance [m^3/(s·Pa)]
 conductance_neg_100G = np.array([3.7239e-11, 3.74828e-11, 3.81951e-11, 3.96686e-11, 4.21839e-11,
@@ -51,65 +71,101 @@ conductance_pos_100G = np.array([3.71701e-11, 3.71701e-11, 3.59434e-11, 3.43069e
                 2.82379e-11, 2.38933e-11, 2.14791e-11, 1.94724e-11, 
                 1.90803e-11, 1.84609e-11, 1.80112e-11], dtype=float)
 
+
+# ----------------------------
+# Data 200G
+# ----------------------------
+r_200G = np.array([5, 10, 20, 25, 27.5,
+                30, 32.5, 35, 37.5, 
+                40, 42.5, 45, 47.5], dtype=float) # µm
+
+# Final wall (bubble) velocities [m/s]
+
+velocity_neg_200G = np.array([0.815529, 0.899359, 1.16402, 1.30762, 1.37322,
+                            1.43164, 1.47758, 1.51165, 1.52327,
+                            1.18205, 1.06586, 1.04717, 1.07317], dtype=float)
+
+velocity_pos_200G = np.array([0.746426, 0.650751, 0.355961, 0.194454, 0.116057,
+                            0.0379348, -0.0290681, -0.0955071, -0.149701,
+                            -0.101625, -0.0828694, -0.0942237, -0.112469], dtype=float)
+
+# Throat transmissibility / conductance [m^3/(s·Pa)]
+
+conductance_neg_200G = np.array([3.72734e-11, 3.78079e-11, 4.23479e-11, 4.73891e-11, 5.08083e-11,
+                                5.48444e-11, 5.94822e-11, 6.47139e-11, 7.02152e-11,
+                                6.67844e-11, 7.21775e-11, 8.04972e-11, 9.01164e-11], dtype=float)
+
+conductance_pos_200G = np.array([3.71357e-11, 3.6507e-11, 3.16244e-11, 2.65713e-11, 2.32614e-11,
+                                1.93686e-11, 1.51272e-11, 1.02877e-11, 5.23279e-12,
+                                3.70404e-12, 1.37874e-12, -2.22165e-12, -6.02466e-12], dtype=float)
+
 # Analytical single-phase conductance (constant)
 q_analytical = 3.77403e-11
 
-# ----------------------------
-# Two figures figure with twin y-axes
-# ----------------------------
-fig, (ax1, ax2) = plt.subplots(figsize=(12, 9), nrows=2, ncols=1)
+
+# Plotting
+fig, axs = plt.subplots(2, 2, figsize=(15, 9), sharex=True)
 fig.suptitle("Bubble velocity and throat transmissibility vs bubble radius")
 
+# ----------------------------
+# (a) Velocity – water flowing up
+# ----------------------------
+ax = axs[0, 0]
+ax.plot(r_1G, velocity_neg_1G, marker='o', linestyle='--', color="C0", label="1G")
+ax.plot(r_100G, velocity_neg_100G, marker='d', linestyle='--', color="C1", label="100G")
+ax.plot(r_200G, velocity_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.set_ylabel("Velocity [m/s]")
+ax.set_title("(a) Velocity – water flowing up")
+ax.set_xlim(0, 50)
+ax.set_ylim(0, 2)
+ax.grid(True)
+ax.legend(loc="upper left")
 
-# Top plot
-# left axis
-ax1.plot(r_1G,    abs(velocity_neg_1G),   marker='o', linestyle='-.',  label="Velocity (1G)", color="C0")
-ax1.plot(r_100G,  abs(velocity_neg_100G), marker='d', linestyle='--', label="Velocity (100G)", color="C0")
-ax1.set_xlabel("Bubble radius R (µm)")
-ax1.set_ylabel("Velocity [$m/s$]")
-ax1.grid(True)
-ax1.set_xlim(0,50)
-ax1.set_ylim(0,1.4)
+# ----------------------------
+# (b) Conductance – water flowing up
+# ----------------------------
+ax = axs[0, 1]
+ax.plot(r_1G, conductance_neg_1G, marker='o', linestyle='--', color="C0", label="1G")
+ax.plot(r_100G, conductance_neg_100G, marker='d', linestyle='--', color="C1", label="100G")
+ax.plot(r_200G, conductance_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.axhline(q_analytical, linestyle=':', color="C3", lw=1.5, label="Analytical")
+ax.set_ylabel("Conductance [m³/(s·Pa)]")
+ax.set_title("(b) Conductance – water flowing up")
+ax.set_ylim(1e-12, 8e-11)
+ax.grid(True)
+ax.legend(loc="upper right")
 
-# right axis
-ax1r = ax1.twinx()
-ax1r.plot(r_1G,   conductance_neg_1G,   marker='o', linestyle='-.',  label="Conductance (1G)", color="C1")
-ax1r.plot(r_100G, conductance_neg_100G, marker='d', linestyle='--', label="Conductance (100G)", color="C1")
-ax1r.axhline(q_analytical, linestyle=':', linewidth=1.5, label=f"Conductance (analytical)", color="C3")
-ax1r.set_ylabel("Throat conductance [$m³/(s·Pa)$]")
-ax1r.set_ylim(1e-11,8e-11)
+# ----------------------------
+# (c) Velocity – water flowing down
+# ----------------------------
+ax = axs[1, 0]
+ax.plot(r_1G, velocity_pos_1G, marker='o', linestyle='--', color="C0", label="1G")
+ax.plot(r_100G, velocity_pos_100G, marker='d', linestyle='--', color="C1", label="100G")
+ax.plot(r_200G, velocity_pos_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.set_xlabel("Bubble radius R (µm)")
+ax.set_ylabel("Velocity [m/s]")
+ax.set_title("(c) Velocity – water flowing down")
+ax.set_xlim(0, 50)
+ax.set_ylim(-1, 1)
+ax.grid(True)
+ax.legend(loc="upper left")
 
-# combined legend
-h1, l1 = ax1.get_legend_handles_labels()
-h2, l2 = ax1r.get_legend_handles_labels()
-ax1.legend(h1 + h2, l1 + l2, loc="upper left")
-ax1.set_title("Water flowing up")
-
-
-# Top plot
-# left axis
-ax2.plot(r_1G,    velocity_pos_1G,   marker='o', linestyle='-.',  label="Velocity (1G)", color="C0")
-ax2.plot(r_100G,  velocity_pos_100G, marker='d', linestyle='--', label="Velocity (100G)", color="C0")
-ax2.set_xlabel("Bubble radius R (µm)")
-ax2.set_ylabel("Velocity [$m/s$]")
-ax2.grid(True)
-ax2.set_xlim(0,50)
-ax2.set_ylim(0,1.4)
-
-# right axis
-ax2r = ax2.twinx()
-ax2r.plot(r_1G,   conductance_pos_1G,   marker='s', linestyle='-.',  label="Conductance (1G)", color="C1")
-ax2r.plot(r_100G, conductance_pos_100G, marker='d', linestyle='--', label="Conductance (100G)", color="C1")
-ax2r.axhline(q_analytical, linestyle=':', linewidth=1.5, label=f"Conductance (analytical)", color="C3")
-ax2r.set_ylabel("Throat conductance [$m³/(s·Pa)$]")
-ax2.set_title("Water flowing down")
-ax2r.set_ylim(1e-11,8e-11)
-
-# combined legend
-h1, l1 = ax2.get_legend_handles_labels()
-h2, l2 = ax2r.get_legend_handles_labels()
-ax2.legend(h1 + h2, l1 + l2, loc="upper left")
+# ----------------------------
+# (d) Conductance – water flowing down
+# ----------------------------
+ax = axs[1, 1]
+ax.plot(r_1G, conductance_pos_1G, marker='o', linestyle='--', color="C0", label="1G")
+ax.plot(r_100G, conductance_pos_100G, marker='d', linestyle='--', color="C1", label="100G")
+ax.plot(r_200G, conductance_pos_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.axhline(q_analytical, linestyle=':', color="C3", lw=1.5, label="Analytical")
+ax.set_xlabel("Bubble radius R (µm)")
+ax.set_ylabel("Conductance [m³/(s·Pa)]")
+ax.set_title("(d) Conductance – water flowing down")
+ax.set_ylim(1e-12, 8e-11)
+ax.grid(True)
+ax.legend(loc="upper right")
 
 
 plt.tight_layout()
 plt.show()
+
