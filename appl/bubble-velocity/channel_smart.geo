@@ -4,11 +4,11 @@
 SetFactory("OpenCASCADE");
 
 // User inputs
-R = 49e-6;
-Ntarget = 200000;
+R = 5e-6;
+Ntarget = 300000;
 
 // Coarse ~ 100.000
-// Normal ~ 200.000
+// Normal ~ 300.000
 // Fine ~ 400.000
 
 // Domain size
