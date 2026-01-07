@@ -1,14 +1,14 @@
 [Grid]
-File = ../../../appl/bubble-velocity/channel_47r5_coarse.msh
+File = ../../../appl/bubble-velocity/channel_r40_normal.msh
 
 [Problem]
 Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
-gForce = 200
-GForce = 200
-DrivingPressure = -1e2 # Pa, positive value drives water opposite the bubble, set to 0.0 for velocity on top boundary.
-BubbleRadius = 47.5e-6
+gForce = 100
+GForce = 100
+DrivingPressure = 1e2 # Pa, positive value drives water opposite the bubble, set to 0.0 for velocity on top boundary.
+BubbleRadius = 40e-6
 VelocityWalls = true
 ForceTolerance = 0.001
 MaxBalancingIterations = 10

@@ -199,7 +199,6 @@ double computeVolumetricFluxLabFrameAtInlet(
                   << "  Area mismatch:          "
                   << std::abs(A - problem->domainArea()) << " m^2\n";
     }
-
     return Q;
 }
 
@@ -380,6 +379,7 @@ int main(int argc, char** argv)
             std::cout << "Not yet converged.\n";
         }
 
+        // TODO: Small bug in secant slope if the ratio drag/buoyancy is less than one? Can reproduce with driving pressure = 100 and r=2.5 and 1G.
         // 4) update wall velocity
         if (it > 0)
         {
@@ -418,11 +418,11 @@ int main(int argc, char** argv)
     }
 
     std::cout << "\n===== SUMMARY =====\n"
-            << "Bubble radius : " << bubbleRadius << " m, " << gForce << "G. Solved in " << iterations << " iterations.\n"
+            << "Bubble radius : " << bubbleRadius << " m, gravity: " << gForce << "G. Solved in " << iterations << " iterations.\n"
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
             << "Drag / Buoyancy ratio = " << ratio << "\n"
             << "Hadamard velocity: " << hadamardVelocity << " m/s, Stokes velocity: " << stokesVelocity << " m/s\n"
-            << "Final wall velocity: " << wallVelocity << "m/s\n\n";
+            << "Final wall velocity: " << wallVelocity << " m/s\n\n";
 
     // calculate throat conductance from Q_ij = q_ij  * dP
     double domainArea = momentumProblem->domainArea();
@@ -446,6 +446,13 @@ int main(int argc, char** argv)
             << "Analytical conductance: " << poiseuille << ".\n"
             << "Difference: " << std::abs(std::abs(poiseuille)-std::abs(conductance)) << ".\n\n";
     
+    std::cout << "RESULT wallVelocity=" << wallVelocity
+            << " conductance=" << conductance
+            << " bubbleRadius=" << bubbleRadius
+            << " gForce=" << gForce
+            << " drivingPressure=" << drivingPressure
+            << std::endl;
+
     timer.stop();
     const auto& comm = leafGridView.comm();
     std::cout << "Simulation took " << timer.elapsed() << " seconds on "
