@@ -1,7 +1,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from pathlib import Path
+import csv
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+DATA_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity/sweep_runs").resolve()
 
 # parameters
 muw = 4.656e-4          # liquid viscosity
@@ -20,6 +24,39 @@ HR_fitlin = HR_velocity(R_fitlin)
 phi_fit = 1.0 - np.pi * R_fitlin**2 / 100.0**2
 bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
 
+
+def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None):
+    r, v, C = [], [], []
+    csv_file = DATA_DIR / f"{meshQuality}_{gForce}G_{drivingPressure}Pa" / f"result_{meshQuality}_{gForce}G_{drivingPressure}Pa.csv"
+    print("csv: ", csv_file)
+    with open(csv_file, newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            if row.get("returncode") not in ("0", 0, None):
+                continue
+
+            gf = float(row["gForce"])
+            dp = float(row["drivingPressure"])
+
+            if (gForce is not None) and (abs(gf - gForce) > 1e-9):
+                continue
+            if (drivingPressure is not None) and (abs(dp - drivingPressure) > 1e-9):
+                continue
+
+            r.append(float(row["radius_um"]))
+            v.append(float(row["wallVelocity"]))
+            C.append(float(row["conductance"]))
+
+    # sort by radius
+    order = np.argsort(r)
+    r = np.array(r)[order]
+    v = np.array(v)[order]
+    C = np.array(C)[order]
+    return r, -v, C # have to flip the v when reading wallVelocity
+
+
+# plot from .csv
+r_normal_200G_100Pa, v_normal_200G_100Pa, C_normal_200G_100Pa = load_csv_points(gForce=200, drivingPressure=100, meshQuality="normal")
 
 # ----------------------------
 # Data 1G
@@ -129,6 +166,7 @@ ax = axs[0, 0]
 ax.plot(r_1G, velocity_neg_1G, marker='o', linestyle='--', color="C0", label="1G")
 ax.plot(r_100G, velocity_neg_100G, marker='d', linestyle='--', color="C1", label="100G")
 ax.plot(r_200G, velocity_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
+
 ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C3", label="model 200G", alpha=0.6)
 ax.set_ylabel("Velocity [m/s]")
 ax.set_title("(a) Velocity – water flowing up")
@@ -144,6 +182,7 @@ ax = axs[0, 1]
 ax.plot(r_1G, conductance_neg_1G, marker='o', linestyle='--', color="C0", label="1G")
 ax.plot(r_100G, conductance_neg_100G, marker='d', linestyle='--', color="C1", label="100G")
 ax.plot(r_200G, conductance_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
+
 ax.axhline(q_analytical, linestyle=':', color="C3", lw=1.5, label="analytical", alpha=0.6)
 ax.set_ylabel("Conductance [m³/(s·Pa)]")
 ax.set_title("(b) Conductance – water flowing up")
@@ -158,6 +197,8 @@ ax = axs[1, 0]
 ax.plot(r_1G, velocity_pos_1G, marker='o', linestyle='--', color="C0", label="1G")
 ax.plot(r_100G, velocity_pos_100G, marker='d', linestyle='--', color="C1", label="100G")
 ax.plot(r_200G, velocity_pos_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.plot(r_normal_200G_100Pa, v_normal_200G_100Pa, marker='+', linestyle='--', color="C4", label="200G")
+
 ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C3", label="model 200G", alpha=0.6)
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Velocity [m/s]")
@@ -174,6 +215,8 @@ ax = axs[1, 1]
 ax.plot(r_1G, conductance_pos_1G, marker='o', linestyle='--', color="C0", label="1G")
 ax.plot(r_100G, conductance_pos_100G, marker='d', linestyle='--', color="C1", label="100G")
 ax.plot(r_200G, conductance_pos_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.plot(r_normal_200G_100Pa, C_normal_200G_100Pa, marker='+', linestyle='--', color="C4", label="200G")
+
 ax.axhline(q_analytical, linestyle=':', color="C3", lw=1.5, label="analytical", alpha=0.6)
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Conductance [m³/(s·Pa)]")

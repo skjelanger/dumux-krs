@@ -447,6 +447,7 @@ int main(int argc, char** argv)
             << "Difference: " << std::abs(std::abs(poiseuille)-std::abs(conductance)) << ".\n\n";
     
     std::cout << "RESULT wallVelocity=" << wallVelocity
+            << " bubbleVelocity=" << -wallVelocity
             << " conductance=" << conductance
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
