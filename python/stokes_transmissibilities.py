@@ -19,15 +19,24 @@ def HR_velocity(R_um):
     return ((2/3) * R_m**2 * 9.81 * drho / muw) * factor
 
 # Create smooth curve for the model.
-R_fitlin = np.linspace(1, 50, 400)
+#R_fitlin = np.linspace(1, 50, 400)
+R_fitlin = np.array([2.5, 5, 10, 15, 
+                    20, 25, 27.5,
+                    30, 32.5, 35, 37.5, 38, 39, 
+                    40, 42.5, 45, 47.5, 49], dtype=float) # µm
+
+
 HR_fitlin = HR_velocity(R_fitlin)
 phi_fit = 1.0 - np.pi * R_fitlin**2 / 100.0**2
 bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
 
 
-def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None):
+def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None, quarterized=False):
     r, v, C = [], [], []
-    csv_file = DATA_DIR / f"{meshQuality}_{gForce}G_{drivingPressure}Pa" / f"result_{meshQuality}_{gForce}G_{drivingPressure}Pa.csv"
+    pTag = f"n{abs(drivingPressure)}" if drivingPressure < 0 else f"{drivingPressure}"
+    csv_file = DATA_DIR / f"{meshQuality}_{gForce}G_{pTag}Pa" / f"result_{meshQuality}_{gForce}G_{pTag}Pa.csv"
+    if quarterized:
+        csv_file = DATA_DIR / f"{meshQuality}_quart_{gForce}G_{pTag}Pa" / f"result_{meshQuality}_{gForce}G_{pTag}Pa.csv"
     print("csv: ", csv_file)
     with open(csv_file, newline="") as f:
         reader = csv.DictReader(f)
@@ -56,7 +65,8 @@ def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None):
 
 
 # plot from .csv
-r_normal_200G_100Pa, v_normal_200G_100Pa, C_normal_200G_100Pa = load_csv_points(gForce=200, drivingPressure=100, meshQuality="normal")
+r_normal_200G_100Pa, v_normal_200G_100Pa, C_normal_200G_100Pa = load_csv_points(gForce=200, drivingPressure=100, meshQuality="normal", quarterized=False)
+r_normal_200G_n100Pa, v_normal_200G_n100Pa, C_normal_200G_n100Pa = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="normal", quarterized=False)
 
 # ----------------------------
 # Data 1G
@@ -166,8 +176,11 @@ ax = axs[0, 0]
 ax.plot(r_1G, velocity_neg_1G, marker='o', linestyle='--', color="C0", label="1G")
 ax.plot(r_100G, velocity_neg_100G, marker='d', linestyle='--', color="C1", label="100G")
 ax.plot(r_200G, velocity_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.plot(r_normal_200G_n100Pa, v_normal_200G_n100Pa, marker='+', linestyle='--', color="C4", label="200G")
 
-ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C3", label="model 200G", alpha=0.6)
+#ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C3", label="model 200G", alpha=0.6)
+ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C5", label="DIFF", alpha=0.6)
+
 ax.set_ylabel("Velocity [m/s]")
 ax.set_title("(a) Velocity – water flowing up")
 ax.set_xlim(0, 50)
@@ -182,6 +195,7 @@ ax = axs[0, 1]
 ax.plot(r_1G, conductance_neg_1G, marker='o', linestyle='--', color="C0", label="1G")
 ax.plot(r_100G, conductance_neg_100G, marker='d', linestyle='--', color="C1", label="100G")
 ax.plot(r_200G, conductance_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
+ax.plot(r_normal_200G_n100Pa, C_normal_200G_n100Pa, marker='+', linestyle='--', color="C4", label="200G")
 
 ax.axhline(q_analytical, linestyle=':', color="C3", lw=1.5, label="analytical", alpha=0.6)
 ax.set_ylabel("Conductance [m³/(s·Pa)]")
@@ -199,7 +213,7 @@ ax.plot(r_100G, velocity_pos_100G, marker='d', linestyle='--', color="C1", label
 ax.plot(r_200G, velocity_pos_200G, marker='^', linestyle='--', color="C2", label="200G")
 ax.plot(r_normal_200G_100Pa, v_normal_200G_100Pa, marker='+', linestyle='--', color="C4", label="200G")
 
-ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C3", label="model 200G", alpha=0.6)
+#ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C3", label="model 200G", alpha=0.6)
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Velocity [m/s]")
 ax.set_title("(c) Velocity – water flowing down")

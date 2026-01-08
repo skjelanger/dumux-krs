@@ -291,7 +291,8 @@ private:
                     dissolveBubble_(poreIdxS0, sourceMass);
                 }
 
-                else if (superSaturation < 1)
+                // TODO: Check that this does not happen, I think this is just a failsafe check....
+                else if (superSaturation < 1) 
                 {
                     std::cout << "ERROR Can't nucleate bubble without supersaturation! Dissolving directly.\n";
                     std::cout << "SuperSaturation: " << superSaturation << ", saturation: " << saturation << "bubble radius " << bubbleRadius << ".\n";
@@ -381,6 +382,7 @@ private:
             }
 
             // we have reached the end of the throat, check if this is an outlet.
+            // TODO: maybe bubble exit can be done more visually elegant than currently??
             if (isOutletThroat_[throatIdx]) 
             {
                 std::cout << "[" << throatIdx << "] " << "Bubble exited domain.\n";
@@ -410,6 +412,7 @@ private:
             }
 
             // switch throat and start at s=0
+            // TODO: WE NEED TO MOVE THE REMAINING AMOUNT WHEN WE GET HERE??
             pd.elementIdx = *next;
             pd.s = 0.0;
             updateGlobalBubblePosition_(particle, pd);

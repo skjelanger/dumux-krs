@@ -4,8 +4,8 @@
 SetFactory("OpenCASCADE");
 
 // User inputs
-R = 5e-6;
-Ntarget = 300000;
+R = 40e-6;
+Ntarget = 100000;
 
 // Coarse ~ 100.000
 // Normal ~ 300.000
@@ -34,8 +34,8 @@ x = C * V / Ntarget;
 h = Exp(Log(x) / 3.0);
 
 // Apply
-Mesh.CharacteristicLengthMin = 0.9 * h;
-Mesh.CharacteristicLengthMax = 1.1 * h;
+Mesh.CharacteristicLengthMin = 0.8 * h;
+Mesh.CharacteristicLengthMax = 1.2 * h;
 
 Mesh.Algorithm3D = 1;
 

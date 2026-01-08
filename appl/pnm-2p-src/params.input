@@ -39,7 +39,7 @@ AddVelocity = 1
 [Newton]
 MaxSteps = 10
 TargetSteps = 4
-MaxRelativeShift = 1e-7
+MaxRelativeShift = 1e-10
 
 [InvasionState]
 Verbosity = true

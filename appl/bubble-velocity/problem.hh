@@ -71,18 +71,31 @@ public:
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
         drivingPressure_ = getParam<Scalar>("Problem.DrivingPressure", 0.0);
 
+        velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
+        quarterized_ = getParam<bool>("Problem.EnableQuarterization");
+
         for (int i = 0; i < dimWorld; ++i)
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
 
+        if (domainSize_[1] != domainSize_[0]) { std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; }
+        std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
+                            << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
+                            << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
         deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (-9.81) * gForce_) - drivingPressure_;
-        cx = domainSize_[0]*0.5;
-        cy = domainSize_[1]*0.5;
-        cz = domainSize_[2]*0.5;
+        
+        cx = domainSize_[0];
+        cy = domainSize_[1];
+        cz = domainSize_[2] * 0.5;
+
+        if (!quarterized_) {
+            cx *= 0.5;
+            cy *= 0.5;
+        }
 
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
         hadamardVelocity_ = (1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(viscosity_);
         wallVelocity_ = hadamardVelocity_;
-        velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
+
         std::cout << "Delta P: " << deltaP_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
         std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
     }
@@ -100,7 +113,7 @@ public:
         if constexpr (ParentType::isMomentumProblem()) {
             if (isWall_(globalPos))
                 values.setAllDirichlet(); // Dirichlet for momentum on walls
-            else if (isBottom_(globalPos) || isBubble_(globalPos))
+            else if (isBottom_(globalPos) || isBubble_(globalPos) || isSymmetryPlane_(globalPos))
                 values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
             else if (isTop_(globalPos))
             {
@@ -108,8 +121,9 @@ public:
                 if (drivingPressure_ == 0.0) { values.setAllDirichlet(); }
                 else { values.setAllNeumann(); }
             }
-            else 
-                values.setAllDirichlet(); // Dirichlet for momentum on walls
+            // TODO: Should there be an else catch here??
+            else
+                values.setAllDirichlet();
         }
         else {
             values.setNeumann(Indices::conti0EqIdx); // Neumann for mass eq on all boundaries.
@@ -125,7 +139,7 @@ public:
         DirichletValues values(0.0);
         
         if constexpr (ParentType::isMomentumProblem()) {
-            if (velocityWalls_ && !isBubble(globalPos))
+            if (velocityWalls_ && (isWall_(globalPos) || isTop_(globalPos))) // removed  && !isBubble(globalPos) as it should never really happen
                 values[2] = wallVelocity_; // fixed z-velocity on walls and top boundary           
         }
         return values;
@@ -169,7 +183,7 @@ public:
 
                 Scalar mu = this->effectiveViscosity(element, fvGeometry, scvf);
                 
-                // todo: why does the gradV dissapear?
+                // gradV dissapear at the inlet and outlet, enforcing flow normal to the surface (no spray)
                 auto symGradV = getTransposed(gradV);
                 auto sigmaN  = pB * n - mu * mv(symGradV, n); // sigma · n
 
@@ -178,7 +192,7 @@ public:
                 values[Indices::momentumZBalanceIdx] = sigmaN[2];
 
             }
-            else if (isBubble_(globalPos))
+            else if (isBubble_(globalPos) || isSymmetryPlane_(globalPos) )
             {
                 auto sigmaN = bubbleTraction(element, fvGeometry, 
                                             elemVolVars, elemFluxVarsCache, scvf);
@@ -254,26 +268,17 @@ public:
     Scalar bubbleRadius() const { return bubbleRadius_; }
     Scalar gravityAcceleration() const { return -9.81 * gForce_; }
     Scalar domainLengthZ() const { return domainSize_[2]; }
-    Scalar domainLengthX() const 
-    { 
-        if (domainSize_[1] != domainSize_[0]) 
-        { 
-            std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; 
-        }
-        return domainSize_[0]; 
-    }
+    Scalar domainLengthX() const { return domainSize_[0];  }
     Scalar domainArea() const {return domainSize_[0] * domainSize_[1]; } 
     Scalar drivingPressure() const { return drivingPressure_; }
 
-    // public wrappers
-    bool isBubble(const GlobalPosition& globalPos) const
-    { return isBubble_(globalPos); }
+    bool isQuarterized() const { return quarterized_; }
+    bool isBubble(const GlobalPosition& globalPos) const { return isBubble_(globalPos); }
+    bool isBottom(const GlobalPosition& globalPos) const { return isBottom_(globalPos); }
+    bool isTop(const GlobalPosition& globalPos) const { return isTop_(globalPos); }
+    bool isWall(const GlobalPosition& globalPos) const { return isWall_(globalPos); }
+    bool isSymmetryPlane(const GlobalPosition& globalPos) const { return isSymmetryPlane_(globalPos); }
 
-    bool isBottom(const GlobalPosition& globalPos) const
-    { return isBottom_(globalPos); }
-
-    bool isTop(const GlobalPosition& globalPos) const
-    { return isTop_(globalPos); }
 
 private:
     bool isBottom_(const GlobalPosition& globalPos) const
@@ -284,18 +289,29 @@ private:
 
     bool isWall_(const GlobalPosition& globalPos) const
     { 
-        bool xwall = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_ || 
-                     globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
-        bool ywall = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_ || 
-                     globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
-        return xwall || ywall ; 
+        bool xmin = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_;
+        bool xmax = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
+        bool ymin = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
+        bool ymax = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
+        
+        return xmin || ymin || xmax || ymax;
+    }
+
+    bool isSymmetryPlane_(const GlobalPosition& globalPos) const
+    { 
+        if (!quarterized_) return false;
+
+        bool xmax = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_ ;
+        bool ymax = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_ ;
+        return (xmax || ymax);
     }
 
     bool isBubble_(const GlobalPosition& globalPos) const
     {
+        if (isWall_(globalPos) || isSymmetryPlane_(globalPos)) { return false; }
         return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
                         (globalPos[1]-cy)*(globalPos[1]-cy) +
-                        (globalPos[2]-cz)*(globalPos[2]-cz)) < 1.3*bubbleRadius_ + eps_;
+                        (globalPos[2]-cz)*(globalPos[2]-cz)) < 1.1*bubbleRadius_ + eps_;
     }
 
     static constexpr Scalar eps_ = 1e-09;
@@ -304,7 +320,7 @@ private:
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
     Scalar wallVelocity_, hadamardVelocity_ ;
-    bool velocityWalls_;
+    bool velocityWalls_, quarterized_;
     std::array<Scalar, dimWorld> domainSize_;
 };
 

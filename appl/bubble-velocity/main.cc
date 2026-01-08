@@ -108,13 +108,14 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
         }
     }
 
-    // If you still want buoyancy etc (even if only for logging):
     const Scalar rb  = problem->bubbleRadius();
     const Scalar rhoL = problem->liquidDensity();
     const Scalar rhoG = problem->gasDensity();
     const Scalar deltaRho = std::abs(rhoL - rhoG);
     const Scalar g   = problem->gravityAcceleration();
-    const Scalar V   = (4.0/3.0) * M_PI * rb*rb*rb;
+    Scalar V   = (4.0/3.0) * M_PI * rb*rb*rb;
+
+    if (problem->isQuarterized()){ V /= 4;}
 
     const Scalar buoyancyForce = -deltaRho * V * g; // constant in u
     const Scalar dragForce     = traction[2] - buoyancyForce;
@@ -291,6 +292,67 @@ int main(int argc, char** argv)
     IOFields::initOutputModule(vtkWriter); // Add model specific output fields
     vtkWriter.addVelocityOutput(std::make_shared<NavierStokesVelocityOutput<MassGridVariables>>());
 
+    // Element-wise boundary label:
+    // 0 = interior
+    // 1 = wall
+    // 2 = symmetry plane
+    // 3 = bottom (inlet)
+    // 4 = top (outlet)
+    // 5 = bubble surface
+    std::vector<int> bcId(leafGridView.size(0), 0);
+
+    // Optional: also write separate bitmask to detect overlaps
+    // bit 0: wall, bit1: sym, bit2: bottom, bit3: top, bit4: bubble
+    std::vector<int> bcMask(leafGridView.size(0), 0);
+
+    auto fvGeometry = localView(*momentumGridGeometry);
+
+    for (const auto& element : elements(leafGridView))
+    {
+        const auto eIdx = massGridGeometry->elementMapper().index(element);
+
+        int label = 0;
+        int mask = 0;
+
+        fvGeometry.bind(element);
+
+        for (const auto& scvf : scvfs(fvGeometry))
+        {
+            if (!scvf.boundary())
+                continue;
+
+            const auto& p = scvf.ipGlobal();
+
+            const bool wall = momentumProblem->isWall(p);
+            const bool sym  = momentumProblem->isSymmetryPlane(p);
+            const bool bot  = momentumProblem->isBottom(p);
+            const bool top  = momentumProblem->isTop(p);
+            const bool bub  = momentumProblem->isBubble(p);
+
+            if (wall) mask |= (1<<0);
+            if (sym)  mask |= (1<<1);
+            if (bot)  mask |= (1<<2);
+            if (top)  mask |= (1<<3);
+            if (bub)  mask |= (1<<4);
+
+            // Pick ONE label (priority order) so you can color by a single integer:
+            // (You can change this priority if you prefer.)
+            if (bub)      label = 5;
+            else if (sym) label = 2;
+            else if (wall)label = 1;
+            else if (bot) label = 3;
+            else if (top) label = 4;
+        }
+
+        bcId[eIdx]   = label;
+        bcMask[eIdx] = mask;
+    }
+
+    // Add as cell data (element data)
+    vtkWriter.addField(bcId,   "bc_id");
+    vtkWriter.addField(bcMask, "bc_mask");
+
+
     auto solveSystem = [&](double timeTag)
     {
         if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
@@ -427,13 +489,15 @@ int main(int argc, char** argv)
     // calculate throat conductance from Q_ij = q_ij  * dP
     double domainArea = momentumProblem->domainArea();
     double drivingPressure = momentumProblem->drivingPressure();
-    const double flux = computeVolumetricFluxLabFrameAtInlet(
+    double flux = computeVolumetricFluxLabFrameAtInlet(
         momentumGridGeometry,
         momentumGridVariables,
         momentumProblem,
         x[momentumIdx],
         wallVelocity
     );
+
+    if (momentumProblem->isQuarterized()) { flux *= 4; }
     double conductance = flux / drivingPressure;
 
     // calculate throat conductance from Weishaupt model (2020)

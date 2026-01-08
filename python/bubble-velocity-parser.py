@@ -18,12 +18,14 @@ BASE_INPUT = BUILD_DIR / "params.input"
 BASE_OUT = BUILD_DIR / "sweep_runs"
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity").resolve()
 OUT_DIR = BASE_OUT / RUN_ID
-OUT_CSV = OUT_DIR / "results.csv"
 
-RADII_UM = [5, 10, 15, 20, 25, 30, 35, 40, 45]
-mesh_quality = "coarse"
-gForce = 200
+RADII_UM = [5, 10, 15, 20, 25, 30, 32, 35, 38, 40, 42, 45, 49]
+mesh_quality = "normal"
+enableQuarterization = "true"
+gForce = 100
 pressure = -100
+
+pTag = f"n{abs(pressure)}" if pressure < 0 else f"{pressure}"
 
 MPI_NP = None
 # ------------------------------------------------
@@ -35,7 +37,9 @@ re_result_line = re.compile(r"^RESULT\b(.*)$")
 re_kv = re.compile(r"(\w+)=([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
 
 def run_case(r_um: int, name: str) -> dict:
-    mesh_name = f"channel_r{r_um}_{mesh_quality}.msh"
+    mesh_name = f"channel_r{r_um}_{mesh_quality}_.msh"
+    if enableQuarterization:
+        mesh_name = f"channel_r{r_um}_{mesh_quality}_quart.msh"
     mesh_path = (MESH_DIR / mesh_name).resolve()
     if not mesh_path.exists():
         raise FileNotFoundError(f"Mesh not found: {mesh_path}")
@@ -43,6 +47,7 @@ def run_case(r_um: int, name: str) -> dict:
     overrides = [
         "-Grid.File", str(mesh_path),
         "-Problem.Name", str(name),
+        "-Problem.EnableQuarterization", str(enableQuarterization),
         "-Problem.BubbleRadius", f"{r_um}e-6",
         "-Problem.gForce", str(gForce),
         "-Problem.DrivingPressure", str(pressure),
@@ -125,7 +130,13 @@ def main():
     rows = []
     for r_um in RADII_UM:
         print(f"\n=== Running: {r_um} um, {gForce} G, {pressure} Pa, {mesh_quality}. ===")
-        name = f"bubblevelocity_{mesh_quality}_r{r_um:02d}_{gForce}G_{pressure}Pa"
+
+        name = f"bubblevelocity_{mesh_quality}_r{r_um:02d}_{gForce}G_{pTag}Pa"
+        OUT_CSV = OUT_DIR / f"{mesh_quality}_{gForce}G_{pTag}Pa.csv"
+        if enableQuarterization:
+            name = f"bubblevelocity_{mesh_quality}_quart_r{r_um:02d}_{gForce}G_{pTag}Pa"
+            OUT_CSV = OUT_DIR / f"{mesh_quality}_quart_{gForce}G_{pTag}Pa.csv"
+
         gc.collect()
         time.sleep(3)
         rows.append(run_case(r_um, name))
