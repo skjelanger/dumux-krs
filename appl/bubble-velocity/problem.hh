@@ -112,8 +112,13 @@ public:
 
         if constexpr (ParentType::isMomentumProblem()) {
             if (isWall_(globalPos))
-                values.setAllDirichlet(); // Dirichlet for momentum on walls
-            else if (isBottom_(globalPos) || isBubble_(globalPos) || isSymmetryPlane_(globalPos))
+            {
+                if (isSymmetryPlane_(globalPos))
+                    values.setAllNeumann();
+                else
+                    values.setAllDirichlet(); // Dirichlet for momentum on walls
+            }
+            else if (isBottom_(globalPos) || isBubble_(globalPos))
                 values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
             else if (isTop_(globalPos))
             {
@@ -192,7 +197,7 @@ public:
                 values[Indices::momentumZBalanceIdx] = sigmaN[2];
 
             }
-            else if (isBubble_(globalPos))
+            else if (isBubble_(globalPos) || isSymmetryPlane_(globalPos))
             {
                 auto sigmaN = bubbleTraction(element, fvGeometry, elemVolVars, elemFluxVarsCache, scvf);
 
@@ -298,9 +303,11 @@ private:
     { 
         if (!quarterized_) return false;
 
-        bool xmax = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_ ;
-        bool ymax = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_ ;
-        return (xmax || ymax);
+        bool xmin = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_;
+        bool xmax = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
+        bool ymin = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
+        bool ymax = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
+        return ((xmin && !ymax) || (ymin && !xmax));
     }
 
     bool isBubble_(const GlobalPosition& globalPos) const
