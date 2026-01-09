@@ -74,6 +74,7 @@ r_normal_200G_100Pa, v_normal_200G_100Pa, C_normal_200G_100Pa, _ = load_csv_poin
 r_normal_200G_n100Pa, v_normal_200G_n100Pa, C_normal_200G_n100Pa, _ = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="normal", quarterized=False)
 
 r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, C_normal_quart_100G_n100Pa, vw_normal_quart_100G_n100Pa = load_csv_points(gForce=100, drivingPressure=-100, meshQuality="normal", quarterized=True)
+r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, C_normal_quart_200G_n100Pa, vw_normal_quart_200G_n100Pa = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="normal", quarterized=True)
 
 
 # ----------------------------
@@ -186,8 +187,11 @@ ax.plot(r_100G, velocity_neg_100G, marker='d', linestyle='--', color="C1", label
 ax.plot(r_200G, velocity_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
 ax.plot(r_normal_200G_n100Pa, v_normal_200G_n100Pa, marker='+', linestyle='--', color="C4", label="200G")
 ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, marker='<', linestyle='--', color="C5", label="100G q")
+ax.plot(r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, marker='<', linestyle='--', color="C6", label="200G q")
 
-ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa-vw_normal_quart_100G_n100Pa, marker='<', linestyle='--', color="C8", label="diff")
+
+ax.plot(r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa-vw_normal_quart_200G_n100Pa, marker='>', linestyle='--', color="C9", label="diff 200")
+ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa-vw_normal_quart_100G_n100Pa, marker='<', linestyle='--', color="C8", label="diff100")
 
 ax.plot(R_fitlin, bubble_velocity*100, linestyle=':', color="C6", label="model 100", alpha=0.6)
 ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C7", label="model 200", alpha=0.6)
@@ -208,6 +212,7 @@ ax.plot(r_100G, conductance_neg_100G, marker='d', linestyle='--', color="C1", la
 ax.plot(r_200G, conductance_neg_200G, marker='^', linestyle='--', color="C2", label="200G")
 ax.plot(r_normal_200G_n100Pa, C_normal_200G_n100Pa, marker='+', linestyle='--', color="C4", label="200G")
 ax.plot(r_normal_quart_100G_n100Pa, C_normal_quart_100G_n100Pa, marker='<', linestyle='--', color="C5", label="100G q")
+ax.plot(r_normal_quart_200G_n100Pa, C_normal_quart_200G_n100Pa, marker='<', linestyle='--', color="C6", label="200G q")
 
 ax.axhline(q_analytical, linestyle=':', color="C3", lw=1.5, label="analytical", alpha=0.6)
 ax.set_ylabel("Conductance [m³/(s·Pa)]")
