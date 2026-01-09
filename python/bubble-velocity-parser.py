@@ -19,13 +19,11 @@ BASE_OUT = BUILD_DIR / "sweep_runs"
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity").resolve()
 OUT_DIR = BASE_OUT / RUN_ID
 
-RADII_UM = [5, 10, 15, 20, 25, 30, 32, 35, 38, 40, 42, 45, 49]
-mesh_quality = "normal"
-enableQuarterization = "true"
-gForce = 200
-pressure = -100
-
-pTag = f"n{abs(pressure)}" if pressure < 0 else f"{pressure}"
+RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 42, 45, 49]
+GRAVITY = [1, 100, 200]
+PRESSURE = [-100, 100]
+mesh_quality = "normal_quart"
+enableQuarterization = True
 
 MPI_NP = None
 # ------------------------------------------------
@@ -36,10 +34,8 @@ re_iter = re.compile(r"^=+\s*ITERATION\s+(\d+)\s*=+")
 re_result_line = re.compile(r"^RESULT\b(.*)$")
 re_kv = re.compile(r"(\w+)=([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
 
-def run_case(r_um: int, name: str) -> dict:
-    mesh_name = f"channel_r{r_um}_{mesh_quality}_.msh"
-    if enableQuarterization:
-        mesh_name = f"channel_r{r_um}_{mesh_quality}_quart.msh"
+def run_case(R: int, G:int, P:int, name: str) -> dict:
+    mesh_name = f"channel_r{R}_{mesh_quality}.msh"
     mesh_path = (MESH_DIR / mesh_name).resolve()
     if not mesh_path.exists():
         raise FileNotFoundError(f"Mesh not found: {mesh_path}")
@@ -47,10 +43,10 @@ def run_case(r_um: int, name: str) -> dict:
     overrides = [
         "-Grid.File", str(mesh_path),
         "-Problem.Name", str(name),
-        "-Problem.EnableQuarterization", str(enableQuarterization),
-        "-Problem.BubbleRadius", f"{r_um}e-6",
-        "-Problem.gForce", str(gForce),
-        "-Problem.DrivingPressure", str(pressure),
+        "-Problem.EnableQuarterization", str(enableQuarterization).lower(),
+        "-Problem.BubbleRadius", f"{R}e-6",
+        "-Problem.gForce", str(G),
+        "-Problem.DrivingPressure", str(P),
     ]
 
     cmd = []
@@ -80,7 +76,7 @@ def run_case(r_um: int, name: str) -> dict:
         if m_it:
             it = m_it.group(1)
             elapsed_case = time.perf_counter() - t_case0
-            print(f"  [R={r_um} um] starting ITERATION {it}  (elapsed {elapsed_case:.1f}s)")
+            print(f"  [R={R} um] starting ITERATION {it}  (elapsed {elapsed_case:.1f}s)")
 
     proc.wait()
     output = "".join(lines)
@@ -102,10 +98,10 @@ def run_case(r_um: int, name: str) -> dict:
         return float(v) if v is not None else None
 
     case_elapsed = time.perf_counter() - t_case0
-    print(f"  [R={r_um} um] done, returncode={proc.returncode}, time={case_elapsed:.1f}s")
+    print(f"  [R={R} um] done, returncode={proc.returncode}, time={case_elapsed:.1f}s")
 
     return {
-        "radius_um": r_um,
+        "radius_um": R,
         "mesh": mesh_name,
         "returncode": proc.returncode,
         "case_time_s": case_elapsed,
@@ -128,20 +124,6 @@ def main():
     if not BASE_INPUT.exists():
         raise FileNotFoundError(f"Base input not found: {BASE_INPUT}")
 
-    rows = []
-    for r_um in RADII_UM:
-        print(f"\n=== Running: {r_um} um, {gForce} G, {pressure} Pa, {mesh_quality}. ===")
-
-        name = f"bubblevelocity_{mesh_quality}_r{r_um:02d}_{gForce}G_{pTag}Pa"
-        OUT_CSV = OUT_DIR / f"result_{mesh_quality}_{gForce}G_{pTag}Pa.csv"
-        if enableQuarterization:
-            name = f"bubblevelocity_{mesh_quality}_quart_r{r_um:02d}_{gForce}G_{pTag}Pa"
-            OUT_CSV = OUT_DIR / f"result_{mesh_quality}_quart_{gForce}G_{pTag}Pa.csv"
-
-        gc.collect()
-        time.sleep(3)
-        rows.append(run_case(r_um, name))
-    
     CLEAN_FIELDS = [
         "radius_um",
         "mesh",
@@ -156,11 +138,26 @@ def main():
         "waterVelocity",
     ]
 
-    with OUT_CSV.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CLEAN_FIELDS)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({k: row.get(k) for k in CLEAN_FIELDS})
+    for P in PRESSURE:
+        pTag = f"n{abs(P)}" if P < 0 else f"{P}"
+        for G in GRAVITY:
+            OUT_CSV = OUT_DIR / f"result_{mesh_quality}_{G}G_{pTag}Pa.csv"
+            rows = []
+            for R in RADII:
+                print(f"\n=== Running: {R} um, {G} G, {P} Pa, {mesh_quality}. ===")
+                name = f"bubblevelocity_{mesh_quality}_r{R:02d}_{G}G_{pTag}Pa"
+
+                gc.collect()
+                time.sleep(3)
+                rows.append(run_case(R, G, P, name))
+    
+            with OUT_CSV.open("w", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=CLEAN_FIELDS)
+                writer.writeheader()
+                for row in rows:
+                    writer.writerow({k: row.get(k) for k in CLEAN_FIELDS})
+
+            print(f"CSV written to: {OUT_CSV}")
 
     elapsed = time.perf_counter() - t0
     print(f"\nDone. Total sweep time: {elapsed:.2f} s")
