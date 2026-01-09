@@ -139,7 +139,7 @@ public:
         DirichletValues values(0.0);
         
         if constexpr (ParentType::isMomentumProblem()) {
-            if (velocityWalls_ && (isWall_(globalPos) || isTop_(globalPos))) // removed  && !isBubble(globalPos) as it should never really happen
+            if (velocityWalls_ ) // removed  && !isBubble(globalPos) as it should never really happen
                 values[2] = wallVelocity_; // fixed z-velocity on walls and top boundary           
         }
         return values;
@@ -192,10 +192,9 @@ public:
                 values[Indices::momentumZBalanceIdx] = sigmaN[2];
 
             }
-            else if (isBubble_(globalPos) || isSymmetryPlane_(globalPos) )
+            else if (isBubble_(globalPos))
             {
-                auto sigmaN = bubbleTraction(element, fvGeometry, 
-                                            elemVolVars, elemFluxVarsCache, scvf);
+                auto sigmaN = bubbleTraction(element, fvGeometry, elemVolVars, elemFluxVarsCache, scvf);
 
                 // project onto the normal: (n * sigma_n) * n
                 auto normalStress = n * sigmaN;    // scalar
@@ -205,6 +204,7 @@ public:
                 values[Indices::momentumYBalanceIdx] = sigma_n_normal[1];
                 values[Indices::momentumZBalanceIdx] = sigma_n_normal[2];
             }
+
         }
         else { 
             if (isBottom_(globalPos) || isTop_(globalPos))
@@ -258,8 +258,7 @@ public:
                               const ScvOrScvf&) const
     { return viscosity_; }
 
-    void setWallVelocity(Scalar uz)
-    { wallVelocity_ = uz; }
+    void setWallVelocity(Scalar uz) { wallVelocity_ = uz; }
 
     Scalar wallVelocity() const { return wallVelocity_; }
     Scalar hadamardVelocity() const { return hadamardVelocity_; }
@@ -279,7 +278,6 @@ public:
     bool isWall(const GlobalPosition& globalPos) const { return isWall_(globalPos); }
     bool isSymmetryPlane(const GlobalPosition& globalPos) const { return isSymmetryPlane_(globalPos); }
 
-
 private:
     bool isBottom_(const GlobalPosition& globalPos) const
     { return globalPos[2] < this->gridGeometry().bBoxMin()[2] + eps_; }
@@ -293,8 +291,7 @@ private:
         bool xmax = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
         bool ymin = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
         bool ymax = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
-        
-        return xmin || ymin || xmax || ymax;
+        return (xmin || ymin || xmax || ymax);
     }
 
     bool isSymmetryPlane_(const GlobalPosition& globalPos) const
@@ -308,10 +305,9 @@ private:
 
     bool isBubble_(const GlobalPosition& globalPos) const
     {
-        if (isWall_(globalPos) || isSymmetryPlane_(globalPos)) { return false; }
         return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
                         (globalPos[1]-cy)*(globalPos[1]-cy) +
-                        (globalPos[2]-cz)*(globalPos[2]-cz)) < 1.1*bubbleRadius_ + eps_;
+                        (globalPos[2]-cz)*(globalPos[2]-cz)) < bubbleRadius_ + eps_;
     }
 
     static constexpr Scalar eps_ = 1e-09;

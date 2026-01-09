@@ -1,14 +1,14 @@
 [Grid]
-File = ../../../appl/bubble-velocity/channel_r35_coarse_quart.msh
+File = ../../../appl/bubble-velocity/channel_r40_coarse_quart.msh
 
 [Problem]
 Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
 EnableQuarterization = true
-gForce = 200 # TODO: Why do I need both of these?
-GForce = 200 # TODO: Why do I need both of these?
-DrivingPressure = 100 # Pa, positive value drives water opposite the bubble, set to 0.0 for velocity on top boundary.
+gForce = 100 # TODO: Why do I need both of these?
+GForce = 100 # TODO: Why do I need both of these?
+DrivingPressure = -100 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
 BubbleRadius = 40e-6
 VelocityWalls = true
 ForceTolerance = 0.001

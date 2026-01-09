@@ -22,7 +22,7 @@ OUT_DIR = BASE_OUT / RUN_ID
 RADII_UM = [5, 10, 15, 20, 25, 30, 32, 35, 38, 40, 42, 45, 49]
 mesh_quality = "normal"
 enableQuarterization = "true"
-gForce = 100
+gForce = 200
 pressure = -100
 
 pTag = f"n{abs(pressure)}" if pressure < 0 else f"{pressure}"
@@ -115,6 +115,7 @@ def run_case(r_um: int, name: str) -> dict:
         "bubbleRadius": get_float("bubbleRadius"),
         "gForce": get_float("gForce"),
         "drivingPressure": get_float("drivingPressure"),
+        "waterVelocity": get_float("waterVelocity"),
         "log": str(log_path),
         "cmd": " ".join(cmd),
     }
@@ -132,10 +133,10 @@ def main():
         print(f"\n=== Running: {r_um} um, {gForce} G, {pressure} Pa, {mesh_quality}. ===")
 
         name = f"bubblevelocity_{mesh_quality}_r{r_um:02d}_{gForce}G_{pTag}Pa"
-        OUT_CSV = OUT_DIR / f"{mesh_quality}_{gForce}G_{pTag}Pa.csv"
+        OUT_CSV = OUT_DIR / f"result_{mesh_quality}_{gForce}G_{pTag}Pa.csv"
         if enableQuarterization:
             name = f"bubblevelocity_{mesh_quality}_quart_r{r_um:02d}_{gForce}G_{pTag}Pa"
-            OUT_CSV = OUT_DIR / f"{mesh_quality}_quart_{gForce}G_{pTag}Pa.csv"
+            OUT_CSV = OUT_DIR / f"result_{mesh_quality}_quart_{gForce}G_{pTag}Pa.csv"
 
         gc.collect()
         time.sleep(3)
@@ -152,6 +153,7 @@ def main():
         "bubbleRadius",
         "gForce",
         "drivingPressure",
+        "waterVelocity",
     ]
 
     with OUT_CSV.open("w", newline="") as f:

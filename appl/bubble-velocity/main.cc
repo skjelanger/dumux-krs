@@ -113,11 +113,12 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
     const Scalar rhoG = problem->gasDensity();
     const Scalar deltaRho = std::abs(rhoL - rhoG);
     const Scalar g   = problem->gravityAcceleration();
-    Scalar V   = (4.0/3.0) * M_PI * rb*rb*rb;
+    const auto V_quarter   = (4.0/3.0) * M_PI * rb*rb*rb;
 
-    if (problem->isQuarterized()){ V /= 4;}
+    const int scale = problem->isQuarterized() ? 4 : 1;
+    const auto V_full = scale * V_quarter; // scaling if quarterized.
 
-    const Scalar buoyancyForce = -deltaRho * V * g; // constant in u
+    const Scalar buoyancyForce = -deltaRho * V_full * g; // constant in u
     const Scalar dragForce     = traction[2] - buoyancyForce;
 
     std::cout << "\nTraction X " << traction[0]
@@ -125,7 +126,9 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               << ", Z " << traction[2] << "\n"
               << "Buoyancy: "     << buoyancyForce
               << ", Drag: "       << dragForce
-              << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n";
+              << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
+              << "Volume quarter: " << V_quarter << "\n" 
+              << "Volume full: " << V_full << "\n";
 
     return {traction[2], dragForce, buoyancyForce};
 }
@@ -134,7 +137,8 @@ template<class MomentumGridGeometry,
          class MomentumGridVariables,
          class MomentumProblem,
          class MomentumSolutionVector>
-double computeVolumetricFluxLabFrameAtInlet(
+std::pair<double,double>  // {u_avg, Q}
+computeVolumetricFluxLabFrameAtInlet(
     const std::shared_ptr<MomentumGridGeometry>& gg,
     const std::shared_ptr<MomentumGridVariables>& gv,
     const std::shared_ptr<MomentumProblem>& problem,
@@ -184,23 +188,28 @@ double computeVolumetricFluxLabFrameAtInlet(
         }
     }
 
-    // MPI reduction
     const auto& comm = gg->gridView().comm();
-    const double Q = comm.sum(Q_local);
-    const double A = comm.sum(A_local);
+    const double Q_quarter = -comm.sum(Q_local);//flip the sign of the flux, due to the direction of the normal vector.
+    const double A_quarter = comm.sum(A_local);
+
+    const int scale = problem->isQuarterized() ? 4 : 1;
+
+    const double Q_full = scale * Q_quarter;
+    const double A_full = scale * A_quarter;
+
+    const double u_avg_full = (A_full > 0.0) ? (Q_full / A_full) : 0.0;
 
     if (comm.rank() == 0)
     {
-        const double u_avg = Q / A;
         std::cout << "[Inlet flux diagnostics]\n"
-                  << "  Integrated area (SCVF): " << A << " m^2\n"
-                  << "  Geometry area:          " << problem->domainArea() << " m^2\n"
-                  << "  Volumetric flux Q:      " << Q << " m^3/s\n"
-                  << "  Average inlet velocity: " << u_avg << " m/s\n"
-                  << "  Area mismatch:          "
-                  << std::abs(A - problem->domainArea()) << " m^2\n";
+                  << "  Integrated area (quarter): " << A_quarter << " m^2\n"
+                  << "  Integrated area (full):    " << A_full    << " m^2\n"
+                  << "  Volumetric flux (quarter): " << Q_quarter << " m^3/s\n"
+                  << "  Volumetric flux (full):    " << Q_full    << " m^3/s\n"
+                  << "  Average inlet velocity:    " << u_avg_full << " m/s\n";
     }
-    return Q;
+
+    return {u_avg_full, Q_full};
 }
 
 
@@ -301,8 +310,6 @@ int main(int argc, char** argv)
     // 5 = bubble surface
     std::vector<int> bcId(leafGridView.size(0), 0);
 
-    // Optional: also write separate bitmask to detect overlaps
-    // bit 0: wall, bit1: sym, bit2: bottom, bit3: top, bit4: bubble
     std::vector<int> bcMask(leafGridView.size(0), 0);
 
     auto fvGeometry = localView(*momentumGridGeometry);
@@ -335,8 +342,6 @@ int main(int argc, char** argv)
             if (top)  mask |= (1<<3);
             if (bub)  mask |= (1<<4);
 
-            // Pick ONE label (priority order) so you can color by a single integer:
-            // (You can change this priority if you prefer.)
             if (bub)      label = 5;
             else if (sym) label = 2;
             else if (wall)label = 1;
@@ -489,7 +494,7 @@ int main(int argc, char** argv)
     // calculate throat conductance from Q_ij = q_ij  * dP
     double domainArea = momentumProblem->domainArea();
     double drivingPressure = momentumProblem->drivingPressure();
-    double flux = computeVolumetricFluxLabFrameAtInlet(
+    auto [avg_water_velocity, flux] = computeVolumetricFluxLabFrameAtInlet(
         momentumGridGeometry,
         momentumGridVariables,
         momentumProblem,
@@ -497,7 +502,6 @@ int main(int argc, char** argv)
         wallVelocity
     );
 
-    if (momentumProblem->isQuarterized()) { flux *= 4; }
     double conductance = flux / drivingPressure;
 
     // calculate throat conductance from Weishaupt model (2020)
@@ -516,6 +520,7 @@ int main(int argc, char** argv)
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
             << " drivingPressure=" << drivingPressure
+            << " waterVelocity=" << avg_water_velocity
             << std::endl;
 
     timer.stop();
