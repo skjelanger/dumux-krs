@@ -4,8 +4,8 @@
 SetFactory("OpenCASCADE");
 
 // User inputs
-R = 40e-6;
-Ntarget = 100000;
+R = 5e-6;
+Ntarget = 400000;
 
 // Coarse ~ 100.000
 // Normal ~ 300.000

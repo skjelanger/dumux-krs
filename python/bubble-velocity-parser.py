@@ -19,11 +19,22 @@ BASE_OUT = BUILD_DIR / "sweep_runs"
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity").resolve()
 OUT_DIR = BASE_OUT / RUN_ID
 
-RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 42, 45, 49]
+RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
 GRAVITY = [1, 100, 200]
 PRESSURE = [-100, 100]
-mesh_quality = "normal_quart"
+mesh_quality = "fine_quart"
 enableQuarterization = True
+
+
+# helper function
+def fmt_hms(seconds: float) -> str:
+    seconds = max(0.0, float(seconds))
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = int(seconds % 60)
+    if h > 0:
+        return f"{h}h {m:02d}m {s:02d}s"
+    return f"{m}m {s:02d}s"
 
 MPI_NP = None
 # ------------------------------------------------
@@ -138,6 +149,10 @@ def main():
         "waterVelocity",
     ]
 
+    N_total = len(PRESSURE) * len(GRAVITY) * len(RADII)
+    sum_case_time = 0.0
+    done = 0
+
     for P in PRESSURE:
         pTag = f"n{abs(P)}" if P < 0 else f"{P}"
         for G in GRAVITY:
@@ -145,11 +160,18 @@ def main():
             rows = []
             for R in RADII:
                 print(f"\n=== Running: {R} um, {G} G, {P} Pa, {mesh_quality}. ===")
+                t1 = time.perf_counter()
                 name = f"bubblevelocity_{mesh_quality}_r{R:02d}_{G}G_{pTag}Pa"
 
                 gc.collect()
                 time.sleep(3)
                 rows.append(run_case(R, G, P, name))
+
+                # ---- progress / ETA ----
+                done += 1
+                elapsed_s = time.perf_counter() - t1
+                eta_s = elapsed_s * (N_total-done)
+                print(f"Estimated remaining time: {fmt_hms(eta_s)}\n")
     
             with OUT_CSV.open("w", newline="") as f:
                 writer = csv.DictWriter(f, fieldnames=CLEAN_FIELDS)
@@ -158,6 +180,7 @@ def main():
                     writer.writerow({k: row.get(k) for k in CLEAN_FIELDS})
 
             print(f"CSV written to: {OUT_CSV}")
+
 
     elapsed = time.perf_counter() - t0
     print(f"\nDone. Total sweep time: {elapsed:.2f} s")
