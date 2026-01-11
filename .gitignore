@@ -63,3 +63,6 @@ MANIFEST
 _skbuild/
 dist
 *.egg-info
+
+# ignore mesh files
+.msh
