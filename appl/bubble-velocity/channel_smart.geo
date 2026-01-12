@@ -1,4 +1,4 @@
-// 3D box (100µm)^3 with a spherical bubble in the middle
+// 3D box (100µm)^3 with a spherical bubble in the middle for a full domain.
 // mesh using: gmsh -3 channel_3d.geo -format msh2 -o channel_3d.msh
 
 SetFactory("OpenCASCADE");

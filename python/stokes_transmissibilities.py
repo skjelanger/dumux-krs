@@ -4,6 +4,9 @@ from matplotlib.lines import Line2D
 from pathlib import Path
 import csv
 
+import matplotlib
+matplotlib.use('Agg') # no UI backend
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 #DATA_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity/sweep_runs").resolve()
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
@@ -403,13 +406,7 @@ leg2 = fig.legend(
 
 plt.tight_layout(rect=[0, 0, 1, 0.94])
 
-plt.close("all")  # reset any broken window geometry
-
-mng = plt.get_current_fig_manager()
-try:
-    mng.window.state('zoomed')
-except Exception:
-    pass
+plt.savefig("matplotlib2.png")  #savefig, don't show
 
 print("SHOWING")
 plt.show()

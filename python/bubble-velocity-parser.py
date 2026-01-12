@@ -16,16 +16,20 @@ print("BUILD DIR: ", BUILD_DIR)
 EXE = BUILD_DIR / "bubble_velocity_stokes"
 BASE_INPUT = BUILD_DIR / "params.input"
 BASE_OUT = BUILD_DIR / "sweep_runs"
-MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity").resolve()
 OUT_DIR = BASE_OUT / RUN_ID
+OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+# ----------------- RUN parametes -----------------
+
+RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
 GRAVITY = [1]
 PRESSURE = [0]
-mesh_quality = "normal_quart"
-enableQuarterization = True
+mesh_quality = "supercoarse_quart"
+MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
-# helper function
+enableQuarterization = mesh_quality.endswith("_quart")
+
+# convert seconds to hours minutes, and seconds, in string format.
 def fmt_hms(seconds: float) -> str:
     seconds = max(0.0, float(seconds))
     h = int(seconds // 3600)
@@ -36,13 +40,34 @@ def fmt_hms(seconds: float) -> str:
     return f"{m}m {s:02d}s"
 
 MPI_NP = None
-# ------------------------------------------------
 
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+# mesh elements parser
+_mesh_elem_cache = {}
 
+def msh2_element_count(mesh_path: Path) -> int | None:
+    p = str(mesh_path)
+    if p in _mesh_elem_cache:
+        return _mesh_elem_cache[p]
+
+    try:
+        with mesh_path.open("r", errors="ignore") as f:
+            for line in f:
+                if line.strip() == "$Elements":
+                    n = int(next(f).strip())
+                    _mesh_elem_cache[p] = n
+                    return n
+    except Exception:
+        pass
+
+    _mesh_elem_cache[p] = None
+    return None
+
+# Run each simulation and extract relevant data.
 re_iter = re.compile(r"^=+\s*ITERATION\s+(\d+)\s*=+")
 re_result_line = re.compile(r"^RESULT\b(.*)$")
 re_kv = re.compile(r"(\w+)=([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
+re_bbtree = re.compile( r"Computed bounding box tree with\s+(\d+)\s+nodes\s+for\s+(\d+)\s+grid entities", re.IGNORECASE)
+re_dofs = re.compile(r"Total number of dofs on rank 0:\s+(\d+)", re.IGNORECASE)
 
 def run_case(R: int, G:int, P:int, name: str) -> dict:
     mesh_name = f"channel_r{R}_{mesh_quality}.msh"
@@ -91,6 +116,23 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
     proc.wait()
     output = "".join(lines)
 
+    # --- parse mesh / problem size info from log ---
+    bbtree_nodes = None
+    grid_entities = None
+    matches = list(re_bbtree.finditer(output))
+    if matches:
+        m = matches[-1]
+        bbtree_nodes = int(m.group(1))
+        grid_entities = int(m.group(2))
+
+    dofs_rank0 = None
+    m = re_dofs.search(output)
+    if m:
+        dofs_rank0 = int(m.group(1))
+        
+    # find elements
+    elements_msh = msh2_element_count(mesh_path)
+
     # Save log
     log_path = OUT_DIR / f"{name}.log"
     log_path.write_text(output)
@@ -113,6 +155,10 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
     return {
         "radius_um": R,
         "mesh": mesh_name,
+        "grid_entities": grid_entities,
+        "bbtree_nodes": bbtree_nodes,
+        "dofs_rank0": dofs_rank0,
+        "elements_msh": elements_msh,
         "returncode": proc.returncode,
         "case_time_s": case_elapsed,
         "wallVelocity": get_float("wallVelocity"),
@@ -137,6 +183,10 @@ def main():
     CLEAN_FIELDS = [
         "radius_um",
         "mesh",
+        "elements_msh",
+        "grid_entities",
+        "bbtree_nodes",
+        "dofs_rank0",
         "returncode",
         "case_time_s",
         "wallVelocity",
