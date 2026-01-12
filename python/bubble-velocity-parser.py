@@ -21,10 +21,12 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- RUN parametes -----------------
 
-RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+#RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+RADII = [3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49]
+
 GRAVITY = [1]
 PRESSURE = [0]
-mesh_quality = "supercoarse_quart"
+mesh_quality = "normal_quart"
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")

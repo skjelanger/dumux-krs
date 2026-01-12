@@ -65,4 +65,4 @@ dist
 *.egg-info
 
 # ignore mesh files
-.msh
+*.msh

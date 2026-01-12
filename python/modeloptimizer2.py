@@ -9,7 +9,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 #DATA_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity/sweep_runs").resolve()
-DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
+DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 
 # ====== Parameters. ======
 muw = 4.656e-4          # liquid viscosity 
@@ -27,10 +27,8 @@ def HR_velocity(R_um):
 def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None, folder=None):
     r, vb, C, vw = [], [], [], []
     pTag = f"n{abs(drivingPressure)}" if drivingPressure < 0 else f"{drivingPressure}"
-    csv_file = DATA_DIR / f"{meshQuality}_{gForce}G_{pTag}Pa" / f"result_{meshQuality}_{gForce}G_{pTag}Pa.csv"
 
-    if folder:
-        csv_file = DATA_DIR / f"{folder}" / f"result_{meshQuality}_{gForce}G_{pTag}Pa.csv"
+    csv_file = DATA_DIR / "run_normal_quart_0Pa" / f"result_{meshQuality}_{gForce}G_{pTag}Pa.csv"
 
     print("csv: ", csv_file)
 
@@ -75,21 +73,22 @@ def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None, folder=
 
 
 # Load data
-r_coarse_quart_1G_0Pa, vb_coarse_quart_1G_0Pa, C_coarse_quart_1G_0Pa, vw_coarse_quart_1G_0Pa = load_csv_points(gForce=1, drivingPressure=0, meshQuality="coarse_quart", folder="run_coarse_quart_0G")
+r_normal_quart_1G_0Pa, vb_normal_quart_1G_0Pa, C_normal_quart_1G_0Pa, vw_normal_quart_1G_0Pa = load_csv_points(gForce=1, drivingPressure=0, meshQuality="normal_quart", folder="run_normal_quart_1G")
 
 # ====== Fit the model  the the new quart data. ======
 # model V = a * φ^b * HR
 # rewrite as   ln(V/HR) = ln(a) + b ln(φ)
 
-HR = HR_velocity(r_coarse_quart_1G_0Pa)
-phi = 1.0 - np.pi * r_coarse_quart_1G_0Pa**2 / (100.0**2)
+HR = HR_velocity(r_normal_quart_1G_0Pa)
+phi = 1.0 - np.pi * r_normal_quart_1G_0Pa**2 / (100.0**2)
 
-y = np.log(vb_coarse_quart_1G_0Pa / HR)
+y = np.log(vb_normal_quart_1G_0Pa / HR)
 X = np.column_stack([np.ones_like(phi), np.log(phi)])
 coeffs, residuals, rank, s = np.linalg.lstsq(X, y, rcond=None)    
 ln_a, b = coeffs
 a = np.exp(ln_a)
 
+print("Fit data to new data")
 print(f"Residual sum of squares (RSS) = {residuals[0]:.6e}")
 print(f"RMSE (fit error)              = {np.sqrt(residuals[0] / len(y)):.6e}")
 print(f"a = {a:.6f}")
@@ -133,6 +132,7 @@ coeffs, residuals, rank, s = np.linalg.lstsq(X, y, rcond=None)
 ln_a, b = coeffs
 a = np.exp(ln_a)
 
+print("\nFit data to original data")
 print(f"Residual sum of squares (RSS) = {residuals[0]:.6e}")
 print(f"RMSE (fit error)              = {np.sqrt(residuals[0] / len(y)):.6e}")
 print(f"a = {a:.6f}")
@@ -167,11 +167,11 @@ plt.figure(figsize=(7,5))
 plt.plot(R_fitlin, HR_fitlin, color='C0', linestyle='--', label="Hadamard-Rybczynski", linewidth=1.2)
 
 # origninal 100x100
-plt.scatter(R, V, marker='d', color='C1', label="Data $d_t=100 µm$")
-plt.scatter(r_coarse_quart_1G_0Pa, vb_coarse_quart_1G_0Pa, marker='d', color='C3', label="Normal quart $d_t=100 µm$")
+plt.scatter(R, V, marker='d', color='C1', label="Original data")
+plt.scatter(r_normal_quart_1G_0Pa, vb_normal_quart_1G_0Pa, marker='d', color='C3', label="Fresh data")
 
-plt.plot(R_fitlin, model_fit, color='C3', linestyle=':', label="Model $d_t=100 µm$", linewidth=2)
-plt.plot(R_fitlin, model_fit2, color='C1', linestyle=':', label="Model quart $d_t=100 µm$", linewidth=2)
+plt.plot(R_fitlin, model_fit, color='C3', linestyle=':', label="Fresh model", linewidth=2)
+plt.plot(R_fitlin, model_fit2, color='C1', linestyle=':', label="Original model", linewidth=2)
 
 
 # validation 50x50

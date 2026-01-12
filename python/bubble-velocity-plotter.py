@@ -10,7 +10,7 @@ import csv
 import re
 
 import matplotlib
-matplotlib.use('Agg') # no UI backend
+matplotlib.use("QtAgg")
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 #DATA_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity/sweep_runs").resolve()
@@ -32,27 +32,29 @@ R_fitlin = np.linspace(1, 50, 400)
 HR_fitlin = HR_velocity(R_fitlin)
 phi_fit = 1.0 - np.pi * R_fitlin**2 / 100.0**2
 bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
+
 # ---- configure what you want to plot ----
 G_list = [1, 100, 200]       # gravities to include
 P_list = [-100, 100]         # pressures to include (negative = n###Pa)
+MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart"] # ["supercoarse_quart", "coarse_quart", "normal_quart", "fine_quart", "coarse"]
+
 # ----------------------------------------
 
 # Map mesh_quality -> style
 mesh_styles = {
-    "original":     dict(color="C0", linestyle="--"),
-    "coarse_quart": dict(color="C1", linestyle="-."),
-    "normal_quart": dict(color="C2", linestyle="-."),
-    "fine_quart":   dict(color="C3", linestyle="-."),
-    "coarse":       dict(color="C4", linestyle="-."),
-    "supercoarse_quart": dict(color="C1", linestyle="-."),
+    "coarse_quart": dict(color="C0", linestyle="-."),
+    "normal_quart": dict(color="C1", linestyle="-."),
+    "fine_quart":   dict(color="C2", linestyle="-."),
+    "coarse":       dict(color="C3", linestyle="-."),
+    "supercoarse_quart": dict(color="C4", linestyle="-."),
 }
 
 # Marker per gravity
-g_markers = {1: "o", 100: "s", 200: "v"}
+g_markers = {1: "d", 100: "s", 200: "v"}
 
 # Nice display labels (optional)
 mesh_labels = {
-    "original": "original",
+    "supercoarse_quart": "supercoarse quart",
     "coarse_quart": "coarse quart",
     "normal_quart": "normal quart",
     "fine_quart": "fine quart",
@@ -64,17 +66,6 @@ mesh_labels = {
 # ----------------------------
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
-
-def newest_matching_csv(data_dir: Path, mesh_quality: str, G: int, P: int) -> Path | None:
-    """
-    Find newest CSV matching: result_<mesh_quality>_<G>G_<pTag>Pa.csv anywhere under data_dir.
-    """
-    pattern = f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv"
-    matches = list(data_dir.rglob(pattern))
-    if not matches:
-        return None
-    # pick newest by modification time
-    return max(matches, key=lambda p: p.stat().st_mtime)
 
 def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     r, vb, C, vw = [], [], [], []
@@ -123,10 +114,14 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     return r, vb, C, vw
 
 def load_dataset(data_dir: Path, mesh_quality: str, G: int, P: int):
-    csv_path = newest_matching_csv(data_dir, mesh_quality, G, P)
+    csv_path = (data_dir / f"run_{mesh_quality}/result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
     if csv_path is None:
         return None, None
-    data = load_csv_points_from_file(csv_path, G, P)
+    try:
+        data = load_csv_points_from_file(csv_path, G, P)
+    except: 
+        print("Could not load CSV: ", csv_path)
+        return None, None
     return data, csv_path
 
 # ============================================================
@@ -151,30 +146,31 @@ if P_up is not None:
     plots.append(("a_vel_up", axs[0, 0], P_up, lambda d: d[1], "Velocity [m/s]"))
 # (b) Conductance – water flowing up
 if P_up is not None:
-    plots.append(("b_C_up", axs[0, 1], P_up, lambda d: np.abs(d[2]), "Conductance [m³/(s·Pa)]"))
+    plots.append(("b_C_up", axs[0, 1], P_up, lambda d: d[2], "Conductance [m³/(s·Pa)]"))
 # (c) Velocity – water flowing down (P positive)
 if P_down is not None:
     plots.append(("c_vel_down", axs[1, 0], P_down, lambda d: d[1], "Velocity [m/s]"))
 # (d) Conductance – water flowing down
 if P_down is not None:
-    plots.append(("d_C_down", axs[1, 1], P_down, lambda d: np.abs(d[2]), "Conductance [m³/(s·Pa)]"))
+    plots.append(("d_C_down", axs[1, 1], P_down, lambda d: d[2], "Conductance [m³/(s·Pa)]"))
 
 # ============================================================
 # Load + plot everything that exists
 # ============================================================
-mesh_order = ["original", "coarse_quart", "normal_quart", "fine_quart", "coarse"]
-
 # track what we actually plotted so legends don’t lie
 plotted_meshes = set()
 plotted_g = set()
 
-for mesh_q in mesh_order:
+for mesh_q in MESH_LIST:
     if mesh_q not in mesh_styles:
+        print("ERROR - Could not find mesh: ", mesh_q)
         continue
     for G in G_list:
         for (tag, ax, P, yfun, ylabel) in plots:
             data, csv_path = load_dataset(DATA_DIR, mesh_q, G, P)
             if data is None:
+                print("ERROR - could not find data for ", f"{mesh_q}_{G}G_{ptag(P)}Pa")
+                print("CSV location: ", csv_path)
                 continue
 
             r, vb, C, vw = data
@@ -183,15 +179,14 @@ for mesh_q in mesh_order:
             ax.plot(
                 r, y,
                 marker=g_markers.get(G, "o"),
-                lw=0.8,
+                lw=1.2,
                 **mesh_styles[mesh_q],
             )
 
             plotted_meshes.add(mesh_q)
             plotted_g.add(G)
 
-            # Optional: print what was used
-            print(f"[plot] {tag}: mesh={mesh_q}, G={G}, P={P} -> {csv_path}")
+            print(f"[plot] {tag}: mesh={mesh_q}, G={G}, P={P}.")
 
 # ============================================================
 # Axis formatting (kept close to your original)
@@ -219,8 +214,8 @@ for ax in axs.flat:
 # Your old ranges (feel free to tweak)
 axs[0, 0].set_ylim(0.3, 1.6)
 axs[1, 0].set_ylim(-0.9, 0.3)
-axs[0, 1].set_ylim(2e-11, 9e-11)
-axs[1, 1].set_ylim(0, 5e-11)
+axs[0, 1].set_ylim(-9e-11, -2e-11)
+axs[1, 1].set_ylim(-4e-11, 2e-11)
 
 # Analytical line (if desired)
 q_analytical = 3.77403e-11
@@ -236,7 +231,7 @@ mesh_legend = [
            linestyle=mesh_styles[k]["linestyle"],
            lw=1.5,
            label=mesh_labels.get(k, k))
-    for k in mesh_order if k in plotted_meshes
+    for k in MESH_LIST if k in plotted_meshes
 ]
 
 g_legend = [
@@ -271,9 +266,5 @@ leg2 = fig.legend(
 )
 
 plt.tight_layout(rect=[0, 0, 1, 0.94])
-
-print("SAVING")
-plt.savefig("matplotlib.png")  #savefig, don't show
-print("SHOWING")
-
+plt.savefig("bubble-velocity-plotter.png") 
 plt.show()
