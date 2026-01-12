@@ -19,9 +19,9 @@ BASE_OUT = BUILD_DIR / "sweep_runs"
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity").resolve()
 OUT_DIR = BASE_OUT / RUN_ID
 
-RADII = [5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
-GRAVITY = [1, 100, 200]
-PRESSURE = [-100, 100]
+RADII = [40, 41, 42, 43, 44, 45, 46, 47, 48, 49] #[5, 10, 15, 20, 25, 30, 32, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+GRAVITY = [1]
+PRESSURE = [-100]
 mesh_quality = "fine_quart"
 enableQuarterization = True
 
