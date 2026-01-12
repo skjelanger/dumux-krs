@@ -4,21 +4,21 @@
 SetFactory("OpenCASCADE");
 
 // User inputs
-R = 5e-6;
-Ntarget = 400000;
+R = 48e-6;
+Ntarget = 2000;
 
 // Coarse ~ 100.000
 // Normal ~ 300.000
 // Fine ~ 400.000
 
 // Domain size
-Lx = 100e-6;
-Ly = 100e-6;
+Lx = 50e-6;
+Ly = 50e-6;
 Lz = 200e-6;
 
 // Geometry
 Box(1)    = {0, 0, 0, Lx, Ly, Lz};
-Sphere(2) = {Lx/2, Ly/2, Lz/2, R};
+Sphere(2) = {Lx, Ly, Lz/2, R};
 BooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; }
 
 // Volume

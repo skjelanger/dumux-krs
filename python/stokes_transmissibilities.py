@@ -5,7 +5,8 @@ from pathlib import Path
 import csv
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DATA_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity/sweep_runs").resolve()
+#DATA_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity/sweep_runs").resolve()
+DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 
 # parameters
 muw = 4.656e-4          # liquid viscosity
@@ -102,8 +103,6 @@ r_coarse_200G_n100Pa, vb_coarse_200G_n100Pa, C_coarse_200G_n100Pa, vw_coarse_200
 r_coarse_1G_100Pa, vb_coarse_1G_100Pa, C_coarse_1G_100Pa, vw_coarse_1G_100Pa = load_csv_points(gForce=1, drivingPressure=100, meshQuality="coarse", folder="run_coarse")
 r_coarse_100G_100Pa, vb_coarse_100G_100Pa, C_coarse_100G_100Pa, vw_coarse_100G_100Pa = load_csv_points(gForce=100, drivingPressure=100, meshQuality="coarse", folder="run_coarse")
 r_coarse_200G_100Pa, vb_coarse_200G_100Pa, C_coarse_200G_100Pa, vw_coarse_200G_100Pa = load_csv_points(gForce=200, drivingPressure=100, meshQuality="coarse", folder="run_coarse")
-
-
 
 
 # ----------------------------
