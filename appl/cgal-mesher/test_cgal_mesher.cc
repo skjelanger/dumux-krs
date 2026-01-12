@@ -1,3 +1,4 @@
+// test_cgal_mesher.cc
 #define CGAL_MESH_3_PROTECTION_DEBUG 1
 #define CGAL_MESH_3_VERBOSE 1
 
@@ -5,149 +6,225 @@
 #include <CGAL/Mesh_triangulation_3.h>
 #include <CGAL/Mesh_complex_3_in_triangulation_3.h>
 #include <CGAL/Mesh_criteria_3.h>
-#include <CGAL/Implicit_to_labeling_function_wrapper.h>
 #include <CGAL/Labeled_mesh_domain_3.h>
 #include <CGAL/make_mesh_3.h>
+#include <CGAL/IO/File_medit.h>
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
+#include <cstddef>
 #include <fstream>
+#include <iostream>
+#include <string>
 
-// IO
-#include <CGAL/IO/File_medit.h>
-using namespace CGAL::parameters;
+// Concurrency
 #ifdef CGAL_CONCURRENT_MESH_3
-typedef CGAL::Parallel_tag Concurrency_tag;
+using Concurrency_tag = CGAL::Parallel_tag;
 #else
-typedef CGAL::Sequential_tag Concurrency_tag;
+using Concurrency_tag = CGAL::Sequential_tag;
 #endif
 
-// Domain
-typedef CGAL::Exact_predicates_inexact_constructions_kernel K;
+using K     = CGAL::Exact_predicates_inexact_constructions_kernel;
+using Point = K::Point_3;
 
+// -------------------- SDF helpers (Inigo-style) --------------------
+struct Vec3 { double x, y, z; };
 
-template <typename FT, typename P>
-class FT_to_point_function_wrapper
-: public CGAL::cpp98::unary_function<P, FT>
-{
-    using F = std::function<FT(const P&)>;
-    F function_;
-public:
-    using Point = P;
-    FT_to_point_function_wrapper(F f) : function_(f) {}
-    FT operator()(const Point& p) const { return function_(p); }
-};
+static inline Vec3 max3(const Vec3& a, double b) {
+  return { std::max(a.x, b), std::max(a.y, b), std::max(a.z, b) };
+}
+static inline double maxcomp(const Vec3& v) {
+  return std::max(v.x, std::max(v.y, v.z));
+}
+static inline double length3(const Vec3& v) {
+  return std::sqrt(v.x*v.x + v.y*v.y + v.z*v.z);
+}
 
-typedef K::Point_3 Point;
-typedef FT_to_point_function_wrapper<K::FT, K::Point_3> Function;
-typedef CGAL::Implicit_multi_domain_to_labeling_function_wrapper<Function>
-                                                        Function_wrapper;
-typedef Function_wrapper::Function_vector Function_vector;
-typedef CGAL::Labeled_mesh_domain_3<K> Mesh_domain;
-// Triangulation
-typedef CGAL::Mesh_triangulation_3<Mesh_domain,CGAL::Default,Concurrency_tag>::type Tr;
-typedef CGAL::Mesh_complex_3_in_triangulation_3<Tr> C3t3;
-// Mesh Criteria
-typedef CGAL::Mesh_criteria_3<Tr> Mesh_criteria;
-typedef Mesh_criteria::Facet_criteria    Facet_criteria;
-typedef Mesh_criteria::Cell_criteria     Cell_criteria;
-
-struct Vec3 { double x,y,z; };
-
-static inline Vec3 abs3(const Vec3& p){ return {std::abs(p.x), std::abs(p.y), std::abs(p.z)}; }
-static inline Vec3 max3(const Vec3& a, double b){ return {std::max(a.x,b), std::max(a.y,b), std::max(a.z,b)}; }
-static inline double maxcomp(const Vec3& v){ return std::max(v.x, std::max(v.y, v.z)); }
-static inline double length3(const Vec3& v){ return std::sqrt(v.x*v.x + v.y*v.y + v.z*v.z); }
-
-// Inigo: sdSphere(p, s) = length(p) - s
-static inline double sdSphere(const Vec3& p, double r)
-{
+static inline double sdSphere(const Vec3& p, double r) {
   return length3(p) - r;
 }
 
-// Inigo: sdBox(p, b) where b is half-size (extents)
-static inline double sdBox(const Vec3& p, const Vec3& b)
-{
-  Vec3 q = { std::abs(p.x) - b.x, std::abs(p.y) - b.y, std::abs(p.z) - b.z };
+// Box SDF centered at origin, b = half extents
+static inline double sdBox(const Vec3& p, const Vec3& b) {
+  Vec3 q{ std::abs(p.x) - b.x, std::abs(p.y) - b.y, std::abs(p.z) - b.z };
   Vec3 q0 = max3(q, 0.0);
   return length3(q0) + std::min(maxcomp(q), 0.0);
 }
 
-// Inigo: smooth union (bound) with k in distance units
-static inline double opSmoothUnion(double d1, double d2, double k)
-{
+static inline double opSmoothUnion(double d1, double d2, double k) {
   k *= 4.0;
   double h = std::max(k - std::abs(d1 - d2), 0.0);
   return std::min(d1, d2) - (h*h) * 0.25 / k;
 }
-
-// Inigo: smooth intersections (bound) with k in distance units
-static inline double opSmoothIntersection(double d1, double d2, double k)
-{
+static inline double opSmoothIntersection(double d1, double d2, double k) {
   return -opSmoothUnion(-d1, -d2, k);
 }
 
-// Subtraction A - B for SDFs: max(dA, -dB)
-static inline double opSubtraction(double dA, double dB)
-{
+// Subtraction A - B: max(dA, -dB)
+static inline double opSubtraction(double dA, double dB) {
   return std::max(dA, -dB);
 }
 
-// geometry function
-double scene_sdf(const Point& P)
+// -------------------- Parameters --------------------
+struct Params {
+  // Geometry (meters)
+  double sphereR  = 60e-6;   // cavity sphere radius
+  double smooth_k = 1e-6;    // smoothing length
+  Vec3 bInner     = {49e-6, 49e-6, 100e-6}; // inner box half-extents
+  Vec3 bOuter     = {50e-6, 50e-6, 100e-6}; // outer box half-extents
+
+  // Bounding sphere
+  double Rbb      = 150e-6;
+
+  // Target mesh count -> characteristic h
+  std::size_t Ntarget = 200000;
+  double C            = 1.0;
+
+  // Domain size for volume estimate (meters)
+  double Lx = 100e-6, Ly = 100e-6, Lz = 200e-6;
+
+  // Criteria multipliers
+  double facet_size_factor  = 1.0; // facet_size = factor*h
+  double facet_dist_factor  = 0.2; // facet_distance = factor*h
+  double cell_size_factor   = 1.0; // cell_size = factor*h
+  double radius_edge_ratio  = 3.0;
+};
+
+static inline std::string quality_from_N(std::size_t N)
 {
-  Vec3 p{ P.x(), P.y(), P.z() };
-
-  // primitives
-  const double sphereR = 60.0e-6; // bubble radius
-  const Vec3 bInner{48.0e-6, 48.0e-6, 100.0e-6}; // 98x98x200
-  const Vec3 bOuter{50.0e-6, 50.0e-6, 100.0e-6}; // 100x100x200
-
-  // centre of sphere
-  Vec3 ps = {p.x, p.y, p.z};
-  double dSphere = sdSphere(ps, sphereR);
-  double dInnerBox = sdBox(p, bInner);
-
-  // smooth intersection of sphere + inner box
-  const double k = 1.0e-6; // smoothing distance
-  return opSmoothIntersection(dSphere, dInnerBox, k);
-
-  // outer box minus that union
-  //double dOuter = sdBox(p, bOuter);
-  //return opSubtraction(dOuter, opSmoothIntersection);
+  if (N == 350000) return "finedice";
+  if (N == 200000) return "normaldice";
+  if (N == 50000)  return "coarsedice";
+  if (N == 20000)return "supercoarsedice";
 }
 
-int main()
+// -------------------- Scene as functor (captures Params) --------------------
+struct Scene_function {
+  Params params;
+
+  using result_type = K::FT;
+
+  result_type operator()(const Point& P) const {
+    Vec3 p{ P.x(), P.y(), P.z() };
+
+    const double dSphere   = sdSphere(p, params.sphereR);
+    const double dInnerBox = sdBox(p, params.bInner);
+    const double dOuterBox = sdBox(p, params.bOuter);
+
+    const double dIntersect = opSmoothIntersection(dSphere, dInnerBox, params.smooth_k);
+
+    // outer box minus (smooth intersection)
+    return opSubtraction(dOuterBox, dIntersect);
+  }
+};
+
+// -------------------- Utilities --------------------
+static inline double volume_estimate(const Params& p) {
+  // Rough estimate: outer box volume minus full sphere volume
+  // (Good enough to set an initial h; tune C if needed.)
+  const double len = (p.Lx/2) - 1e-6;
+  const double Vbox = p.Lx * p.Ly * p.Lz;
+  const double Vsph = (4.0/3.0) * M_PI * p.sphereR*p.sphereR*p.sphereR;
+  const double hcap = std::max((p.sphereR - len), 0.0); // height of spherical cap overshooting box on each side.
+  const double Vcap = hcap * hcap * (3.14/2.0)* (3*p.sphereR - hcap); // volume of spherical caps (approx).
+  return Vbox - (Vsph - 4*Vcap);
+}
+
+static inline double compute_h(const Params& p) {
+  const double V = volume_estimate(p);
+  return std::cbrt(p.C * V / static_cast<double>(p.Ntarget));
+}
+
+// Run using:  ./test_cgal_mesher [Ntarget] [C] [sphere_radius_um]
+int main(int argc, char** argv)
 {
-  Function f([&](const Point& p){
-    const double d = scene_sdf(p);
-    return (d < 0.0) ? 1.0 : -1.0; // inside = +1, outside = -1
-  });
+  Params p;
 
-  Function_vector v;
-  v.push_back(f);
+  if (argc > 1) p.Ntarget = std::stoull(argv[1]);
+  if (argc > 2) p.C       = std::stod(argv[2]);
+  if (argc > 3) p.sphereR = std::stod(argv[3]) * 1e-6; // µm -> m
 
-  // Bounding sphere must contain the whole object.
-  // Your outer box fits in radius sqrt(50^2+50^2+100^2) ≈ 122.5, so pick e.g. 150.
-  Mesh_domain domain(Function_wrapper(v), K::Sphere_3(CGAL::ORIGIN, 150.0e-6*150.0e-6), 1e-7);
+  // Safety: ensure smoothing smaller than wall thickness (outer-inner in x/y)
+  const double wall_xy = std::min(p.bOuter.x - p.bInner.x, p.bOuter.y - p.bInner.y);
+  if (p.smooth_k >= wall_xy) {
+    std::cerr << "Warning: smooth_k (" << p.smooth_k
+              << ") >= wall thickness (" << wall_xy
+              << "). Consider reducing smooth_k.\n";
+  }
 
-  Facet_criteria facet_criteria(30, 2.0e-6, 0.2e-6); // angle, size, approximation
-  Cell_criteria cell_criteria(3.0, 2.0e-6); // radius-edge ratio, size
-  Mesh_criteria criteria(facet_criteria, cell_criteria);
+  // Bounding sphere center must be INSIDE domain (f(center) < 0).
+  // For this geometry, origin is in the cavity, so pick a point in the solid wall.
+  // x = 49µm is inside outer box and outside inner box, hence in solid.
+  const Point center(49.2e-6, 0.0, 0.0);
 
-  // mesh generation
-  C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(
-    domain, criteria,
-    no_exude(),
-    no_perturb()
+  Scene_function scene{p};
+
+  const double f_center = scene(center);
+  std::cerr << "scene(center) = " << f_center << "\n";
+  if (f_center >= 0.0) {
+    std::cerr << "ERROR: bounding sphere center is not inside the domain (needs f(center) < 0).\n"
+              << "Pick a different center point that lies in the solid.\n";
+    return 1;
+  }
+
+  const double h = compute_h(p);
+  std::cerr << "Ntarget=" << p.Ntarget << "  C=" << p.C << "  h~" << h << " m\n";
+  std::cerr << "sphereR=" << p.sphereR << " m (" << (p.sphereR*1e6) << " µm)\n";
+
+  using Mesh_domain = CGAL::Labeled_mesh_domain_3<K>;
+  Mesh_domain domain = Mesh_domain::create_implicit_mesh_domain(
+      scene,
+      K::Sphere_3(center, p.Rbb * p.Rbb)
   );
 
-  // output
-  std::ofstream medit_file("out.mesh");
+  using Tr   = CGAL::Mesh_triangulation_3<Mesh_domain, CGAL::Default, Concurrency_tag>::type;
+  using C3t3 = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
+
+  using Mesh_criteria  = CGAL::Mesh_criteria_3<Tr>;
+  using Facet_criteria = Mesh_criteria::Facet_criteria;
+  using Cell_criteria  = Mesh_criteria::Cell_criteria;
+
+  Facet_criteria facet_criteria(
+      30,
+      p.facet_size_factor * h,
+      p.facet_dist_factor * h
+  );
+  Cell_criteria cell_criteria(
+      p.radius_edge_ratio,
+      p.cell_size_factor * h
+  );
+  Mesh_criteria criteria(facet_criteria, cell_criteria);
+
+  C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(
+      domain, criteria,
+      CGAL::parameters::no_exude(),
+      CGAL::parameters::no_perturb()
+  );
+
+  std::size_t nb_cells    = c3t3.number_of_cells();
+  std::size_t nb_vertices = c3t3.triangulation().number_of_vertices();
+
+  std::cerr << "CGAL mesh statistics:\n";
+  std::cerr << "  vertices   = " << nb_vertices << "\n";
+  std::cerr << "  tetrahedra = " << nb_cells << "\n";
+  std::cerr << "  Nactual/Ntarget = " << (static_cast<double>(nb_cells) / static_cast<double>(p.Ntarget)) << "\n";
+
+  // Build a nice filename: dice_r80_N200000_C1.00.mesh
+  const double R_um = p.sphereR * 1e6;
+  const double R_um = p.sphereR * 1e6;
+  const std::string quality = quality_from_N(p.Ntarget);
+
+  // e.g. normaldice_R40.mesh
+  std::ostringstream name;
+  name << quality
+      << "_R" << std::llround(R_um)
+      << ".mesh";
+
+  const std::string out_name = name.str();
+
+  std::ofstream medit_file(out_name);
   c3t3.output_to_medit(medit_file);
+  std::cerr << "Wrote " << out_name << "\n";
+
   return 0;
 }
-
-
-// convert mesh using: gmsh out.mesh -3 -format msh2 -o out.msh

@@ -167,16 +167,16 @@ plt.figure(figsize=(7,5))
 plt.plot(R_fitlin, HR_fitlin, color='C0', linestyle='--', label="Hadamard-Rybczynski", linewidth=1.2)
 
 # origninal 100x100
-plt.scatter(R, V, marker='d', color='C1', label="Original data")
-plt.scatter(r_normal_quart_1G_0Pa, vb_normal_quart_1G_0Pa, marker='d', color='C3', label="Fresh data")
+#plt.scatter(R, V, marker='d', color='C1', label="Original data")
+plt.scatter(r_normal_quart_1G_0Pa, vb_normal_quart_1G_0Pa, marker='d', color='C1', label="Fresh data")
 
 plt.plot(R_fitlin, model_fit, color='C3', linestyle=':', label="Fresh model", linewidth=2)
-plt.plot(R_fitlin, model_fit2, color='C1', linestyle=':', label="Original model", linewidth=2)
+#plt.plot(R_fitlin, model_fit2, color='C1', linestyle=':', label="Original model", linewidth=2)
 
 
 # validation 50x50
-plt.scatter(R_val, V_val, marker='d', color='C2',label="Data $d_t=50 µm$")
-plt.plot(R_vallin, model_val, linestyle=':', color='C2', label="Model $d_t=50 µm$", linewidth=2)
+#plt.scatter(R_val, V_val, marker='d', color='C2',label="Data $d_t=50 µm$")
+#plt.plot(R_vallin, model_val, linestyle=':', color='C2', label="Model $d_t=50 µm$", linewidth=2)
 
 # plot settings
 plt.xlabel("Bubble radius R [µm]")
