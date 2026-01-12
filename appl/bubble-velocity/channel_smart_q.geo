@@ -38,4 +38,3 @@ Mesh.CharacteristicLengthMax = 1.2 * h;
 Mesh.Algorithm3D = 1;
 
 Printf("Estimated mesh size h = %g", h);
-
