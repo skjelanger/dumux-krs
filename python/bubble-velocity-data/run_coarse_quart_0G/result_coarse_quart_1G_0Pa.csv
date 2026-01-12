@@ -1,0 +1,7 @@
+radius_um,mesh,returncode,case_time_s,wallVelocity,bubbleVelocity,conductance,bubbleRadius,gForce,drivingPressure,waterVelocity
+5,channel_r5_coarse_quart.msh,0,18.583923742000025,-0.000194984,0.000194984,,5e-06,1.0,0.0,1.14836e-07
+15,channel_r15_coarse_quart.msh,0,14.367166042000008,-0.00107497,0.00107497,,1.5e-05,1.0,0.0,8.8519e-06
+25,channel_r25_coarse_quart.msh,0,19.323600048000117,-0.00181673,0.00181673,,2.5e-05,1.0,0.0,4.64297e-05
+35,channel_r35_coarse_quart.msh,0,23.963576171000113,-0.00162039,0.00162039,,3.5e-05,1.0,0.0,9.31882e-05
+45,channel_r45_coarse_quart.msh,0,20.807126827000047,-0.000759759,0.000759759,,4.5e-05,1.0,0.0,0.000170291
+48,channel_r48_coarse_quart.msh,0,18.87376971699996,-0.000491291,0.000491291,,4.8e-05,1.0,0.0,0.000149417
