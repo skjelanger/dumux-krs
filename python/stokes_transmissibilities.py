@@ -79,6 +79,8 @@ def load_csv_points(gForce=None, drivingPressure=None, meshQuality=None, folder=
 #r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, C_normal_quart_100G_n100Pa, vw_normal_quart_100G_n100Pa = load_csv_points(gForce=100, drivingPressure=-100, meshQuality="normal")
 #r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, C_normal_quart_200G_n100Pa, vw_normal_quart_200G_n100Pa = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="normal")
 
+
+# coarse quart
 r_coarse_quart_1G_n100Pa, vb_coarse_quart_1G_n100Pa, C_coarse_quart_1G_n100Pa, vw_coarse_quart_1G_n100Pa = load_csv_points(gForce=1, drivingPressure=-100, meshQuality="coarse_quart", folder="run_coarse_quart")
 r_coarse_quart_100G_n100Pa, vb_coarse_quart_100G_n100Pa, C_coarse_quart_100G_n100Pa, vw_coarse_quart_100G_n100Pa = load_csv_points(gForce=100, drivingPressure=-100, meshQuality="coarse_quart", folder="run_coarse_quart")
 r_coarse_quart_200G_n100Pa, vb_coarse_quart_200G_n100Pa, C_coarse_quart_200G_n100Pa, vw_coarse_quart_200G_n100Pa = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="coarse_quart", folder="run_coarse_quart")
@@ -87,7 +89,7 @@ r_coarse_quart_1G_100Pa, vb_coarse_quart_1G_100Pa, C_coarse_quart_1G_100Pa, vw_c
 r_coarse_quart_100G_100Pa, vb_coarse_quart_100G_100Pa, C_coarse_quart_100G_100Pa, vw_coarse_quart_100G_100Pa = load_csv_points(gForce=100, drivingPressure=100, meshQuality="coarse_quart", folder="run_coarse_quart")
 r_coarse_quart_200G_100Pa, vb_coarse_quart_200G_100Pa, C_coarse_quart_200G_100Pa, vw_coarse_quart_200G_100Pa = load_csv_points(gForce=200, drivingPressure=100, meshQuality="coarse_quart", folder="run_coarse_quart")
 
-
+# normal quart
 r_normal_quart_1G_n100Pa, vb_normal_quart_1G_n100Pa, C_normal_quart_1G_n100Pa, vw_normal_quart_1G_n100Pa = load_csv_points(gForce=1, drivingPressure=-100, meshQuality="normal_quart", folder="run_normal_quart")
 r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, C_normal_quart_100G_n100Pa, vw_normal_quart_100G_n100Pa = load_csv_points(gForce=100, drivingPressure=-100, meshQuality="normal_quart", folder="run_normal_quart")
 r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, C_normal_quart_200G_n100Pa, vw_normal_quart_200G_n100Pa = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="normal_quart", folder="run_normal_quart")
@@ -96,6 +98,11 @@ r_normal_quart_1G_100Pa, vb_normal_quart_1G_100Pa, C_normal_quart_1G_100Pa, vw_n
 r_normal_quart_100G_100Pa, vb_normal_quart_100G_100Pa, C_normal_quart_100G_100Pa, vw_normal_quart_100G_100Pa = load_csv_points(gForce=100, drivingPressure=100, meshQuality="normal_quart", folder="run_normal_quart")
 r_normal_quart_200G_100Pa, vb_normal_quart_200G_100Pa, C_normal_quart_200G_100Pa, vw_normal_quart_200G_100Pa = load_csv_points(gForce=200, drivingPressure=100, meshQuality="normal_quart", folder="run_normal_quart")
 
+
+# fine quart
+r_fine_quart_1G_n100Pa, vb_fine_quart_1G_n100Pa, C_fine_quart_1G_n100Pa, vw_fine_quart_1G_n100Pa = load_csv_points(gForce=1, drivingPressure=-100, meshQuality="fine_quart", folder="run_fine_quart")
+
+# coarse full
 r_coarse_1G_n100Pa, vb_coarse_1G_n100Pa, C_coarse_1G_n100Pa, vw_coarse_1G_n100Pa = load_csv_points(gForce=1, drivingPressure=-100, meshQuality="coarse", folder="run_coarse")
 r_coarse_100G_n100Pa, vb_coarse_100G_n100Pa, C_coarse_100G_n100Pa, vw_coarse_100G_n100Pa = load_csv_points(gForce=100, drivingPressure=-100, meshQuality="coarse", folder="run_coarse")
 r_coarse_200G_n100Pa, vb_coarse_200G_n100Pa, C_coarse_200G_n100Pa, vw_coarse_200G_n100Pa = load_csv_points(gForce=200, drivingPressure=-100, meshQuality="coarse", folder="run_coarse")
@@ -202,151 +209,207 @@ conductance_pos_200G = np.array([3.72209e-11, 3.71357e-11, 3.6507e-11, 3.48176e-
 q_analytical = 3.77403e-11
 
 
+# ============================================================
 # Plotting
-fig, axs = plt.subplots(2, 2, figsize=(15, 9), sharex=True)
-fig.suptitle("Bubble velocity and throat transmissibility vs bubble radius")
-plot_diff = False
+# ============================================================
+
+from matplotlib.lines import Line2D
+plt.close("all")
+
+
+fig, axs = plt.subplots(2, 2, figsize=(15, 10), sharex=True)
+#fig.suptitle("Bubble velocity and throat transmissibility vs bubble radius")
 
 # ----------------------------
-# (a) Velocity – water flowing up
+# Style maps
 # ----------------------------
+mesh_styles = {
+    "original":     dict(color="C0", linestyle="--"),
+    "coarse_quart": dict(color="C1", linestyle="-."),
+    "normal_quart": dict(color="C2", linestyle="-."),
+    "fine_quart":   dict(color="C4", linestyle="-."),
+    "coarse":       dict(color="C3", linestyle="-."),
+}
+
+g_markers = {1: "o", 100: "s", 200: "v"}
+
+# ============================================================
+# (a) Velocity – water flowing up
+# ============================================================
 ax = axs[0, 0]
 
-if not plot_diff:
+# original
+ax.plot(r_1G,   velocity_neg_1G,   marker=g_markers[1],   **mesh_styles["original"])
+ax.plot(r_100G, velocity_neg_100G, marker=g_markers[100], **mesh_styles["original"])
+ax.plot(r_200G, velocity_neg_200G, marker=g_markers[200], **mesh_styles["original"])
 
-    ax.plot(r_1G, velocity_neg_1G, marker='o', linestyle='--', color="C0", label="1G original")
-    ax.plot(r_100G, velocity_neg_100G, marker='d', linestyle='--', color="C0", label="100G original")
-    ax.plot(r_200G, velocity_neg_200G, marker='^', linestyle='--', color="C0", label="200G original")
-    #ax.plot(r_normal_200G_n100Pa, v_normal_200G_n100Pa, marker='+', linestyle='--', color="C4", label="200G")
-    #ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, marker='<', linestyle='--', color="C5", label="100G q")
-    #ax.plot(r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, marker='<', linestyle='--', color="C6", label="200G q")
+# coarse quart
+ax.plot(r_coarse_quart_1G_n100Pa,   vb_coarse_quart_1G_n100Pa,   marker=g_markers[1],   **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_100G_n100Pa, vb_coarse_quart_100G_n100Pa, marker=g_markers[100], **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_200G_n100Pa, vb_coarse_quart_200G_n100Pa, marker=g_markers[200], **mesh_styles["coarse_quart"])
 
-    ax.plot(r_coarse_quart_1G_n100Pa, vb_coarse_quart_1G_n100Pa, marker='v', linestyle='-.', color="C1", label="0G coarse quart")
-    ax.plot(r_coarse_quart_100G_n100Pa, vb_coarse_quart_100G_n100Pa, marker='s', linestyle='-.', color="C1", label="100G coarse quart")
-    ax.plot(r_coarse_quart_200G_n100Pa, vb_coarse_quart_200G_n100Pa, marker='p', linestyle='-.', color="C1", label="200G coarse quart")
+# normal quart
+ax.plot(r_normal_quart_1G_n100Pa,   vb_normal_quart_1G_n100Pa,   marker=g_markers[1],   **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, marker=g_markers[100], **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, marker=g_markers[200], **mesh_styles["normal_quart"])
 
-    ax.plot(r_normal_quart_1G_n100Pa, vb_normal_quart_1G_n100Pa, marker='v', linestyle='-.', color="C2", label="0G normal quart")
-    ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa, marker='s', linestyle='-.', color="C2", label="100G normal quart")
-    ax.plot(r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa, marker='p', linestyle='-.', color="C2", label="200G normal quart")
+# fine quart 
+ax.plot(r_fine_quart_1G_n100Pa, vb_fine_quart_1G_n100Pa, marker=g_markers[1], **mesh_styles["fine_quart"])
 
-    ax.plot(r_coarse_1G_n100Pa, vb_coarse_1G_n100Pa, marker='v', linestyle='-.', color="C3", label="0G coarse")
-    ax.plot(r_coarse_100G_n100Pa, vb_coarse_100G_n100Pa, marker='s', linestyle='-.', color="C3", label="100G coarse")
-    ax.plot(r_coarse_200G_n100Pa, vb_coarse_200G_n100Pa, marker='p', linestyle='-.', color="C3", label="200G coarse")
-
-elif plot_diff:
-    ax.plot(r_normal_quart_1G_n100Pa, vb_normal_quart_1G_n100Pa-vw_normal_quart_1G_n100Pa, marker='<', linestyle='-.', color="C6", label="diff 0 G")
-    ax.plot(r_normal_quart_100G_n100Pa, vb_normal_quart_100G_n100Pa-vw_normal_quart_100G_n100Pa, marker='<', linestyle='-.', color="C7", label="diff 100 G")
-    ax.plot(r_normal_quart_200G_n100Pa, vb_normal_quart_200G_n100Pa-vw_normal_quart_200G_n100Pa, marker='<', linestyle='-.', color="C8", label="diff 200 G")
-
-    ax.plot(R_fitlin, bubble_velocity*1, linestyle=':', color="C6", label="model 1", alpha=0.6)
-    ax.plot(R_fitlin, bubble_velocity*100, linestyle=':', color="C7", label="model 100", alpha=0.6)
-    ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C8", label="model 200", alpha=0.6)
+# coarse
+ax.plot(r_coarse_1G_n100Pa,   vb_coarse_1G_n100Pa,   marker=g_markers[1],   **mesh_styles["coarse"])
+ax.plot(r_coarse_100G_n100Pa, vb_coarse_100G_n100Pa, marker=g_markers[100], **mesh_styles["coarse"])
+ax.plot(r_coarse_200G_n100Pa, vb_coarse_200G_n100Pa, marker=g_markers[200], **mesh_styles["coarse"])
 
 ax.set_ylabel("Velocity [m/s]")
 ax.set_title("(a) Velocity – water flowing up")
 ax.set_xlim(0, 50)
-ax.set_ylim(0, 1.6)
+ax.set_ylim(0.3, 1.6)
 ax.grid(True)
-ax.legend(loc="upper left", fontsize=8)
 
-# ----------------------------
+# ============================================================
 # (b) Conductance – water flowing up
-# ----------------------------
+# ============================================================
 ax = axs[0, 1]
-ax.plot(r_1G, conductance_neg_1G, marker='o', linestyle='--', color="C0", label="1G original")
-ax.plot(r_100G, conductance_neg_100G, marker='d', linestyle='--', color="C0", label="100G original")
-ax.plot(r_200G, conductance_neg_200G, marker='^', linestyle='--', color="C0", label="200G original")
-#ax.plot(r_normal_200G_n100Pa, C_normal_200G_n100Pa, marker='+', linestyle='--', color="C4", label="200G")
 
-ax.plot(r_coarse_quart_1G_n100Pa, abs(C_coarse_quart_1G_n100Pa), marker='v', linestyle='-.', color="C1", label="1G coarse quart ")
-ax.plot(r_coarse_quart_100G_n100Pa, abs(C_coarse_quart_100G_n100Pa), marker='s', linestyle='-.', color="C1", label="100G coarse quart")
-ax.plot(r_coarse_quart_200G_n100Pa, abs(C_coarse_quart_200G_n100Pa), marker='p', linestyle='-.', color="C1", label="200G coarse quart")
+# original
+ax.plot(r_1G,   conductance_neg_1G,   marker=g_markers[1],   **mesh_styles["original"])
+ax.plot(r_100G, conductance_neg_100G, marker=g_markers[100], **mesh_styles["original"])
+ax.plot(r_200G, conductance_neg_200G, marker=g_markers[200], **mesh_styles["original"])
 
-ax.plot(r_normal_quart_1G_n100Pa, abs(C_normal_quart_1G_n100Pa), marker='v', linestyle='-.', color="C2", label="1G normal quart")
-ax.plot(r_normal_quart_100G_n100Pa, abs(C_normal_quart_100G_n100Pa), marker='s', linestyle='-.', color="C2", label="100G normal quart")
-ax.plot(r_normal_quart_200G_n100Pa, abs(C_normal_quart_200G_n100Pa), marker='p', linestyle='-.', color="C2", label="200G normal quart")
+# coarse quart
+ax.plot(r_coarse_quart_1G_n100Pa,   abs(C_coarse_quart_1G_n100Pa),   marker=g_markers[1],   **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_100G_n100Pa, abs(C_coarse_quart_100G_n100Pa), marker=g_markers[100], **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_200G_n100Pa, abs(C_coarse_quart_200G_n100Pa), marker=g_markers[200], **mesh_styles["coarse_quart"])
 
-ax.plot(r_coarse_1G_n100Pa, abs(C_coarse_1G_n100Pa), marker='v', linestyle='-.', color="C3", label="1G coarse")
-ax.plot(r_coarse_100G_n100Pa, abs(C_coarse_100G_n100Pa), marker='s', linestyle='-.', color="C3", label="100G coarse")
-ax.plot(r_coarse_200G_n100Pa, abs(C_coarse_200G_n100Pa), marker='p', linestyle='-.', color="C3", label="200G coarse")
+# normal quart
+ax.plot(r_normal_quart_1G_n100Pa,   abs(C_normal_quart_1G_n100Pa),   marker=g_markers[1],   **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_100G_n100Pa, abs(C_normal_quart_100G_n100Pa), marker=g_markers[100], **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_200G_n100Pa, abs(C_normal_quart_200G_n100Pa), marker=g_markers[200], **mesh_styles["normal_quart"])
 
-ax.axhline(q_analytical, linestyle=':', color="C9", lw=1.5, label="analytical", alpha=0.6)
+# fine quart
+ax.plot(r_fine_quart_1G_n100Pa, abs(C_fine_quart_1G_n100Pa), marker=g_markers[1], **mesh_styles["fine_quart"])
+
+# coarse
+ax.plot(r_coarse_1G_n100Pa,   abs(C_coarse_1G_n100Pa),   marker=g_markers[1],   **mesh_styles["coarse"])
+ax.plot(r_coarse_100G_n100Pa, abs(C_coarse_100G_n100Pa), marker=g_markers[100], **mesh_styles["coarse"])
+ax.plot(r_coarse_200G_n100Pa, abs(C_coarse_200G_n100Pa), marker=g_markers[200], **mesh_styles["coarse"])
+
+ax.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 ax.set_ylabel("Conductance [m³/(s·Pa)]")
 ax.set_title("(b) Conductance – water flowing up")
 ax.set_ylim(2e-11, 9e-11)
 ax.grid(True)
-ax.legend(loc="upper left", fontsize=8)
 
-# ----------------------------
+# ============================================================
 # (c) Velocity – water flowing down
-# ----------------------------
+# ============================================================
 ax = axs[1, 0]
 
-if not plot_diff:
-    ax.plot(r_1G, velocity_pos_1G, marker='o', linestyle='--', color="C0", label="1G original")
-    ax.plot(r_100G, velocity_pos_100G, marker='d', linestyle='--', color="C0", label="100G original")
-    ax.plot(r_200G, velocity_pos_200G, marker='^', linestyle='--', color="C0", label="200G original")
-    #x.plot(r_normal_200G_100Pa, v_normal_200G_100Pa, marker='+', linestyle='--', color="C4", label="200G")
+# original
+ax.plot(r_1G,   velocity_pos_1G,   marker=g_markers[1],   **mesh_styles["original"])
+ax.plot(r_100G, velocity_pos_100G, marker=g_markers[100], **mesh_styles["original"])
+ax.plot(r_200G, velocity_pos_200G, marker=g_markers[200], **mesh_styles["original"])
 
-    ax.plot(r_coarse_quart_1G_100Pa, vb_coarse_quart_1G_100Pa, marker='v', linestyle='--', color="C1", label="1G coarse quart")
-    ax.plot(r_coarse_quart_100G_100Pa, vb_coarse_quart_100G_100Pa, marker='s', linestyle='--', color="C1", label="100G coarse quart")
-    ax.plot(r_coarse_quart_200G_100Pa, vb_coarse_quart_200G_100Pa, marker='p', linestyle='--', color="C1", label="200G coarse quart ")
+# coarse quart
+ax.plot(r_coarse_quart_1G_100Pa,   vb_coarse_quart_1G_100Pa,   marker=g_markers[1],   **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_100G_100Pa, vb_coarse_quart_100G_100Pa, marker=g_markers[100], **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_200G_100Pa, vb_coarse_quart_200G_100Pa, marker=g_markers[200], **mesh_styles["coarse_quart"])
 
-    ax.plot(r_normal_quart_1G_100Pa, vb_normal_quart_1G_100Pa, marker='v', linestyle='--', color="C2", label="1G normal quart")
-    ax.plot(r_normal_quart_100G_100Pa, vb_normal_quart_100G_100Pa, marker='s', linestyle='--', color="C2", label="100G normal quart")
-    ax.plot(r_normal_quart_200G_100Pa, vb_normal_quart_200G_100Pa, marker='p', linestyle='--', color="C2", label="200G normal quart ")
+# normal quart
+ax.plot(r_normal_quart_1G_100Pa,   vb_normal_quart_1G_100Pa,   marker=g_markers[1],   **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_100G_100Pa, vb_normal_quart_100G_100Pa, marker=g_markers[100], **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_200G_100Pa, vb_normal_quart_200G_100Pa, marker=g_markers[200], **mesh_styles["normal_quart"])
 
-    ax.plot(r_coarse_1G_100Pa, vb_coarse_1G_100Pa, marker='v', linestyle='--', color="C3", label="1G coarse")
-    ax.plot(r_coarse_100G_100Pa, vb_coarse_100G_100Pa, marker='s', linestyle='--', color="C3", label="100G coarse")
-    ax.plot(r_coarse_200G_100Pa, vb_coarse_200G_100Pa, marker='p', linestyle='--', color="C3", label="200G coarse ")
-
-elif plot_diff:
-    ax.plot(r_normal_quart_1G_100Pa, vb_normal_quart_1G_100Pa-vw_normal_quart_1G_100Pa, marker='<', linestyle='-.', color="C6", label="diff 1G")
-    ax.plot(r_normal_quart_100G_100Pa, vb_normal_quart_100G_100Pa-vw_normal_quart_100G_100Pa, marker='<', linestyle='-.', color="C7", label="diff 100G")
-    ax.plot(r_normal_quart_200G_100Pa, vb_normal_quart_200G_100Pa-vw_normal_quart_200G_100Pa, marker='<', linestyle='-.', color="C8", label="diff 200G")
-
-    ax.plot(R_fitlin, bubble_velocity*1, linestyle=':', color="C6", label="model 1", alpha=0.6)
-    ax.plot(R_fitlin, bubble_velocity*100, linestyle=':', color="C7", label="model 100", alpha=0.6)
-    ax.plot(R_fitlin, bubble_velocity*200, linestyle=':', color="C8", label="model 100", alpha=0.6)
+# coarse
+ax.plot(r_coarse_1G_100Pa,   vb_coarse_1G_100Pa,   marker=g_markers[1],   **mesh_styles["coarse"])
+ax.plot(r_coarse_100G_100Pa, vb_coarse_100G_100Pa, marker=g_markers[100], **mesh_styles["coarse"])
+ax.plot(r_coarse_200G_100Pa, vb_coarse_200G_100Pa, marker=g_markers[200], **mesh_styles["coarse"])
 
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Velocity [m/s]")
 ax.set_title("(c) Velocity – water flowing down")
 ax.set_xlim(0, 50)
-ax.set_ylim(-1, 0.6)
+ax.set_ylim(-0.9, 0.3)
 ax.grid(True)
-ax.legend(loc="upper left", fontsize=8)
 
-# ----------------------------
+# ============================================================
 # (d) Conductance – water flowing down
-# ----------------------------
+# ============================================================
 ax = axs[1, 1]
-ax.plot(r_1G, conductance_pos_1G, marker='o', linestyle='--', color="C0", label="1G original")
-ax.plot(r_100G, conductance_pos_100G, marker='d', linestyle='--', color="C0", label="100G original")
-ax.plot(r_200G, conductance_pos_200G, marker='^', linestyle='--', color="C0", label="200G original")
-#x.plot(r_normal_200G_100Pa, C_normal_200G_100Pa, marker='+', linestyle='--', color="C4", label="200G")
 
-ax.plot(r_coarse_quart_1G_100Pa, abs(C_coarse_quart_1G_100Pa), marker='v', linestyle='--', color="C1", label="0G coarse quart")
-ax.plot(r_coarse_quart_100G_100Pa, abs(C_coarse_quart_100G_100Pa), marker='s', linestyle='--', color="C1", label="100G coarse quart")
-ax.plot(r_coarse_quart_200G_100Pa, abs(C_coarse_quart_200G_100Pa), marker='p', linestyle='--', color="C1", label="200G coarse quart")
+# original
+ax.plot(r_1G,   conductance_pos_1G,   marker=g_markers[1],   **mesh_styles["original"])
+ax.plot(r_100G, conductance_pos_100G, marker=g_markers[100], **mesh_styles["original"])
+ax.plot(r_200G, conductance_pos_200G, marker=g_markers[200], **mesh_styles["original"])
 
-ax.plot(r_normal_quart_1G_100Pa, abs(C_normal_quart_1G_100Pa), marker='v', linestyle='--', color="C2", label="0G normal quart")
-ax.plot(r_normal_quart_100G_100Pa, abs(C_normal_quart_100G_100Pa), marker='s', linestyle='--', color="C2", label="100G normal quart")
-ax.plot(r_normal_quart_200G_100Pa, abs(C_normal_quart_200G_100Pa), marker='p', linestyle='--', color="C2", label="200G normal quart")
+# coarse quart
+ax.plot(r_coarse_quart_1G_100Pa,   abs(C_coarse_quart_1G_100Pa),   marker=g_markers[1],   **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_100G_100Pa, abs(C_coarse_quart_100G_100Pa), marker=g_markers[100], **mesh_styles["coarse_quart"])
+ax.plot(r_coarse_quart_200G_100Pa, abs(C_coarse_quart_200G_100Pa), marker=g_markers[200], **mesh_styles["coarse_quart"])
 
-ax.plot(r_coarse_1G_100Pa, abs(C_coarse_1G_100Pa), marker='v', linestyle='--', color="C3", label="0G coarse")
-ax.plot(r_coarse_100G_100Pa, abs(C_coarse_100G_100Pa), marker='s', linestyle='--', color="C3", label="100G coarse")
-ax.plot(r_coarse_200G_100Pa, abs(C_coarse_200G_100Pa), marker='p', linestyle='--', color="C3", label="200G coarse")
+# normal quart
+ax.plot(r_normal_quart_1G_100Pa,   abs(C_normal_quart_1G_100Pa),   marker=g_markers[1],   **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_100G_100Pa, abs(C_normal_quart_100G_100Pa), marker=g_markers[100], **mesh_styles["normal_quart"])
+ax.plot(r_normal_quart_200G_100Pa, abs(C_normal_quart_200G_100Pa), marker=g_markers[200], **mesh_styles["normal_quart"])
 
+# coarse
+ax.plot(r_coarse_1G_100Pa,   abs(C_coarse_1G_100Pa),   marker=g_markers[1],   **mesh_styles["coarse"])
+ax.plot(r_coarse_100G_100Pa, abs(C_coarse_100G_100Pa), marker=g_markers[100], **mesh_styles["coarse"])
+ax.plot(r_coarse_200G_100Pa, abs(C_coarse_200G_100Pa), marker=g_markers[200], **mesh_styles["coarse"])
 
-ax.axhline(q_analytical, linestyle=':', color="C9", lw=1.5, label="analytical", alpha=0.6)
+ax.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Conductance [m³/(s·Pa)]")
 ax.set_title("(d) Conductance – water flowing down")
 ax.set_ylim(0, 5e-11)
 ax.grid(True)
-ax.legend(loc="upper left", fontsize=8)
 
-plt.tight_layout()
+# ============================================================
+# Custom legends (shared)
+# ============================================================
+
+mesh_legend = [
+    Line2D([0], [0], color=mesh_styles[k]["color"],
+           linestyle=mesh_styles[k]["linestyle"], lw=1.5, label=k)
+    for k in ["original", "coarse_quart", "normal_quart", "fine_quart", "coarse"]
+]
+
+g_legend = [
+    Line2D([0], [0], color="k", marker=g_markers[g],
+           linestyle="None", markersize=7, label=f"{g}G")
+    for g in [1, 100, 200]
+]
+
+leg1 = fig.legend(
+    handles=mesh_legend,
+    title="Mesh type (color)",
+    loc="upper center",
+    bbox_to_anchor=(0.40, 0.99),   # slightly left of center
+    ncol=5,
+    fontsize=9,
+    title_fontsize=10,
+)
+
+leg2 = fig.legend(
+    handles=g_legend,
+    title="Gravity (marker)",
+    loc="upper center",
+    bbox_to_anchor=(0.70, 0.99),   # slightly right of center
+    ncol=3,
+    fontsize=9,
+    title_fontsize=10,
+)
+
+plt.tight_layout(rect=[0, 0, 1, 0.94])
+
+plt.close("all")  # reset any broken window geometry
+
+mng = plt.get_current_fig_manager()
+try:
+    mng.window.state('zoomed')
+except Exception:
+    pass
+
+print("SHOWING")
 plt.show()
-
