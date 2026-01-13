@@ -35,7 +35,7 @@ def gmsh_all_radii(
 
     # Point these to your .geo templates
     GEO_QUART = (mesh_dir / "../../channel_smart_q.geo").resolve()
-    GEO_FULL  = (mesh_dir / "../../channel_3d.geo").resolve()
+    GEO_FULL  = (mesh_dir / "../../channel_smart.geo").resolve()
 
     geo = GEO_QUART if kind == "quart" else GEO_FULL
     if not geo.exists():
@@ -86,7 +86,10 @@ def gmsh_all_radii(
     print(f"[mesh] done. Generated/verified {len(out_paths)} meshes for {mesh_quality}.")
     return
 
-def cgal_mesh__all_radii(
+import subprocess
+from pathlib import Path
+
+def cgal_mesh_all_radii(
     radii_um: list[int],
     mesh_quality: str,
     mesh_dir: Path,
@@ -97,23 +100,15 @@ def cgal_mesh__all_radii(
     Returns list of .msh Paths.
     """
 
-    # You can reuse the same presets as your gmsh meshes
     MESH_PRESETS = {
-        # pick whatever makes sense for CGAL
-        "dicecoarse": dict(Ntarget=200000, C=5.0),
-        "dicenormal": dict(Ntarget=200000, C=5.0),
-        "dicecoarse_quart":      dict(Ntarget=20000,  C=0.8),
-        "dicenormal_quart":      dict(Ntarget=200000, C=0.8),
+        "dicecoarse":        dict(Ntarget=100000,  C=350),
+        "dicenormal":        dict(Ntarget=200000, C=5.0),
+        "dicecoarse_quart":  dict(Ntarget=20000,  C=0.8),
+        "dicenormal_quart":  dict(Ntarget=200000, C=0.8),
     }
 
     if mesh_quality not in MESH_PRESETS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
-
-    cgal_exe = (MESH_DIR / "../../../../build-cmake/appl/cgal-mesher/test_cgal_mesher").resolve()
-    cwd = (MESH_DIR / "../../../../python").resolve()
-
-    if not cgal_exe.exists():
-        raise FileNotFoundError(f"CGAL mesher executable not found: {cgal_exe}")
 
     preset = MESH_PRESETS[mesh_quality]
     Ntarget = preset["Ntarget"]
@@ -121,9 +116,15 @@ def cgal_mesh__all_radii(
 
     mesh_dir.mkdir(parents=True, exist_ok=True)
 
+    # IMPORTANT: use mesh_dir (argument), not MESH_DIR (global)
+    cgal_exe = (mesh_dir / "../../../../build-cmake/appl/cgal-mesher/test_cgal_mesher").resolve()
+    if not cgal_exe.exists():
+        raise FileNotFoundError(f"CGAL mesher executable not found: {cgal_exe}")
+
     out_paths: list[Path] = []
+
     for R_um in radii_um:
-        msh_name = f"dice_r{R_um}_{mesh_quality}.msh"
+        msh_name = f"channel_r{R_um}_{mesh_quality}.msh"
         msh_path = (mesh_dir / msh_name).resolve()
 
         if msh_path.exists() and not force:
@@ -134,41 +135,59 @@ def cgal_mesh__all_radii(
         if msh_path.exists() and force:
             msh_path.unlink()
 
-        # Run CGAL mesher in mesh_dir so out.mesh lands here
-        # Args: Ntarget C R_um
+        # Clean up old intermediate meshes if force=True
+        if force:
+            for f in mesh_dir.glob("*.mesh"):
+                f.unlink(missing_ok=True)
+            (mesh_dir / "out.mesh").unlink(missing_ok=True)
+
+        # Run CGAL mesher
         cmd_mesh = [str(cgal_exe), str(Ntarget), str(C), str(R_um)]
         print("[dice] running:", " ".join(cmd_mesh))
+        res = subprocess.run(cmd_mesh, cwd=str(mesh_dir), capture_output=True, text=True)
 
-        res = subprocess.run(cmd_mesh, cwd=str(cwd), capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(
-                f"Command failed\n"
-                f"CWD: {cwd}\n"
-                f"CMD: {' '.join(cmd)}\n"
+                f"CGAL mesher failed for R={R_um} um ({mesh_quality})\n"
+                f"CWD: {mesh_dir}\n"
+                f"CMD: {' '.join(cmd_mesh)}\n"
                 f"STDOUT:\n{res.stdout}\n"
                 f"STDERR:\n{res.stderr}\n"
             )
-        return res
 
-        # CGAL writes out.mesh (Medit)
-        medit_tmp = mesh_dir / "out.mesh"
-        if not medit_tmp.exists():
+        # Find the produced Medit mesh:
+        # - either out.mesh (old behavior)
+        # - or some *.mesh (new behavior)
+        medit_path = None
+
+        out_mesh = mesh_dir / "out.mesh"
+        if out_mesh.exists():
+            medit_path = out_mesh
+        else:
+            candidates = sorted(mesh_dir.glob("*.mesh"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if candidates:
+                medit_path = candidates[0]
+
+        if medit_path is None or not medit_path.exists():
             raise RuntimeError(
-                f"CGAL mesher did not produce out.mesh\n"
-                f"Check stdout/stderr above.\n"
+                f"CGAL mesher did not produce a Medit mesh (.mesh or out.mesh)\n"
+                f"CWD: {mesh_dir}\n"
+                f"STDOUT:\n{res.stdout}\n"
+                f"STDERR:\n{res.stderr}\n"
             )
 
-        # Rename to stable name (optional but nice)
-        medit_name = f"dice_r{R_um}_{mesh_quality}.mesh"
-        medit_path = mesh_dir / medit_name
-        if medit_path.exists():
-            medit_path.unlink()
-        medit_tmp.rename(medit_path)
-
-        # Convert to .msh
+        # Convert to .msh (Dune usually likes msh2)
         cmd_conv = ["gmsh", str(medit_path), "-3", "-format", "msh2", "-o", str(msh_path)]
-        print("[dice] converting:", " ".join(cmd_conv), "\n")
-        run(cmd_conv, cwd=mesh_dir)
+        print("[dice] converting:", " ".join(cmd_conv))
+        conv = subprocess.run(cmd_conv, cwd=str(mesh_dir), capture_output=True, text=True)
+        if conv.returncode != 0:
+            raise RuntimeError(
+                f"gmsh conversion failed for {medit_path.name}\n"
+                f"CWD: {mesh_dir}\n"
+                f"CMD: {' '.join(cmd_conv)}\n"
+                f"STDOUT:\n{conv.stdout}\n"
+                f"STDERR:\n{conv.stderr}\n"
+            )
 
         out_paths.append(msh_path)
 
@@ -176,15 +195,15 @@ def cgal_mesh__all_radii(
     return out_paths
 
 
-
 if __name__ == "__main__":
-    RADII = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49]
-    mesh_quality = "dicecoarse"
+    RADII = [50, 55, 60, 65]
+    mesh_quality = "normal"
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
 
     # mesh
-    #gmsh_all_radii(RADII, mesh_quality, MESH_DIR, force=True)
-
-    cgal_mesh__all_radii(RADII, mesh_quality, MESH_DIR, force=True)
+    if "dice" in mesh_quality:
+        cgal_mesh_all_radii(RADII, mesh_quality, MESH_DIR, force=True)
+    else:
+        gmsh_all_radii(RADII, mesh_quality, MESH_DIR, force=True)
 

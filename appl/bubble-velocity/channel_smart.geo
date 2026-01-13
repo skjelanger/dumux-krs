@@ -1,25 +1,30 @@
 // 3D box (100µm)^3 with a spherical bubble in the middle for a full domain.
-// mesh using: gmsh -3 channel_3d.geo -format msh2 -o channel_3d.msh
+// mesh using: gmsh -3 channel_smart.geo -format msh2 -o channel_r45_coarse.msh
 
 SetFactory("OpenCASCADE");
 
 // User inputs
-R = 48e-6;
-Ntarget = 2000;
+R = 65e-6;
+Ntarget = 20000;
 
 // Coarse ~ 100.000
 // Normal ~ 300.000
 // Fine ~ 400.000
 
 // Domain size
-Lx = 50e-6;
-Ly = 50e-6;
+Lx = 100e-6;
+Ly = 100e-6;
 Lz = 200e-6;
 
 // Geometry
 Box(1)    = {0, 0, 0, Lx, Ly, Lz};
-Sphere(2) = {Lx, Ly, Lz/2, R};
-BooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; }
+Sphere(2) = {Lx/2, Ly/2, Lz/2, R};
+
+fluid() = BooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; };
+
+// make sure the sphere is not kept
+Mesh.SaveAll = 0;
+Physical Volume("fluid") = { fluid() };
 
 // Volume
 Vbox = Lx*Ly*Lz;

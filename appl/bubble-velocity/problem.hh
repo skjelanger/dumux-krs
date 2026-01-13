@@ -77,7 +77,7 @@ public:
         for (int i = 0; i < dimWorld; ++i)
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
 
-        if (domainSize_[1] != domainSize_[0]) { std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; }
+        if (std::abs(domainSize_[1] - domainSize_[0]) > eps_) { std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; }
         std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
                             << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
                             << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
@@ -94,7 +94,13 @@ public:
 
         bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
         hadamardVelocity_ = (1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(viscosity_);
-        wallVelocity_ = hadamardVelocity_;
+
+        // originally, we set the hadamardVelocity_ as the initial wallVelociy, but we can use our own model.
+        // this might give a faster convergence towards the correct result.
+        const auto bubbleArea = 3.141592 * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
+        const auto throatArea = domainSize_[0] * domainSize_[1];
+        const auto modelVelocity = 0.86 * std::pow(1-(bubbleArea/throatArea), 3.26) * hadamardVelocity_;
+        wallVelocity_ = modelVelocity;
 
         std::cout << "Delta P: " << deltaP_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
         std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
@@ -197,6 +203,10 @@ public:
                 values[Indices::momentumZBalanceIdx] = sigmaN[2];
 
             }
+            else if (!isBubble_(globalPos) && !isSymmetryPlane_(globalPos))
+            {
+                return values;
+            }
             else if (isBubble_(globalPos) || isSymmetryPlane_(globalPos))
             {
                 auto sigmaN = bubbleTraction(element, fvGeometry, elemVolVars, elemFluxVarsCache, scvf);
@@ -292,26 +302,26 @@ private:
 
     bool isWall_(const GlobalPosition& globalPos) const
     { 
-        bool xmin = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_;
-        bool xmax = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
-        bool ymin = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
-        bool ymax = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
+        bool xmax = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_;
+        bool xmin = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
+        bool ymax = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
+        bool ymin = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
         return (xmin || ymin || xmax || ymax);
     }
 
     bool isSymmetryPlane_(const GlobalPosition& globalPos) const
     { 
         if (!quarterized_) return false;
-
-        bool xmin = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_;
-        bool xmax = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
-        bool ymin = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
-        bool ymax = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
+        bool xmax = globalPos[0] > this->gridGeometry().bBoxMax()[0] - eps_;
+        bool xmin = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
+        bool ymax = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
+        bool ymin = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
         return ((xmin && !ymax) || (ymin && !xmax));
     }
 
     bool isBubble_(const GlobalPosition& globalPos) const
     {
+        if (isWall_(globalPos) || isTop_(globalPos) || isBottom_(globalPos)) { return false; }
         return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
                         (globalPos[1]-cy)*(globalPos[1]-cy) +
                         (globalPos[2]-cz)*(globalPos[2]-cz)) < bubbleRadius_ + eps_;

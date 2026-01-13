@@ -1,5 +1,5 @@
 [Grid]
-File = ../../../appl/bubble-velocity/mesh/r80_normaldice.msh
+File = ../../../appl/bubble-velocity/channel_r65_coarse.msh
 
 [Problem]
 Name = bubble
@@ -9,7 +9,7 @@ EnableQuarterization = false
 gForce = 100 # TODO: Why do I need both of these?
 GForce = 100 # TODO: Why do I need both of these?
 DrivingPressure = 0 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
-BubbleRadius = 80e-6
+BubbleRadius = 65e-6
 VelocityWalls = true
 ForceTolerance = 0.001
 MaxBalancingIterations = 10

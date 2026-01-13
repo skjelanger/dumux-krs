@@ -62,6 +62,17 @@ auto dirichletDofs(std::shared_ptr<MomGG> momentumGridGeometry,
     return dirichletDofs;
 }
 
+template<class GridView>
+double computeMeshVolume(const GridView& gv)
+{
+    double V_local = 0.0;
+
+    for (const auto& e : elements(gv))
+        V_local += e.geometry().volume();  // element volume in world units
+
+    return gv.comm().sum(V_local); // MPI sum
+}
+
 template<class MomentumGridGeometry,
          class MomentumGridVariables,
          class MomentumProblem,
@@ -70,7 +81,8 @@ std::tuple<double, double, double> // tractionZ, dragForce, buoyancyForce
 computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               const std::shared_ptr<MomentumGridVariables>& gv,
               const std::shared_ptr<MomentumProblem>& problem,
-              const MomentumSolutionVector& xMomentum)
+              const MomentumSolutionVector& xMomentum,
+              const double vBubble )
 {
     using Scalar = double;
     using VelocityVector = Dune::FieldVector<
@@ -116,7 +128,15 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
     const auto V_quarter   = (4.0/3.0) * M_PI * rb*rb*rb;
 
     const int scale = problem->isQuarterized() ? 4 : 1;
-    const auto V_full = scale * V_quarter; // scaling if quarterized.
+    auto V_full = scale * V_quarter; // scaling if quarterized.
+
+    // TODO: FIX DRAG CALCULATION
+    // TODO: FIX proper conditioning here, take into account quarterization.
+    if (vBubble > 0.0)
+    {
+        V_full = vBubble;
+        std::cout << "Setting new bubble volume, as it is clipped. Setting o: " << vBubble << ".\n";
+    }
 
     const Scalar buoyancyForce = -deltaRho * V_full * g; // constant in u
     const Scalar dragForce     = traction[2] - buoyancyForce;
@@ -310,16 +330,12 @@ int main(int argc, char** argv)
     // 5 = bubble surface
     std::vector<int> bcId(leafGridView.size(0), 0);
 
-    std::vector<int> bcMask(leafGridView.size(0), 0);
-
     auto fvGeometry = localView(*momentumGridGeometry);
-
     for (const auto& element : elements(leafGridView))
     {
         const auto eIdx = massGridGeometry->elementMapper().index(element);
 
         int label = 0;
-        int mask = 0;
 
         fvGeometry.bind(element);
 
@@ -336,27 +352,18 @@ int main(int argc, char** argv)
             const bool top  = momentumProblem->isTop(p);
             const bool bub  = momentumProblem->isBubble(p);
 
-            if (wall) mask |= (1<<0);
-            if (sym)  mask |= (1<<1);
-            if (bot)  mask |= (1<<2);
-            if (top)  mask |= (1<<3);
-            if (bub)  mask |= (1<<4);
-
-            if (bub)      label = 5;
-            else if (sym) label = 2;
-            else if (wall)label = 1;
-            else if (bot) label = 3;
-            else if (top) label = 4;
+            if (bub)    label = 5;
+            if (bot)    label = 3;
+            if (top)    label = 4;
+            if (sym)    label = 2;
+            if (wall)   label = 1;
         }
 
         bcId[eIdx]   = label;
-        bcMask[eIdx] = mask;
     }
 
     // Add as cell data (element data)
     vtkWriter.addField(bcId,   "bc_id");
-    vtkWriter.addField(bcMask, "bc_mask");
-
 
     auto solveSystem = [&](double timeTag)
     {
@@ -406,6 +413,21 @@ int main(int argc, char** argv)
     double newWallVelocity = wallVelocity;
     double prevWallVelocity = wallVelocity;
 
+    // calculate bubble volume (if radius is bigger than half the domain length)
+    // TODO: ADD GUARD AGAINST QUARTER DOMAINS
+    std::cout << "Bubble radius: " << bubbleRadius << ".\n";
+    double vBubble = 0.0;
+    const auto vMesh = computeMeshVolume(leafGridView);
+    const auto domainVolume =  momentumProblem->domainLengthZ() * momentumProblem->domainLengthX() * momentumProblem->domainLengthX();
+    std::cout << "Mesh volume (sum of elements) = " << vMesh << " m^3\n"
+                << " expected bubble volume: " << (4.0/3.0) * 3.141592 * bubbleRadius*bubbleRadius*bubbleRadius <<
+                "\nCalculated bubble volume: " << domainVolume - vMesh << "\n";
+    if (bubbleRadius >= 49e-6)
+    {
+        vBubble = domainVolume - vMesh;
+        std::cout << "Setting new bubble volume: " << vBubble << "\n";
+    }
+
     // solver settings
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 10);
     const double forceTolerance = getParam<double>("Problem.ForceTolerance", 0.1);
@@ -424,7 +446,8 @@ int main(int argc, char** argv)
             computeForces(momentumGridGeometry,
                         momentumGridVariables,
                         momentumProblem,
-                        x[momentumIdx]);
+                        x[momentumIdx],
+                        vBubble);
 
         std::cout << "tractionZ = " << traction << "\n";
         std::cout << "buoyancy = " << buoyancy << "\n";

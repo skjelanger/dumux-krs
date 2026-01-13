@@ -4,9 +4,9 @@
 SetFactory("OpenCASCADE");
 
 // User inputs (passed directly from bubble-velocity-mesher.py)
-// C = 0.8;
-// R = 49e-6;
-// Ntarget = 400000;
+//C = 0.8;
+//R = 65e-6;
+//Ntarget = 20000;
 
 // Coarse ~ 20.000
 // Normal ~ 200.000
