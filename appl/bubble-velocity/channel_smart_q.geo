@@ -5,7 +5,7 @@ SetFactory("OpenCASCADE");
 
 // User inputs (passed directly from bubble-velocity-mesher.py)
 //C = 0.8;
-//R = 65e-6;
+//R = 15e-6;
 //Ntarget = 20000;
 
 // Coarse ~ 20.000
@@ -20,7 +20,12 @@ Lz = 200e-6;
 // Geometry
 Box(1)    = {0, 0, 0, Lx/2, Ly/2, Lz};
 Sphere(2) = {Lx/2, Ly/2, Lz/2, R};
-BooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; }
+
+fluid() = BooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; };
+
+// make sure the sphere is not kept
+Mesh.SaveAll = 0;
+Physical Volume("fluid") = { fluid() };
 
 // Volume
 Vbox = Lx*Ly*Lz;

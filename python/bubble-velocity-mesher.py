@@ -1,5 +1,6 @@
 import subprocess
 from pathlib import Path
+import numpy as np
 
 def gmsh_all_radii(
     radii_um: list[int],
@@ -57,7 +58,7 @@ def gmsh_all_radii(
             msh_path.unlink()
 
         R_m = R_um * 1e-6
-        R_str = f"{R_m:.6e}"
+        R_str = str(R_um * 1e-6)
 
         cmd = [
             "gmsh",
@@ -101,7 +102,7 @@ def cgal_mesh_all_radii(
     """
 
     MESH_PRESETS = {
-        "dicecoarse":        dict(Ntarget=100000,  C=350),
+        "dicecoarse":        dict(Ntarget=50000,  C=100),
         "dicenormal":        dict(Ntarget=200000, C=5.0),
         "dicecoarse_quart":  dict(Ntarget=20000,  C=0.8),
         "dicenormal_quart":  dict(Ntarget=200000, C=0.8),
@@ -176,6 +177,11 @@ def cgal_mesh_all_radii(
                 f"STDERR:\n{res.stderr}\n"
             )
 
+        mn, mx, n = bounds_medit_mesh("out.mesh")  # adjust name
+        print("nverts", n)
+        print("min", mn)
+        print("max", mx)
+
         # Convert to .msh (Dune usually likes msh2)
         cmd_conv = ["gmsh", str(medit_path), "-3", "-format", "msh2", "-o", str(msh_path)]
         print("[dice] converting:", " ".join(cmd_conv))
@@ -195,9 +201,23 @@ def cgal_mesh_all_radii(
     return out_paths
 
 
+def bounds_medit_mesh(path):
+    txt = Path(path).read_text().splitlines()
+    # find "Vertices"
+    i = next(i for i,l in enumerate(txt) if l.strip().lower() == "vertices")
+    n = int(txt[i+1].strip())
+    pts = []
+    for k in range(n):
+        parts = txt[i+2+k].split()
+        pts.append([float(parts[0]), float(parts[1]), float(parts[2])])
+    pts = np.array(pts)
+    mn = pts.min(axis=0)
+    mx = pts.max(axis=0)
+    return mn, mx, n
+
 if __name__ == "__main__":
-    RADII = [50, 55, 60, 65]
-    mesh_quality = "normal"
+    RADII = [65]
+    mesh_quality = "dicecoarse"
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
 

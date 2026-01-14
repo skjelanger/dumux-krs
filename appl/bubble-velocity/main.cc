@@ -355,8 +355,8 @@ int main(int argc, char** argv)
             if (bub)    label = 5;
             if (bot)    label = 3;
             if (top)    label = 4;
-            if (sym)    label = 2;
             if (wall)   label = 1;
+            if (sym)    label = 2;
         }
 
         bcId[eIdx]   = label;

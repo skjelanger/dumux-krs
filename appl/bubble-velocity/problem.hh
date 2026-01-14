@@ -73,6 +73,7 @@ public:
 
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         quarterized_ = getParam<bool>("Problem.EnableQuarterization");
+        diceMesh_ = getParam<bool>("Problem.DiceMesh");
 
         for (int i = 0; i < dimWorld; ++i)
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
@@ -316,15 +317,76 @@ private:
         bool xmin = globalPos[0] < this->gridGeometry().bBoxMin()[0] + eps_;
         bool ymax = globalPos[1] > this->gridGeometry().bBoxMax()[1] - eps_; 
         bool ymin = globalPos[1] < this->gridGeometry().bBoxMin()[1] + eps_;
-        return ((xmin && !ymax) || (ymin && !xmax));
+        return ((xmax && !ymin) || (ymax && !xmin));
+    }
+
+    static inline double sdSphere(double px, double py, double pz, double r)
+    {
+        return std::sqrt(px*px + py*py + pz*pz) - r;
+    }
+
+    static inline double sdBox(double px, double py, double pz,
+                            double bx, double by, double bz) // b = half extents
+    {
+        const double qx = std::abs(px) - bx;
+        const double qy = std::abs(py) - by;
+        const double qz = std::abs(pz) - bz;
+
+        const double qx0 = std::max(qx, 0.0);
+        const double qy0 = std::max(qy, 0.0);
+        const double qz0 = std::max(qz, 0.0);
+
+        const double outside = std::sqrt(qx0*qx0 + qy0*qy0 + qz0*qz0);
+        const double inside  = std::min(std::max(qx, std::max(qy, qz)), 0.0);
+        return outside + inside;
+    }
+
+    static inline double opSmoothUnion(double d1, double d2, double k)
+    {
+        k *= 4.0;
+        const double h = std::max(k - std::abs(d1 - d2), 0.0);
+        return std::min(d1, d2) - (h*h) * 0.25 / k;
+    }
+
+    static inline double opSmoothIntersection(double d1, double d2, double k)
+    {
+        return -opSmoothUnion(-d1, -d2, k);
     }
 
     bool isBubble_(const GlobalPosition& globalPos) const
     {
-        if (isWall_(globalPos) || isTop_(globalPos) || isBottom_(globalPos)) { return false; }
-        return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
+        if (isWall_(globalPos) || isTop_(globalPos) || isBottom_(globalPos))
+            return false;
+
+        if (!diceMesh_)
+            return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
                         (globalPos[1]-cy)*(globalPos[1]-cy) +
                         (globalPos[2]-cz)*(globalPos[2]-cz)) < bubbleRadius_ + eps_;
+
+        // world -> local coordinates centered like in your CGAL code
+        const double px = globalPos[0] - cx;
+        const double py = globalPos[1] - cy;
+        const double pz = globalPos[2] - cz;
+
+        // These must match your CGAL params:
+        const double sphereR  = bubbleRadius_;
+        const double t_wall   = 1e-6;      // like Params::t_wall
+        const double smooth_k = 0.5e-6;    // like Params::smooth_k
+
+        const double bx = 0.5*domainSize_[0];
+        const double by = 0.5*domainSize_[1];
+        const double bz = 0.5*domainSize_[2];
+
+        const double dSphere   = sdSphere(px, py, pz, sphereR);
+
+        // carve box = outer box shrunk by t_wall
+        const double dCarveBox = sdBox(px, py, pz, bx - t_wall, by - t_wall, bz - t_wall);
+
+        // bubble region used in subtraction
+        const double dIntersect = opSmoothIntersection(dSphere, dCarveBox, smooth_k);
+
+        // inside bubble void if negative
+        return dIntersect < eps_;
     }
 
     static constexpr Scalar eps_ = 1e-09;
@@ -333,7 +395,7 @@ private:
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
     Scalar wallVelocity_, hadamardVelocity_ ;
-    bool velocityWalls_, quarterized_;
+    bool velocityWalls_, quarterized_, diceMesh_;
     std::array<Scalar, dimWorld> domainSize_;
 };
 

@@ -208,7 +208,7 @@ axs[1, 1].set_ylabel("Conductance [m³/(s·Pa)]")
 
 # Limits / grids (adjust if needed)
 for ax in axs.flat:
-    ax.set_xlim(0, 50)
+    ax.set_xlim(0, 65)
     ax.grid(True)
 
 # Your old ranges (feel free to tweak)

@@ -4,8 +4,9 @@
 SetFactory("OpenCASCADE");
 
 // User inputs
-R = 65e-6;
-Ntarget = 20000;
+//C = 3.75;
+//R = 65e-6;
+//Ntarget = 20000;
 
 // Coarse ~ 100.000
 // Normal ~ 300.000
@@ -30,9 +31,6 @@ Physical Volume("fluid") = { fluid() };
 Vbox = Lx*Ly*Lz;
 Vsph = (4.0/3.0) * Pi * (R*R*R);
 V    = Vbox - Vsph;
-
-// Empirical constant (tune once)
-C = 3.75;
 
 // Cube root without Pow()
 x = C * V / Ntarget;

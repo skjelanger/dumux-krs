@@ -1,5 +1,15 @@
-// test_cgal_mesher.cc
+// test_cgal_mesher_with_features.cc
 // run as: ./test_cgal_mesher 200000 1.0 80
+//
+// Adds exact 1D polyline features for the OUTER box edges so CGAL protects them.
+// This helps keep sharp outer corners/edges, without forcing tiny facet_distance.
+//
+// Notes:
+// - Uses Mesh_domain_with_polyline_features_3 wrapped around Labeled_mesh_domain_3.
+// - Adds the 12 edges of the axis-aligned box [0,Lx]x[0,Ly]x[0,Lz].
+// - Keeps your implicit SDF and sizing field unchanged.
+//
+// Build: link against CGAL (and gmp/mpfr as usual)
 
 #define CGAL_MESH_3_PROTECTION_DEBUG 1
 #define CGAL_MESH_3_VERBOSE 1
@@ -9,17 +19,22 @@
 #include <CGAL/Mesh_complex_3_in_triangulation_3.h>
 #include <CGAL/Mesh_criteria_3.h>
 #include <CGAL/Labeled_mesh_domain_3.h>
+#include <CGAL/Mesh_domain_with_polyline_features_3.h>
 #include <CGAL/make_mesh_3.h>
 #include <CGAL/IO/File_medit.h>
 #include <CGAL/Mesh_constant_domain_field_3.h>
-
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
 #include <iostream>
+#include <list>
+#include <sstream>
 #include <string>
+#include <vector>
+
+using namespace CGAL::parameters;
 
 // Concurrency
 #ifdef CGAL_CONCURRENT_MESH_3
@@ -72,24 +87,25 @@ static inline double opSubtraction(double dA, double dB) {
 // -------------------- Parameters --------------------
 struct Params {
   // Geometry (meters)
-  double sphereR  = 60e-6;   // cavity sphere radius
-  double t_wall = 1e-6; // minimum wall thickness
-  double smooth_k = t_wall * 0.5;    // smoothing length
+  double sphereR   = 60e-6;   // cavity sphere radius
+  double t_wall    = 1e-6;    // minimum wall thickness
+  double smooth_k  = t_wall * 0.5;  // smoothing length
 
-  Vec3 bOuter     = {50e-6, 50e-6, 100e-6}; // outer box half-extents
+  Vec3 bOuter      = {50e-6, 50e-6, 100e-6}; // outer box half-extents (centered)
 
   // Target mesh count -> characteristic h
   std::size_t Ntarget = 200000;
   double C            = 1.0;
 
-  // Domain size for volume estimate (meters)
+  // Domain size (meters)
   double Lx = 100e-6, Ly = 100e-6, Lz = 200e-6;
 
-  // Criteria multipliers
-  double facet_size_factor  = 1.0; // facet_size = factor*h
-  double facet_dist_factor  = 0.2; // facet_distance = factor*h
-  double cell_size_factor   = 1.0; // cell_size = factor*h
-  double radius_edge_ratio  = 3.0;
+  // Criteria
+  double radius_edge_ratio = 3.0;
+
+  // Important: keep facet_distance not too small (else it can be slow)
+  // You can keep this as absolute, or scale it with h (see below).
+  double facet_dist_abs = 1e-8;
 };
 
 static inline std::string quality_from_N(std::size_t N)
@@ -97,7 +113,7 @@ static inline std::string quality_from_N(std::size_t N)
   if (N == 350000) return "finedice";
   if (N == 200000) return "normaldice";
   if (N == 50000)  return "coarsedice";
-  if (N == 20000) return "supercoarsedice";
+  if (N == 20000)  return "supercoarsedice";
   return "test";
 }
 
@@ -116,26 +132,23 @@ struct Scene_function {
     const double dOuterBox = sdBox(p, params.bOuter);
 
     Vec3 bCarve{ params.bOuter.x - params.t_wall,
-                params.bOuter.y - params.t_wall,
-                params.bOuter.z - params.t_wall };
+                 params.bOuter.y - params.t_wall,
+                 params.bOuter.z - params.t_wall };
 
-    const double dCarveBox = sdBox(p, bCarve);
+    const double dCarveBox  = sdBox(p, bCarve);
     const double dIntersect = opSmoothIntersection(dSphere, dCarveBox, params.smooth_k);
 
+    // Domain is "outer box minus (sphere intersect carve box)"
     return opSubtraction(dOuterBox, dIntersect);
   }
 };
 
 // -------------------- Utilities --------------------
 static inline double volume_estimate(const Params& p) {
-  // Rough estimate: outer box volume minus full sphere volume
-  // (Good enough to set an initial h; tune C if needed.)
-  const double len = (p.Lx/2) - p.t_wall;
+  // Rough estimate: outer box volume minus sphere volume
   const double Vbox = p.Lx * p.Ly * p.Lz;
   const double Vsph = (4.0/3.0) * M_PI * p.sphereR*p.sphereR*p.sphereR;
-  const double hcap = std::max((p.sphereR - len), 0.0); // height of spherical cap overshooting box on each side.
-  const double Vsub = std::min(4 * hcap * hcap * (3.14/3.0)* (3*p.sphereR - hcap), len*len*len); // volume of spherical caps (approx).
-  return Vbox - (Vsph - Vsub);
+  return Vbox - Vsph;
 }
 
 static inline double compute_h(const Params& p) {
@@ -158,100 +171,52 @@ struct BubbleSizingField
 
   FT operator()(const Point_3& Pworld, int /*dimension*/, const Index& /*index*/) const
   {
-    // world -> local (bubble centered at (Lx/2, Ly/2, Lz/2))
     const Vec3 c{ params.Lx*0.5, params.Ly*0.5, params.Lz*0.5 };
     Vec3 p{ Pworld.x() - c.x, Pworld.y() - c.y, Pworld.z() - c.z };
 
-    // distance to bubble surface
-    const double d = std::abs(sdSphere(p, params.sphereR)); // 0 on bubble surface
-
-    // Smooth ramp from h_near to h_far over 'band'
+    const double d = std::abs(sdSphere(p, params.sphereR));
     const double t = std::clamp(d / band, 0.0, 1.0);
     return h_near + (h_far - h_near) * t;
   }
 };
 
-#include <type_traits>
-#include <utility>
-
-// Detect if P has .point() and .weight()  (i.e. is a Weighted_point_3)
-template<class P, class = void>
-struct is_weighted_point : std::false_type {};
-
-template<class P>
-struct is_weighted_point<P, std::void_t<
-    decltype(std::declval<P>().point()),
-    decltype(std::declval<P>().weight())
->> : std::true_type {};
-
-template<class P>
-static inline auto to_bare_point(const P& p)
+// -------------------- Add polyline features: 12 box edges --------------------
+static inline void add_box_edge_features(auto& domain, const Params& p)
 {
-    if constexpr (is_weighted_point<P>::value) return p.point(); // Weighted_point_3 -> Point_3
-    else                                       return p;         // Point_3 stays
+  using Polyline_3 = std::vector<Point>;
+  using Polylines  = std::list<Polyline_3>;
+
+  const double x0 = 0.0,  x1 = p.Lx;
+  const double y0 = 0.0,  y1 = p.Ly;
+  const double z0 = 0.0,  z1 = p.Lz;
+
+  const Point A(x0,y0,z0), B(x1,y0,z0), C(x1,y1,z0), D(x0,y1,z0);
+  const Point E(x0,y0,z1), F(x1,y0,z1), G(x1,y1,z1), H(x0,y1,z1);
+
+  Polylines polylines;
+
+  // bottom rectangle (z=z0)
+  polylines.push_back(Polyline_3({A,B}));
+  polylines.push_back(Polyline_3({B,C}));
+  polylines.push_back(Polyline_3({C,D}));
+  polylines.push_back(Polyline_3({D,A}));
+
+  // top rectangle (z=z1)
+  polylines.push_back(Polyline_3({E,F}));
+  polylines.push_back(Polyline_3({F,G}));
+  polylines.push_back(Polyline_3({G,H}));
+  polylines.push_back(Polyline_3({H,E}));
+
+  // vertical edges
+  polylines.push_back(Polyline_3({A,E}));
+  polylines.push_back(Polyline_3({B,F}));
+  polylines.push_back(Polyline_3({C,G}));
+  polylines.push_back(Polyline_3({D,H}));
+
+  domain.add_features(polylines.begin(), polylines.end());
 }
 
-template<class P, class BarePoint>
-static inline P make_same_point_type(const P& oldp, const BarePoint& newBare)
-{
-    if constexpr (is_weighted_point<P>::value) {
-        return P(newBare, oldp.weight()); // keep weight
-    } else {
-        return newBare;
-    }
-}
-
-template<class Tr>
-static void shift_and_clamp_to_box(Tr& tr, const Params& p)
-{
-    double xmin=1e100, ymin=1e100, zmin=1e100;
-    double xmax=-1e100, ymax=-1e100, zmax=-1e100;
-
-    for (auto vit = tr.finite_vertices_begin(); vit != tr.finite_vertices_end(); ++vit) {
-        const auto& Pold = vit->point();
-        const auto Pbare = to_bare_point(Pold);
-
-        const double x = CGAL::to_double(Pbare.x());
-        const double y = CGAL::to_double(Pbare.y());
-        const double z = CGAL::to_double(Pbare.z());
-
-        xmin = std::min(xmin, x); ymin = std::min(ymin, y); zmin = std::min(zmin, z);
-        xmax = std::max(xmax, x); ymax = std::max(ymax, y); zmax = std::max(zmax, z);
-    }
-
-    const double dx = -xmin, dy = -ymin, dz = -zmin;
-
-    auto clamp_eps = [](double v, double lo, double hi, double eps) {
-        if (v < lo && v > lo - eps) return lo;
-        if (v > hi && v < hi + eps) return hi;
-        return v;
-    };
-
-    const double eps = 1e-9; // 1 nm; tune to your solver tolerance
-
-    for (auto vit = tr.finite_vertices_begin(); vit != tr.finite_vertices_end(); ++vit) {
-        const auto& Pold = vit->point();
-        const auto Pbare_old = to_bare_point(Pold);
-
-        double x = CGAL::to_double(Pbare_old.x()) + dx;
-        double y = CGAL::to_double(Pbare_old.y()) + dy;
-        double z = CGAL::to_double(Pbare_old.z()) + dz;
-
-        // only clamp tiny numerical overshoot
-        x = clamp_eps(x, 0.0, p.Lx, eps);
-        y = clamp_eps(y, 0.0, p.Ly, eps);
-        z = clamp_eps(z, 0.0, p.Lz, eps);
-
-        // Rebuild point of the SAME TYPE as vit->point()
-        using BarePoint = std::decay_t<decltype(Pbare_old)>;
-        BarePoint Pbare_new(x, y, z);
-        auto Pnew = make_same_point_type(Pold, Pbare_new);
-
-        vit->set_point(Pnew);
-    }
-}
-
-// Run using:  ./test_cgal_mesher [Ntarget] [C] [sphere_radius_um]
+// Run using: ./test_cgal_mesher [Ntarget] [C] [sphere_radius_um]
 int main(int argc, char** argv)
 {
   Params p;
@@ -260,54 +225,67 @@ int main(int argc, char** argv)
   if (argc > 2) p.C       = std::stod(argv[2]);
   if (argc > 3) p.sphereR = std::stod(argv[3]) * 1e-6; // µm -> m
 
-  // Safety: ensure smoothing smaller than wall thickness (outer-inner in x/y)
+  // Safety: ensure smoothing smaller than wall thickness (outer-inner)
   if (p.smooth_k >= p.t_wall) {
     std::cerr << "Warning: smooth_k (" << p.smooth_k
               << ") >= t_wall (" << p.t_wall
               << "). Consider reducing smooth_k.\n";
   }
 
-  // Bounding sphere center must be INSIDE domain (f(center) < 0).
-  const Point center(0.5*p.t_wall, 0.5*p.t_wall, 0.5*p.Lz);  // world coords, near (0,0,0)
   Scene_function scene{p};
-  const double Rbb = std::sqrt( (p.Lx)*(p.Lx) + (p.Ly)*(p.Ly) + (0.5*p.Lz)*(0.5*p.Lz) ) + 2.0*p.t_wall;
 
-  const double f_center = scene(center);
-  std::cerr << "scene(center) = " << f_center << "\n";
+  // Bounding sphere for implicit domain MUST be inside the domain: f(center)<0
+  const Point bb_center(0.5e-6, 0.5*p.Ly, 0.5*p.Lz);
+  const double Rbb = std::sqrt(p.Lx*p.Lx + (p.Ly/2)*(p.Ly/2) + (p.Lz/2)*(p.Lz/2)) + 2e-6;
+  const double f_center = scene(bb_center);
+  std::cerr << "scene(bb_center) = " << f_center << "\n";
   if (f_center >= 0.0) {
-    std::cerr << "ERROR: bounding sphere center is not inside the domain (needs f(center) < 0).\n"
-              << "Pick a different center point that lies in the solid.\n";
+    std::cerr << "ERROR: bounding sphere center not inside domain (needs f(center) < 0).\n";
     return 1;
   }
 
   const double h = compute_h(p);
   BubbleSizingField size_field{ p, /*h_far=*/h, /*h_near=*/0.25*h, /*band=*/5.0*h };
 
-  // Keep approximation distance constant (or also make it a field if you want)
-  using Mesh_domain = CGAL::Labeled_mesh_domain_3<K>;
-  using Index = Mesh_domain::Index;
-  const double facet_dist = std::min(p.facet_dist_factor * h, 0.5 * p.t_wall); // 50% of wall thickness
-  CGAL::Mesh_constant_domain_field_3<K, Index> dist_field(facet_dist);
-
-  std::cerr << "Ntarget=" << p.Ntarget << "  C=" << p.C << "  h~" << h << " m\n";
-  std::cerr << "sphereR=" << p.sphereR << " m (" << (p.sphereR*1e6) << " µm)\n";
+  // --- Domain type with polyline features wrapper ---
+  using Base_domain = CGAL::Labeled_mesh_domain_3<K>;
+  using Mesh_domain = CGAL::Mesh_domain_with_polyline_features_3<Base_domain>;
 
   Mesh_domain domain = Mesh_domain::create_implicit_mesh_domain(
       scene,
-      K::Sphere_3(center, Rbb * Rbb)
+      K::Sphere_3(bb_center, Rbb * Rbb)
   );
 
+  // Add exact outer-box edges as features (protect sharp edges/corners)
+  add_box_edge_features(domain, p);
+
+  // Triangulation / complex
   using Tr   = CGAL::Mesh_triangulation_3<Mesh_domain, CGAL::Default, Concurrency_tag>::type;
   using C3t3 = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
 
+  // Criteria
   using Mesh_criteria  = CGAL::Mesh_criteria_3<Tr>;
   using Facet_criteria = Mesh_criteria::Facet_criteria;
   using Cell_criteria  = Mesh_criteria::Cell_criteria;
 
+  // Domain Index type comes from the WRAPPED domain
+  using Index = Mesh_domain::Index;
+
+  // facet_distance: keep it moderate for speed; you can scale with h
+  CGAL::Mesh_constant_domain_field_3<K, Index> dist_field(p.facet_dist_abs);
+
+  // Also provide an edge_size criterion so features are actually sampled
+  CGAL::Mesh_constant_domain_field_3<K, Index> edge_field(p.facet_dist_abs);
+
+  std::cerr << "Ntarget=" << p.Ntarget << "  C=" << p.C << "  h~" << h << " m\n";
+  std::cerr << "sphereR=" << p.sphereR << " m (" << (p.sphereR*1e6) << " µm)\n";
+  std::cerr << "facet_dist=" << p.facet_dist_abs << " m\n";
+
+  // Facets: angle, size field, distance field
   Facet_criteria facet_criteria(
-      30,
-      size_field,
-      dist_field
+      30,         // facet_angle
+      size_field, // facet_size
+      dist_field  // facet_distance
   );
 
   // Cells: radius-edge ratio, sizing field
@@ -315,10 +293,21 @@ int main(int argc, char** argv)
       p.radius_edge_ratio,
       size_field
   );
-  Mesh_criteria criteria(facet_criteria, cell_criteria);
 
+  // Full criteria. IMPORTANT: include edge_size to preserve polyline features
+  Mesh_criteria criteria(
+      facet_angle = 30,
+      facet_size = size_field,
+      facet_distance = dist_field,
+      cell_radius_edge_ratio = p.radius_edge_ratio,
+      cell_size = size_field,
+      edge_size = edge_field
+  );
+
+  // Mesh generation (keep your no_exude/no_perturb if you prefer)
   C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(
       domain, criteria,
+      CGAL::parameters::features(),   // <-- important for polyline features
       CGAL::parameters::no_exude(),
       CGAL::parameters::no_perturb()
   );
@@ -331,21 +320,14 @@ int main(int argc, char** argv)
   std::cerr << "  tetrahedra = " << nb_cells << "\n";
   std::cerr << "  Nactual/Ntarget = " << (static_cast<double>(nb_cells) / static_cast<double>(p.Ntarget)) << "\n";
 
-  // shift and clamp
-  shift_and_clamp_to_box(c3t3.triangulation(), p);
-
-  // Build a nice filename: dice_r80_N200000_C1.00.mesh
+  // Output filename: normaldice_R40.mesh etc.
   const double R_um = p.sphereR * 1e6;
   const std::string quality = quality_from_N(p.Ntarget);
 
-  // e.g. normaldice_R40.mesh
   std::ostringstream name;
-  name << quality
-      << "_R" << std::llround(R_um)
-      << ".mesh";
+  name << quality << "_R" << std::llround(R_um) << ".mesh";
 
   const std::string out_name = name.str();
-
   std::ofstream medit_file(out_name);
   c3t3.output_to_medit(medit_file);
   std::cerr << "Wrote " << out_name << "\n";

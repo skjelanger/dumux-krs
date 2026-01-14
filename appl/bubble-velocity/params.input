@@ -1,14 +1,15 @@
 [Grid]
-File = ../../../appl/bubble-velocity/channel_r65_coarse.msh
+File = ../../../appl/bubble-velocity/mesh/dicecoarse/channel_r65_dicecoarse.msh
 
 [Problem]
 Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
 EnableQuarterization = false
+DiceMesh = true
 gForce = 100 # TODO: Why do I need both of these?
 GForce = 100 # TODO: Why do I need both of these?
-DrivingPressure = 0 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
+DrivingPressure = 100 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
 BubbleRadius = 65e-6
 VelocityWalls = true
 ForceTolerance = 0.001
