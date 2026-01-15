@@ -20,7 +20,7 @@ def run_checked(cmd, cwd: Path):
 
 def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *, force: bool = False):
     MESH_PRESETS = {
-        "pillcoarse": dict(Ntarget=20000),
+        "pillcoarse": dict(Ntarget=40000),
         "pillnormal": dict(Ntarget=100000),
         "pillfine":   dict(Ntarget=400000),
         "pillcoarse_quart": dict(Ntarget=20000),
@@ -33,10 +33,10 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
 
     script_dir = Path(__file__).resolve().parent
-    workdir = (script_dir / "../appl/bubble-velocity").resolve()
+    workdir = (script_dir).resolve()
 
     # Always locate run_evolver.py relative to THIS script
-    run_evolver_py = (script_dir / "../appl/bubble-velocity/run_evolver.py").resolve()
+    run_evolver_py = (script_dir / "run_evolver.py").resolve()
     if not run_evolver_py.exists():
         raise FileNotFoundError(f"run_evolver.py not found at: {run_evolver_py}")
 
@@ -130,8 +130,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = []
-    mesh_quality = "pillnormal"
+    RADII = [20, 40, 48, 50, 52, 55, 60, 65]
+    mesh_quality = "pillcoarse"
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()
