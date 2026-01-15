@@ -20,8 +20,7 @@ OUT_DIR = BASE_OUT / RUN_ID
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- RUN parametes -----------------
-
-RADII = [35, 40, 45, 55, 60, 65, 70, 80]
+RADII = [65, 62, 60, 57, 55, 52, 50, 48, 45, 40, 30]
 mesh_quality = "pillnormal_quart"
 
 GRAVITY = [1, 100, 200]
@@ -29,7 +28,6 @@ PRESSURE = [-100, 100]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
-diceMesh = "dice" in mesh_quality
 
 # convert seconds to hours minutes, and seconds, in string format.
 def fmt_hms(seconds: float) -> str:
@@ -81,11 +79,10 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Grid.File", str(mesh_path),
         "-Problem.Name", str(name),
         "-Problem.EnableQuarterization", str(enableQuarterization).lower(),
-        "-Problem.DiceMesh", str(diceMesh).lower(),
         "-Problem.BubbleRadius", f"{R}e-6",
         "-Problem.gForce", str(G),
         "-Problem.DrivingPressure", str(P),
-        "-Problem.Epsilon", "1e-6",
+        "-Problem.Epsilon", "1e-9",
     ]
 
     cmd = []

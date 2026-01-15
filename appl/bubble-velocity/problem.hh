@@ -327,9 +327,7 @@ private:
         if (isWall_(globalPos) || isTop_(globalPos) || isBottom_(globalPos))
             return false;
         else
-            return std::sqrt((globalPos[0]-cx)*(globalPos[0]-cx) +
-                        (globalPos[1]-cy)*(globalPos[1]-cy) +
-                        (globalPos[2]-cz)*(globalPos[2]-cz)) < bubbleRadius_ + eps_;
+            return true;
     }
 
     Scalar eps_;

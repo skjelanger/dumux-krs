@@ -8,7 +8,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rad", type=float, required=True, help="Bubble radius (same units as FE)")
     parser.add_argument("--refine-iters", type=int, default=5)
-    parser.add_argument("--tolVerr", type=float, default=1e-3)
+    parser.add_argument("--tolVerr", type=float, default=1e-9)
     parser.add_argument("--tolE", type=float, default=1e-3)
     parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--max-iters", type=int, default=30)
@@ -113,9 +113,6 @@ quit 0
         if good >= patience:
             print("Converged (small energy change + volume OK).")
             break
-
-    E_final, V_final, Verr_final = run_evolver(state_fe, macro="gogo_finish", dump_state=True)
-    print(f"after gogo_finish: E={E_final:.10g} V={V_final:.10g} Verr={Verr_final:.3e}")
 
     export_off_and_stl(state_fe)
     print("Wrote:", out_off)

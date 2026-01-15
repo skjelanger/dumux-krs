@@ -1,3 +1,5 @@
+#include <CGAL/Exact_predicates_inexact_constructions_kernel.h>
+
 #include <CGAL/Surface_mesh.h>
 #include <CGAL/Polygon_mesh_processing/IO/polygon_mesh_io.h>
 
@@ -37,15 +39,14 @@ int main(int argc, char** argv)
     std::cerr << "Usage: " << argv[0] << " <target_tets> <bubble_radius> <bubble_off>\n";
     return 1;
   }
-  const auto eps = 1e-8;
 
   const std::size_t target_tets = static_cast<std::size_t>(std::stoull(argv[1]));
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   std::string off_path = argv[3];
 
   // ---- volumes (pre-rescale) ----
-  const double V_box = 1.0 * 1.0 * 2.0;
-  const double V_bubble = (4.0/3.0) * 3.141592 * R*R*R;
+  const double V_box = 0.5 * 0.5 * 2.0;
+  const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
   const double V_fluid = V_box - V_bubble;
 
   if(V_fluid <= 0.0) {
@@ -83,17 +84,24 @@ int main(int argc, char** argv)
     PMP::triangulate_faces(bubble);
   }
 
+  // check if self intersections. This can cause big problems.
+  #include <CGAL/Polygon_mesh_processing/self_intersections.h>
+  #include <CGAL/boost/graph/copy_face_graph.h>   
+  std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
+  PMP::self_intersections(bubble, std::back_inserter(inters));
+  std::cout << "bubble self-intersections: " << inters.size() << "\n";
+
   // ---------- Create box (as Surface_mesh) ----------
   Mesh box;
   CGAL::make_hexahedron(
-    Point(-0.5 - eps, -0.5 - eps, -1.0),
-    Point( 0.5 + eps, -0.5 - eps, -1.0),
-    Point( 0.5 + eps,  0.5 + eps, -1.0),
-    Point(-0.5 - eps,  0.5 + eps, -1.0),
-    Point(-0.5 - eps, -0.5 - eps,  1.0),
-    Point( 0.5 + eps, -0.5 - eps,  1.0),
-    Point( 0.5 + eps,  0.5 + eps,  1.0),
-    Point(-0.5 - eps,  0.5 + eps,  1.0),
+    Point(0.0, 0.0, -1.0),
+    Point( 0.5, 0.0, -1.0),
+    Point( 0.5,  0.5, -1.0),
+    Point(0.0,  0.5, -1.0),
+    Point(0.0, 0.0,  1.0),
+    Point( 0.5, 0.0,  1.0),
+    Point( 0.5,  0.5,  1.0),
+    Point(0.0,  0.5,  1.0),
     box
   );
   PMP::triangulate_faces(box);
