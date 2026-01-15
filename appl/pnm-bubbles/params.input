@@ -8,8 +8,8 @@ NumPores = 4 4 4
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
-MeanPoreInscribedRadius = 8e-5
-StandardDeviationPoreInscribedRadius = 2e-5
+MeanPoreInscribedRadius = 12e-5
+StandardDeviationPoreInscribedRadius = 1e-5
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
@@ -38,9 +38,8 @@ LiquidDensity = 983.19 # kg/m³
 GasDensity = 1.156 # kg/m³
 BubbleSource = true
 RandomSource = false
-ParticleSubSteps = 1
 EquilibriumConcentration = 0.855 # mol/m^3 at 0.1MPa.
-MinDtParticles = 1e-4 
+MinDtParticles = 1e-7 
 
 [Vtk]
 AddVelocity = 1

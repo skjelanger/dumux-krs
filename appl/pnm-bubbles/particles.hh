@@ -240,17 +240,17 @@ private:
                     availableGasVolume += sphericalVolume_(pd.radius);
                     bubbleRadius = sphericalRadius_(availableGasVolume);
 
-                    if (bubbleRadius < 1e-5)
-                    {
-                        std::cout << "[" << throatIdx << "] " << "ERROR, there should never exist such a small bubble...\n";
+                    //if (bubbleRadius < 1e-5)
+                    //{
+                      //  std::cout << "[" << throatIdx << "] " << "ERROR, there should never exist such a small bubble...\n";
                         // std::cout << "Existing bubble radius: " << pd.radius << ", new radius: " << bubbleRadius << ".\n";
                         // dissolve the source gas and pre-existing bubble
-                        Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
-                        dissolveBubble_(poreIdxS0, bubbleGasMass);
-                        cloud_->deactivateParticle(*existingParticle);
-                        pd.remainingTime = 0.0;
-                    }
-                    else if (bubbleRadius >= throatRadius_(throatIdx))
+                       // Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
+                        //dissolveBubble_(poreIdxS0, bubbleGasMass);
+                        //cloud_->deactivateParticle(*existingParticle);
+                        //pd.remainingTime = 0.0;
+                    //}
+                    if (bubbleRadius >= throatRadius_(throatIdx))
                     {
                         std::cout << "[" << throatIdx << "] " << "New gas supplied to bubble made it too big\n";
                         // dissolve the source gas and pre-existing bubble
@@ -272,32 +272,25 @@ private:
 
                 // if the bubble is smaller than the critical radius, we can not nucleate a bubble.
                 if (bubbleRadius <= criticalRadius){
-                    std::cout << "[" << throatIdx << "] " << "Bubble radius smaller than critical radius. Adding gas directly.\n";
-                    dissolveBubble_(poreIdxS0, sourceMass);
-                    continue;
+                    std::cout << "[" << throatIdx << "] " << "Bubble radius smaller than critical radius. Setting velocity 0.\n";
+                    //dissolveBubble_(poreIdxS0, sourceMass);
                 }
                 
-                // Normal bubble gas injection (no pre-existing bubbles and not invaded)
-                if (bubbleRadius < 1e-5)
-                {
-                    std::cout << "[" << throatIdx << "] " << "Too little gas to nucleate, dissolving directly.\n";
-                    dissolveBubble_(poreIdxS0, sourceMass);
-                }
 
                 // TODO: Add proper throat selection later.
-                else if (bubbleRadius >= throatRadius_(throatIdx) )
+                if (bubbleRadius >= throatRadius_(throatIdx) )
                 {
                     std::cout << "[" << throatIdx << "] " << "Too big source, dissolving directly.\n";
                     dissolveBubble_(poreIdxS0, sourceMass);
                 }
 
                 // TODO: Check that this does not happen, I think this is just a failsafe check....
-                else if (superSaturation < 1) 
-                {
-                    std::cout << "ERROR Can't nucleate bubble without supersaturation! Dissolving directly.\n";
-                    std::cout << "SuperSaturation: " << superSaturation << ", saturation: " << saturation << "bubble radius " << bubbleRadius << ".\n";
-                    dissolveBubble_(poreIdxS0, sourceMass);
-                }
+                //else if (superSaturation < 1) 
+                //{
+                  //  std::cout << "ERROR Can't nucleate bubble without supersaturation! Dissolving directly.\n";
+                   // std::cout << "SuperSaturation: " << superSaturation << ", saturation: " << saturation << "bubble radius " << bubbleRadius << ".\n";
+                   // dissolveBubble_(poreIdxS0, sourceMass);
+                //}
 
                 // we can actually nucleate a new bubble, 
                 else 
@@ -351,9 +344,9 @@ private:
     void moveParticle_(Particle& particle, const Scalar dt)
     {
         auto& pd = data_[particle.id()];
-        pd.remainingTime = dt;
+        pd.remainingTime = dt;            
 
-        while (pd.remainingTime > 0.0)
+        while (pd.remainingTime > 0.0 && pd.radius > 3e-6)
         {
             const auto throatIdx = pd.elementIdx;
             const Scalar L = throatLength_[throatIdx]; // lookup: throat length

@@ -19,13 +19,17 @@ Lz = 200e-6;
 
 // Geometry
 Box(1)    = {0, 0, 0, Lx/2, Ly/2, Lz};
-Sphere(2) = {Lx/2, Ly/2, Lz/2, R};
+Sphere(2) = {0, 0, Lz/2, R};
+Box(3)    = {0, 0, 0, (Lx/2), (Ly/2), Lz};
 
-fluid() = BooleanDifference{ Volume{1}; Delete; }{ Volume{2}; Delete; };
+// Bubble clipped to safe region
+bubble[] = BooleanIntersection{ Volume{2}; Delete; }{ Volume{3}; Delete; };
 
-// make sure the sphere is not kept
+// Subtract clipped bubble from outer box
+fluid[] = BooleanDifference{ Volume{1}; Delete; }{ Volume{bubble[]}; Delete; };
+
 Mesh.SaveAll = 0;
-Physical Volume("fluid") = { fluid() };
+Physical Volume("fluid") = { fluid[] };
 
 // Volume
 Vbox = Lx*Ly*Lz;

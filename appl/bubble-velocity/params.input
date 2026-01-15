@@ -1,19 +1,19 @@
 [Grid]
-File = ../../../appl/bubble-velocity/mesh/dicecoarse/channel_r65_dicecoarse.msh
+File = ../../../appl/bubble-velocity/mesh/pillnormal_quart/channel_r40_pillnormal_quart.msh
 
 [Problem]
 Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
-EnableQuarterization = false
-DiceMesh = true
+EnableQuarterization = true
 gForce = 100 # TODO: Why do I need both of these?
 GForce = 100 # TODO: Why do I need both of these?
-DrivingPressure = 100 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
-BubbleRadius = 65e-6
+DrivingPressure = 0 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
+BubbleRadius = 40e-6
 VelocityWalls = true
 ForceTolerance = 0.001
 MaxBalancingIterations = 10
+Epsilon = 1e-9
 
 [FreeFlow]
 EnableUnsymmetrizedVelocityGradient = false # False is symmetrized 

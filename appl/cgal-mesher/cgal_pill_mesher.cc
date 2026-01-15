@@ -1,0 +1,205 @@
+#include <CGAL/Surface_mesh.h>
+#include <CGAL/Polygon_mesh_processing/IO/polygon_mesh_io.h>
+
+#include <CGAL/Polygon_mesh_processing/corefinement.h>
+#include <CGAL/Polygon_mesh_processing/triangulate_faces.h>
+#include <CGAL/Polygon_mesh_processing/repair.h>
+
+#include <CGAL/Polyhedral_mesh_domain_with_features_3.h>
+#include <CGAL/Mesh_triangulation_3.h>
+#include <CGAL/Mesh_complex_3_in_triangulation_3.h>
+#include <CGAL/Mesh_criteria_3.h>
+#include <CGAL/make_mesh_3.h>
+#include <CGAL/IO/File_medit.h>
+
+#include <CGAL/Weighted_point_3.h>
+#include <cmath>
+#include <algorithm>
+#include <string>
+
+#include <CGAL/Polygon_mesh_processing/clip.h>
+#include <CGAL/Plane_3.h>
+
+#include <CGAL/boost/graph/generators.h> // make_hexahedron for BGL meshes
+
+#include <fstream>
+#include <iostream>
+
+namespace PMP = CGAL::Polygon_mesh_processing;
+
+using K = CGAL::Exact_predicates_inexact_constructions_kernel;
+using Point = K::Point_3;
+using Mesh = CGAL::Surface_mesh<Point>;
+
+int main(int argc, char** argv)
+{
+  if (argc < 4) {
+    std::cerr << "Usage: " << argv[0] << " <target_tets> <bubble_radius> <bubble_off>\n";
+    return 1;
+  }
+  const auto eps = 1e-8;
+
+  const std::size_t target_tets = static_cast<std::size_t>(std::stoull(argv[1]));
+  const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
+  std::string off_path = argv[3];
+
+  // ---- volumes (pre-rescale) ----
+  const double V_box = 1.0 * 1.0 * 2.0;
+  const double V_bubble = (4.0/3.0) * 3.141592 * R*R*R;
+  const double V_fluid = V_box - V_bubble;
+
+  if(V_fluid <= 0.0) {
+    std::cerr << "ERROR: V_fluid <= 0. Box volume=" << V_box
+              << " bubble volume=" << V_bubble << "\n";
+    return 1;
+  }
+
+  // ---- initial h estimate ----
+  const double C = 0.3;   // calibration constant
+  double h = std::cbrt(V_fluid / (C * static_cast<double>(target_tets)));
+
+  std::cout << "Pre-mesh estimate:\n";
+  std::cout << "  target_tets = " << target_tets << "\n";
+  std::cout << "  R           = " << R << "\n";
+  std::cout << "  V_box       = " << V_box << "\n";
+  std::cout << "  V_bubble    = " << V_bubble << "\n";
+  std::cout << "  V_fluid     = " << V_fluid << "\n";
+  std::cout << "  h_guess     = " << h << "\n";
+
+  // ---------- Load bubble OFF ----------
+  Mesh bubble;
+  if(!PMP::IO::read_polygon_mesh(off_path, bubble) || CGAL::is_empty(bubble)) {
+    std::cerr << "ERROR: bubble.off not readable\n";
+    return 1;
+  }
+  if(!CGAL::is_closed(bubble)) {
+    std::cerr << "ERROR: bubble.off is not closed\n";
+    return 1;
+  }
+
+  // Ensure triangulated for downstream robustness
+  if(!CGAL::is_triangle_mesh(bubble)) {
+    std::cout << "Triangulating faces." << "\n";
+    PMP::triangulate_faces(bubble);
+  }
+
+  // ---------- Create box (as Surface_mesh) ----------
+  Mesh box;
+  CGAL::make_hexahedron(
+    Point(-0.5 - eps, -0.5 - eps, -1.0),
+    Point( 0.5 + eps, -0.5 - eps, -1.0),
+    Point( 0.5 + eps,  0.5 + eps, -1.0),
+    Point(-0.5 - eps,  0.5 + eps, -1.0),
+    Point(-0.5 - eps, -0.5 - eps,  1.0),
+    Point( 0.5 + eps, -0.5 - eps,  1.0),
+    Point( 0.5 + eps,  0.5 + eps,  1.0),
+    Point(-0.5 - eps,  0.5 + eps,  1.0),
+    box
+  );
+  PMP::triangulate_faces(box);
+
+  // remove isolated stuff, fix orientation, etc.
+  auto clean = [](Mesh& m)
+  {
+    PMP::remove_isolated_vertices(m);
+    PMP::remove_degenerate_faces(m);
+    PMP::remove_degenerate_edges(m);
+    PMP::duplicate_non_manifold_vertices(m);
+  };
+
+  clean(bubble);
+  clean(box);
+
+  // ---------- Boolean difference: fluid = box - bubble ----------
+  Mesh fluid;
+  bool ok = PMP::corefine_and_compute_difference(box, bubble, fluid);
+  if(!ok || CGAL::is_empty(fluid)) {
+    std::cerr << "ERROR: corefine_and_compute_difference failed (intersection issues / bubble not inside box / invalid meshes)\n";
+    return 2;
+  }
+
+  // Safety: ensure closed + triangulated
+  if(!CGAL::is_closed(fluid)) {
+    std::cerr << "ERROR: result is not closed\n";
+    return 2;
+  }
+  if(!CGAL::is_triangle_mesh(fluid)) {
+    PMP::triangulate_faces(fluid);
+  }
+
+  // ---------- Meshing ----------
+  using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
+  Domain domain(fluid);
+  domain.detect_features(); // this possibly made some problems for large R.
+
+  using Tr       = CGAL::Mesh_triangulation_3<Domain>::type;
+  using C3t3     = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
+  using Criteria = CGAL::Mesh_criteria_3<Tr>;
+
+  Criteria criteria(
+    CGAL::parameters::facet_angle = 30,
+    CGAL::parameters::facet_size = 0.7*h,
+    CGAL::parameters::facet_distance = 0.2*h,
+    CGAL::parameters::cell_radius_edge_ratio = 2.0,
+    CGAL::parameters::cell_size = h
+  );
+
+  C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(domain, criteria);
+
+  // ---- scale mesh ----
+  const double scale = 1e-4;
+
+  auto& tr = c3t3.triangulation();
+
+  for(auto vit = tr.finite_vertices_begin();
+      vit != tr.finite_vertices_end(); ++vit)
+  {
+    // vit->point() is a Weighted_point_3
+    const auto wp = vit->point();
+    const Point  p = wp.point();   // extract Point_3
+    const auto   w = wp.weight();  // keep weight unchanged
+
+    vit->point() = typename Tr::Weighted_point(
+      Point(scale * p.x(), scale * p.y(), scale * p.z()),
+      w
+    );
+  }
+
+  // ---- statistics ----
+  std::size_t nb_cells = 0;
+  for(auto cit = c3t3.cells_in_complex_begin();
+      cit != c3t3.cells_in_complex_end(); ++cit)
+    ++nb_cells;
+
+  std::cout << "Number of tetrahedra: " << nb_cells << std::endl;
+  std::cout << "h value (after resizing): " << h*scale << std::endl;
+
+  // ---- mesh limits ----
+  double xmin =  1e300, ymin =  1e300, zmin =  1e300;
+  double xmax = -1e300, ymax = -1e300, zmax = -1e300;
+
+  for(auto vit = tr.finite_vertices_begin();
+      vit != tr.finite_vertices_end(); ++vit)
+  {
+    const Point p = vit->point().point(); // Weighted_point -> Point
+
+    xmin = std::min(xmin, p.x());
+    ymin = std::min(ymin, p.y());
+    zmin = std::min(zmin, p.z());
+
+    xmax = std::max(xmax, p.x());
+    ymax = std::max(ymax, p.y());
+    zmax = std::max(zmax, p.z());
+  }
+
+  std::cout << "Bounding box:\n";
+  std::cout << "  x: [" << xmin << ", " << xmax << "]\n";
+  std::cout << "  y: [" << ymin << ", " << ymax << "]\n";
+  std::cout << "  z: [" << zmin << ", " << zmax << "]\n";
+  std::cout << "  height = " << (zmax - zmin) << "\n";
+
+  // ---- output ----
+  std::ofstream out("bubble.mesh");
+  c3t3.output_to_medit(out);
+  return 0;
+}
