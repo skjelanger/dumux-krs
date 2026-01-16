@@ -79,11 +79,6 @@ read
 }
 
 gogo_initial :={ g 50; r 3; u; V ; g 100;}
-gogo_go_r :=   { g 50; r; u; V;  g 100;}
+gogo_ref :=   { g 50; r; u; V;  g 100;}
 gogo_go :=   { g 50; u; V ; g 100;}
 gogo_final :={ g 100; recalc; }
-
-gogo_typical :={ r 3; u; g 100; u; V 10; 
-                 r 1; u; g 100; u; V 10;
-                 r 1; u; g 100; recalc;
-        }

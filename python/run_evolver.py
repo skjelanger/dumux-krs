@@ -124,7 +124,7 @@ quit 0
     for it in range(2, max_iters + 1):
         macro = "gogo_go"
         if it < 4:
-            macro = "gogo_go_r"
+            macro = "gogo_ref"
         E, V, Verr = run_evolver(load_file, macro=macro, dump_state=True)
         load_file = state_fe
 

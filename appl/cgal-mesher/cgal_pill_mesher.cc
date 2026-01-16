@@ -27,6 +27,16 @@
 #include <CGAL/Polygon_mesh_processing/self_intersections.h>
 #include <CGAL/boost/graph/copy_face_graph.h> 
 
+#include <CGAL/odt_optimize_mesh_3.h>
+#include <CGAL/perturb_mesh_3.h>
+#include <CGAL/exude_mesh_3.h>
+
+#include <CGAL/Polygon_mesh_processing/remesh.h>
+#include <CGAL/Polygon_mesh_processing/smooth_shape.h> // remve?
+#include <CGAL/Polygon_mesh_processing/measure.h>
+#include <CGAL/Polygon_mesh_processing/detect_features.h>
+#include <CGAL/boost/graph/selection.h> 
+
 #include <fstream>
 #include <iostream>
 #include <iomanip>
@@ -62,7 +72,7 @@ int main(int argc, char** argv)
   }
 
   // ---- initial h estimate ----
-  const double C = 0.1;   // calibration constant
+  const double C = 0.25;   // calibration constant
   double h = std::cbrt(V_fluid / (C * static_cast<double>(target_tets)));
 
   std::cout << "Pre-mesh estimate:\n";
@@ -152,19 +162,59 @@ int main(int argc, char** argv)
     return 4;
   }
 
+  // ---- Global surface remesh, keep sharp walls except x=width and y=width ----
+  auto constrained = fluid.add_property_map<Mesh::Edge_index, bool>("e:constrained", false).first;
+
+  // Surface remesh target
+  const double target_edge = 0.8 * h;
+
+  // surface approximation tolerance
+  const double facet_dist = 0.2 * target_edge;
+
+  auto on_plane = [&](double v, double a) { return std::abs(v - a) < facet_dist; };
+
+  auto wall_count_kept = [&](const Point& p) {
+    int c = 0;
+    if (on_plane(p.x(), 0.0)) ++c;
+    if (on_plane(p.y(), 0.0)) ++c;
+    if (on_plane(p.z(), -height/2)) ++c;
+    if (on_plane(p.z(),  height/2)) ++c;
+    return c;
+  };
+
+  for (Mesh::Edge_index e : edges(fluid))
+  {
+    auto hh = halfedge(e, fluid);
+    const Point p0 = fluid.point(source(hh, fluid));
+    const Point p1 = fluid.point(target(hh, fluid));
+
+  if (wall_count_kept(p0) >= 2 && wall_count_kept(p1) >= 2)
+    constrained[e] = true;
+  }
+
+  PMP::isotropic_remeshing(
+    faces(fluid), target_edge, fluid,
+    CGAL::parameters::number_of_iterations(3)
+                    .edge_is_constrained_map(constrained)
+                    .protect_constraints(true)
+  );
+
+  clean(fluid);
+
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
   Domain domain(fluid);
-  domain.detect_features(120.0);
+
+  // domain.detect_features(120.0); // Detect features is good for defined edges but not for our smoothtransition.
 
   using Tr       = CGAL::Mesh_triangulation_3<Domain>::type;
   using C3t3     = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
   using Criteria = CGAL::Mesh_criteria_3<Tr>;
 
   Criteria criteria(
-    CGAL::parameters::facet_angle = 20,
-    CGAL::parameters::facet_size = 0.4*h,
-    CGAL::parameters::facet_distance = 0.2*h,
+    CGAL::parameters::facet_angle = 30,
+    CGAL::parameters::facet_size = target_edge * 0.9,      // keep consistent with remesh
+    CGAL::parameters::facet_distance = facet_dist * 0.9,   // tighter = less rugged edges
     CGAL::parameters::cell_radius_edge_ratio = 2.0,
     CGAL::parameters::cell_size = h
   );
@@ -172,6 +222,10 @@ int main(int argc, char** argv)
   std::cout << "Making mesh ...\n";
   C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(domain, criteria);
   auto& tr = c3t3.triangulation();
+
+  std::cout << "Optimizing mesh (perturb/exude)...\n";
+  CGAL::perturb_mesh_3(c3t3, domain);
+  CGAL::exude_mesh_3(c3t3);
 
   // ---- scale mesh before export ----
   std::cout << "Scaling mesh ...\n";
