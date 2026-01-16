@@ -4,12 +4,12 @@
 
 // -------------------- PARAMETERS --------------------
 
-parameter duct_w = 100e-6
-parameter duct_h = 100e-6
+parameter duct_w = 1.0
+parameter duct_h = 1.0
 parameter tens   = 1.0
 
 // Equivalent spherical radius
-parameter Rad = 40e-6
+parameter Rad = 0.40
 
 // -------------------- CONSTRAINTS --------------------
 
@@ -23,18 +23,18 @@ constraint 4 nonnegative formula:  y + 0.5*duct_h
 
 // -------------------- VERTICES --------------------
 
-// Back cap (z = -100e-6)
+// Back cap (z = -1.0)
 vertices
-1  -50e-6  -50e-6  -100e-6  constraint 1 2 3 4
-2   50e-6  -50e-6  -100e-6  constraint 1 2 3 4
-3   50e-6   50e-6  -100e-6  constraint 1 2 3 4
-4  -50e-6   50e-6  -100e-6  constraint 1 2 3 4
+1  -0.5  -0.5  -1.0  constraint 1 2 3 4
+2   0.5  -0.5  -1.0  constraint 1 2 3 4
+3   0.5   0.5  -1.0  constraint 1 2 3 4
+4  -0.5   0.5  -1.0  constraint 1 2 3 4
 
-// Front cap (z = 100e-6)
-5  -50e-6  -50e-6   100e-6  constraint 1 2 3 4
-6   50e-6  -50e-6   100e-6  constraint 1 2 3 4
-7   50e-6   50e-6   100e-6  constraint 1 2 3 4
-8  -50e-6   50e-6   100e-6  constraint 1 2 3 4
+// Front cap (z = 1.0)
+5  -0.5  -0.5   1.0  constraint 1 2 3 4
+6   0.5  -0.5   1.0  constraint 1 2 3 4
+7   0.5   0.5   1.0  constraint 1 2 3 4
+8  -0.5   0.5   1.0  constraint 1 2 3 4
 
 // -------------------- EDGES --------------------
 
@@ -67,7 +67,7 @@ faces
 // -------------------- BODY --------------------
 
 bodies
-1  1 2 3 4 5 6 volume 2e-12 density 0
+1  1 2 3 4 5 6 volume 2.0 density 0
 
 // -------------------- INITIALIZATION --------------------
 
@@ -78,22 +78,12 @@ read
   recalc;
 }
 
-gogo_norefine := {
-  g 15; u;
-  u;  // do a second u for quality
-  recalc;
-}
+gogo_initial :={ g 50; r 3; u; V ; g 100;}
+gogo_go_r :=   { g 50; r; u; V;  g 100;}
+gogo_go :=   { g 50; u; V ; g 100;}
+gogo_final :={ g 100; recalc; }
 
-gogo_refine := {
-  g 10; u;
-  r;
-
-  // regularize hard after refinement
-  u; u; u; u;
-
-  // settle longer at smaller steps
-  g 20; u;
-  g 20; u;
-
-  recalc;
-}
+gogo_typical :={ r 3; u; g 100; u; V 10; 
+                 r 1; u; g 100; u; V 10;
+                 r 1; u; g 100; recalc;
+        }

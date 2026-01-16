@@ -37,7 +37,7 @@ bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
 G_list = [1, 100, 200]       # gravities to include
 P_list = [-100, 100]         # pressures to include (negative = n###Pa)
 #MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
-MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart"]#, "normal_quart2", "pillnormal_quart"]
+MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
 
 # ----------------------------------------
 

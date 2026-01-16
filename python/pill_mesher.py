@@ -82,7 +82,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         "pillnormal": dict(Ntarget=100000),
         "pillfine":   dict(Ntarget=400000),
         "pillcoarse_quart": dict(Ntarget=20000),
-        "pillnormal_quart": dict(Ntarget=100000),
+        "pillnormal_quart": dict(Ntarget=150000),
         "pillfine_quart":   dict(Ntarget=500000),
     }
 
@@ -140,7 +140,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
                 "python3",
                 str(run_evolver_py),
                 "--rad",
-                str(R),
+                str(R_um/100),
                 "--workdir",
                 str(workdir),   # keep if your run_evolver.py supports it
             ],
@@ -160,7 +160,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         print("[CGAL] meshing ...")
         t0 = time.time()
         res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R), str(bubble_off)],
+            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off)],
             cwd=workdir
         )        
         print(f"    mesher done in {fmt_s(time.time() - t0)}")
@@ -198,7 +198,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [65, 62, 60, 57, 55, 52, 50, 48, 45, 40]
+    RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45]
     mesh_quality = "pillnormal_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent

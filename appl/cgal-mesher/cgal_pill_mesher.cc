@@ -22,7 +22,7 @@
 #include <CGAL/Polygon_mesh_processing/clip.h>
 #include <CGAL/Plane_3.h>
 
-#include <CGAL/boost/graph/generators.h> // make_hexahedron for BGL meshes
+#include <CGAL/boost/graph/generators.h>
 
 #include <CGAL/Polygon_mesh_processing/self_intersections.h>
 #include <CGAL/boost/graph/copy_face_graph.h> 
@@ -49,8 +49,8 @@ int main(int argc, char** argv)
   std::string off_path = argv[3];
 
   // ---- volumes (pre-rescale) ----
-  const double width = 50e-6;
-  const double height = 200e-6;
+  const double width = 0.5;
+  const double height = 2;
   const double V_box = width * width * height;
   const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
   const double V_fluid = V_box - V_bubble;
@@ -62,7 +62,7 @@ int main(int argc, char** argv)
   }
 
   // ---- initial h estimate ----
-  const double C = 0.2;   // calibration constant
+  const double C = 0.1;   // calibration constant
   double h = std::cbrt(V_fluid / (C * static_cast<double>(target_tets)));
 
   std::cout << "Pre-mesh estimate:\n";
@@ -155,15 +155,15 @@ int main(int argc, char** argv)
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
   Domain domain(fluid);
-  //domain.detect_features(); // this possibly made some problems for large R.
+  domain.detect_features(120.0);
 
   using Tr       = CGAL::Mesh_triangulation_3<Domain>::type;
   using C3t3     = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
   using Criteria = CGAL::Mesh_criteria_3<Tr>;
 
   Criteria criteria(
-    CGAL::parameters::facet_angle = 30,
-    CGAL::parameters::facet_size = 0.7*h,
+    CGAL::parameters::facet_angle = 20,
+    CGAL::parameters::facet_size = 0.4*h,
     CGAL::parameters::facet_distance = 0.2*h,
     CGAL::parameters::cell_radius_edge_ratio = 2.0,
     CGAL::parameters::cell_size = h
@@ -171,8 +171,22 @@ int main(int argc, char** argv)
   
   std::cout << "Making mesh ...\n";
   C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(domain, criteria);
-
   auto& tr = c3t3.triangulation();
+
+  // ---- scale mesh before export ----
+  std::cout << "Scaling mesh ...\n";
+  const double scale = 1e-4;
+  for(auto vit = tr.finite_vertices_begin();
+      vit != tr.finite_vertices_end(); ++vit)
+  {
+    const auto wp = vit->point();      // Weighted_point_3
+    const Point p = wp.point();        // bare Point_3
+
+    const Point ps(scale*p.x(), scale*p.y(), scale*p.z());
+
+    // IMPORTANT: weight scales like length^2
+    vit->set_point(CGAL::Weighted_point_3<K>(ps, wp.weight() *scale * scale));
+  }
 
   // ---- statistics ----
   std::size_t nb_cells = 0;
@@ -181,7 +195,7 @@ int main(int argc, char** argv)
     ++nb_cells;
 
   std::cout << "Number of tetrahedra: " << nb_cells << std::endl;
-  std::cout << "h value: " << h << std::endl;
+  std::cout << "h value (scaled): " << h*scale << std::endl;
 
   // ---- mesh limits ----
   double xmin =  1e300, ymin =  1e300, zmin =  1e300;
@@ -205,7 +219,6 @@ int main(int argc, char** argv)
   std::cout << "  x: [" << xmin << ", " << xmax << "]\n";
   std::cout << "  y: [" << ymin << ", " << ymax << "]\n";
   std::cout << "  z: [" << zmin << ", " << zmax << "]\n";
-  std::cout << "  height = " << (zmax - zmin) << "\n";
 
   // ---- output ----
   std::ofstream out("bubble.mesh");
