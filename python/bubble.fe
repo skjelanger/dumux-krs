@@ -1,0 +1,99 @@
+// bubble_in_duct.fe
+// Non-wetting bubble in a rectangular duct
+// Units are arbitrary but consistent (e.g. microns)
+
+// -------------------- PARAMETERS --------------------
+
+parameter duct_w = 100e-6
+parameter duct_h = 100e-6
+parameter tens   = 1.0
+
+// Equivalent spherical radius
+parameter Rad = 40e-6
+
+// -------------------- CONSTRAINTS --------------------
+
+// x walls
+constraint 1 nonnegative formula:  0.5*duct_w - x
+constraint 2 nonnegative formula:  x + 0.5*duct_w
+
+// y walls
+constraint 3 nonnegative formula:  0.5*duct_h - y
+constraint 4 nonnegative formula:  y + 0.5*duct_h
+
+// -------------------- VERTICES --------------------
+
+// Back cap (z = -100e-6)
+vertices
+1  -50e-6  -50e-6  -100e-6  constraint 1 2 3 4
+2   50e-6  -50e-6  -100e-6  constraint 1 2 3 4
+3   50e-6   50e-6  -100e-6  constraint 1 2 3 4
+4  -50e-6   50e-6  -100e-6  constraint 1 2 3 4
+
+// Front cap (z = 100e-6)
+5  -50e-6  -50e-6   100e-6  constraint 1 2 3 4
+6   50e-6  -50e-6   100e-6  constraint 1 2 3 4
+7   50e-6   50e-6   100e-6  constraint 1 2 3 4
+8  -50e-6   50e-6   100e-6  constraint 1 2 3 4
+
+// -------------------- EDGES --------------------
+
+edges
+1   1 2
+2   2 3
+3   3 4
+4   4 1
+
+5   5 6
+6   6 7
+7   7 8
+8   8 5
+
+9   1 5
+10  2 6
+11  3 7
+12  4 8
+
+// -------------------- FACES --------------------
+
+faces
+1   1 10 -5 -9    tension tens constraint 1 2 3 4
+2   2 11 -6 -10   tension tens constraint 1 2 3 4
+3   3 12 -7 -11   tension tens constraint 1 2 3 4
+4   4  9 -8 -12   tension tens constraint 1 2 3 4
+5  -4 -3 -2 -1    tension tens constraint 1 2 3 4
+6   5  6  7  8    tension tens constraint 1 2 3 4
+
+// -------------------- BODY --------------------
+
+bodies
+1  1 2 3 4 5 6 volume 2e-12 density 0
+
+// -------------------- INITIALIZATION --------------------
+
+read
+{
+  Vtarget := (4.0/3.0)*pi*Rad^3;
+  set body[1] target Vtarget;
+  recalc;
+}
+
+gogo_norefine := {
+  g 15; u;
+  u;  // do a second u for quality
+  recalc;
+}
+
+gogo_refine := {
+  g 10; u;
+  r;
+
+  // regularize hard after refinement
+  u; u; u; u;
+
+  // settle longer at smaller steps
+  g 20; u;
+  g 20; u;
+
+  recalc;
+}

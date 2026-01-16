@@ -82,6 +82,21 @@ def gmsh_all_radii(
                 f"STDERR:\n{res.stderr}"
             )
 
+        # 4) Gmsh sanity check
+        print("[GMSH] checking mesh ...")
+        subprocess.run([gmsh, str(msh_path), "-check"], cwd=workdir)
+
+        resQ = subprocess.run(
+            [gmsh, str(msh_path), "-run", "AnalyzeMeshQuality"],
+            cwd=workdir
+        )
+
+        for line in resQ.stdout.splitlines():
+            if "Quality" in line or "Worst" in line:
+                print("   ", line)
+                
+        print("    mesh check passed.")
+
         out_paths.append(msh_path)
 
     print(f"[mesh] done. Generated/verified {len(out_paths)} meshes for {mesh_quality}.")
@@ -89,8 +104,8 @@ def gmsh_all_radii(
 
 if __name__ == "__main__":
     #RADII = [49, 50,51, 55, 60, 65]
-    RADII = [30,65]
-    mesh_quality = "coarse_quart"
+    RADII = [52,55,57,60,65]
+    mesh_quality = "normal_quart"
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
 

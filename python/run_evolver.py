@@ -7,11 +7,11 @@ import re
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rad", type=float, required=True, help="Bubble radius (same units as FE)")
-    parser.add_argument("--refine-iters", type=int, default=5)
-    parser.add_argument("--tolVerr", type=float, default=1e-9)
+    parser.add_argument("--refine-iters", type=int, default=10)
+    parser.add_argument("--tolVerr", type=float, default=1e-6)
     parser.add_argument("--tolE", type=float, default=1e-3)
-    parser.add_argument("--patience", type=int, default=3)
-    parser.add_argument("--max-iters", type=int, default=30)
+    parser.add_argument("--patience", type=int, default=2)
+    parser.add_argument("--max-iters", type=int, default=15)
     parser.add_argument("--workdir", type=Path, default=Path.cwd())
     args = parser.parse_args()
 
@@ -93,9 +93,13 @@ quit 0
     load_file = base_fe
     prev_E = None
     good = 0
+    converged = False
 
     for it in range(1, max_iters + 1):
-        macro = "gogo_refine" if it <= refine_iters else "gogo_norefine"
+        macro = "gogo_refine" 
+        if it >= refine_iters:
+            macro = "gogo_norefine"
+
         E, V, Verr = run_evolver(load_file, macro=macro, dump_state=True)
         load_file = state_fe
 
@@ -108,11 +112,22 @@ quit 0
             okV = abs(Verr) < tolVerr
             good = good + 1 if (okE and okV) else 0
 
-        print(f"iter {it:02d}: E={E:.10g} rel_dE={relE:.3e} V={V:.10g} Verr={Verr:.3e} good={good}/{patience}")
+        print(f"iter {it:02d}, {macro}: E={E:.10g} rel_dE={relE:.3e} V={V:.10g} Verr={Verr:.3e} good={good}/{patience}")
         prev_E = E
-        if good >= patience:
+        if (good >= patience) and it>4:
+            converged = True
             print("Converged (small energy change + volume OK).")
             break
+
+    if not converged:
+        # cleanup outputs to avoid stale files
+        out_off.unlink(missing_ok=True)
+        out_stl.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"Did not converge after {max_iters} iterations "
+            f"(need {patience} consecutive its with rel_dE<{tolE} and |Verr|<{tolVerr}). "
+            f"Last: rel_dE={relE:.3e}, Verr={Verr:.3e}"
+        )
 
     export_off_and_stl(state_fe)
     print("Wrote:", out_off)

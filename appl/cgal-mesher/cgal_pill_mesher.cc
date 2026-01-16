@@ -24,8 +24,12 @@
 
 #include <CGAL/boost/graph/generators.h> // make_hexahedron for BGL meshes
 
+#include <CGAL/Polygon_mesh_processing/self_intersections.h>
+#include <CGAL/boost/graph/copy_face_graph.h> 
+
 #include <fstream>
 #include <iostream>
+#include <iomanip>
 
 namespace PMP = CGAL::Polygon_mesh_processing;
 
@@ -45,7 +49,9 @@ int main(int argc, char** argv)
   std::string off_path = argv[3];
 
   // ---- volumes (pre-rescale) ----
-  const double V_box = 0.5 * 0.5 * 2.0;
+  const double width = 50e-6;
+  const double height = 200e-6;
+  const double V_box = width * width * height;
   const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
   const double V_fluid = V_box - V_bubble;
 
@@ -56,7 +62,7 @@ int main(int argc, char** argv)
   }
 
   // ---- initial h estimate ----
-  const double C = 0.3;   // calibration constant
+  const double C = 0.2;   // calibration constant
   double h = std::cbrt(V_fluid / (C * static_cast<double>(target_tets)));
 
   std::cout << "Pre-mesh estimate:\n";
@@ -84,24 +90,25 @@ int main(int argc, char** argv)
     PMP::triangulate_faces(bubble);
   }
 
-  // check if self intersections. This can cause big problems.
-  #include <CGAL/Polygon_mesh_processing/self_intersections.h>
-  #include <CGAL/boost/graph/copy_face_graph.h>   
+  // check if self intersections. This can cause big problems.  
   std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
   PMP::self_intersections(bubble, std::back_inserter(inters));
-  std::cout << "bubble self-intersections: " << inters.size() << "\n";
+  if(!inters.empty()) {
+    std::cerr << "WARNING: bubble has "<<  inters.size() << " self-intersections .\n";
+    //return 3;
+  }
 
   // ---------- Create box (as Surface_mesh) ----------
   Mesh box;
   CGAL::make_hexahedron(
-    Point(0.0, 0.0, -1.0),
-    Point( 0.5, 0.0, -1.0),
-    Point( 0.5,  0.5, -1.0),
-    Point(0.0,  0.5, -1.0),
-    Point(0.0, 0.0,  1.0),
-    Point( 0.5, 0.0,  1.0),
-    Point( 0.5,  0.5,  1.0),
-    Point(0.0,  0.5,  1.0),
+    Point(0.0, 0.0, -height/2),
+    Point(width, 0.0, -height/2),
+    Point(width, width, -height/2),
+    Point(0.0, width, -height/2),
+    Point(0.0, 0.0, height/2),
+    Point(width, 0.0, height/2),
+    Point(width, width, height/2),
+    Point(0.0, width, height/2),
     box
   );
   PMP::triangulate_faces(box);
@@ -113,6 +120,8 @@ int main(int argc, char** argv)
     PMP::remove_degenerate_faces(m);
     PMP::remove_degenerate_edges(m);
     PMP::duplicate_non_manifold_vertices(m);
+    if(!CGAL::is_triangle_mesh(m)) PMP::triangulate_faces(m);
+    PMP::remove_isolated_vertices(m);
   };
 
   clean(bubble);
@@ -135,10 +144,18 @@ int main(int argc, char** argv)
     PMP::triangulate_faces(fluid);
   }
 
+  clean(fluid);
+  inters.clear();
+  PMP::self_intersections(fluid, std::back_inserter(inters));
+  if(!inters.empty()) {
+    std::cerr << "ERROR: fluid has " << inters.size() << " self-intersections\n";
+    return 4;
+  }
+
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
   Domain domain(fluid);
-  domain.detect_features(); // this possibly made some problems for large R.
+  //domain.detect_features(); // this possibly made some problems for large R.
 
   using Tr       = CGAL::Mesh_triangulation_3<Domain>::type;
   using C3t3     = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
@@ -151,27 +168,11 @@ int main(int argc, char** argv)
     CGAL::parameters::cell_radius_edge_ratio = 2.0,
     CGAL::parameters::cell_size = h
   );
-
+  
+  std::cout << "Making mesh ...\n";
   C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(domain, criteria);
 
-  // ---- scale mesh ----
-  const double scale = 1e-4;
-
   auto& tr = c3t3.triangulation();
-
-  for(auto vit = tr.finite_vertices_begin();
-      vit != tr.finite_vertices_end(); ++vit)
-  {
-    // vit->point() is a Weighted_point_3
-    const auto wp = vit->point();
-    const Point  p = wp.point();   // extract Point_3
-    const auto   w = wp.weight();  // keep weight unchanged
-
-    vit->point() = typename Tr::Weighted_point(
-      Point(scale * p.x(), scale * p.y(), scale * p.z()),
-      w
-    );
-  }
 
   // ---- statistics ----
   std::size_t nb_cells = 0;
@@ -180,7 +181,7 @@ int main(int argc, char** argv)
     ++nb_cells;
 
   std::cout << "Number of tetrahedra: " << nb_cells << std::endl;
-  std::cout << "h value (after resizing): " << h*scale << std::endl;
+  std::cout << "h value: " << h << std::endl;
 
   // ---- mesh limits ----
   double xmin =  1e300, ymin =  1e300, zmin =  1e300;
@@ -208,6 +209,9 @@ int main(int argc, char** argv)
 
   // ---- output ----
   std::ofstream out("bubble.mesh");
+  out.setf(std::ios::scientific);
+  out << std::setprecision(17);   // or 20
   c3t3.output_to_medit(out);
+  out.close();
   return 0;
 }

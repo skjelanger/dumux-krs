@@ -3,11 +3,11 @@ import subprocess
 from pathlib import Path
 import shutil
 import time
-
+import numpy as np
+import meshio
 
 def fmt_s(seconds: float) -> str:
     return f"{seconds:.2f}s"
-
 
 def run_checked(cmd, cwd: Path):
     res = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
@@ -17,6 +17,64 @@ def run_checked(cmd, cwd: Path):
             f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}\n"
         )
     return res
+
+def _unique_rows(a: np.ndarray) -> np.ndarray:
+    """Return unique rows of an (n,k) int array, preserving arbitrary order."""
+    if a.size == 0:
+        return a
+    # Use a structured view for fast row-uniqueness
+    b = np.ascontiguousarray(a)
+    dtype = np.dtype((np.void, b.dtype.itemsize * b.shape[1]))
+    _, idx = np.unique(b.view(dtype), return_index=True)
+    return b[np.sort(idx)]
+
+def convert_mesh_medit_to_msh2_meshio(
+    in_mesh: Path,
+    out_msh: Path,
+    *,
+    keep: tuple[str, ...] = ("tetra",),
+    dedup: bool = True,
+):
+    import numpy as np
+    import meshio
+
+    def _unique_rows(a: np.ndarray) -> np.ndarray:
+        if a.size == 0:
+            return a
+        b = np.ascontiguousarray(a)
+        dtype = np.dtype((np.void, b.dtype.itemsize * b.shape[1]))
+        _, idx = np.unique(b.view(dtype), return_index=True)
+        return b[np.sort(idx)]
+
+    mesh = meshio.read(str(in_mesh))
+
+    new_cells = []
+    for block in mesh.cells:  # CellBlock objects
+        cell_type = block.type
+        data = block.data
+        if cell_type not in keep:
+            continue
+        before = len(data)
+        data_sorted = np.sort(data, axis=1)  # canonicalize orientation
+        data2 = _unique_rows(data_sorted) if dedup else data
+        after = len(data2)
+
+        if dedup and after < before:
+            print(f"[meshio] WARNING: {cell_type}: removed {before - after} duplicates "
+                f"({before} → {after})")
+        new_cells.append((cell_type, data2))
+
+
+    out = meshio.Mesh(
+        points=mesh.points,
+        cells=new_cells,
+        point_data=mesh.point_data if mesh.point_data else None,
+        # keep field_data; cell_data handling omitted for simplicity/robustness
+        field_data=mesh.field_data if mesh.field_data else None,
+    )
+
+    meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
+
 
 def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *, force: bool = False):
     MESH_PRESETS = {
@@ -56,7 +114,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
     out_paths: list[Path] = []
 
     for R_um in radii:
-        R = R_um / 100.0  # your convention (75 -> 0.75)
+        R = R_um *1e-6  # convention (75 -> 75e-6)
         msh_name = f"channel_r{R_um}_{mesh_quality}.msh"
         msh_path = (mesh_dir / msh_name).resolve()
 
@@ -115,10 +173,20 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
             if ("Number of tetrahedra:" in line) or ("h value" in line):
                 print("   ", line.strip())
 
-        # 3) Convert .mesh -> .msh
-        print("[GMSH] converting ...")
+        # 3) Convert .mesh -> .msh (meshio)
+        print("[meshio] converting ...")
         t0 = time.time()
-        run_checked([gmsh, str(bubble_mesh), "-3", "-format", "msh2", "-o", str(msh_path)], cwd=workdir)
+        convert_mesh_medit_to_msh2_meshio(
+            bubble_mesh,
+            msh_path,
+            keep=("tetra",),   # only volume elements; add "triangle" if you also want surface
+            dedup=True,        # removes duplicate tets (by identical node connectivity)
+        )
+
+        # 4) Gmsh sanity check
+        m = meshio.read(str(msh_path))
+        tets = m.cells_dict.get("tetra")
+        print("    tetrahedra:", 0 if tets is None else len(tets))
         print(f"    wrote: {msh_path} ({msh_path.stat().st_size/1e6:.2f} MB)")
         print(f"    convert done in {fmt_s(time.time() - t0)}")
 
@@ -130,7 +198,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [65, 62, 60, 57, 55, 52, 50, 48, 45, 40, 30]
+    RADII = [65, 62, 60, 57, 55, 52, 50, 48, 45, 40]
     mesh_quality = "pillnormal_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent

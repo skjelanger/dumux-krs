@@ -64,8 +64,13 @@ _skbuild/
 dist
 *.egg-info
 
+# ignore images
+*.png
+*.jpeg
+
 # ignore mesh files
 *.msh
 *.off
 *.stl
 *.mesh
+*.fe
