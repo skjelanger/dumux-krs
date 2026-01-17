@@ -47,6 +47,33 @@ using K = CGAL::Exact_predicates_inexact_constructions_kernel;
 using Point = K::Point_3;
 using Mesh = CGAL::Surface_mesh<Point>;
 
+struct Wall_sizing_field
+{
+  using FT = K::FT;
+
+  double wall_x;
+  double wall_y;
+  double h_bulk;
+  double h_wall;
+  double band;
+
+  Wall_sizing_field(double wall_x_, double wall_y_,
+                    double h_bulk_, double h_wall_, double band_)
+    : wall_x(wall_x_), wall_y(wall_y_),
+      h_bulk(h_bulk_), h_wall(h_wall_), band(band_) {}
+
+  template<class Index>
+  FT operator()(const Point& p, const int, const Index&) const
+  {
+    const double dx = std::abs(p.x() - wall_x);
+    const double dy = std::abs(p.y() - wall_y);
+    const double d  = std::min(dx, dy);   // distance to either wall
+
+    const double t = std::min(1.0, d / band);
+    return FT(h_wall + (h_bulk - h_wall) * t);
+  }
+};
+
 int main(int argc, char** argv)
 {
   if (argc < 4) {
@@ -59,7 +86,7 @@ int main(int argc, char** argv)
   std::string off_path = argv[3];
 
   // ---- volumes (pre-rescale) ----
-  const double width = 0.5;
+  const double width = 0.5 + 1e-4; // add a thin fluid layer (10nm after scaling) outside the bubble
   const double height = 2;
   const double V_box = width * width * height;
   const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
@@ -72,7 +99,7 @@ int main(int argc, char** argv)
   }
 
   // ---- initial h estimate ----
-  const double C = 0.25;   // calibration constant
+  const double C = 0.2;   // calibration constant
   double h = std::cbrt(V_fluid / (C * static_cast<double>(target_tets)));
 
   std::cout << "Pre-mesh estimate:\n";
@@ -162,50 +189,67 @@ int main(int argc, char** argv)
     return 4;
   }
 
-  // ---- Global surface remesh, keep sharp walls except x=width and y=width ----
-  auto constrained = fluid.add_property_map<Mesh::Edge_index, bool>("e:constrained", false).first;
-
-  // Surface remesh target
-  const double target_edge = 0.8 * h;
-
-  // surface approximation tolerance
-  const double facet_dist = 0.2 * target_edge;
+  // ---- Remesh the surface which is NOT on the box. ----
+  const double h_wall = 0.35 * h;       // refine ~3x near walls (tune)
+  const double band   = 3.0 * h;        // refined band thickness (tune)
+  const double facet_dist = 0.2*h;   // surface approximation tolerance
 
   auto on_plane = [&](double v, double a) { return std::abs(v - a) < facet_dist; };
 
-  auto wall_count_kept = [&](const Point& p) {
-    int c = 0;
-    if (on_plane(p.x(), 0.0)) ++c;
-    if (on_plane(p.y(), 0.0)) ++c;
-    if (on_plane(p.z(), -height/2)) ++c;
-    if (on_plane(p.z(),  height/2)) ++c;
-    return c;
+  auto is_box_face = [&](Mesh::Face_index f) {
+    bool on_x0=true, on_xW=true, on_y0=true, on_yW=true, on_z0=true, on_zH=true;
+    for (auto v : vertices_around_face(halfedge(f, fluid), fluid)) {
+      const Point p = fluid.point(v);
+      on_x0 &= on_plane(p.x(), 0.0);
+      on_xW &= on_plane(p.x(), width);
+      on_y0 &= on_plane(p.y(), 0.0);
+      on_yW &= on_plane(p.y(), width);
+      on_z0 &= on_plane(p.z(), -height/2);
+      on_zH &= on_plane(p.z(),  height/2);
+    }
+    return (on_x0 || on_xW || on_y0 || on_yW || on_z0 || on_zH);
   };
 
-  for (Mesh::Edge_index e : edges(fluid))
-  {
-    auto hh = halfedge(e, fluid);
-    const Point p0 = fluid.point(source(hh, fluid));
-    const Point p1 = fluid.point(target(hh, fluid));
-
-  if (wall_count_kept(p0) >= 2 && wall_count_kept(p1) >= 2)
-    constrained[e] = true;
+  std::vector<Mesh::Face_index> faces_to_remesh;
+  faces_to_remesh.reserve(num_faces(fluid));
+  for (auto f : faces(fluid)) {
+    if (!is_box_face(f))
+      faces_to_remesh.push_back(f);
   }
 
   PMP::isotropic_remeshing(
-    faces(fluid), target_edge, fluid,
-    CGAL::parameters::number_of_iterations(3)
-                    .edge_is_constrained_map(constrained)
-                    .protect_constraints(true)
+    faces_to_remesh, h, fluid,
+    CGAL::parameters::number_of_iterations(1)
+                    .protect_constraints(false)
   );
 
   clean(fluid);
+
+  const double snap_tol = 1e-4;  // tune: 0.2*h–1.0*h
+  // snap points to walls
+  for (auto v : vertices(fluid)) {
+    Point p = fluid.point(v);
+
+    if (std::abs(p.x() - 0.0)   < snap_tol) p = Point(0.0,   p.y(), p.z());
+    if (std::abs(p.x() - width) < snap_tol) p = Point(width, p.y(), p.z());
+
+    if (std::abs(p.y() - 0.0)   < snap_tol) p = Point(p.x(), 0.0,   p.z());
+    if (std::abs(p.y() - width) < snap_tol) p = Point(p.x(), width, p.z());
+
+    if (std::abs(p.z() + height/2) < snap_tol) p = Point(p.x(), p.y(), -height/2);
+    if (std::abs(p.z() - height/2) < snap_tol) p = Point(p.x(), p.y(),  height/2);
+
+    fluid.point(v) = p;
+  }
+
+  // get wall sizing field
+  //Wall_sizing_field size_field(width, width, h, h_wall, band);
 
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
   Domain domain(fluid);
 
-  // domain.detect_features(120.0); // Detect features is good for defined edges but not for our smoothtransition.
+  domain.detect_features(); // Detect features is good for defined edges but not for our smoothtransition.
 
   using Tr       = CGAL::Mesh_triangulation_3<Domain>::type;
   using C3t3     = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
@@ -213,10 +257,10 @@ int main(int argc, char** argv)
 
   Criteria criteria(
     CGAL::parameters::facet_angle = 30,
-    CGAL::parameters::facet_size = target_edge * 0.9,      // keep consistent with remesh
-    CGAL::parameters::facet_distance = facet_dist * 0.9,   // tighter = less rugged edges
-    CGAL::parameters::cell_radius_edge_ratio = 2.0,
-    CGAL::parameters::cell_size = h
+    CGAL::parameters::facet_size = h*0.8,          // optional but recommended here
+    CGAL::parameters::facet_distance = 1e-4,         // or also a field if you want
+    CGAL::parameters::cell_radius_edge_ratio = 2.5,
+    CGAL::parameters::cell_size = h         // key part
   );
   
   std::cout << "Making mesh ...\n";
@@ -227,7 +271,7 @@ int main(int argc, char** argv)
   CGAL::perturb_mesh_3(c3t3, domain);
   CGAL::exude_mesh_3(c3t3);
 
-  // ---- scale mesh before export ----
+  // ---- scale mesh before export so that the domain length is 100µm with a thin fluid layer of 10nm ----
   std::cout << "Scaling mesh ...\n";
   const double scale = 1e-4;
   for(auto vit = tr.finite_vertices_begin();

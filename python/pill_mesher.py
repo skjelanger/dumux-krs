@@ -38,14 +38,6 @@ def convert_mesh_medit_to_msh2_meshio(
     import numpy as np
     import meshio
 
-    def _unique_rows(a: np.ndarray) -> np.ndarray:
-        if a.size == 0:
-            return a
-        b = np.ascontiguousarray(a)
-        dtype = np.dtype((np.void, b.dtype.itemsize * b.shape[1]))
-        _, idx = np.unique(b.view(dtype), return_index=True)
-        return b[np.sort(idx)]
-
     mesh = meshio.read(str(in_mesh))
 
     new_cells = []
@@ -82,7 +74,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         "pillnormal": dict(Ntarget=100000),
         "pillfine":   dict(Ntarget=400000),
         "pillcoarse_quart": dict(Ntarget=20000),
-        "pillnormal_quart": dict(Ntarget=150000),
+        "pillnormal_quart": dict(Ntarget=100000),
         "pillfine_quart":   dict(Ntarget=500000),
     }
 
@@ -198,7 +190,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [65]
+    RADII = [65] #, 62, 60, 57, 55, 52, 51, 50, 49, 45]
     mesh_quality = "pillnormal_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent
