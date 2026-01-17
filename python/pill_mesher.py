@@ -171,7 +171,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         convert_mesh_medit_to_msh2_meshio(
             bubble_mesh,
             msh_path,
-            keep=("tetra",),   # only volume elements; add "triangle" if you also want surface
+            keep=("tetra","triangle"),
             dedup=True,        # removes duplicate tets (by identical node connectivity)
         )
 
@@ -190,7 +190,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [65] #, 62, 60, 57, 55, 52, 51, 50, 49, 45]
+    RADII = [65]#, 62, 60, 57, 55, 52, 51, 50, 49, 45]
     mesh_quality = "pillnormal_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent

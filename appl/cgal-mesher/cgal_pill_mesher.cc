@@ -32,10 +32,6 @@
 #include <CGAL/exude_mesh_3.h>
 
 #include <CGAL/Polygon_mesh_processing/remesh.h>
-#include <CGAL/Polygon_mesh_processing/smooth_shape.h> // remve?
-#include <CGAL/Polygon_mesh_processing/measure.h>
-#include <CGAL/Polygon_mesh_processing/detect_features.h>
-#include <CGAL/boost/graph/selection.h> 
 
 #include <fstream>
 #include <iostream>
@@ -86,7 +82,8 @@ int main(int argc, char** argv)
   std::string off_path = argv[3];
 
   // ---- volumes (pre-rescale) ----
-  const double width = 0.5 + 1e-4; // add a thin fluid layer (10nm after scaling) outside the bubble
+  const double eps = 1e-4;
+  const double width = 0.5 + eps; // add a thin fluid layer (10nm after scaling) outside the bubble
   const double height = 2;
   const double V_box = width * width * height;
   const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
@@ -189,12 +186,13 @@ int main(int argc, char** argv)
     return 4;
   }
 
-  // ---- Remesh the surface which is NOT on the box. ----
-  const double h_wall = 0.35 * h;       // refine ~3x near walls (tune)
-  const double band   = 3.0 * h;        // refined band thickness (tune)
-  const double facet_dist = 0.2*h;   // surface approximation tolerance
+  // get wall sizing field
+  const double h_wall = 0.5*h;
+  const double band   = 2*h_wall;
+  Wall_sizing_field sf(width, width, h, h_wall, band);
 
-  auto on_plane = [&](double v, double a) { return std::abs(v - a) < facet_dist; };
+  // ---- Remesh the surface which is NOT on the box. ----
+  auto on_plane = [&](double v, double a) { return std::abs(v - a) < eps; };
 
   auto is_box_face = [&](Mesh::Face_index f) {
     bool on_x0=true, on_xW=true, on_y0=true, on_yW=true, on_z0=true, on_zH=true;
@@ -218,38 +216,18 @@ int main(int argc, char** argv)
   }
 
   PMP::isotropic_remeshing(
-    faces_to_remesh, h, fluid,
-    CGAL::parameters::number_of_iterations(1)
+    faces_to_remesh, h_wall, fluid,
+    CGAL::parameters::number_of_iterations(2)
                     .protect_constraints(false)
   );
 
   clean(fluid);
 
-  const double snap_tol = 1e-4;  // tune: 0.2*h–1.0*h
-  // snap points to walls
-  for (auto v : vertices(fluid)) {
-    Point p = fluid.point(v);
-
-    if (std::abs(p.x() - 0.0)   < snap_tol) p = Point(0.0,   p.y(), p.z());
-    if (std::abs(p.x() - width) < snap_tol) p = Point(width, p.y(), p.z());
-
-    if (std::abs(p.y() - 0.0)   < snap_tol) p = Point(p.x(), 0.0,   p.z());
-    if (std::abs(p.y() - width) < snap_tol) p = Point(p.x(), width, p.z());
-
-    if (std::abs(p.z() + height/2) < snap_tol) p = Point(p.x(), p.y(), -height/2);
-    if (std::abs(p.z() - height/2) < snap_tol) p = Point(p.x(), p.y(),  height/2);
-
-    fluid.point(v) = p;
-  }
-
-  // get wall sizing field
-  //Wall_sizing_field size_field(width, width, h, h_wall, band);
-
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
   Domain domain(fluid);
 
-  domain.detect_features(); // Detect features is good for defined edges but not for our smoothtransition.
+  domain.detect_features(120); // Detect features is good for defined edges but not for our smoothtransition.
 
   using Tr       = CGAL::Mesh_triangulation_3<Domain>::type;
   using C3t3     = CGAL::Mesh_complex_3_in_triangulation_3<Tr>;
@@ -257,10 +235,10 @@ int main(int argc, char** argv)
 
   Criteria criteria(
     CGAL::parameters::facet_angle = 30,
-    CGAL::parameters::facet_size = h*0.8,          // optional but recommended here
-    CGAL::parameters::facet_distance = 1e-4,         // or also a field if you want
-    CGAL::parameters::cell_radius_edge_ratio = 2.5,
-    CGAL::parameters::cell_size = h         // key part
+    CGAL::parameters::facet_size = sf,
+    CGAL::parameters::facet_distance = eps*10,
+    CGAL::parameters::cell_radius_edge_ratio = 2.0,
+    CGAL::parameters::cell_size = sf
   );
   
   std::cout << "Making mesh ...\n";
