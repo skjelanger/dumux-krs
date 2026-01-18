@@ -39,7 +39,7 @@ GasDensity = 1.156 # kg/m³
 BubbleSource = true
 RandomSource = false
 EquilibriumConcentration = 0.855 # mol/m^3 at 0.1MPa.
-MinDtParticles = 1e-7 
+MinDtParticles = 1e-5 
 
 [Vtk]
 AddVelocity = 1

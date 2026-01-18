@@ -170,30 +170,15 @@ private:
                 std::tie(sn, Vp) = getPoreGasInfo_(poreIdxS0);
                 Scalar Rpore = sphericalRadius_(Vp); // assume spherical pore shape and get radius from volume.
 
-                // nucleation theory
-                constexpr Scalar gasConstant = 8.31446261815324; // m^3 Pa /K mol
-                constexpr Scalar pressure = 100000.0; // 1bar in Pa
-                constexpr Scalar temperature = 333.15; // K
-                constexpr Scalar molarDensity = pressure/(gasConstant*temperature); // mol/m^3
-
-                Scalar saturation = sn* molarDensity ; // mol/m^3  molar density of gas in total pore volume
-                Scalar superSaturation = saturation/equilibriumConcentration_; // dimensionless supersaturation
-                Scalar criticalRadius = 2*surfaceTension_ / (pressure * (superSaturation-1));
-
-                // existing gas and new source mass
-                const Scalar sourceMass = dt * sourceDensity_ * Vp; // kg 
-                Scalar molarMassOyxgen = 0.032; // kg/mol
-                Scalar availableDissolvedGasMassDensity = (saturation - equilibriumConcentration_) * molarMassOyxgen ; // kg/m^3
-                Scalar availableDissolvedGasMass = availableDissolvedGasMassDensity * Vp ; // kg
-
                 // calculate the bubble radius based on the available gas in the pore.
-                Scalar availableGasVolume = (availableDissolvedGasMass + sourceMass) / rhoG_; //m^3
-                Scalar bubbleRadius = sphericalRadius_(availableGasVolume);
+                Scalar sourceMass = dt * sourceDensity_ * Vp; // kg 
+                Scalar sourceVolume = sourceMass / rhoG_; //m^3
+                Scalar bubbleRadius = sphericalRadius_(sourceVolume);
 
                 // If the throat is already invaded, we add the gas directly in the gas phase.
                 if (isInvaded_(throatIdx))
                 {
-                    std::cout << "[" << throatIdx << "] " << "Throat already invaded, dissolving source directly.\n";
+                    std::cout << "[Throat " << throatIdx << "] " << " already invaded, dissolving source directly.\n";
                     dissolveBubble_(poreIdxS0, sourceMass);
                     const auto poreIdxS1 = findPoreBodyAtS1_(throatIdx);
 
@@ -205,16 +190,23 @@ private:
                         
                         Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_);
                         if (pd.s <= 0.5) {
-                            std::cout << "[" << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS0 << ".\n";
+                            std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS0 << ".\n";
                             dissolveBubble_(poreIdxS0, bubbleGasMass);
                         } 
                         else {
-                            std::cout << "[" << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS1 << ".\n";
+                            std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS1 << ".\n";
                             dissolveBubble_(poreIdxS1, bubbleGasMass);  
                         }
                         cloud_->deactivateParticle(particle);
                         pd.remainingTime = 0.0;
                     });
+                    continue;
+                }
+
+                if (sn > 0.0)
+                {
+                    std::cout << "[Pore " << poreIdxS0 << "] " << " has non-wetting phase saturation "<< sn <<", dissolving source directly.\n";
+                    dissolveBubble_(poreIdxS0, sourceMass);
                     continue;
                 }
 
@@ -231,31 +223,23 @@ private:
                     ++found;
                     if (found == 1) { existingParticle = &particle; existingBubbleId = id; }
                 });
+
+                // warn if there are more than one bubble within the pore-body reagion
                 if (found > 1) std::cout << "WARNING: " << found << " bubbles in pore-body region\n";
 
                 // Bubble already exist, add the gas directly to the existing bubble.
                 if (existingParticle && existingBubbleId)
                 {
                     auto& pd = data_[*existingBubbleId];
-                    availableGasVolume += sphericalVolume_(pd.radius);
-                    bubbleRadius = sphericalRadius_(availableGasVolume);
+                    const auto totalGasVolume = sourceVolume + sphericalVolume_(pd.radius);
+                    bubbleRadius = sphericalRadius_(totalGasVolume);
 
-                    //if (bubbleRadius < 1e-5)
-                    //{
-                      //  std::cout << "[" << throatIdx << "] " << "ERROR, there should never exist such a small bubble...\n";
-                        // std::cout << "Existing bubble radius: " << pd.radius << ", new radius: " << bubbleRadius << ".\n";
-                        // dissolve the source gas and pre-existing bubble
-                       // Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
-                        //dissolveBubble_(poreIdxS0, bubbleGasMass);
-                        //cloud_->deactivateParticle(*existingParticle);
-                        //pd.remainingTime = 0.0;
-                    //}
                     if (bubbleRadius >= throatRadius_(throatIdx))
                     {
-                        std::cout << "[" << throatIdx << "] " << "New gas supplied to bubble made it too big\n";
+                        std::cout << "[Throat " << throatIdx << "] " << "New gas supplied to bubble made it too big, dissolving gas.\n";
                         // dissolve the source gas and pre-existing bubble
-                        Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
-                        dissolveBubble_(poreIdxS0, bubbleGasMass);
+                        Scalar totalBubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
+                        dissolveBubble_(poreIdxS0, totalBubbleGasMass);
                         cloud_->deactivateParticle(*existingParticle);
                         pd.remainingTime = 0.0;
                     }
@@ -263,34 +247,19 @@ private:
                     {
                         pd.elementIdx = throatIdx;
                         pd.radius = bubbleRadius;
-                        std::cout << "[" << throatIdx << "] " << "Updating bubble with new mass, new radius: " << pd.radius << "\n";
-                        dissolveBubble_(poreIdxS0, -availableDissolvedGasMass); //TODO: maybe bugged
+                        std::cout << "[Throat " << throatIdx << "] " << "Updating bubble with new mass, new radius: " << pd.radius << "\n";              
                     }
                     updateGlobalBubblePosition_(*existingParticle, pd);
                     continue;
                 }
 
-                // if the bubble is smaller than the critical radius, we can not nucleate a bubble.
-                if (bubbleRadius <= criticalRadius){
-                    std::cout << "[" << throatIdx << "] " << "Bubble radius smaller than critical radius. Setting velocity 0.\n";
-                    //dissolveBubble_(poreIdxS0, sourceMass);
-                }
-                
-
-                // TODO: Add proper throat selection later.
-                if (bubbleRadius >= throatRadius_(throatIdx) )
+                // Now we can atually add a new bubble
+                // check if the new bubbleis too big to move away from the current pore body.
+                if (bubbleRadius >= throatRadius_(throatIdx) ) // TODO: Add proper throat selection later.
                 {
-                    std::cout << "[" << throatIdx << "] " << "Too big source, dissolving directly.\n";
+                    std::cout << "[Throat " << throatIdx << "] " << "Too big source, dissolving directly.\n";
                     dissolveBubble_(poreIdxS0, sourceMass);
                 }
-
-                // TODO: Check that this does not happen, I think this is just a failsafe check....
-                //else if (superSaturation < 1) 
-                //{
-                  //  std::cout << "ERROR Can't nucleate bubble without supersaturation! Dissolving directly.\n";
-                   // std::cout << "SuperSaturation: " << superSaturation << ", saturation: " << saturation << "bubble radius " << bubbleRadius << ".\n";
-                   // dissolveBubble_(poreIdxS0, sourceMass);
-                //}
 
                 // we can actually nucleate a new bubble, 
                 else 
@@ -303,11 +272,9 @@ private:
                     pd.remainingTime = dt;
                     pd.radius = bubbleRadius;
                     updateGlobalBubblePosition_(particle, pd);
-                    std::cout << "[" << throatIdx << "] " << "Spawned bubble with radius: " << pd.radius << "\n";
+                    std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with radius: " << pd.radius << "\n";
 
                     bubbleCounter_ ++;
-                    // consume the existing gas which is in the pore-body
-                    dissolveBubble_(poreIdxS0, -availableDissolvedGasMass); // consume from pore inventory
                 }
             }
         }
@@ -378,7 +345,7 @@ private:
             // TODO: maybe bubble exit can be done more visually elegant than currently??
             if (isOutletThroat_[throatIdx]) 
             {
-                std::cout << "[" << throatIdx << "] " << "Bubble exited domain.\n";
+                std::cout << "[Throat " << throatIdx << "] " << "Bubble exited domain.\n";
                 cloud_->deactivateParticle(particle);
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
@@ -397,7 +364,7 @@ private:
             if (!next)
             {
                 // dissolving bubble in current throat
-                std::cout << "[" << throatIdx << "] " << "Found no next throat - dissolved bubble.\n";
+                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble.\n";
                 const Scalar mass = sphericalVolume_(pd.radius) * rhoG_;
                 dissolveBubble_(poreDofIdx, mass);
                 cloud_->deactivateParticle(particle);
@@ -432,30 +399,40 @@ private:
             return std::nullopt;
         }
 
-        // 1) dissolve if ANY neighbor (including from) is invaded
+        // 1) dissolve if there is already a non-wetting phase saturation in pore body
+        Scalar Sn, Vp;
+        std::tie(Sn, Vp) = getPoreGasInfo_(poreDofIdx);
+        if (Sn > 0.0) {
+            std::cout << "[Throat " << fromThroatIdx << "] " << " dissolving bubble in pore"<< poreDofIdx << 
+                    " as pore has a nonw-saturation " << Sn << ".\n";
+            return std::nullopt;
+        }
+
+        // 2) dissolve if ANY neighbor (including from) is invaded
         for (int throatIdx : ranked)
         {
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
-                std::cout << "[" << fromThroatIdx << "] " << " dissolving bubble, pore"<< poreDofIdx << " invaded.\n";
+                std::cout << "[Throat " << fromThroatIdx << "] " << " dissolving bubble in pore"<< poreDofIdx << 
+                            " as throat " << tidx << " is invaded.\n";
                 return std::nullopt;
             }
         }
 
-        // 2) none invaded -> choose highest-ranked neighbor != from
+        // 3) none invaded and no saturation -> choose highest-ranked neighbor != from
         for (std::size_t i = 0; i < ranked.size(); ++i)
         {
             const auto tidx = static_cast<std::size_t>(ranked[i]);
             if (tidx == fromThroatIdx) continue;
             if (throatRadius_(tidx) <= bubbleRadius) continue;
             if (align[i] <= 1e-10) continue;  // enforcing buoyancy direction
-            std::cout << "[" << fromThroatIdx << "] " << " bubble moved to throat"<< tidx << ".\n";
+            std::cout << "[Throat " << fromThroatIdx << "] " << " bubble moved to throat"<< tidx << ".\n";
             return tidx;
         }
 
         // only neighbor was fromThroatIdx
-        std::cout << "[" << fromThroatIdx << "] " << " bubble met dead end, dissolving in pore "<< poreDofIdx << ".\n";
+        std::cout << "[Throat " << fromThroatIdx << "] " << " bubble met dead end, dissolving in pore "<< poreDofIdx << ".\n";
         return std::nullopt;
     }
 
@@ -479,6 +456,7 @@ private:
         return false;
     }
 
+    // TODO: review this logic...
     void mergeCloseBubbles_()
     {
         // throatIdx -> list of particle ids
