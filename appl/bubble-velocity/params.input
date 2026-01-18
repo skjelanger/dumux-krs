@@ -13,7 +13,7 @@ BubbleRadius = 65e-6
 VelocityWalls = true
 ForceTolerance = 0.001
 MaxBalancingIterations = 10
-Epsilon = 2e-7
+Epsilon = 1e-7
 
 [FreeFlow]
 EnableUnsymmetrizedVelocityGradient = false # False is symmetrized 

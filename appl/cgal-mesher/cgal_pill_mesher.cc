@@ -187,12 +187,12 @@ int main(int argc, char** argv)
   }
 
   // get wall sizing field
-  const double h_wall = 0.5*h;
+  const double h_wall = 0.2*h;
   const double band   = 2*h_wall;
   Wall_sizing_field sf(width, width, h, h_wall, band);
 
   // ---- Remesh the surface which is NOT on the box. ----
-  auto on_plane = [&](double v, double a) { return std::abs(v - a) < eps; };
+/*   auto on_plane = [&](double v, double a) { return std::abs(v - a) < eps; };
 
   auto is_box_face = [&](Mesh::Face_index f) {
     bool on_x0=true, on_xW=true, on_y0=true, on_yW=true, on_z0=true, on_zH=true;
@@ -219,7 +219,7 @@ int main(int argc, char** argv)
     faces_to_remesh, h_wall, fluid,
     CGAL::parameters::number_of_iterations(2)
                     .protect_constraints(false)
-  );
+  ); */
 
   clean(fluid);
 
@@ -236,18 +236,17 @@ int main(int argc, char** argv)
   Criteria criteria(
     CGAL::parameters::facet_angle = 30,
     CGAL::parameters::facet_size = sf,
-    CGAL::parameters::facet_distance = eps*10,
+    CGAL::parameters::facet_distance = 1e-3,
     CGAL::parameters::cell_radius_edge_ratio = 2.0,
     CGAL::parameters::cell_size = sf
   );
   
   std::cout << "Making mesh ...\n";
-  C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(domain, criteria);
+  C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(
+    domain, criteria,
+    CGAL::parameters::features()
+  );  
   auto& tr = c3t3.triangulation();
-
-  std::cout << "Optimizing mesh (perturb/exude)...\n";
-  CGAL::perturb_mesh_3(c3t3, domain);
-  CGAL::exude_mesh_3(c3t3);
 
   // ---- scale mesh before export so that the domain length is 100µm with a thin fluid layer of 10nm ----
   std::cout << "Scaling mesh ...\n";
