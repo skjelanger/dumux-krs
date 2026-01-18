@@ -2,9 +2,14 @@
 DtInitial = 1e-6 # [s]
 TEnd = 1.0 # [s]
 
+# Geometry
+# Pore inscribed radii ~100-150µm
+# Throat inscribed radii ~70-90µm
+# Throat length ~70-300µm
+
 [Grid]
-UpperRight = 8.5e-4 8.5e-4 8.5e-4
-NumPores = 4 4 4
+UpperRight = 6.5e-4 6.5e-4 6.5e-4
+NumPores = 3 3 3
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -38,8 +43,7 @@ LiquidDensity = 983.19 # kg/m³
 GasDensity = 1.156 # kg/m³
 BubbleSource = true
 RandomSource = false
-EquilibriumConcentration = 0.855 # mol/m^3 at 0.1MPa.
-MinDtParticles = 1e-5 
+MinDtParticles = 1e-7
 
 [Vtk]
 AddVelocity = 1
@@ -56,7 +60,6 @@ Verbosity = true
 [SpatialParams]
 HighSwRegularizationMethod = Spline
 ContactAngle = 0.8727 # rad
-SurfaceTension = 0.0662
 Temperature = 333.15
 
 [Particles]

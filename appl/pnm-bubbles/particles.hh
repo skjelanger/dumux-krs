@@ -72,8 +72,6 @@ class ParticleAlgorithm
         muG_  = getParam<Scalar>("Problem.GasViscosity", 2.253e-5);    // gas [Pa s]
         rhoL_ = getParam<Scalar>("Problem.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
         rhoG_ = getParam<Scalar>("Problem.GasDensity", 1.156);       // gas [kg/m^3]
-        equilibriumConcentration_ = getParam<Scalar>("Problem.EquilirbiumConcentration", 0.855); // gas [mol/m^3]
-        surfaceTension_ = getParam<Scalar>("SpatialParams.SurfaceTension", 0.0725);
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
@@ -110,13 +108,15 @@ class ParticleAlgorithm
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
     const std::vector<ParticleData>& data() const { return data_; }
 
+    // function for calculating the inlet source density by calculating the volume of all the inlet pores.
     void updateInletSourceDistribution()
     {
         if (!getPoreGasInfo_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPoreGasInfo_ callback not set");
 
-        inletPores_.clear();
-        inletPoreVolumes_.clear();
+        const Scalar mDotTot = oxygenFlux_ * clSurfaceArea_;
+        int nInletPores = 0;
+        Scalar Vsum = 0.0;
         std::unordered_set<std::size_t> seen;
 
         for (auto throatIdx : inletThroats_)
@@ -126,17 +126,13 @@ class ParticleAlgorithm
 
             Scalar sn=0.0, Vp=0.0;
             std::tie(sn, Vp) = getPoreGasInfo_(poreDofIdx);
-            inletPores_.push_back(poreDofIdx);
-            inletPoreVolumes_.push_back(Vp);
+            Vsum += Vp;
+            ++nInletPores;
         }
-
-        const Scalar mDotTot = oxygenFlux_ * clSurfaceArea_;
-        Scalar Vsum = 0.0;
-        for (auto Vp : inletPoreVolumes_) Vsum += Vp;
 
         sourceDensity_ = (Vsum > 0.0) ? (mDotTot / Vsum) : 0.0;
 
-        std::cout << "Bubble inlet pores: " << inletPores_.size()
+        std::cout << "Bubble inlet pores: " << nInletPores
                 << ", Vsum=" << Vsum << " [m^3]"
                 << ", total source=" << mDotTot << " [kg/s]"
                 << ", sourceDensity=" << sourceDensity_ << " [kg/m^3s]\n";
@@ -254,7 +250,7 @@ private:
                 }
 
                 // Now we can atually add a new bubble
-                // check if the new bubbleis too big to move away from the current pore body.
+                // check if the new bubble is too big to move away from the current pore body.
                 if (bubbleRadius >= throatRadius_(throatIdx) ) // TODO: Add proper throat selection later.
                 {
                     std::cout << "[Throat " << throatIdx << "] " << "Too big source, dissolving directly.\n";
@@ -321,9 +317,10 @@ private:
 
             // --- speed on this throat ---
             const Scalar vHR = velocityHadamardRybczynski_(pd.radius);
-            const Scalar A_p = M_PI * pd.radius * pd.radius;
-            const Scalar A_t = std::max<Scalar>(throatArea_(throatIdx), 1e-30);
-            Scalar constriction = 1.0 - std::pow(A_p / A_t, beta_);
+            const Scalar A_b = M_PI * pd.radius * pd.radius;
+            const Scalar r_t = throatRadius_(throatIdx);
+            const Scalar A_t = r_t * r_t; // rectangular throat
+            Scalar constriction = 1.0 - std::pow(A_b / A_t, beta_);
             const Scalar speed = std::max<Scalar>(std::abs(alpha_ * constriction * vHR * gAlong), 1e-30);
 
             // how much s advances per time
@@ -632,8 +629,6 @@ private:
 
         isOutletThroat_.assign(gv.size(0), false);
         inletThroats_.clear();
-
-        int inlets = 0;
         int outlets = 0;
 
         for (const auto& element : elements(gv))
@@ -660,13 +655,11 @@ private:
                 if (static_cast<std::size_t>(ranked.front()) == throatIdx)
                 {
                     inletThroats_.push_back(throatIdx);
-                    ++inlets;
                 }
             }
         }
 
-        std::cout << "[Particles] Inlet throats: " << inletThroats_.size()
-                << ", outlets: " << outlets << "\n";
+        std::cout << "[Particles] Inlet throats: " << inletThroats_.size() << ", outlets: " << outlets << "\n";
     }
 
     std::size_t findPoreBodyAtS0_(std::size_t throatIdx) const
@@ -741,22 +734,6 @@ private:
         particle.setPosition(x);
     }
 
-    Scalar throatArea_(std::size_t throatIdx) const
-    {
-        const auto& element = gridGeometry1D_->element(throatIdx);
-
-        // If your spatial params implement throatCrossSectionalArea, prefer it:
-        // BUT it needs elemVolVars. If you don't have vol vars here, use the
-        // radius interface only if your implementation ignores elemVolVars.
-
-        // Minimal hack (works if your SpatialParams implementation does NOT actually
-        // use elemVolVars for throat geometry):
-        struct DummyElemVolVars {} dummy;
-
-        const Scalar r = spatialParams_->throatInscribedRadius(element, dummy);
-        return M_PI * r * r;
-    }
-
     Scalar throatRadius_(std::size_t throatIdx) const
     {
         const auto& element = gridGeometry1D_->element(throatIdx);
@@ -778,7 +755,7 @@ private:
     Scalar sphericalVolume_(Scalar r) const { return (4.0/3.0) * M_PI * r*r*r; }
 
 private:
-    Scalar muL_, muG_, rhoL_, rhoG_, equilibriumConcentration_, surfaceTension_;
+    Scalar muL_, muG_, rhoL_, rhoG_;
     std::shared_ptr<const GG1D> gridGeometry1D_;
     std::vector<GlobalPosition> throatDirUp_;   // throat direction
     std::vector<GlobalPosition> throatX0_;      // point for s=0 ("down" end)
@@ -800,10 +777,7 @@ private:
     const AlignRanking* rankedAlignOfPore_ = nullptr;
     mutable std::mt19937 rndGen_;
     bool bubbleSource_, randomSource_;
-    Scalar oxygenFlux_, clSurfaceArea_;
-    std::vector<std::size_t> inletPores_;     // unique pore dof indices at bottom
-    std::vector<Scalar> inletPoreVolumes_;    // corresponding Vp
-    Scalar sourceDensity_;                   // q [kg/(m^3 s)]
+    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_;                   // q [kg/(m^3 s)]
     int bubbleCounter_;
 };
 
