@@ -3,14 +3,24 @@ DtInitial = 1e-6 # [s]
 TEnd = 1.0 # [s]
 minDt = 1e-2
 
-# Geometry
+# Geometry 3x3
 # Pore inscribed radii ~100-150µm
 # Throat inscribed radii ~70-90µm
 # Throat length ~70-300µm
+# UpperRight = 6.5e-4 6.5e-4 6.5e-4
+# NumPores = 3 3 3
+
+# Geometry 5x5
+# Pore inscribed radii ~96-140µm
+# Throat inscribed radii ~65-95µm
+# Throat length ~120-266µm
+# UpperRight = 1.1e-3 1.1e-3 1.1e-3
+# NumPores = 5 5 5
+
 
 [Grid]
-UpperRight = 6.5e-4 6.5e-4 6.5e-4
-NumPores = 3 3 3
+UpperRight = 1.1e-3 1.1e-3 1.1e-3
+NumPores = 5 5 5
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
