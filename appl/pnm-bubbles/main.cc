@@ -277,7 +277,8 @@ int main(int argc, char** argv)
             vtkWriter.write(timeLoop->time());
 
         // set new dt as suggested by newton solver
-        timeLoop->setTimeStepSize(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()));
+        const Scalar minDt = getParam<Scalar>("TimeLoop.minDt", 1e-3);
+        timeLoop->setTimeStepSize(std::min(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()), minDt));
 
         const auto tEndParticles = timeLoop->time();
         const Scalar minParticleDt = getParam<Scalar>("Problem.MinDtParticles", 2e-5);

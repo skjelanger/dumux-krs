@@ -46,6 +46,7 @@ class ParticleAlgorithm
     {
         std::size_t elementIdx; // in which element this particle is
         double s;              // 0..1 along throat, in buoyancy direction
+        double sPrev;           // position at start of a run-step
         double remainingTime; // at which time the particle lives
         double radius; // radius of the bubble
     };
@@ -84,6 +85,12 @@ class ParticleAlgorithm
     void run(const double dt)
     {
         data_.resize(cloud_->size(false));
+
+        // save intial position
+        cloud_->forEachActiveParticle([&](auto& p){
+            auto& pd = data_[p.id()];
+            pd.sPrev = pd.s;
+        });
 
         // activate new particles at the inlet
         if (doActivateParticlesAtInlet_)
@@ -372,6 +379,7 @@ private:
             // TODO: WE NEED TO MOVE THE REMAINING AMOUNT WHEN WE GET HERE??
             pd.elementIdx = *next;
             pd.s = 0.0;
+            pd.sPrev = pd.s;
             updateGlobalBubblePosition_(particle, pd);
 
             // loop continues with leftover remainingTime
@@ -443,12 +451,13 @@ private:
             return tidx;
         }
 
-        // only neighbor was fromThroatIdx
-        std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats connected to pore " << poreDofIdx <<
-                    "\nTotal throats: " <<  totalThroats << " from throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall 
-                    << " not aligned: " <<  notAligned << ".\n";
+        // No eligible throats found, to see if there is an error.
+        std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats connected to pore " << poreDofIdx << ".\n";
         if (totalThroats != (throatTooSmall + fromThroat + notAligned))
-            std::cout << "ERROR: No eligible throat found. Total throats: " << totalThroats << ", throats accounted for: "<< (throatTooSmall + fromThroat + notAligned) << ".\n";
+            std::cout << "ERROR: No eligible throat found. Total throats: " << totalThroats << 
+                        ", throats accounted for: "<< (throatTooSmall + fromThroat + notAligned) << ".\n" <<
+                        "\n" << "From throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall <<
+                        " not aligned: " <<  notAligned << ".\n";
         return std::nullopt;
     }
 
@@ -513,10 +522,12 @@ private:
                 // same throat by construction, but keep it safe
                 if (pdA.elementIdx != throatIdx || pdB.elementIdx != throatIdx) { ++i; continue; }
 
-                const Scalar dx = std::abs(pdA.s - pdB.s) * L;
-                const Scalar contact = pdA.radius + pdB.radius;
 
-                if (dx > contact) { ++i; continue; }
+                // crossing / overtaking detection
+                const bool crossed = (pdA.sPrev <= pdB.sPrev) && (pdA.s >= pdB.s);
+                const Scalar distance = std::abs(pdA.s - pdB.s) * L;
+                const bool contact = distance <= (pdA.radius + pdB.radius);
+                if (!crossed && !contact) { ++i; continue; }
 
                 // Choose survivor (keep the bigger bubble to minimize jitter)
                 std::size_t keepId = idA;
@@ -557,7 +568,7 @@ private:
 
                 killPd.remainingTime = 0.0;
 
-                std::cout << "Merged bubbles in throat " << throatIdx <<".\n";
+                std::cout << "Merged bubbles in throat " << throatIdx << ", contact: " << contact << ", crossed: " << crossed << ".\n";
 
                 // Remove killed id from list and step back one position to catch chain merges
                 ids.erase(ids.begin() + (keepId == idA ? (i+1) : i));

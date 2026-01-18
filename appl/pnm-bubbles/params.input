@@ -1,6 +1,7 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
 TEnd = 1.0 # [s]
+minDt = 1e-2
 
 # Geometry
 # Pore inscribed radii ~100-150µm
