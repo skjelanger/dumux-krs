@@ -25,7 +25,7 @@ DeletionRandomNumberSeed = 33
 ParameterRandomNumberSeed = 22
 
 [Problem]
-Name = test_pnm_bubbles
+Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
 RPM = 500
@@ -43,7 +43,7 @@ LiquidDensity = 983.19 # kg/m³
 GasDensity = 1.156 # kg/m³
 BubbleSource = true
 RandomSource = false
-MinDtParticles = 1e-7
+MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 
 [Vtk]
 AddVelocity = 1

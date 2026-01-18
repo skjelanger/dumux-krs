@@ -361,7 +361,7 @@ private:
             if (!next)
             {
                 // dissolving bubble in current throat
-                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble.\n";
+                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << poreDofIdx <<".\n";
                 const Scalar mass = sphericalVolume_(pd.radius) * rhoG_;
                 dissolveBubble_(poreDofIdx, mass);
                 cloud_->deactivateParticle(particle);
@@ -400,8 +400,8 @@ private:
         Scalar Sn, Vp;
         std::tie(Sn, Vp) = getPoreGasInfo_(poreDofIdx);
         if (Sn > 0.0) {
-            std::cout << "[Throat " << fromThroatIdx << "] " << " dissolving bubble in pore"<< poreDofIdx << 
-                    " as pore has a nonw-saturation " << Sn << ".\n";
+            std::cout << "[Throat " << fromThroatIdx << "] " << " dissolving bubble in pore "<< poreDofIdx << 
+                    " as pore has a nonwetting-saturation " << Sn << ".\n";
             return std::nullopt;
         }
 
@@ -411,25 +411,44 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
-                std::cout << "[Throat " << fromThroatIdx << "] " << " dissolving bubble in pore"<< poreDofIdx << 
-                            " as throat " << tidx << " is invaded.\n";
+                std::cout << "[Throat " << fromThroatIdx << "] " << " dissolving bubble in pore "<< poreDofIdx << 
+                            " as neighboring throat " << tidx << " is invaded.\n";
                 return std::nullopt;
             }
         }
 
         // 3) none invaded and no saturation -> choose highest-ranked neighbor != from
+        // TODO: add liquid flow.
+        int totalThroats = 0;
+        int throatTooSmall = 0;
+        int fromThroat = 0;
+        int notAligned = 0;
         for (std::size_t i = 0; i < ranked.size(); ++i)
         {
+            ++ totalThroats;
             const auto tidx = static_cast<std::size_t>(ranked[i]);
-            if (tidx == fromThroatIdx) continue;
-            if (throatRadius_(tidx) <= bubbleRadius) continue;
-            if (align[i] <= 1e-10) continue;  // enforcing buoyancy direction
-            std::cout << "[Throat " << fromThroatIdx << "] " << " bubble moved to throat"<< tidx << ".\n";
+            if (tidx == fromThroatIdx){
+                ++ fromThroat;
+                continue;
+            }
+            if (throatRadius_(tidx) <= bubbleRadius){
+                ++ throatTooSmall;
+                continue;
+            }
+            if (align[i] <= 1e-10) {
+                ++ notAligned;
+                continue;
+            }
+            std::cout << "[Throat " << fromThroatIdx << "] " << " bubble moved to throat "<< tidx << ".\n";
             return tidx;
         }
 
         // only neighbor was fromThroatIdx
-        std::cout << "[Throat " << fromThroatIdx << "] " << " bubble met dead end, dissolving in pore "<< poreDofIdx << ".\n";
+        std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats connected to pore " << poreDofIdx <<
+                    "\nTotal throats: " <<  totalThroats << " from throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall 
+                    << " not aligned: " <<  notAligned << ".\n";
+        if (totalThroats != (throatTooSmall + fromThroat + notAligned))
+            std::cout << "ERROR: No eligible throat found. Total throats: " << totalThroats << ", throats accounted for: "<< (throatTooSmall + fromThroat + notAligned) << ".\n";
         return std::nullopt;
     }
 
@@ -662,66 +681,48 @@ private:
         std::cout << "[Particles] Inlet throats: " << inletThroats_.size() << ", outlets: " << outlets << "\n";
     }
 
-    std::size_t findPoreBodyAtS0_(std::size_t throatIdx) const
+    std::pair<std::size_t, std::size_t> connectedPoresS0S1_(std::size_t throatIdx) const
     {
         const auto& elem = gridGeometry1D_->element(throatIdx);
-        const auto geom = elem.geometry();
-
-        // buoyancy direction at mid
-        auto gmid = gravity_((geom.corner(0) + geom.corner(1)) * 0.5);
-        GlobalPosition buoy = gmid; buoy *= -1.0;
 
         auto fvGeometry = localView(*gridGeometry1D_);
         fvGeometry.bind(elem);
 
-        // find the SCV (pore) whose center is highest along buoyancy
+        // In a 1D pore-network throat element you should have exactly 2 SCVs
+        const auto& dirUp = throatDirUp_[throatIdx];
+        const auto& x0    = throatX0_[throatIdx];
+
         bool first = true;
-        Scalar bestProj = 0.0;
-        std::size_t bestPore = 0;
+        std::size_t poreMin = 0, poreMax = 0;
+        Scalar tMin = 0.0, tMax = 0.0;
 
         for (const auto& scv : scvs(fvGeometry))
         {
-            const Scalar proj = scv.center() * buoy;
-            if (first || proj < bestProj)
+            const Scalar t = (scv.center() - x0) * dirUp; // coordinate along the throat direction
+            if (first)
             {
                 first = false;
-                bestProj = proj;
-                bestPore = scv.dofIndex();
+                tMin = tMax = t;
+                poreMin = poreMax = scv.dofIndex();
+            }
+            else
+            {
+                if (t < tMin) { tMin = t; poreMin = scv.dofIndex(); }
+                if (t > tMax) { tMax = t; poreMax = scv.dofIndex(); }
             }
         }
 
-        return bestPore;
+        return {poreMin, poreMax}; // {S0, S1}
+    }
+
+    std::size_t findPoreBodyAtS0_(std::size_t throatIdx) const
+    {
+        return connectedPoresS0S1_(throatIdx).first;
     }
 
     std::size_t findPoreBodyAtS1_(std::size_t throatIdx) const
     {
-        const auto& elem = gridGeometry1D_->element(throatIdx);
-        const auto geom = elem.geometry();
-
-        // buoyancy direction at mid
-        auto gmid = gravity_((geom.corner(0) + geom.corner(1)) * 0.5);
-        GlobalPosition buoy = gmid; buoy *= -1.0;
-
-        auto fvGeometry = localView(*gridGeometry1D_);
-        fvGeometry.bind(elem);
-
-        // find the SCV (pore) whose center is highest along buoyancy
-        bool first = true;
-        Scalar bestProj = 0.0;
-        std::size_t bestPore = 0;
-
-        for (const auto& scv : scvs(fvGeometry))
-        {
-            const Scalar proj = scv.center() * buoy;
-            if (first || proj > bestProj)
-            {
-                first = false;
-                bestProj = proj;
-                bestPore = scv.dofIndex();
-            }
-        }
-
-        return bestPore;
+        return connectedPoresS0S1_(throatIdx).second;
     }
 
     void updateGlobalBubblePosition_(Particle& particle, const ParticleData& pd) const

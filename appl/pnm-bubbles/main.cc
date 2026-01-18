@@ -279,30 +279,41 @@ int main(int argc, char** argv)
         // set new dt as suggested by newton solver
         timeLoop->setTimeStepSize(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()));
 
-        // Move particles with substepping over the PDE step
         const auto tEndParticles = timeLoop->time();
-
-        const auto dtParticles = (tEndParticles-tStartParticles);
         const Scalar minParticleDt = getParam<Scalar>("Problem.MinDtParticles", 2e-5);
-        int nSub = std::max(1, static_cast<int>(std::ceil(dtParticles / minParticleDt)));
-        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, nSub, tEndParticles);
 
-        timeLoopParticles->start();
-        while (!timeLoopParticles->finished())
+        if (minParticleDt <= 0.0)
         {
-            particleAlgorithm.run(timeLoopParticles->timeStepSize());
-            std::cout << "Number of particles: " << particleAlgorithm.cloud()->size() << std::endl;
-            timeLoopParticles->advanceTimeStep();
-
-            particleWriter.write(timeLoopParticles->time());
-            //timeLoopParticles->reportTimeStep();
+            const Scalar dtParticles = timeLoop->time() - tStartParticles;
+            particleAlgorithm.run(dtParticles);
+            particleWriter.write(timeLoop->time());
         }
-        timeLoopParticles->finalize();
+        else 
+        {
+            // Move particles with substepping over the PDE step
+            const auto dtParticles = (tEndParticles-tStartParticles);
 
-        // report statistics of this time step
-        std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)
-              << ", total="  << particleAlgorithm.cloud()->size(false) << "\n";
-        timeLoop->reportTimeStep();
+            int nSub = std::max(1, static_cast<int>(std::ceil(dtParticles / minParticleDt)));
+            auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, nSub, tEndParticles);
+
+            timeLoopParticles->start();
+            while (!timeLoopParticles->finished())
+            {
+                particleAlgorithm.run(timeLoopParticles->timeStepSize());
+                std::cout << "Number of particles: " << particleAlgorithm.cloud()->size() << std::endl;
+                timeLoopParticles->advanceTimeStep();
+
+                particleWriter.write(timeLoopParticles->time());
+                //timeLoopParticles->reportTimeStep();
+            }
+            timeLoopParticles->finalize();
+
+            // report statistics of this time step
+            std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)
+                << ", total="  << particleAlgorithm.cloud()->size(false) << "\n";
+            timeLoop->reportTimeStep();
+        }
+
 
     } while (!timeLoop->finished());
 
