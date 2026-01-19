@@ -149,56 +149,50 @@ def water_velocity_from_data(C, dp, vw):
 # ----------------------------
 # Model + fitting
 # ----------------------------
-def model_velocity(R_um, U, G, c, d=1.0):
+def model_velocity(R_um, U, G, k):
     HR = HR_velocity(R_um, G=G)
-    phi = phi_from_R(R_um)
-    flow = np.sign(U) * (np.abs(U) ** d)
-    return A0 * (phi**B0) * HR + c * flow
+    phi = phi_from_R(R_um) # phi = 1-(Ab/At), phi-> 1 as R->0, and phi->0 as R->infty
+    return  A0 * (phi**B0) * HR + k * U
 
 
-def fit_c_only(data_dir: Path, mesh_q: str, G: int, P: int):
+def fit_k_only(data_dir: Path, mesh_q: str, G: int, P: int):
     data, csv_path = load_dataset(data_dir, mesh_q, G, P)
     if data is None:
         raise RuntimeError(f"No data found for fit dataset: {mesh_q}, {G}G, {P}Pa. CSV: {csv_path}")
 
-    R, V, C, dp, vw = data
+    R, Vb, C, dp, vw = data
     U = water_velocity_from_data(C, dp, vw)
 
     HR = HR_velocity(R, G=G)
     phi = phi_from_R(R)
 
-    m = np.isfinite(R) & np.isfinite(V) & np.isfinite(U) & np.isfinite(HR) & np.isfinite(phi)
+    m = np.isfinite(R) & np.isfinite(Vb) & np.isfinite(U) & np.isfinite(HR) & np.isfinite(phi)
     m &= (HR > 0) & (phi > 0)
 
-    R = R[m]; V = V[m]; U = U[m]
+    R = R[m]; Vb = Vb[m]; U = U[m]
 
     from scipy.optimize import least_squares
 
     def residuals(p):
-        (c,) = p
-        return model_velocity(R, U, G, c) - V
+        (k,) = p
+        return model_velocity(R, U, G, k) - Vb
 
-    p0 = np.array([1.0], dtype=float)  # start near 1
-    res = least_squares(residuals, p0, method="trf")
+    res = least_squares(residuals, np.array([0.0]), method="trf")  # start k=0
+    k = float(res.x[0])
 
-    c = float(res.x[0])
     rss = float(np.sum(res.fun**2))
-    rmse = float(np.sqrt(rss / max(1, len(V))))
+    rmse = float(np.sqrt(rss / max(1, len(Vb))))
 
-    print("===== Fit results (frozen a,b; fit c only) =====")
-    print(f"Fit dataset: mesh={mesh_q}, G={G}G, P={P}Pa")
-    print(f"CSV: {csv_path}")
-    print(f"a = {A0:.6f} (fixed)")
-    print(f"b = {B0:.6f} (fixed)")
-    print(f"c = {c:.6f}")
+    print("===== Fit results (k only; Vb->U enforced) =====")
+    print(f"k = {k:.6f}")
     print(f"RSS  = {rss:.6e}")
     print(f"RMSE = {rmse:.6e}")
-    return c
+    return k
 
 # ----------------------------
 # Perform the fit once
 # ----------------------------
-c_fit = fit_c_only(DATA_DIR, mesh_fit, G_fit, P_fit)
+k_fit = fit_k_only(DATA_DIR, mesh_fit, G_fit, P_fit)
 a_fit, b_fit = A0, B0
 
 # ============================================================
@@ -253,7 +247,7 @@ for mesh_q in MESH_LIST:
             # model overlay (velocity only)
             if is_velocity:
                 U = water_velocity_from_data(C, dp, vw)  # uses dataset's P via dp
-                v_pred = model_velocity(r, U, G, c_fit)
+                v_pred = model_velocity(r, U, G, k_fit)
                 ax.plot(
                     r, v_pred,
                     lw=1.6,
