@@ -33,7 +33,7 @@ def convert_mesh_medit_to_msh2_meshio(
     out_msh: Path,
     *,
     keep: tuple[str, ...] = ("tetra",),
-    dedup: bool = True,
+    dedup: bool = False,
 ):
     import numpy as np
     import meshio
@@ -171,8 +171,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         convert_mesh_medit_to_msh2_meshio(
             bubble_mesh,
             msh_path,
-            keep=("tetra","triangle"),
-            dedup=True,        # removes duplicate tets (by identical node connectivity)
+            keep=("tetra","triangle"), 
+            dedup=True, # removes duplicate tets (by identical node connectivity)
         )
 
         # 4) Gmsh sanity check

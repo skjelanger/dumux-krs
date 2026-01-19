@@ -82,7 +82,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Problem.BubbleRadius", f"{R}e-6",
         "-Problem.gForce", str(G),
         "-Problem.DrivingPressure", str(P),
-        "-Problem.Epsilon", "1e-6",
+        "-Problem.Epsilon", "1e-7",
     ]
 
     cmd = []
