@@ -19,8 +19,8 @@ minDt = 1e-2
 
 
 [Grid]
-UpperRight = 1.1e-3 1.1e-3 1.1e-3
-NumPores = 5 5 5
+UpperRight = 6.5e-4 6.5e-4 6.5e-4
+NumPores = 3 3 3
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -40,7 +40,7 @@ Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
 RPM = 500
-GForce = 100
+GForce = 1
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5

@@ -37,7 +37,7 @@ bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
 G_list = [1, 100, 200]       # gravities to include
 P_list = [-100, 100]         # pressures to include (negative = n###Pa)
 #MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
-MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
+MESH_LIST = ["normal_quart", "normal_quart2", "pillnormal_quart"]
 
 # ----------------------------------------
 
@@ -48,7 +48,7 @@ mesh_styles = {
     "fine_quart":   dict(color="C2", linestyle="-."),
     "coarse":       dict(color="C3", linestyle="-."),
     "normal": dict(color="C4", linestyle="-."),
-    "normal_quart2": dict(color="C5", linestyle="-."),
+    "normal_quart2": dict(color="C1", linestyle="-."),
     "pilcoarse_quart": dict(color="C6", linestyle="-."),
     "pillnormal_quart": dict(color="C7", linestyle="-."),
     "pillfine_quart":   dict(color="C8", linestyle="-."),
