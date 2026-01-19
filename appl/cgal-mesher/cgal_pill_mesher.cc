@@ -77,7 +77,7 @@ int main(int argc, char** argv)
   const double height = 2.0;
 
   // Inner box is [0,width] and outer is [0,width+eps]
-  const double eps   = 1e-3;
+  const double eps   = 1e-2;
   const double width = 0.5;
   const double width_outer = width + eps;
 
@@ -110,7 +110,7 @@ int main(int argc, char** argv)
   if(!CGAL::is_triangle_mesh(bubble)) PMP::triangulate_faces(bubble);
   clean(bubble);
 
-  // Optional: abort on self-intersections
+  // abort on self-intersections
   {
     std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
     PMP::self_intersections(bubble, std::back_inserter(inters));
@@ -126,8 +126,6 @@ int main(int argc, char** argv)
   // ---------- Step 2: intersection(inner_box, bubble) ----------
   Mesh solid; // = inner_box ∪ bubble
   {
-    // If your CGAL is old and doesn't have params::all_default(), use the 3/4-arg overloads.
-    // We don't need constrained edges here.
     bool ok_intersection = PMP::corefine_and_compute_intersection(inner_box, bubble, solid);
     if(!ok_intersection || CGAL::is_empty(solid)) {
       std::cerr << "ERROR: corefine_and_compute_intersection(inner_box, bubble) failed\n";
@@ -171,11 +169,11 @@ int main(int argc, char** argv)
     }
   }
 
-  // remesh fluid surface
+/*   // remesh fluid surfacemight need to protect constraints better...
   PMP::isotropic_remeshing(faces(fluid), 2*h, fluid,
                           params::number_of_iterations(1)
-                                .protect_constraints(false));
-  clean(fluid);
+                                .protect_constraints(true));
+  clean(fluid); */
 
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
@@ -190,7 +188,7 @@ int main(int argc, char** argv)
   Criteria criteria(
     CGAL::parameters::facet_angle = 25,
     CGAL::parameters::facet_size = h,
-    CGAL::parameters::facet_distance = eps,
+    CGAL::parameters::facet_distance = 1e-3,
     CGAL::parameters::cell_radius_edge_ratio = 8.0,
     CGAL::parameters::cell_size = h
   );
