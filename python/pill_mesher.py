@@ -4,7 +4,75 @@ from pathlib import Path
 import shutil
 import time
 import numpy as np
+import pyvista as pv
 import meshio
+
+import numpy as np
+import meshio
+import pyvista as pv
+
+from vtkmodules.vtkCommonCore import vtkObject
+vtkObject.GlobalWarningDisplayOff()
+
+import csv
+from datetime import datetime
+
+def append_summary_csv(csv_path: Path, row: dict):
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not csv_path.exists()
+
+    with csv_path.open("a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(row.keys()))
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
+
+def z_length_off(off_path: str):
+    mesh = pv.read(str(off_path))
+    surf = mesh.extract_surface().triangulate().clean()
+    xmin, xmax, ymin, ymax, zmin, zmax = surf.bounds
+    return abs(zmax-zmin)
+
+def mean_curvature_off_area_weighted(off_path: str):
+    mesh = pv.read(str(off_path))
+
+    # Make sure we have PolyData
+    surf = mesh.extract_surface().triangulate().clean()
+
+    k1 = surf.curvature(curv_type="maximum")
+    k2 = surf.curvature(curv_type="minimum")
+    H = 0.5*(k1 + k2)   # if convention is (k1+k2)/2
+
+    maxK = float(np.max(np.abs(H))) * 1e4
+    radK = 1/(maxK)
+
+    return maxK, radK
+
+def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
+    m = meshio.read(str(msh_path))
+    pts = m.points
+
+    tets = m.cells_dict.get("tetra")
+    if tets is None or len(tets) == 0:
+        raise ValueError(f"No tetra cells found in {msh_path}")
+
+    # Build PyVista UnstructuredGrid from tetrahedra
+    # VTK cell array format: [4, n0, n1, n2, n3, 4, ...]
+    n_cells = len(tets)
+    cells = np.hstack([np.full((n_cells, 1), 4, dtype=np.int64), tets.astype(np.int64)]).ravel()
+
+    celltypes = np.full(n_cells, pv.CellType.TETRA, dtype=np.uint8)
+    grid = pv.UnstructuredGrid(cells, celltypes, pts)
+
+    # Slice the VOLUME by plane z=z0 to get cross-section polygons (triangles)
+    slc = grid.slice(normal=(0, 0, 1), origin=(0, 0, float(z0))).triangulate()
+    total_area = float(slc.area)
+    xmin, xmax, ymin, ymax, _, _ = slc.bounds
+
+    # calculate the bubble area
+    bubble_area = (xmax-xmin) * (ymax-ymin) - total_area
+    return total_area, bubble_area
+
 
 def fmt_s(seconds: float) -> str:
     return f"{seconds:.2f}s"
@@ -56,15 +124,12 @@ def convert_mesh_medit_to_msh2_meshio(
                 f"({before} → {after})")
         new_cells.append((cell_type, data2))
 
-
     out = meshio.Mesh(
         points=mesh.points,
         cells=new_cells,
         point_data=mesh.point_data if mesh.point_data else None,
-        # keep field_data; cell_data handling omitted for simplicity/robustness
         field_data=mesh.field_data if mesh.field_data else None,
     )
-
     meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
 
 
@@ -102,6 +167,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
     bubble_off = workdir / "bubble.off"
     bubble_mesh = workdir / "bubble.mesh"
+    summary_csv = mesh_dir / f"mesh_summary_{mesh_quality}.csv"
 
     out_paths: list[Path] = []
 
@@ -148,6 +214,14 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
             if line.strip().startswith("iter") or "Converged" in line:
                 print("   ", line)
 
+        # find curvature from .off
+        maxK, radK = mean_curvature_off_area_weighted(bubble_off)
+        print("Maximum curvature: ", maxK)
+        print("Curvature radius: ", radK)
+
+        bubble_length = z_length_off(bubble_off)
+        print("bubble length", bubble_length)
+
         # 2) CGAL mesher
         print("[CGAL] meshing ...")
         t0 = time.time()
@@ -183,15 +257,36 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         print(f"    convert done in {fmt_s(time.time() - t0)}")
 
         out_paths.append(msh_path)
+
+        # Analyze plane
+        total_area, bubble_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
+        print(f"    cross-section area (Z=0): {total_area:.6e}")
+        print(f"    bubble area (Z=0): {bubble_area:.6e}")
+
         print(f"[Done] {msh_name} completed in {fmt_s(time.time() - t00)}")
+
+        row = {
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "mesh_name": msh_name,
+            "R_um": R_um,
+            "msh_path": str(msh_path),
+            "max_curvature_scaled": maxK,
+            "curvature_radius_scaled": radK,
+            "bubble_area_z0": bubble_area,
+            "bubble_length": bubble_length,
+            "cross_section_area_z0": total_area,
+            "n_tetra": int(0 if tets is None else len(tets)),
+        }
+        append_summary_csv(summary_csv, row)
+        print(f"[CSV] appended: {summary_csv}")
 
     print(f"\nGenerated/verified {len(out_paths)} meshes for {mesh_quality}.")
     return out_paths
 
 
 if __name__ == "__main__":
-    RADII = [57, 55, 52, 51, 50, 49, 47, 45, 40]
-    mesh_quality = "pillcoarse_quart"
+    RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
+    mesh_quality = "pillnormal_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()

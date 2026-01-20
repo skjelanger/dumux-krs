@@ -20,11 +20,14 @@ OUT_DIR = BASE_OUT / RUN_ID
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- RUN parametes -----------------
-RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
-mesh_quality = "pillnormal_quart"
+RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+mesh_quality = "coarse_quart"
 
-GRAVITY = [1, 100, 200]
-PRESSURE = [-100, 100]
+#RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
+#mesh_quality = "pillcoarse_quart"
+
+GRAVITY = [0.0]
+PRESSURE = [-100, -50, 50, 100]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
