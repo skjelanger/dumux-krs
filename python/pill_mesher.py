@@ -70,11 +70,11 @@ def convert_mesh_medit_to_msh2_meshio(
 
 def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *, force: bool = False):
     MESH_PRESETS = {
-        "pillcoarse": dict(Ntarget=40000),
-        "pillnormal": dict(Ntarget=100000),
+        "pillcoarse": dict(Ntarget=100000),
+        "pillnormal": dict(Ntarget=200000),
         "pillfine":   dict(Ntarget=400000),
-        "pillcoarse_quart": dict(Ntarget=20000),
-        "pillnormal_quart": dict(Ntarget=100000),
+        "pillcoarse_quart": dict(Ntarget=100000),
+        "pillnormal_quart": dict(Ntarget=200000),
         "pillfine_quart":   dict(Ntarget=500000),
     }
 
@@ -190,7 +190,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 45]
+    RADII = [48, 47, 40, 35]#[65, 62, 60, 57, 55, 52, 51, 50, 49, 45]
     mesh_quality = "pillnormal_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent

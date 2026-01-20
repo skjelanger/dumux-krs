@@ -20,7 +20,7 @@ OUT_DIR = BASE_OUT / RUN_ID
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- RUN parametes -----------------
-RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 45]
+RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
 mesh_quality = "pillnormal_quart"
 
 GRAVITY = [1, 100, 200]

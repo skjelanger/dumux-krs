@@ -260,11 +260,12 @@ int main(int argc, char** argv)
   using Criteria = CGAL::Mesh_criteria_3<Tr>;
 
   Criteria criteria(
+    CGAL::parameters::edge_size = 0.5*h,
     CGAL::parameters::facet_angle = 30,
-    CGAL::parameters::facet_size = h,
+    CGAL::parameters::facet_size = 0.5*h,
     CGAL::parameters::facet_distance = 1e-4,
     CGAL::parameters::cell_radius_edge_ratio = 2.0,
-    CGAL::parameters::cell_size = h
+    CGAL::parameters::cell_size = 0.8*h
   );
 
   std::cout << "Making mesh ...\n";
