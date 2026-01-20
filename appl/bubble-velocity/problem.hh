@@ -182,7 +182,7 @@ public:
         if constexpr (ParentType::isMomentumProblem()){
             if (isBottom_(globalPos) || isTop_(globalPos))
             {
-                const Scalar pB = isBottom_(globalPos) ? deltaP_ + 1e5 : 1e5;
+                const Scalar pB = isBottom_(globalPos) ? deltaP_ : 0.0;
                 auto n = scvf.unitOuterNormal();
                 const auto& fluxVarCache = elemFluxVarsCache[scvf];
 
@@ -285,9 +285,9 @@ public:
     Scalar bubbleRadius() const { return bubbleRadius_; }
     Scalar gravityAcceleration() const { return -9.81 * gForce_; }
     Scalar domainLengthZ() const { return domainSize_[2]; }
-    Scalar domainLengthX() const { return domainSize_[0];  }
     Scalar domainArea() const {return domainSize_[0] * domainSize_[1]; } 
     Scalar drivingPressure() const { return drivingPressure_; }
+    Scalar deltaP() const { return deltaP_; }
 
     bool isQuarterized() const { return quarterized_; }
     bool isBubble(const GlobalPosition& globalPos) const { return isBubble_(globalPos); }

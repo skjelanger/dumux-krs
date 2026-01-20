@@ -37,7 +37,7 @@ bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
 G_list = [1, 100, 200]       # gravities to include
 P_list = [-100, 100]         # pressures to include (negative = n###Pa)
 #MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
-MESH_LIST = ["normal_quart", "normal_quart2", "pillnormal_quart"]
+MESH_LIST = ["normal_quart",  "pillcoarse_quart"]
 
 # ----------------------------------------
 
@@ -48,8 +48,8 @@ mesh_styles = {
     "fine_quart":   dict(color="C2", linestyle="-."),
     "coarse":       dict(color="C3", linestyle="-."),
     "normal": dict(color="C4", linestyle="-."),
-    "normal_quart2": dict(color="C1", linestyle="-."),
-    "pilcoarse_quart": dict(color="C6", linestyle="-."),
+    "normal_quart2": dict(color="C2", linestyle="-."),
+    "pillcoarse_quart": dict(color="C6", linestyle="-."),
     "pillnormal_quart": dict(color="C7", linestyle="-."),
     "pillfine_quart":   dict(color="C8", linestyle="-."),
 }
@@ -65,9 +65,9 @@ mesh_labels = {
     "normal_quart2": "normal quart2",
     "fine_quart": "fine quart",
     "coarse": "coarse",
-    "pillcoarse": "pillcoarse",
-    "pillnormal": "pillnormal",
-    "pillfine": "pillfine",
+    "pillcoarse_quart": "pillcoarse_quart",
+    "pillnormal_quart": "pillnormal_quart",
+    "pillfine_quart": "pillfine_quart",
 }
 
 # ----------------------------
@@ -184,6 +184,8 @@ for mesh_q in MESH_LIST:
 
             r, vb, C, vw = data
             y = yfun((r, vb, C, vw))
+            if "b_C" in tag:
+                y = -y
 
             ax.plot(
                 r, y,
@@ -229,7 +231,7 @@ for ax in axs.flat:
 # Analytical line (if desired)
 q_analytical = 3.77403e-11
 axs[0, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-axs[1, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+axs[1, 1].axhline(-q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 
 # ============================================================
 # Custom legends (shared) — only show what was plotted

@@ -200,7 +200,7 @@ computeVolumetricFluxLabFrameAtInlet(
     }
 
     const auto& comm = gg->gridView().comm();
-    const double Q_quarter = -comm.sum(Q_local);//flip the sign of the flux, due to the direction of the normal vector.
+    const double Q_quarter = -comm.sum(Q_local); //flip the sign of the flux, due to the direction of the normal vector.
     const double A_quarter = comm.sum(A_local);
 
     const int scale = problem->isQuarterized() ? 4 : 1;
@@ -222,7 +222,6 @@ computeVolumetricFluxLabFrameAtInlet(
 
     return {u_avg_full, Q_full};
 }
-
 
 int main(int argc, char** argv)
 {
@@ -408,14 +407,17 @@ int main(int argc, char** argv)
     // TODO: ADD GUARD AGAINST QUARTER DOMAINS
     std::cout << "Bubble radius: " << bubbleRadius << ".\n";
     const auto vMesh = computeMeshVolume(leafGridView);
-    const auto domainVolume =  momentumProblem->domainLengthZ() * momentumProblem->domainLengthX() * momentumProblem->domainLengthX();
+    const auto domainVolume =  momentumProblem->domainLengthZ() * momentumProblem->domainArea();
+    const auto expectedBubbleVolume =  (4.0/3.0) * 3.141592 * bubbleRadius*bubbleRadius*bubbleRadius;
     std::cout << "Mesh volume (sum of elements) = " << vMesh << " m^3\n"
-                << " expected bubble volume: " << (4.0/3.0) * 3.141592 * bubbleRadius*bubbleRadius*bubbleRadius <<
+                << " expected bubble volume: " <<expectedBubbleVolume <<
                 "\nCalculated bubble volume: " << domainVolume - vMesh << "\n";
+
+    if (std::abs(domainVolume - expectedBubbleVolume) > 1e-12)
+        std::cout << "WARNING: Large analytical/calculated bubble volume discrepancy.\n";
 
     // solver settings
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 10);
-    const double forceTolerance = getParam<double>("Problem.ForceTolerance", 0.1);
     int iterations = 0;
     double ratio = 100.0;
 
@@ -433,51 +435,93 @@ int main(int argc, char** argv)
                         momentumProblem,
                         x[momentumIdx]);
 
-        std::cout << "tractionZ = " << traction << "\n";
-        std::cout << "buoyancy = " << buoyancy << "\n";
-        std::cout << "drag = " << drag << "\n";
+        std::cout << "tractionZ = " << traction << "\n"
+                << "buoyancy = " << buoyancy << "\n"
+                << "drag = " << drag << "\n";
 
-        // 3) check stopping criterion: within factor 1.1
-        ratio = std::abs(drag) / std::max(std::abs(buoyancy), 1e-12);
-        std::cout << "Drag / Buoyancy = " << ratio << "\n";
-
-        if (std::abs(ratio - 1.0) <= forceTolerance)        
+        // 3) check stopping criterion (zero traction on bubble)
+        if (std::abs(traction) <= 1e-15)
         {
-            std::cout << "\n" << "Converged, drag and buoyancy within factor " << forceTolerance << ".\n" 
-                      << "Final wall velocity: " << wallVelocity << ".\n";
-            buoyancyFinal = buoyancy;
-            dragFinal = drag;
-            break;
+            if (gForce != 0.0)        
+            {
+                ratio = std::abs(drag) / std::max(std::abs(buoyancy), 1e-12);
+                std::cout << "\n" << "Converged - Drag / Buoyancy ratio: " << ratio << ".\n" 
+                        << "Final wall velocity: " << wallVelocity << ".\n";
+                buoyancyFinal = buoyancy;
+                dragFinal = drag;
+                break;
+            }
+            else
+            {
+                std::cout << "Converged without buoyancy!" << ".\n" 
+                        << "Final wall velocity: " << wallVelocity << ".\n";
+                buoyancyFinal = buoyancy;
+                dragFinal = drag;
+                break;
+            }
         }
         else {
-            std::cout << "Not yet converged.\n";
+            std::cout << "Not yet converged. Traction: " << traction << ".\n";
         }
 
         // TODO: Small bug in secant slope if the ratio drag/buoyancy is less than one? Can reproduce with driving pressure = 100 and r=2.5 and 1G.
         // 4) update wall velocity
-        if (it > 0)
+        if (gForce != 0.0)
         {
-            // Secant slope approximation f'(v)
-            double denom = (wallVelocity - prevWallVelocity);
-            double tractionDerivative  = (traction - prevTraction) / (std::abs(denom) > 1e-12 ? denom : 1e-12);
-
-            if (std::abs(tractionDerivative) > 1e-12)
+            if (it > 0)
             {
-                newWallVelocity = wallVelocity - traction/tractionDerivative;
-                std::cout << "Newton-like update: v -> " << newWallVelocity << "\n";
+                // Secant slope approximation f'(v)
+                double denom = (wallVelocity - prevWallVelocity);
+                double tractionDerivative  = (traction - prevTraction) / (std::abs(denom) > 1e-12 ? denom : 1e-12);
+                if (std::abs(tractionDerivative) > 1e-12)
+                {
+                    newWallVelocity = wallVelocity - traction/tractionDerivative;
+                    std::cout << "Newton-like update: v -> " << newWallVelocity << "\n";
+                }
+                else
+                {
+                    // Very small slope -> fall back to conservative update
+                    dragCoeff = drag / wallVelocity;
+                    newWallVelocity = -buoyancy / dragCoeff;
+                    std::cout << "df/dv ~ 0, Old style update: " << newWallVelocity << ".\n";
+                }
             }
-            else
+            else if (it == 0) 
             {
-                // Very small slope -> fall back to conservative update
-                dragCoeff = drag / wallVelocity;
-                newWallVelocity = -buoyancy / dragCoeff;
-                std::cout << "df/dv ~ 0, Old style update: " << newWallVelocity << ".\n";
-            }
-        }
-        else if (it == 0) {
             dragCoeff = drag / wallVelocity;
             newWallVelocity = -buoyancy / dragCoeff;
             std::cout << "First iteration, old style update: " << newWallVelocity << ".\n";        
+            }
+        }
+        else
+        {
+            if (it > 0)
+            {
+                // Secant slope approximation f'(v)
+                double denom = (wallVelocity - prevWallVelocity);
+                double tractionDerivative  = (traction - prevTraction) / (std::abs(denom) > 1e-12 ? denom : 1e-12);
+                if (std::abs(tractionDerivative) > 1e-12)
+                {
+                    newWallVelocity = wallVelocity - traction/tractionDerivative;
+                    std::cout << "No gravity Newton-like update: v -> " << newWallVelocity << "\n";
+                }
+                else
+                {
+                    throw std::runtime_error( "Traction derivative is too small... No Graivty.");
+                }
+            }
+            else if (it==0)
+            {
+                std::cout << "No gravity, setting wall velocity to the inlet water velocity.\n";
+                auto [avg_water_velocity, flux] = computeVolumetricFluxLabFrameAtInlet(
+                    momentumGridGeometry,
+                    momentumGridVariables,
+                    momentumProblem,
+                    x[momentumIdx],
+                    wallVelocity
+                );
+                newWallVelocity = avg_water_velocity;
+            }
         }
 
         std::cout << "\nUpdating wall velocity to " << newWallVelocity << "\n";
@@ -499,8 +543,8 @@ int main(int argc, char** argv)
             << "Final wall velocity: " << wallVelocity << " m/s\n\n";
 
     // calculate throat conductance from Q_ij = q_ij  * dP
-    double domainArea = momentumProblem->domainArea();
     double drivingPressure = momentumProblem->drivingPressure();
+    double deltaP = momentumProblem->deltaP();
     auto [avg_water_velocity, flux] = computeVolumetricFluxLabFrameAtInlet(
         momentumGridGeometry,
         momentumGridVariables,
@@ -509,18 +553,21 @@ int main(int argc, char** argv)
         wallVelocity
     );
 
-    double conductance = flux / drivingPressure;
+    double conductance = flux / deltaP;
 
     // calculate throat conductance from Weishaupt model (2020)
-    double throatRadius = momentumProblem->domainLengthX();
+    double throatArea = momentumProblem->domainArea();
+    if (momentumProblem->isQuarterized())
+        throatArea *= 4.0;   // restore full width
     double throatLength = momentumProblem->domainLengthZ();
-    double poiseuille = (0.5623 * throatRadius * throatRadius * throatRadius * throatRadius)/(16*viscosity*throatLength);
+    double poiseuilleConductance = (0.5623 * throatArea * throatArea)/(16*viscosity*throatLength);
 
-    std::cout << "Driving pressure: "<< drivingPressure << " Pa, area: " << domainArea << " m^2.\n"
-            << "Flux: " << flux << " m^3/s. \n Calculated conductance: " << conductance << ".\n " 
-            << "Analytical conductance: " << poiseuille << ".\n"
-            << "Difference: " << std::abs(std::abs(poiseuille)-std::abs(conductance)) << ".\n\n";
-    
+    std::cout << "Driving pressure: "<< drivingPressure << " Pa, area: " << throatArea << " m^2.\n"
+            << "Flux: " << flux << " m^3/s.\n"
+            << "Calculated conductance: " << conductance << ".\n" 
+            << "Analytical conductance: " << poiseuilleConductance << ".\n"
+            << "Difference: " << std::abs(std::abs(poiseuilleConductance)-std::abs(conductance)) << ".\n\n";
+
     std::cout << "RESULT wallVelocity=" << wallVelocity
             << " bubbleVelocity=" << -wallVelocity
             << " conductance=" << conductance
