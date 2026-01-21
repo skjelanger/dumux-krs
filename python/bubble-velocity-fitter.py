@@ -272,5 +272,5 @@ fig.legend(handles=g_legend, title="Gravity",
            ncol=min(3, len(g_legend)), fontsize=9, title_fontsize=10)
 
 plt.tight_layout(rect=[0, 0, 1, 0.94])
-plt.savefig("bubble-velocity-fit_a_phi_b_U.png")
+#plt.savefig("bubble-velocity-fit_a_phi_b_U.png")
 plt.show()

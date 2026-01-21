@@ -1,5 +1,5 @@
 [Grid]
-File = ../../../appl/bubble-velocity/mesh/coarse_quart/channel_r45_coarse_quart.msh
+File = ../../../appl/bubble-velocity/mesh/pillcoarse_quart/channel_r65_pillcoarse_quart.msh
 
 [Problem]
 Name = bubble
@@ -8,7 +8,7 @@ EnableInertiaTerms = false
 EnableQuarterization = true
 gForce = 0
 DrivingPressure = -100 # Pa, positive value drives water down, set to 0.0 for velocity on top boundary.
-BubbleRadius = 45e-6
+BubbleRadius = 65e-6
 VelocityWalls = true
 MaxBalancingIterations = 10
 Epsilon = 1e-7
