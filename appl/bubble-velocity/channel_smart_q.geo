@@ -13,12 +13,12 @@ SetFactory("OpenCASCADE");
 // Fine ~ 400.000
 
 // Domain size
-Lx = 100e-6;
-Ly = 100e-6;
+Lx = 51e-6;
+Ly = 51e-6;
 Lz = 200e-6;
 
 // Geometry
-Box(1)    = {0, 0, 0, Lx/2, Ly/2, Lz};
+Box(1)    = {0, 0, 0, Lx, Ly, Lz};
 Sphere(2) = {0, 0, Lz/2, R};
 
 // Subtract clipped bubble from outer box
@@ -29,7 +29,7 @@ Physical Volume("fluid") = { fluid[] };
 
 // Volume
 Vbox = Lx*Ly*Lz;
-Vsph = (4.0/3.0) * Pi * (R*R*R);
+Vsph = (1.0/3.0) * Pi * (R*R*R);
 V    = Vbox - Vsph;
 
 // Cube root without Pow()

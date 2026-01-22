@@ -6,7 +6,7 @@ import time
 import datetime
 import gc
 
-RUN_ID = f"runG_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+RUN_ID = f"runP4_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
 
 # ----------------- user config -----------------
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -21,12 +21,12 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- RUN parametes -----------------
 RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-mesh_quality = "normal_quart"
+mesh_quality = "coarse_quart"
 
 #RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
-#mesh_quality = "pillnormal_quart"
+#mesh_quality = "pillcoarse_quart"
 
-GRAVITY = [1, 100, 200]
+GRAVITY = [0]
 PRESSURE = [-100, 100]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 

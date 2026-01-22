@@ -37,38 +37,45 @@ bubble_velocity = 0.862075 * (phi_fit**3.268933) * HR_fitlin
 G_list = [1, 100, 200]       # gravities to include
 P_list = [-100, 100]         # pressures to include (negative = n###Pa)
 #MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
-MESH_LIST = ["normal_quart",  "pillcoarse_quart"]
+#MESH_LIST = ["normal_quart",  "pillnormal_quart"]
+MESH_LIST = ["coarse_quart",  "pillcoarse_quart"]#, "normal_quart", "pillnormal_quart"]
 
 # ----------------------------------------
 
 # Map mesh_quality -> style
 mesh_styles = {
-    "coarse_quart": dict(color="C0", linestyle="-."),
-    "normal_quart": dict(color="C1", linestyle="-."),
-    "fine_quart":   dict(color="C2", linestyle="-."),
-    "coarse":       dict(color="C3", linestyle="-."),
-    "normal": dict(color="C4", linestyle="-."),
-    "normal_quart2": dict(color="C2", linestyle="-."),
-    "pillcoarse_quart": dict(color="C6", linestyle="-."),
-    "pillnormal_quart": dict(color="C7", linestyle="-."),
-    "pillfine_quart":   dict(color="C8", linestyle="-."),
+    "coarse_quart": dict(color="C0"),
+    "normal_quart": dict(color="C1"),
+    "pillcoarse_quart": dict(color="C6"),
+    "pillnormal_quart": dict(color="C7"),
 }
 
 # Marker per gravity
-g_markers = {1: "d", 100: "s", 200: "v"}
+g_linestyles = {
+    1:   ":",
+    100: "--",
+    200: "-.",
+}
+
+# marker per pressure
+p_markers = {
+    -100: "v",
+    -50:  "s",
+     50:  "o",
+    100: "D",
+}
+
 
 # Nice display labels (optional)
+RUN = "3"
+
 mesh_labels = {
-    "supercoarse_quart": "supercoarse quart",
-    "coarse_quart": "coarse quart",
-    "normal_quart": "normal quart",
-    "normal_quart2": "normal quart2",
-    "fine_quart": "fine quart",
-    "coarse": "coarse",
-    "pillcoarse_quart": "pillcoarse_quart",
-    "pillnormal_quart": "pillnormal_quart",
-    "pillfine_quart": "pillfine_quart",
+    "coarse_quart": f"run{RUN}_coarse quart",
+    "normal_quart": f"run{RUN}_normal quart",
+    "pillcoarse_quart": f"run{RUN}_pillcoarse_quart",
+    "pillnormal_quart": f"run{RUN}_pillnormal_quart",
 }
+
 
 # ----------------------------
 # Helpers
@@ -97,20 +104,9 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
                 pass
 
             r.append(float(row["radius_um"]))
-
-            # bubble velocity (fallback to -wallVelocity)
-            try:
-                vb.append(float(row["bubbleVelocity"]))
-            except Exception:
-                vb.append(-float(row["wallVelocity"]))
-
+            vb.append(float(row["bubbleVelocity"]))
             C.append(float(row["conductance"]))
-
-            # optional
-            try:
-                vw.append(float(row["waterVelocity"]))
-            except Exception:
-                vw.append(np.nan)
+            vw.append(float(row["waterVelocity"]))
 
     if len(r) == 0:
         return None
@@ -123,11 +119,10 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     return r, vb, C, vw
 
 def load_dataset(data_dir: Path, mesh_quality: str, G: int, P: int):
-    csv_path = (data_dir / f"run_{mesh_quality}/result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
-    if csv_path is None:
-        return None, None
+    csv_path = (data_dir / f"runPG{RUN}_{mesh_quality}/result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
     try:
         data = load_csv_points_from_file(csv_path, G, P)
+        print("Loaded: ", csv_path)
     except: 
         print("Could not load CSV: ", csv_path)
         return None, None
@@ -169,6 +164,7 @@ if P_down is not None:
 # track what we actually plotted so legends don’t lie
 plotted_meshes = set()
 plotted_g = set()
+plotted_p = set()
 
 for mesh_q in MESH_LIST:
     if mesh_q not in mesh_styles:
@@ -184,18 +180,18 @@ for mesh_q in MESH_LIST:
 
             r, vb, C, vw = data
             y = yfun((r, vb, C, vw))
-            if "b_C" in tag:
-                y = -y
 
             ax.plot(
                 r, y,
-                marker=g_markers.get(G, "o"),
+                linestyle=g_linestyles.get(G, "-"),
+                marker=p_markers.get(P, "o"),
                 lw=1.2,
                 **mesh_styles[mesh_q],
             )
 
             plotted_meshes.add(mesh_q)
             plotted_g.add(G)
+            plotted_p.add(P)
 
             print(f"[plot] {tag}: mesh={mesh_q}, G={G}, P={P}.")
 
@@ -229,7 +225,15 @@ for ax in axs.flat:
 #axs[1, 1].set_ylim(-4e-11, 2e-11)
 
 # Analytical line (if desired)
-q_analytical = 3.77403e-11
+# Single phase transmissibility
+muw = 4.656e-4  # wetting viscosity
+k = 0.5623
+G = 1/16
+l  = 200e-6
+A_tot = (101e-6)**2
+
+q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
+
 axs[0, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 axs[1, 1].axhline(-q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 
@@ -239,8 +243,8 @@ axs[1, 1].axhline(-q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 mesh_legend = [
     Line2D([0], [0],
            color=mesh_styles[k]["color"],
-           linestyle=mesh_styles[k]["linestyle"],
-           lw=1.5,
+           linestyle="-",
+           lw=2.0,
            label=mesh_labels.get(k, k))
     for k in MESH_LIST if k in plotted_meshes
 ]
@@ -248,30 +252,47 @@ mesh_legend = [
 g_legend = [
     Line2D([0], [0],
            color="k",
-           marker=g_markers.get(g, "o"),
-           linestyle="None",
-           markersize=7,
+           linestyle=g_linestyles[g],
+           lw=2.0,
            label=f"{g}G")
     for g in sorted(plotted_g)
 ]
 
-# Put them next to each other, centered at the top
-leg1 = fig.legend(
-    handles=mesh_legend,
-    title="Mesh type (color)",
+p_legend = [
+    Line2D([0], [0],
+           color="k",
+           marker=p_markers[p],
+           linestyle="None",
+           markersize=7,
+           label=f"{p} Pa")
+    for p in sorted(plotted_p)
+]
+
+# Put three legends across the top
+fig.legend(
+    handles=g_legend,
+    title="Gravity (linestyle)",
     loc="upper center",
-    bbox_to_anchor=(0.30, 0.99),
-    ncol=min(5, len(mesh_legend)) if len(mesh_legend) else 1,
+    bbox_to_anchor=(0.20, 0.99),
+    ncol=max(1, min(5, len(g_legend))),
     fontsize=9,
     title_fontsize=10,
 )
-
-leg2 = fig.legend(
-    handles=g_legend,
-    title="Gravity (marker)",
+fig.legend(
+    handles=p_legend,
+    title="Pressure (marker)",
     loc="upper center",
-    bbox_to_anchor=(0.70, 0.99),
-    ncol=min(3, len(g_legend)) if len(g_legend) else 1,
+    bbox_to_anchor=(0.52, 0.99),
+    ncol=max(1, min(6, len(p_legend))),
+    fontsize=9,
+    title_fontsize=10,
+)
+fig.legend(
+    handles=mesh_legend,
+    title="Mesh (color)",
+    loc="upper center",
+    bbox_to_anchor=(0.84, 0.99),
+    ncol=max(1, min(4, len(mesh_legend))),
     fontsize=9,
     title_fontsize=10,
 )

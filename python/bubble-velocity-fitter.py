@@ -20,6 +20,38 @@ from matplotlib.lines import Line2D
 matplotlib.use("QtAgg")
 
 # ----------------------------
+# What to plot / fit config
+# ----------------------------
+G_list = [1, 100, 200]
+P_list = [-100, 100]
+MESH_QUALITY = "coarse_quart"
+
+G_fit = 1
+P_fit = 100
+RUN = "PG3"
+
+# Styles
+mesh_styles = {
+    "normal_quart":     dict(color="C1"),
+    "normal_quart_fit": dict(color="C2"),
+    "coarse_quart":     dict(color="C1"),
+    "coarse_quart_fit": dict(color="C2"),
+}
+
+# Gravity -> linestyle
+g_linestyles = {
+    1:   ":",
+    100: "--",
+    200: "-.",
+}
+
+# Pressure -> marker
+p_markers = {
+    -100: "v",
+     100: "o",
+}
+
+# ----------------------------
 # Paths
 # ----------------------------
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -66,7 +98,8 @@ def water_velocity_from_data(C, dp, vw):
 
 def load_dataset(mesh_quality: str, G: int, P: int):
     """Return arrays: R_um, Vb, C, dp, vw (vw may contain NaNs)."""
-    csv_path = (DATA_DIR / f"run_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
+    csv_path = (DATA_DIR / f"run{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
+
     if not csv_path.exists():
         return None, csv_path
 
@@ -164,28 +197,11 @@ def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
     print(f"RMSE = {rmse:.6e}")
     return a, b
 
-# ----------------------------
-# What to plot / fit config
-# ----------------------------
-G_list = [1, 100, 200]
-P_list = [-100, 100]
-MESH_LIST = ["normal_quart"]
-
-mesh_fit = "normal_quart"
-G_fit = 1
-P_fit = 100
-
-# Styles
-mesh_styles = {
-    "normal_quart":     dict(color="C1", linestyle="-."),
-    "normal_quart_fit": dict(color="C2", linestyle="--"),
-}
-g_markers = {1: "d", 100: "s", 200: "v"}
 
 # ----------------------------
 # Fit once
 # ----------------------------
-a_fit, b_fit = fit_ab_single_dataset(mesh_fit, G_fit, P_fit)
+a_fit, b_fit = fit_ab_single_dataset(MESH_QUALITY, G_fit, P_fit)
 
 # ----------------------------
 # Plot (2x2)
@@ -204,25 +220,30 @@ if P_down is not None:
               ("d_C_dn",   axs[1, 1], P_down, False)]
 
 plotted_g = set()
+plotted_p = set()
 
-for mesh_q in MESH_LIST:
-    for G in G_list:
-        for (_, ax, P, is_velocity) in plots:
-            data, csv_path = load_dataset(mesh_q, G, P)
-            if data is None:
-                print("Missing:", f"{mesh_q}_{G}G_{ptag(P)}Pa", "->", csv_path)
-                continue
+for G in G_list:
+    for (_, ax, P, is_velocity) in plots:
+        data, csv_path = load_dataset(MESH_QUALITY, G, P)
+        if data is None:
+            print("Missing:", f"{MESH_QUALITY}_{G}G_{ptag(P)}Pa", "->", csv_path)
+            continue
 
-            R, Vb, C, dp, vw = data
-            U = water_velocity_from_data(C, dp, vw)
-            plotted_g.add(G)
+        R, Vb, C, dp, vw = data
+        U = water_velocity_from_data(C, dp, vw)
 
-            if is_velocity:
-                ax.plot(R, Vb, marker=g_markers.get(G, "o"), lw=1.2, **mesh_styles[mesh_q])
-                V_pred = model_velocity(R, U, G, a_fit, b_fit)
-                ax.plot(R, V_pred, lw=1.6, **mesh_styles[mesh_q + "_fit"])
-            else:
-                ax.plot(R, C, marker=g_markers.get(G, "o"), lw=1.2, **mesh_styles[mesh_q])
+        plotted_g.add(G)
+        plotted_p.add(P)
+
+        ls = g_linestyles.get(G, "-")     # gravity linestyle
+        mk = p_markers.get(P, "o")        # pressure marker
+
+        if is_velocity:
+            ax.plot(R, Vb, linestyle=ls, marker=mk, lw=1.2, **mesh_styles[MESH_QUALITY])
+            V_pred = model_velocity(R, U, G, a_fit, b_fit)
+            ax.plot(R, V_pred, linestyle=ls, marker=None, lw=1.6, **mesh_styles[MESH_QUALITY + "_fit"])
+        else:
+            ax.plot(R, C, linestyle=ls, marker=mk, lw=1.2, **mesh_styles[MESH_QUALITY])
 
 # Titles/labels
 axs[0, 0].set_title("(a) Bubble velocity – water flowing up")
@@ -243,33 +264,52 @@ for ax in axs.flat:
     ax.grid(True)
 
 # Analytical conductance line (optional)
-q_analytical = 3.77403e-11
+muw = 4.656e-4  # wetting viscosity
+k = 0.5623
+G = 1/16
+l  = 200e-6
+A_tot = (101e-6)**2
+
+q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
 axs[0, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-axs[1, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+axs[1, 1].axhline(-q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 
 # Legends
 model_legend = [
     Line2D([0], [0],
-           color=mesh_styles["normal_quart"]["color"],
-           linestyle=mesh_styles["normal_quart"]["linestyle"],
-           lw=1.5, label="data"),
+           color=mesh_styles[MESH_QUALITY]["color"],
+           lw=1.5, label=MESH_QUALITY),
     Line2D([0], [0],
-           color=mesh_styles["normal_quart_fit"]["color"],
-           linestyle=mesh_styles["normal_quart_fit"]["linestyle"],
-           lw=1.8, label=f"model fit (a={a_fit:.3g}, b={b_fit:.3g})"),
+           color=mesh_styles[MESH_QUALITY+"_fit"]["color"],
+           lw=1.8, label="Model fit"),
 ]
 g_legend = [
-    Line2D([0], [0], color="k", marker=g_markers.get(g, "o"),
-           linestyle="None", markersize=7, label=f"{g}G")
+    Line2D([0], [0], color="k",
+           linestyle=g_linestyles[g],
+           lw=2.0, label=f"{g}G")
     for g in sorted(plotted_g)
 ]
 
-fig.legend(handles=model_legend, title="Model/data",
-           loc="upper center", bbox_to_anchor=(0.30, 0.99),
+p_legend = [
+    Line2D([0], [0], color="k",
+           marker=p_markers[p],
+           linestyle="None",
+           markersize=7, label=f"{p} Pa")
+    for p in sorted(plotted_p)
+]
+
+fig.legend(handles=model_legend, title=MESH_QUALITY,
+           loc="upper center", bbox_to_anchor=(0.25, 0.99),
            ncol=2, fontsize=9, title_fontsize=10)
-fig.legend(handles=g_legend, title="Gravity",
-           loc="upper center", bbox_to_anchor=(0.72, 0.99),
+
+fig.legend(handles=g_legend, title="Gravity (linestyle)",
+           loc="upper center", bbox_to_anchor=(0.60, 0.99),
            ncol=min(3, len(g_legend)), fontsize=9, title_fontsize=10)
+
+fig.legend(handles=p_legend, title="Pressure (marker)",
+           loc="upper center", bbox_to_anchor=(0.85, 0.99),
+           ncol=min(3, len(p_legend)), fontsize=9, title_fontsize=10)
+
 
 plt.tight_layout(rect=[0, 0, 1, 0.94])
 #plt.savefig("bubble-velocity-fit_a_phi_b_U.png")

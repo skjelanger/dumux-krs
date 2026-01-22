@@ -73,7 +73,6 @@ def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
     bubble_area = (xmax-xmin) * (ymax-ymin) - total_area
     return total_area, bubble_area
 
-
 def fmt_s(seconds: float) -> str:
     return f"{seconds:.2f}s"
 
@@ -139,7 +138,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         "pillnormal": dict(Ntarget=200000),
         "pillfine":   dict(Ntarget=400000),
         "pillcoarse_quart": dict(Ntarget=50000),
-        "pillnormal_quart": dict(Ntarget=180000),
+        "pillnormal_quart": dict(Ntarget=200000),
         "pillfine_quart":   dict(Ntarget=500000),
     }
 
@@ -200,7 +199,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
                 "--rad",
                 str(R_um/100),
                 "--workdir",
-                str(workdir),   # keep if your run_evolver.py supports it
+                str(workdir),
             ],
             cwd=workdir
         )

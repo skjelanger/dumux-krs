@@ -553,7 +553,7 @@ int main(int argc, char** argv)
         wallVelocity
     );
 
-    double conductance = flux / deltaP;
+    double conductance = flux / std::abs(drivingPressure);
 
     // calculate throat conductance from Weishaupt model (2020)
     double throatArea = momentumProblem->domainArea();

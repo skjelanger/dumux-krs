@@ -23,12 +23,12 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 G_list = [1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 50, 100]          # for runP_* (G fixed to 0)
 MESH_LIST = ["coarse_quart", "pillcoarse_quart"]
-
+RUN = "3"
 # ----------------------------------------
 # Styles
 # ----------------------------------------
 mesh_styles = {
-    "coarse_quart":      dict(color="C0"),
+    "coarse_quart":      dict(color="C1"),
     "pillcoarse_quart":  dict(color="C6"),
 }
 
@@ -48,8 +48,8 @@ p_markers = {
 }
 
 mesh_labels = {
-    "coarse_quart": "coarse quart",
-    "pillcoarse_quart": "pillcoarse quart",
+    "coarse_quart": f"run{RUN}_coarse quart",
+    "pillcoarse_quart": f"run{RUN}_pillcoarse quart",
 }
 
 def ptag(P: int) -> str:
@@ -59,7 +59,8 @@ def ptag(P: int) -> str:
 # CSV loading (your original, unchanged)
 # ----------------------------
 def load_csv_points_from_file(csv_file: Path, G: int, P: int):
-    r, vb, C, vw = [], [], [], []
+    r, vb, C, vw = [], [], [], []        
+    
     with open(csv_file, newline="") as f:
         reader = csv.DictReader(f)
         for row in reader:
@@ -79,16 +80,12 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
                 pass
 
             r.append(float(row["radius_um"]))
-
-            # bubble velocity (fallback to -wallVelocity)
+            vb.append(float(row["bubbleVelocity"]))
             try:
-                vb.append(float(row["bubbleVelocity"]))
-            except Exception:
-                vb.append(-float(row["wallVelocity"]))
+                C.append(float(row["conductance"]))
+            except:
+                C.append(np.nan)
 
-            C.append(float(row["conductance"]))
-
-            # optional
             try:
                 vw.append(float(row["waterVelocity"]))
             except Exception:
@@ -102,6 +99,7 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     vb = np.array(vb)[order]
     C = np.array(C)[order]
     vw = np.array(vw)[order] if len(vw) else None
+    print("Loaded ", csv_file)
     return r, vb, C, vw
 
 # ----------------------------
@@ -109,11 +107,11 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
 # ----------------------------
 def csv_path_runG(data_dir: Path, mesh_quality: str, G: int):
     # runG_<mesh>/... with P=0
-    return (data_dir / f"runG_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0.0)}Pa.csv").resolve()
+    return (data_dir / f"runG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0.0)}Pa.csv").resolve()
 
 def csv_path_runP(data_dir: Path, mesh_quality: str, P: int):
     # runP_<mesh>/... with G=0
-    return (data_dir / f"runP_{mesh_quality}" / f"result_{mesh_quality}_{0.0}G_{ptag(P)}Pa.csv").resolve()
+    return (data_dir / f"runP{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{0.0}G_{ptag(P)}Pa.csv").resolve()
 
 def load_runG(data_dir: Path, mesh_quality: str, G: int):
     path = csv_path_runG(data_dir, mesh_quality, G)
@@ -133,18 +131,20 @@ def load_runP(data_dir: Path, mesh_quality: str, P: int):
         print("Could not load runP CSV:", path)
         return None, path
 
-def csv_path_runGP(data_dir: Path, mesh_quality: str, G: int, P: int):
+def csv_path_runPG(data_dir: Path, mesh_quality: str, G: int, P: int):
     # true combined runs: run_<mesh>/...
-    return (data_dir / f"run_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
+    csv_path = (data_dir / f"runPG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
+    return csv_path
 
-def load_runGP(data_dir: Path, mesh_quality: str, G: int, P: int):
-    path = csv_path_runGP(data_dir, mesh_quality, G, P)
+def load_runPG(data_dir: Path, mesh_quality: str, G: int, P: int):
+    path = csv_path_runPG(data_dir, mesh_quality, G, P)
     try:
         data = load_csv_points_from_file(path, G=G, P=P)
         return data, path
-    except Exception:
-        print("Could not load runGP CSV:", path)
-        return None, path
+    except Exception as e:
+        print("Could not load runPG CSV:", path)
+        #print("  ->", type(e).__name__, e)
+        return None, None
 
 # ----------------------------
 # Combining helper: y_comb(r) = yG(r) + yP(r)
@@ -178,7 +178,7 @@ muw = 4.656e-4  # wetting viscosity
 k = 0.5623
 G = 1/16
 l  = 200e-6
-A_tot = (100e-6)**2
+A_tot = (101e-6)**2
 
 q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
 
@@ -414,8 +414,9 @@ for mesh_q in MESH_LIST:
             rP, vbP, CP, _ = dataP
 
             # combine velocity and conductance on rG grid
+            CG0 = np.nan_to_num(CG, nan=0.0)
             rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
-            rC, CSum  = combine_curves_on_rG(rG, CG,  rP, CP)
+            rC, CSum  = combine_curves_on_rG(rG, CG0,  rP, CP)
 
             ax_c.plot(
                 rV, vbSum,
@@ -436,17 +437,17 @@ for mesh_q in MESH_LIST:
             )
 
             # ---- True combined run overlay (run_<mesh>) ----
-            dataGP, pathGP = load_runGP(DATA_DIR, mesh_q, G, P)
+            dataGP, pathGP = load_runPG(DATA_DIR, mesh_q, G, P)
             if dataGP is not None:
                 rGP, vbGP, CGP, _ = dataGP
-                continue
+                #continue
                 # velocity (c)
                 ax_c.plot(
                     rGP, vbGP,
                     linestyle=g_linestyles.get(G, "-"),
                     marker=p_markers.get(P, "o"),
                     lw=1.2,
-                    color="C1",
+                    color="C2",
                     alpha=0.9,
                 )
 

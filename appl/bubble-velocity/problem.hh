@@ -84,8 +84,9 @@ public:
         std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
                             << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
                             << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
-        deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (-9.81) * gForce_) - drivingPressure_;
-        
+        deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (9.81) * gForce_) - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
+        gravity_ = {0.0, 0.0, -9.81 *gForce_};
+
         cx = domainSize_[0];
         cy = domainSize_[1];
         cz = domainSize_[2] * 0.5;
@@ -132,8 +133,9 @@ public:
             else if (isTop_(globalPos))
             {
                 // fix the velocity on top boundary if no driving pressure. Neumann if not.
-                if (drivingPressure_ == 0.0) { values.setAllDirichlet(); }
-                else { values.setAllNeumann(); }
+                //if (drivingPressure_ == 0.0) { values.setAllDirichlet(); }
+                //else { values.setAllNeumann(); }
+                values.setAllNeumann();
             }
             // TODO: Should there be an else catch here??
             else
@@ -263,6 +265,15 @@ public:
         return sigmaN;
     }
 
+        /*!
+     * \brief Returns the acceleration due to gravity.
+     *
+     * If the <tt>Problem.EnableGravity</tt> parameter is true, this means
+     * \f$\boldsymbol{g} = ( 0,\dots,\ -9.81)^T \f$, else \f$\boldsymbol{g} = ( 0,\dots, 0)^T \f$
+     */
+    const Dune::FieldVector<Scalar, dimWorld>& gravity() const
+    { return gravity_; }
+
     template<class ScvOrScvf>
     Scalar density(const Element&,
                    const FVElementGeometry&,
@@ -338,6 +349,7 @@ private:
     Scalar wallVelocity_, hadamardVelocity_ ;
     bool velocityWalls_, quarterized_;
     std::array<Scalar, dimWorld> domainSize_;
+    Dune::FieldVector<Scalar, dimWorld> gravity_;
 };
 
 } // end namespace Dumux

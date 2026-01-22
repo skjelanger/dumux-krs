@@ -12,12 +12,10 @@ def gmsh_all_radii(
     Generate meshes for all radii for the given mesh_quality.
     Returns list of .msh Paths.
     """
-    # Tune these presets to match your intentions
     MESH_PRESETS = {
         # quarterized gmsh
-        "supercoarse_quart": dict(kind="quart", Ntarget=10000,  C=0.8),
-        "coarse_quart": dict(kind="quart", Ntarget=50000,  C=0.8),
-        "normal_quart": dict(kind="quart", Ntarget=200000, C=0.8),
+        "coarse_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
+        "normal_quart": dict(kind="quart", Ntarget=200000, C=2.2),
         "fine_quart":   dict(kind="quart", Ntarget=400000, C=0.8),
 
         # full domain gmsh
@@ -37,7 +35,6 @@ def gmsh_all_radii(
     Ntarget = preset["Ntarget"]
     C = preset["C"]
 
-    # Point these to your .geo templates
     GEO_QUART = (mesh_dir / "../../channel_smart_q.geo").resolve()
     GEO_FULL  = (mesh_dir / "../../channel_smart.geo").resolve()
 
@@ -85,7 +82,7 @@ def gmsh_all_radii(
                 f"STDERR:\n{res.stderr}"
             )
 
-        # 4) Gmsh sanity check
+        # Gmsh sanity check
         print("[GMSH] checking mesh ...")
         subprocess.run(["gmsh", str(msh_path), "-check"], cwd=workdir)
                 
@@ -97,7 +94,7 @@ def gmsh_all_radii(
 if __name__ == "__main__":
     #RADII = [49, 50,51, 55, 60, 65]
     RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-    mesh_quality = "normal_quart"
+    mesh_quality = "coarse_quart"
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
 
