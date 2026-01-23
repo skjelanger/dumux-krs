@@ -23,7 +23,7 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 G_list = [1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 50, 100]          # for runP_* (G fixed to 0)
 MESH_LIST = ["coarse_quart", "pillcoarse_quart"]
-RUN = "3"
+RUN = "4"
 # ----------------------------------------
 # Styles
 # ----------------------------------------
@@ -102,16 +102,71 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     print("Loaded ", csv_file)
     return r, vb, C, vw
 
+
+# OLD RR CONDUCTANCE
+def rr_conductance(mesh_quality: str, r_um_array: np.ndarray) -> np.ndarray:
+    ra = np.array([ra_m(mesh_quality, r) for r in r_um_array], dtype=float)
+    L  = np.array([bubble_length(mesh_quality, r) for r in r_um_array], dtype=float)
+    Ac = np.array([corner_area(mesh_quality, r) for r in r_um_array], dtype=float)
+    beta = beta_zhou(alpha=np.pi/4, theta=np.deg2rad(0), f=0.0)
+
+    # Avoid division by zero / nans
+    out = np.full_like(ra, np.nan, dtype=float)
+    m = np.isfinite(ra) & np.isfinite(L) & np.isfinite(Ac) & (L > 0) & (muw > 0)
+    out[m] = (ra[m]**2) * (4*Ac[m]) / (muw * L[m] * beta)
+    return out
+
+def beta_zhou(alpha, theta, f=0.0):
+    """
+    Crevice resistance factor beta from Zhou et al. (1997), eq. 19;
+    Singh & Mohanty (2002), eq. 8.
+
+    Parameters
+    ----------
+    alpha : float or array
+        Corner half-angle [rad]
+    theta : float or array
+        Contact angle [rad]
+    f : float
+        Boundary condition factor (0 = free interface)
+    """
+    alpha = np.asarray(alpha, dtype=float)
+    theta = np.asarray(theta, dtype=float)
+    f = float(f)
+
+    sinAlpha = np.sin(alpha)
+    sinSum   = np.sin(alpha + theta)
+    cosSum   = np.cos(alpha + theta)
+
+    # Zhou definitions
+    phi1 = cosSum*cosSum + cosSum*sinSum*np.tan(alpha)
+    phi2 = 1.0 - theta/(np.pi/2 - alpha)
+    phi3 = cosSum / np.cos(alpha)
+    B    = (np.pi/2 - alpha) * np.tan(alpha)
+
+    # This is the algebraically simplified form of your C++ expression
+    t = (phi1 - B*phi2)
+    num = 12.0 * (sinAlpha**2) * ((1.0 - B)**2) * (phi3 + f*B*phi2)**2
+    den = ((1.0 - sinAlpha)**2) * (B**2) * (t**2)
+
+    return num/den
+
 # ----------------------------
 # Path builders for your new folder structure
 # ----------------------------
 def csv_path_runG(data_dir: Path, mesh_quality: str, G: int):
     # runG_<mesh>/... with P=0
-    return (data_dir / f"runG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0.0)}Pa.csv").resolve()
+    path = (data_dir / f"runG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0.0)}Pa.csv").resolve()
+    if not path.exists():
+        path = (data_dir / f"runG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0)}Pa.csv").resolve()
+    return path
 
 def csv_path_runP(data_dir: Path, mesh_quality: str, P: int):
     # runP_<mesh>/... with G=0
-    return (data_dir / f"runP{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{0.0}G_{ptag(P)}Pa.csv").resolve()
+    path = (data_dir / f"runP{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{0.0}G_{ptag(P)}Pa.csv").resolve()
+    if not path.exists():
+        path = (data_dir / f"runP{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{0}G_{ptag(P)}Pa.csv").resolve()
+    return path
 
 def load_runG(data_dir: Path, mesh_quality: str, G: int):
     path = csv_path_runG(data_dir, mesh_quality, G)
@@ -297,13 +352,13 @@ ax_a.set_title("(a) Velocity- G sweep (P = 0)")
 ax_b.set_title("(b) Velocity- P sweep (G = 0)")
 ax_c.set_title("(c) Velocity- combined (G + P)")
 
-ax_d.set_title("(d) Conductance- G sweep (P = 0)")
-ax_e.set_title("(e) Conductance- P sweep (G = 0)")
-ax_f.set_title("(f) Conductance- combined (G + P)")
+ax_d.set_title("(d) Volumetric flux- G sweep (P = 0)")
+ax_e.set_title("(e) Volumetric flux- P sweep (G = 0)")
+ax_f.set_title("(f) Volumetric flux- combined (G + P)")
 
 # Labels
 ax_a.set_ylabel("Velocity [m/s]")
-ax_d.set_ylabel("Conductance [m³/(s·Pa)]")
+ax_d.set_ylabel("Volumetric flux q [m³/s]")
 for ax in axs[1, :]:
     ax.set_xlabel("Bubble radius R (µm)")
 
@@ -312,9 +367,9 @@ for ax in axs.flat:
     ax.set_xlim(0, 65)
     ax.grid(True)
 
-ax_d.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-ax_e.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-ax_f.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+#ax_d.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+#ax_e.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+#ax_f.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 
 # ============================================================
 # Plot everything
@@ -341,27 +396,17 @@ for mesh_q in MESH_LIST:
 
         rG, vbG, CG, vwG = dataG
 
+        qG = vwG * (100e-6 * 100e-6)
+
         ax_a.plot(
             rG, vbG,
             linestyle=g_linestyles.get(G, "-"),
             marker="o",
-            lw=1.2,
+            lw=1.4,
             **mesh_styles[mesh_q],
         )
 
-        ax_d.plot(
-            rG, CG,
-            linestyle=g_linestyles.get(G, "-"),
-            marker="o",
-            lw=1.2,
-            **mesh_styles[mesh_q],
-        )
-
-        # RR proxy overlay on conductance plots (d)
-        if mesh_q not in rr_plotted_d:
-            rr = rr_conductance(mesh_q, rG)
-            ax_d.plot(rG, rr, color=mesh_styles[mesh_q]["color"], linestyle=":", lw=2.2, alpha=0.8)
-            rr_plotted_d.add(mesh_q)
+        ax_d.plot(rG, qG, linestyle=g_linestyles.get(G, "-"), marker="o", lw=1.4, **mesh_styles[mesh_q])
 
         plotted_meshes.add(mesh_q)
         plotted_g.add(G)
@@ -374,28 +419,17 @@ for mesh_q in MESH_LIST:
             continue
 
         rP, vbP, CP, vwP = dataP
+        qP = vwP * (100e-6 * 100e-6)
 
         ax_b.plot(
             rP, vbP,
             marker=p_markers.get(P, "o"),
             linestyle="-",
-            lw=1.2,
+            lw=1.4,
             color=mesh_styles[mesh_q]["color"],
         )
 
-        ax_e.plot(
-            rP, CP,
-            marker=p_markers.get(P, "o"),
-            linestyle="-",
-            lw=1.2,
-            color=mesh_styles[mesh_q]["color"],
-        )
-
-        # RR proxy overlay on conductance plots (e)
-        if mesh_q not in rr_plotted_e:
-            rr = rr_conductance(mesh_q, rP)
-            ax_e.plot(rP, rr, color=mesh_styles[mesh_q]["color"], linestyle=":", lw=2.2, alpha=0.8)
-            rr_plotted_e.add(mesh_q)
+        ax_e.plot(rP, qP, linestyle="-", marker=p_markers.get(P, "o"), lw=1.4, color=mesh_styles[mesh_q]["color"])
 
         plotted_meshes.add(mesh_q)
         plotted_p.add(P)
@@ -405,67 +439,55 @@ for mesh_q in MESH_LIST:
         dataG, pathG = load_runG(DATA_DIR, mesh_q, G)
         if dataG is None:
             continue
-        rG, vbG, CG, _ = dataG
+        rG, vbG, CG, vwG = dataG
+        qG = vwG * (100e-6 * 100e-6)
 
         for P in P_list:
             dataP, pathP = load_runP(DATA_DIR, mesh_q, P)
             if dataP is None:
                 continue
-            rP, vbP, CP, _ = dataP
+            rP, vbP, CP, vwP = dataP
+            qP = vwP * (100e-6 * 100e-6)
 
             # combine velocity and conductance on rG grid
-            CG0 = np.nan_to_num(CG, nan=0.0)
             rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
-            rC, CSum  = combine_curves_on_rG(rG, CG0,  rP, CP)
+            rQ, qSum = combine_curves_on_rG(rG, qG, rP, qP)
 
-            ax_c.plot(
+            ax_c.scatter(
                 rV, vbSum,
-                linestyle=g_linestyles.get(G, "-"),
                 marker=p_markers.get(P, "o"),
-                lw=1.2,
-                color=mesh_styles[mesh_q]["color"],
-                alpha=0.9,
+                s=25,
+                color="C2",
+                alpha=0.6,
+                zorder=3,
             )
 
-            ax_f.plot(
-                rC, CSum,
-                linestyle=g_linestyles.get(G, "-"),
-                marker=p_markers.get(P, "o"),
-                lw=1.2,
-                color=mesh_styles[mesh_q]["color"],
-                alpha=0.9,
-            )
+            ax_f.scatter(rQ, qSum, marker=p_markers.get(P, "o"), s=25, color="C2", alpha=0.6, zorder=3)
 
             # ---- True combined run overlay (run_<mesh>) ----
             dataGP, pathGP = load_runPG(DATA_DIR, mesh_q, G, P)
             if dataGP is not None:
-                rGP, vbGP, CGP, _ = dataGP
+                rGP, vbGP, CGP, vwPG = dataGP
+                qPG = vwPG * (100e-6 * 100e-6)
                 #continue
                 # velocity (c)
                 ax_c.plot(
                     rGP, vbGP,
                     linestyle=g_linestyles.get(G, "-"),
                     marker=p_markers.get(P, "o"),
-                    lw=1.2,
-                    color="C2",
-                    alpha=0.9,
+                    lw=2.4,
+                    color=mesh_styles[mesh_q]["color"],
+                    alpha=1.0,
                 )
 
-                # conductance (f)
                 ax_f.plot(
-                    rGP, CGP,
+                    rGP, qPG,
                     linestyle=g_linestyles.get(G, "-"),
                     marker=p_markers.get(P, "o"),
-                    lw=1.2,
-                    color="C2",
-                    alpha=0.9,
+                    lw=2.4,
+                    color=mesh_styles[mesh_q]["color"],
+                    alpha=1.0,
                 )
-
-            # RR proxy overlay on conductance plots (f) using same radii rC
-            if mesh_q not in rr_plotted_f:
-                rr = rr_conductance(mesh_q, rC)
-                ax_f.plot(rC, rr, color=mesh_styles[mesh_q]["color"], linestyle=":", lw=2.2, alpha=0.8)
-                rr_plotted_f.add(mesh_q)
 
             plotted_meshes.add(mesh_q)
             plotted_g.add(G)

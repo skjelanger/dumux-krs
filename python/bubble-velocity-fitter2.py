@@ -16,6 +16,7 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from scipy.optimize import least_squares
 
 matplotlib.use("QtAgg")
 
@@ -212,8 +213,10 @@ def model_conductance(R_um, P, c0, bC):
 
 def model_conductance_overP(R_um, c0, bC):
     # predicts (-C/P)
-    phi = phi_from_R(R_um)
-    return c0 * (phi**bC)   # choose any function form you want here
+    Ab = np.pi * (R_um**2) 
+    At = (THROAT_UM**2)
+    phi = phi_from_R(R_um) # phi = 1-(Ab/At), phi-> 1 as R->0, and phi->0 as R->infty
+    return q_analytical * c0 * (phi**bC) # choose any function form you want here
 
 def fit_conductance_single_dataset(mesh_q: str, G: int, P: int):
     """

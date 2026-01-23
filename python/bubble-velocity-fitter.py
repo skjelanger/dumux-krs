@@ -28,7 +28,7 @@ MESH_QUALITY = "coarse_quart"
 
 G_fit = 1
 P_fit = 100
-RUN = "PG3"
+RUN = "PG4"
 
 # Styles
 mesh_styles = {
