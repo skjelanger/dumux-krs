@@ -128,6 +128,11 @@ def load_dataset(data_dir: Path, mesh_quality: str, G: int, P: int):
         return None, None
     return data, csv_path
 
+def bubble_volume_from_radius_um(R_um):
+    """Bubble volume [m^3] from radius in µm."""
+    R_m = np.asarray(R_um) * 1e-6
+    return (4.0/3.0) * np.pi * R_m**3
+
 # ============================================================
 # Figure + axes
 # ============================================================

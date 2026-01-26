@@ -16,7 +16,6 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-from scipy.optimize import least_squares
 
 matplotlib.use("QtAgg")
 
@@ -29,7 +28,7 @@ MESH_QUALITY = "coarse_quart"
 
 G_fit = 1
 P_fit = 100
-RUN = "PG3"
+RUN = "PG4"
 
 # Styles
 mesh_styles = {
@@ -51,15 +50,6 @@ p_markers = {
     -100: "v",
      100: "o",
 }
-
-# analytical conductance
-muw = 4.656e-4  # wetting viscosity
-k = 0.5623
-G = 1/16
-l  = 200e-6
-A_tot = (101e-6)**2
-
-q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
 
 # ----------------------------
 # Paths
@@ -165,7 +155,7 @@ def model_velocity(R_um, U, G, a, b):
     HR = HR_velocity(R_um, G)
     return a * (phi**b) * U + A_HR * (phi**B_HR) * HR
 
-def fit_gravity_single_dataset(mesh_q: str, G: int, P: int):
+def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
     data, csv_path = load_dataset(mesh_q, G, P)
     if data is None:
         raise RuntimeError(f"No data found for fit dataset: mesh={mesh_q}, G={G}, P={P}. CSV: {csv_path}")
@@ -208,62 +198,10 @@ def fit_gravity_single_dataset(mesh_q: str, G: int, P: int):
     return a, b
 
 
-def model_conductance(R_um, P, c0, bC):
-    return -P * model_conductance_overP(R_um, c0, bC)
-
-def model_conductance_overP(R_um, c0, bC):
-    # predicts (-C/P)
-    Ab = np.pi * (R_um**2) 
-    At = (THROAT_UM**2)
-    phi = phi_from_R(R_um) # phi = 1-(Ab/At), phi-> 1 as R->0, and phi->0 as R->infty
-    return q_analytical * c0 * (phi**bC) # choose any function form you want here
-
-def fit_conductance_single_dataset(mesh_q: str, G: int, P: int):
-    """
-    Fit (c0, bC) on ONE dataset at (mesh,G,P).
-    We fit Y = C/P to enforce linearity in P.
-    """
-    if P == 0:
-        raise ValueError("Cannot fit conductance with P=0 because model is linear in P.")
-
-    data, csv_path = load_dataset(mesh_q, G, P)
-    if data is None:
-        raise RuntimeError(f"No data found for conductance fit dataset: mesh={mesh_q}, G={G}, P={P}. CSV: {csv_path}")
-
-    R, Vb, C, dp, vw = data
-    phi = phi_from_R(R)
-
-    # Fit target: C/P (should be mostly positive if sign(C)=sign(P))
-    Y = -C / float(P)   # target is (-C/P)
-
-    def residuals(p):
-        ln_c0, bC = p
-        c0 = np.exp(ln_c0)
-        return model_conductance_overP(R, c0, bC) - Y
-
-    p0 = np.array([np.log(1e-13), 1.0], dtype=float)   # reasonable start scale
-    lb = np.array([np.log(1e-20), -10.0], dtype=float)
-    ub = np.array([np.log(1e-6),   10.0], dtype=float)
-
-    res = least_squares(residuals, p0, bounds=(lb, ub), method="trf")
-    ln_c0, bC = res.x
-    c0 = float(np.exp(ln_c0))
-    rmse = float(np.sqrt(np.mean(res.fun**2)))
-
-    print("===== Fit results: C = P * c0 * phi^bC =====")
-    print(f"Fit dataset: mesh={mesh_q}, G={G}G, P={P}Pa")
-    print(f"CSV: {csv_path}")
-    print(f"c0 = {c0:.6e}")
-    print(f"bC = {bC:.6f}")
-    print(f"RMSE(C/P) = {rmse:.6e}")
-    return c0, bC
-
-
 # ----------------------------
 # Fit once
 # ----------------------------
-a_fit, b_fit = fit_gravity_single_dataset(MESH_QUALITY, G_fit, P_fit)
-c0_fit, bC_fit = fit_conductance_single_dataset(MESH_QUALITY, G_fit, P_fit)
+a_fit, b_fit = fit_ab_single_dataset(MESH_QUALITY, G_fit, P_fit)
 
 # ----------------------------
 # Plot (2x2)
@@ -307,9 +245,6 @@ for G in G_list:
         else:
             ax.plot(R, C, linestyle=ls, marker=mk, lw=1.2, **mesh_styles[MESH_QUALITY])
 
-            C_pred = model_conductance(R, P, c0_fit, bC_fit)
-            ax.plot(R, C_pred, linestyle=ls, marker=None, lw=1.6, **mesh_styles[MESH_QUALITY + "_fit"])
-
 # Titles/labels
 axs[0, 0].set_title("(a) Bubble velocity – water flowing up")
 axs[0, 1].set_title("(b) Conductance – water flowing up")
@@ -329,6 +264,13 @@ for ax in axs.flat:
     ax.grid(True)
 
 # Analytical conductance line (optional)
+muw = 4.656e-4  # wetting viscosity
+k = 0.5623
+G = 1/16
+l  = 200e-6
+A_tot = (101e-6)**2
+
+q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
 axs[0, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 axs[1, 1].axhline(-q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 
