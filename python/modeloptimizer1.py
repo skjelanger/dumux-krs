@@ -68,6 +68,10 @@ def load_stokes_no_dp(run_folder: str, mesh_quality: str, g_force: int):
     order = np.argsort(r)
     return r[order], vb[order]
 
+def phi_area_from_R_um(R_um):
+    Abubble = bubble_area_from_R_um(R_um)
+    return Abubble / Athroat
+
 # ---------------- fit/model (a fixed to 1) ----------------
 def model_velocity(R_um, b, a=A_FIXED):
     HR = HR_velocity(R_um)
@@ -110,18 +114,26 @@ print(f"a (fixed) = {A_FIXED:.6g}")
 print(f"b = {b:.6g}")
 print(f"RMSE = {rmse:.6e}")
 
+# x-axis: area fraction
+phi_data = phi_area_from_R_um(r_cq)
+
 R_fit = np.linspace(1, 50, 600)
+phi_fit = phi_area_from_R_um(R_fit)
+
 V_fit = model_velocity(R_fit, b, a=A_FIXED)
 HR_fit = HR_velocity(R_fit)
 
-mask = np.isfinite(V_fit)
+mask = np.isfinite(V_fit) & np.isfinite(phi_fit)
 
 plt.figure(figsize=(7, 5))
-plt.plot(R_fit, HR_fit, linestyle="--", linewidth=1.2, color="C1", label="Hadamard–Rybczynski")
-plt.scatter(r_cq, vb_cq, marker="d", color="C2", label="Data")
-plt.plot(R_fit[mask], V_fit[mask], linestyle=":", linewidth=2, color="C3", label="Fit (a=1)")
+plt.plot(phi_fit[mask], HR_fit[mask], linestyle="--", linewidth=1.2,
+         color="C1", label="Hadamard–Rybczynski")
+plt.scatter(phi_data, vb_cq, marker="d", color="C2", label="Data")
+plt.plot(phi_fit[mask], V_fit[mask], linestyle=":", linewidth=2,
+         color="C3", label="Fit (a=1, phi=Abub/Achan)")
 
-plt.xlabel("Bubble radius R [µm]")
+
+plt.xlabel(r"Area fraction $\phi_A = A_\mathrm{bubble}/A_\mathrm{throat}$")
 plt.ylabel("Bubble velocity [m/s]")
 plt.title("Bubble velocity vs area fraction (a fixed)")
 plt.grid(True)

@@ -22,7 +22,7 @@ mun = 2.253e-5          # gas viscosity
 drho = 983.19 - 1.156   # density difference
 
 def HR_velocity(R_um):
-    """Hadamard–Rybczynski terminal velocity [m/s] as function of R in µm."""
+    """Hadamard-Rybczynski terminal velocity [m/s] as function of R in µm."""
     R_m = R_um * 1e-6
     factor = (muw + mun) / (2*muw + 3*mun)
     return ((2/3) * R_m**2 * 9.81 * drho / muw) * factor
@@ -39,7 +39,7 @@ P_list = [-100, 100]         # pressures to include (negative = n###Pa)
 #MESH_LIST = ["coarse_quart", "normal_quart", "fine_quart", "normal_quart2", "pillnormal_quart"]
 #MESH_LIST = ["normal_quart",  "pillnormal_quart"]
 MESH_LIST = ["coarse_quart",  "pillcoarse_quart"]#, "normal_quart", "pillnormal_quart"]
-
+THROAT_AREA = (101e-6)**2
 # ----------------------------------------
 
 # Map mesh_quality -> style
@@ -150,18 +150,18 @@ P_down = P_down_candidates[0] if P_down_candidates else None
 # Plot controls: (ax, P, y extractor)
 plots = []
 
-# (a) Velocity – water flowing up (P negative)
+# (a) Velocity - water flowing up (P negative)
 if P_up is not None:
     plots.append(("a_vel_up", axs[0, 0], P_up, lambda d: d[1], "Velocity [m/s]"))
-# (b) Conductance – water flowing up
+# (b) Conductance - water flowing up
 if P_up is not None:
-    plots.append(("b_C_up", axs[0, 1], P_up, lambda d: d[2], "Conductance [m³/(s·Pa)]"))
-# (c) Velocity – water flowing down (P positive)
+    plots.append(("b_C_up", axs[0, 1], P_up, lambda d: d[2],  "Water flux Qw [m³/s]"))
+# (c) Velocity - water flowing down (P positive)
 if P_down is not None:
     plots.append(("c_vel_down", axs[1, 0], P_down, lambda d: d[1], "Velocity [m/s]"))
-# (d) Conductance – water flowing down
+# (d) Conductance - water flowing down
 if P_down is not None:
-    plots.append(("d_C_down", axs[1, 1], P_down, lambda d: d[2], "Conductance [m³/(s·Pa)]"))
+    plots.append(("d_C_down", axs[1, 1], P_down, lambda d: d[2],  "Water flux Qw [m³/s]"))
 
 # ============================================================
 # Load + plot everything that exists
@@ -184,7 +184,7 @@ for mesh_q in MESH_LIST:
                 continue
 
             r, vb, C, vw = data
-            y = yfun((r, vb, C, vw))
+            y = yfun((r, vb, vw*THROAT_AREA, vw))
 
             ax.plot(
                 r, y,
@@ -204,10 +204,10 @@ for mesh_q in MESH_LIST:
 # Axis formatting (kept close to your original)
 # ============================================================
 # Titles
-axs[0, 0].set_title("(a) Velocity – water flowing up")
-axs[0, 1].set_title("(b) Conductance – water flowing up")
-axs[1, 0].set_title("(c) Velocity – water flowing down")
-axs[1, 1].set_title("(d) Conductance – water flowing down")
+axs[0, 0].set_title("(a) Velocity - water flowing up")
+axs[0, 1].set_title("(b) Volumetric flux - water flowing up")
+axs[1, 0].set_title("(c) Velocity - water flowing down")
+axs[1, 1].set_title("(d) Volumetric flux - water flowing down")
 
 # Labels
 axs[0, 0].set_ylabel("Velocity [m/s]")
@@ -215,8 +215,8 @@ axs[1, 0].set_xlabel("Bubble radius R (µm)")
 axs[1, 0].set_ylabel("Velocity [m/s]")
 axs[1, 1].set_xlabel("Bubble radius R (µm)")
 
-axs[0, 1].set_ylabel("Conductance [m³/(s·Pa)]")
-axs[1, 1].set_ylabel("Conductance [m³/(s·Pa)]")
+axs[0, 1].set_ylabel("Flux [m³/s]")
+axs[1, 1].set_ylabel("Flux [m³/s]")
 
 # Limits / grids (adjust if needed)
 for ax in axs.flat:

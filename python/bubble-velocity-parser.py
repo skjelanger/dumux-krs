@@ -6,7 +6,7 @@ import time
 import datetime
 import gc
 
-RUN_ID = f"runP4_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+RUN_ID = f"runPG5_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
 
 # ----------------- user config -----------------
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -26,8 +26,8 @@ mesh_quality = "normal_quart"
 #RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
 #mesh_quality = "pillcoarse_quart"
 
-GRAVITY = [0, 10, 100, 200]
-PRESSURE = [-100, 0, 100]
+GRAVITY = [1, 50, 100]
+PRESSURE = [-100, 100]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
