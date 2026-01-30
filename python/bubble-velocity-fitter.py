@@ -16,6 +16,7 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from scipy.optimize import least_squares
 
 matplotlib.use("QtAgg")
 
@@ -60,14 +61,10 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 # ----------------------------
 # Geometry / constants
 # ----------------------------
-CHANNEL_W = 100e-6
-CHANNEL_H = 100e-6
-AREA = CHANNEL_W * CHANNEL_H        # m^2
-THROAT_UM = 100.0                   # um (used in phi)
+AREA = (101e-6)**2        # m^2
 
 # HR term (kept fixed exactly like your code)
-A_HR = 0.8621
-B_HR = 3.2689
+B_HR = 2.26823
 
 # ----------------------------
 # Physical parameters (HR)
@@ -77,6 +74,16 @@ mun = 2.253e-5
 drho = 983.19 - 1.156
 g0 = 9.81
 
+k = 0.5623
+G_const = 1/16
+l  = 200e-6
+q_analytical = (k * G_const * AREA**2) / (muw * l)   # m^3/(s*Pa)
+
+def water_velocity_analytical(dp):
+    # q_analytical is your constant Q0 [m^3/(s*Pa)]
+    Q = q_analytical * dp          # [m^3/s]
+    return -Q / AREA                # [m/s]
+
 def HR_velocity(R_um: np.ndarray, G: float = 1.0) -> np.ndarray:
     """Hadamard–Rybczynski terminal velocity [m/s] as function of R in µm and gravity multiple G."""
     R_m = np.asarray(R_um, dtype=float) * 1e-6
@@ -84,17 +91,21 @@ def HR_velocity(R_um: np.ndarray, G: float = 1.0) -> np.ndarray:
     return ((2 / 3) * R_m**2 * (g0 * G) * drho / muw) * factor
 
 def phi_from_R(R_um: np.ndarray) -> np.ndarray:
-    """phi = 1 - Ab/At, with At = THROAT^2 (square)."""
-    R_um = np.asarray(R_um, dtype=float)
-    return 1.0 - np.pi * (R_um**2) / (THROAT_UM**2)
+    """phi = 1 - Vbubble/Vchannel, with Vchannel = AREA*(2R)."""
+    R_m = np.asarray(R_um, dtype=float) * 1e-6
+    V_bub = (4.0/3.0) * np.pi * R_m**3
+    V_chan = AREA * (2.0 * R_m)
+    return 1-(V_bub / V_chan)
+
+def phiA_from_R(R_um: np.ndarray) -> np.ndarray:
+    """psi = 1 - Abubble/Achannel."""
+    R_m = np.asarray(R_um, dtype=float) * 1e-6
+    A_bub = np.pi * R_m**2
+    A_chan = AREA
+    return 1- (A_bub/A_chan)
 
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
-
-def water_velocity_from_data(C, dp, vw):
-    """Uw from column if present, else Uw = (C*dp)/AREA."""
-    U_calc = (C * dp) / AREA
-    return np.where(np.isfinite(vw), vw, U_calc)
 
 def load_dataset(mesh_quality: str, G: int, P: int):
     """Return arrays: R_um, Vb, C, dp, vw (vw may contain NaNs)."""
@@ -151,9 +162,10 @@ def load_dataset(mesh_quality: str, G: int, P: int):
 # Model + fitting
 # ----------------------------
 def model_velocity(R_um, U, G, a, b):
-    phi = phi_from_R(R_um) # phi = 1-(Ab/At), phi-> 1 as R->0, and phi->0 as R->infty
+    phi = phi_from_R(R_um) # phi = 1-(Vb/Vt), phi-> 1 as R->0, and phi->0 as R->infty
+    phiA = phiA_from_R(R_um)
     HR = HR_velocity(R_um, G)
-    return a * (phi**b) * U + A_HR * (phi**B_HR) * HR
+    return a * (phiA**b) * U + (phi**B_HR) * HR
 
 def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
     data, csv_path = load_dataset(mesh_q, G, P)
@@ -161,15 +173,9 @@ def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
         raise RuntimeError(f"No data found for fit dataset: mesh={mesh_q}, G={G}, P={P}. CSV: {csv_path}")
 
     R, Vb, C, dp, vw = data
-    U = water_velocity_from_data(C, dp, vw)
-    phi = phi_from_R(R)
-
-    m = np.isfinite(R) & np.isfinite(Vb) & np.isfinite(U) & np.isfinite(phi)
-    m &= (phi > 0)
-
-    R = R[m]; Vb = Vb[m]; U = U[m]
-
-    from scipy.optimize import least_squares
+    U = water_velocity_analytical(dp)
+    print("analytical water velociy: ", U)
+    print("actual water velociy: ", vw)
 
     def residuals(p):
         ln_a, b = p
@@ -180,8 +186,8 @@ def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
     p0 = np.array([0.0, 1.0], dtype=float)
 
     # a in [1e-3, 1e3], b in [-10, 10]
-    lb = np.array([np.log(1e-3), -10.0], dtype=float)
-    ub = np.array([np.log(1e3),  10.0], dtype=float)
+    lb = np.array([-100, -100.0], dtype=float)
+    ub = np.array([100,  100.0], dtype=float)
 
     res = least_squares(residuals, p0, bounds=(lb, ub), method="trf")
     ln_a, b = res.x
@@ -189,7 +195,7 @@ def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
 
     rmse = float(np.sqrt(np.mean(res.fun**2)))
 
-    print("===== Fit results: Vb = a * phi^b * U + A_HR*phi^B_HR*HR =====")
+    print("===== Fit results: Vb = a * phiA^b * U + phi^B_HR*HR =====")
     print(f"Fit dataset: mesh={mesh_q}, G={G}G, P={P}Pa")
     print(f"CSV: {csv_path}")
     print(f"a = {a:.6f}")
@@ -197,40 +203,48 @@ def fit_ab_single_dataset(mesh_q: str, G: int, P: int):
     print(f"RMSE = {rmse:.6e}")
     return a, b
 
+def rmse_for_dataset(mesh_q: str, G: int, P: int, a: float, b: float):
+    data, _ = load_dataset(mesh_q, G, P)
+    if data is None:
+        return np.nan
+    R, Vb, C, dp, vw = data
+    U = water_velocity_analytical(dp)
+    V_pred = model_velocity(R, U, G, a, b)
+
+    m = np.isfinite(Vb) & np.isfinite(V_pred)
+    if np.count_nonzero(m) < 2:
+        return np.nan
+    return float(np.sqrt(np.mean((Vb[m] - V_pred[m])**2)))
 
 # ----------------------------
 # Fit once
 # ----------------------------
 a_fit, b_fit = fit_ab_single_dataset(MESH_QUALITY, G_fit, P_fit)
+rmse_fit = rmse_for_dataset(MESH_QUALITY, G_fit, P_fit, a_fit, b_fit)
 
 # ----------------------------
 # Plot (2x2)
 # ----------------------------
-fig, axs = plt.subplots(2, 2, figsize=(15, 10), sharex=True)
+fig, axs = plt.subplots(2, 1, figsize=(8, 10), sharex=True)
 
 P_up = next((p for p in P_list if p < 0), None)
 P_down = next((p for p in P_list if p > 0), None)
 
-plots = []
-if P_up is not None:
-    plots += [("a_vel_up", axs[0, 0], P_up, True),
-              ("b_C_up",   axs[0, 1], P_up, False)]
-if P_down is not None:
-    plots += [("c_vel_dn", axs[1, 0], P_down, True),
-              ("d_C_dn",   axs[1, 1], P_down, False)]
+plots = [("a_vel_up", axs[0], P_up),
+        ("c_vel_dn", axs[1], P_down)]
 
 plotted_g = set()
 plotted_p = set()
 
 for G in G_list:
-    for (_, ax, P, is_velocity) in plots:
+    for (_, ax, P) in plots:
         data, csv_path = load_dataset(MESH_QUALITY, G, P)
         if data is None:
             print("Missing:", f"{MESH_QUALITY}_{G}G_{ptag(P)}Pa", "->", csv_path)
             continue
 
         R, Vb, C, dp, vw = data
-        U = water_velocity_from_data(C, dp, vw)
+        U = water_velocity_analytical(dp)
 
         plotted_g.add(G)
         plotted_p.add(P)
@@ -238,26 +252,18 @@ for G in G_list:
         ls = g_linestyles.get(G, "-")     # gravity linestyle
         mk = p_markers.get(P, "o")        # pressure marker
 
-        if is_velocity:
-            ax.plot(R, Vb, linestyle=ls, marker=mk, lw=1.2, **mesh_styles[MESH_QUALITY])
-            V_pred = model_velocity(R, U, G, a_fit, b_fit)
-            ax.plot(R, V_pred, linestyle=ls, marker=None, lw=1.6, **mesh_styles[MESH_QUALITY + "_fit"])
-        else:
-            ax.plot(R, C, linestyle=ls, marker=mk, lw=1.2, **mesh_styles[MESH_QUALITY])
+        ax.plot(R, Vb, linestyle=ls, marker=mk, lw=1.2, **mesh_styles[MESH_QUALITY])
+        V_pred = model_velocity(R, U, G, a_fit, b_fit)
+        ax.plot(R, V_pred, linestyle=ls, marker=None, lw=1.6, **mesh_styles[MESH_QUALITY + "_fit"])
+
 
 # Titles/labels
-axs[0, 0].set_title("(a) Bubble velocity – water flowing up")
-axs[0, 1].set_title("(b) Conductance – water flowing up")
-axs[1, 0].set_title("(c) Bubble velocity – water flowing down")
-axs[1, 1].set_title("(d) Conductance – water flowing down")
+axs[0].set_title("(a) Bubble velocity – water flowing up")
+axs[1].set_title("(c) Bubble velocity – water flowing down")
 
-axs[0, 0].set_ylabel("Velocity [m/s]")
-axs[1, 0].set_ylabel("Velocity [m/s]")
-axs[1, 0].set_xlabel("Bubble radius R (µm)")
-axs[1, 1].set_xlabel("Bubble radius R (µm)")
-
-axs[0, 1].set_ylabel("Conductance [m³/(s·Pa)]")
-axs[1, 1].set_ylabel("Conductance [m³/(s·Pa)]")
+axs[0].set_ylabel("Velocity [m/s]")
+axs[1].set_ylabel("Velocity [m/s]")
+axs[1].set_xlabel("Bubble radius R (µm)")
 
 for ax in axs.flat:
     ax.set_xlim(0, 50)
@@ -270,9 +276,24 @@ G = 1/16
 l  = 200e-6
 A_tot = (101e-6)**2
 
-q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
-axs[0, 1].axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-axs[1, 1].axhline(-q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+def add_fit_box_velocity(ax, a_fit: float, b_fit: float, B_HR: float, G_fit: int, P_fit: int, rmse_fit: float):
+    lines = []
+    lines.append(r"$U_b = a\,\phi_A^{\,b}\,U_w(P) \;+\; \phi^{\,B_{HR}}\,U_{HR}(G)$")
+    lines.append(r"$\phi_A = 1-\dfrac{A_b}{A}, \; \phi = 1-\dfrac{V_b}{V_{chan}}$")
+    lines.append("")
+    lines.append(f"$a$ = {a_fit:.4g}, $b$ = {b_fit:.4g}")
+    lines.append(f"$B$ = {B_HR:.5g} (fixed)")
+    lines.append("")
+    lines.append(f"Fit dataset: G={G_fit}G, P={P_fit} Pa")
+    lines.append(f"RMSE(fit) = {rmse_fit:.3e} m/s")
+
+    ax.text(
+        0.02, 0.05, "\n".join(lines),
+        transform=ax.transAxes,
+        ha="left", va="bottom",
+        fontsize=8,
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="0.3", alpha=0.85),
+    )
 
 # Legends
 model_legend = [
@@ -297,6 +318,8 @@ p_legend = [
            markersize=7, label=f"{p} Pa")
     for p in sorted(plotted_p)
 ]
+
+add_fit_box_velocity(axs[0], a_fit, b_fit, B_HR, G_fit, P_fit, rmse_fit)
 
 fig.legend(handles=model_legend, title=MESH_QUALITY,
            loc="upper center", bbox_to_anchor=(0.25, 0.99),

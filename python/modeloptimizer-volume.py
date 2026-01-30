@@ -21,7 +21,7 @@ G_FIT = 1  # fit b only from this G
 
 # ---------------- physics ----------------
 muw = 4.656e-4
-mun = 2.268e-5
+mun = 2.253e-5
 drho = 983.19 - 1.156
 g0 = 9.81
 
@@ -52,8 +52,7 @@ def channel_volume_from_R_um(R_um):
 def phi_from_volume_fraction(R_um):
     Vbub = bubble_volume_from_R_um(R_um)
     Vchan = channel_volume_from_R_um(R_um)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return Vbub / Vchan
+    return Vbub / Vchan
 
 def psi_from_volume_fraction(R_um):
     return 1.0 - phi_from_volume_fraction(R_um)
@@ -161,6 +160,7 @@ plt.text(
 plt.xlabel(r"Bubble radius [$\mu m$]")
 plt.ylabel("Bubble velocity [m/s]")
 plt.title("Bubble velocity (single fit scaled across G)")
+plt.ylim(0, 0.5)
 plt.grid(True)
 plt.legend(loc="best", fontsize=8)
 plt.tight_layout()
