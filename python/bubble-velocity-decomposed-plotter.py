@@ -554,5 +554,4 @@ fig.legend(
 )
 
 plt.tight_layout(rect=[0, 0, 1, 0.93])
-plt.savefig("bubble-velocity-plotter-2x3.png", dpi=200)
 plt.show()

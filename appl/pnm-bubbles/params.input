@@ -17,7 +17,6 @@ minDt = 1e-2
 # UpperRight = 1.1e-3 1.1e-3 1.1e-3
 # NumPores = 5 5 5
 
-
 [Grid]
 UpperRight = 6.5e-4 6.5e-4 6.5e-4
 NumPores = 3 3 3
@@ -30,7 +29,6 @@ BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
 DeletionProbability = 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
-RemoveThroatsOnBoundary = 4
 Sanitize = true
 DeletionRandomNumberSeed = 33
 ParameterRandomNumberSeed = 22
@@ -39,6 +37,7 @@ ParameterRandomNumberSeed = 22
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
+CustomBubbleFlux = false
 RPM = 500
 gForce = 1
 SpinAxisX = -0.06
@@ -48,13 +47,23 @@ CapillaryPressure = 1000
 PressureGradient = 5000 # [Pa/m]
 OxygenFlux = 2.49e-4 # [kg/m²s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
-LiquidViscosity = 4.656e-4 # Pa*s
-GasViscosity = 2.253e-5 # Pa*s
-LiquidDensity = 983.19 # kg/m³
-GasDensity = 1.156 # kg/m³
 BubbleSource = true
 RandomSource = false
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
+
+[BubbleFlux]
+a = 0.897
+b = 2.268
+bv = 2.268
+c3 = 3.08436
+c5 = -16.0164
+
+[Component]
+LiquidDensity = 983.19 # kg/m³
+LiquidViscosity = 4.656e-4 # Pa/s
+GasDensity = 1.156 # kg/m³
+GasViscosity = 2.253e-5 # Pa/s
+SurfaceTension = 0.0662 # N/m³
 
 [Vtk]
 AddVelocity = 1
@@ -62,7 +71,7 @@ AddVelocity = 1
 [Newton]
 MaxSteps = 10
 TargetSteps = 4
-MaxRelativeShift = 1e-10
+MaxRelativeShift = 1e-9
 
 [InvasionState]
 Verbosity = true

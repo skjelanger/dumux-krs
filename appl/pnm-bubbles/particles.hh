@@ -41,6 +41,8 @@ class ParticleAlgorithm
     using ThroatRanking = std::vector<std::vector<int>>;
     using AlignRanking  = std::vector<std::vector<Scalar>>;
 
+    using PorePressureCallback = std::function<std::pair<Scalar, Scalar>(std::size_t poreDofIdx)>;
+
     // values stored for each particle
     struct ParticleData
     {
@@ -69,10 +71,10 @@ class ParticleAlgorithm
         beta_  = getParam<Scalar>("Particles.Beta", 3.2);
         doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.50);
-        muL_  = getParam<Scalar>("Problem.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
-        muG_  = getParam<Scalar>("Problem.GasViscosity", 2.253e-5);    // gas [Pa s]
-        rhoL_ = getParam<Scalar>("Problem.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
-        rhoG_ = getParam<Scalar>("Problem.GasDensity", 1.156);       // gas [kg/m^3]
+        muL_  = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
+        muG_  = getParam<Scalar>("Component.GasViscosity", 2.253e-5);    // gas [Pa s]
+        rhoL_ = getParam<Scalar>("Component.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
+        rhoG_ = getParam<Scalar>("Component.GasDensity", 1.156);       // gas [kg/m^3]
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
@@ -112,6 +114,7 @@ class ParticleAlgorithm
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
     void setGetPoreGasInfoCallback(PoreGasInfoCallback cb) { getPoreGasInfo_ = std::move(cb); }
 
+    std::shared_ptr<Cloud> cloud() { return cloud_; }
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
     const std::vector<ParticleData>& data() const { return data_; }
 
@@ -146,6 +149,70 @@ class ParticleAlgorithm
     }
 
     int bubbleCounter() const { return bubbleCounter_; }
+
+    void setGetPorePressureCallback(PorePressureCallback cb) { getPorePressure_ = std::move(cb); }
+
+    // Return max bubble radius in a throat, but ignore bubbles whose center is inside pore-body regions.
+    Scalar maxBubbleRadiusInThroat(std::size_t throatIdx, bool useBubbleRadiusMargin = false)
+    {
+        if (!getPoreGasInfo_)
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPoreGasInfo_ callback not set");
+
+        if (throatIdx >= throatLength_.size())
+            return 0.0;
+
+        const Scalar L = throatLength_[throatIdx];
+        if (L <= 0.0)
+            return 0.0;
+
+        // identify the pores at s=0 and s=1 (down/up ends in your convention)
+        const auto p0 = findPoreBodyAtS0_(throatIdx);
+        const auto p1 = findPoreBodyAtS1_(throatIdx);
+
+        // pore radii from pore volumes (same assumption you already use elsewhere)
+        Scalar sn0=0.0, Vp0=0.0;
+        Scalar sn1=0.0, Vp1=0.0;
+        std::tie(sn0, Vp0) = getPoreGasInfo_(p0);
+        std::tie(sn1, Vp1) = getPoreGasInfo_(p1);
+
+        const Scalar R0 = sphericalRadius_(Vp0);
+        const Scalar R1 = sphericalRadius_(Vp1);
+
+        Scalar rMax = 0.0;
+
+        // IMPORTANT: use the *non-const* cloud iterator if forEachActiveParticle isn't const-qualified
+        // (your class provides both cloud() and cloud() const, so call the const one here).
+        this->cloud()->forEachActiveParticle([&](const auto& p)
+        {
+            const auto& pd = data_[p.id()];
+            if (pd.elementIdx != throatIdx)
+                return;
+
+            // compute admissible s-interval (center-based)
+            Scalar sMin = R0 / L;
+            Scalar sMax = Scalar(1.0) - (R1 / L);
+
+            // Optional: margin by bubble radius so bubble body isn't overlapping pore body regions
+            if (useBubbleRadiusMargin)
+            {
+                sMin = (R0 + pd.radius) / L;
+                sMax = Scalar(1.0) - (R1 + pd.radius) / L;
+            }
+
+            // clamp to [0,1]
+            if (sMin >= sMax || sMin <= 0 || sMax <= 0 || sMin >= 1.0 || sMax >= 1.0)
+            {
+                std::cout << "ERRROR IN S SIZESS!!";
+                return;
+            }
+
+            // only count bubbles whose center is in the proper throat region
+            if (pd.s > sMin && pd.s < sMax)
+                rMax = std::max<Scalar>(rMax, pd.radius);
+        });
+
+        return rMax;
+    }
 
 private:
     // spawn particles at the inlet during the current dt step
@@ -320,16 +387,10 @@ private:
         {
             const auto throatIdx = pd.elementIdx;
             const Scalar L = throatLength_[throatIdx]; // lookup: throat length
-            const Scalar gAlong = gAligned_[throatIdx]/9.81; // lookup: buoyancy component along throat
 
             // --- speed on this throat ---
-            const Scalar vHR = velocityHadamardRybczynski_(pd.radius);
-            const Scalar A_b = M_PI * pd.radius * pd.radius;
-            const Scalar r_t = throatRadius_(throatIdx);
-            const Scalar A_t = r_t * r_t; // rectangular throat
-            Scalar constriction = 1.0 - std::pow(A_b / A_t, beta_);
-            const Scalar speed = std::max<Scalar>(std::abs(alpha_ * constriction * vHR * gAlong), 1e-30);
-
+            const Scalar u = bubbleSpeedModel_(throatIdx, pd.radius);
+            const Scalar speed = std::max<Scalar>(std::abs(u), 1e-30);
             // how much s advances per time
             const Scalar dsdt = speed / L;
 
@@ -591,6 +652,90 @@ private:
         return (2.0/3.0) * (r*r * 9.81* drho / muL_) * ratio;
     }
 
+    // Bubble speed model: background-water advection + buoyant HR contribution,
+    // both reduced by bubble occupancy. Returns signed speed along throatDirUp_.
+    Scalar bubbleSpeedModel_(std::size_t throatIdx, Scalar r_b) const
+    {
+        if (r_b <= 0.0) return 0.0;
+        if (!getPorePressure_)
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPorePressure_ callback not set");
+
+        // ---- Geometry (square throat assumption, consistent with your writing)
+        const Scalar r_t = throatRadius_(throatIdx);
+        if (r_t <= 0.0) 
+        {
+            std::cout << "ERROR no throat radii...\n";
+            return 0.0;
+        }
+        // side length d_t = 2 r_t, throat area A_t = d_t^2
+        const Scalar d_t = 2.0 * r_t;
+        const Scalar A_t = d_t * d_t;
+
+        // Bubble area/volume
+        const Scalar A_b = M_PI * r_b * r_b;
+        const Scalar V_b = (4.0/3.0) * M_PI * r_b * r_b * r_b;
+        const Scalar V_t = A_t * (2.0 * r_b);
+
+        // Fractions
+        Scalar phiA = A_b / A_t;
+        Scalar phi = V_b / V_t;
+
+        if (phiA >= 1 || phi >= 1)
+        {
+            std::cout << "ERROR phiA: " << phiA << ", phi: " << phi << "...\n";
+            return 0.0;
+        }
+
+        // ---- HR buoyant contribution (signed along dirUp_)
+        // gAligned_[throatIdx] is buoyancy component along dirUp_ (>=0 by construction)
+        const Scalar gScale = gAligned_[throatIdx] / 9.81; // normalize to 1G scaling
+        const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
+
+        // Use your fitted exponent for buoyant term
+        static const Scalar bv = getParam<Scalar>("BubbleFlux.bv");
+        const Scalar uBuoy = std::pow(1.0 - phi, bv) * uHR;
+
+        // ---- Background-water contribution (pressure + gravity)
+        // u_w = (g_ij / A_t) * (Δp_w)
+        //
+        // Sign convention:
+        // - throatDirUp_ points "up" (buoyancy direction)
+        // - We compute Δx along dirUp_ as +L*dirUp_
+        // - If u_w > 0 => along dirUp_ (upwards)
+
+        const Scalar L = throatLength_[throatIdx];
+        if (L <= 0.0) 
+        {
+            std::cout << "ERROR no throat length: "<< L << "...\n";
+            return uBuoy;
+        }
+
+        // Get connected pore dofs at the "down" end (S0) and "up" end (S1)
+        const auto pDown = findPoreBodyAtS0_(throatIdx);
+        const auto pUp   = findPoreBodyAtS1_(throatIdx);
+
+        const auto [pwDown, pnDown] = getPorePressure_(pDown);
+        const auto [pwUp,   pnUp]   = getPorePressure_(pUp);
+
+        // Water phase pressure drop along dirUp_ (up minus down)
+        const Scalar dpEff = pwUp - pwDown;
+
+        // g_ij = (d^4 *0.5623/ (16 * mu * L))
+        // Then average velocity u = Q / A = g_ij * dp / A
+        const Scalar gij = std::pow(d_t, 4) * 0.5623 / (16 * muL_ * L);
+        const Scalar uW = (gij * dpEff / A_t);
+
+        // Fit parameters for background flow term (from your text)
+        static const Scalar a = getParam<Scalar>("BubbleFlux.a");
+        static const Scalar b = getParam<Scalar>("BubbleFlux.b");
+
+        const Scalar uAdv = a * std::pow(1.0 - phiA, b) * uW;
+
+        std::cout << "Bubble sizee: " << r_b << ", uadv: " << uAdv << ", uBuoy: " << uBuoy << ", tot: " << uAdv + uBuoy << ".\n";
+
+        return uAdv + uBuoy;
+    }
+
     void initializeData_()
     {
         // pool of inactive particles
@@ -791,6 +936,8 @@ private:
     bool bubbleSource_, randomSource_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_;                   // q [kg/(m^3 s)]
     int bubbleCounter_;
+    PorePressureCallback getPorePressure_;
+
 };
 
 } // end namespace Dumux

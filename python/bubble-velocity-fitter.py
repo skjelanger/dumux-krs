@@ -225,7 +225,7 @@ rmse_fit = rmse_for_dataset(MESH_QUALITY, G_fit, P_fit, a_fit, b_fit)
 # ----------------------------
 # Plot (2x2)
 # ----------------------------
-fig, axs = plt.subplots(2, 1, figsize=(8, 10), sharex=True)
+fig, axs = plt.subplots(1, 2, figsize=(10, 5), sharex=True)
 
 P_up = next((p for p in P_list if p < 0), None)
 P_down = next((p for p in P_list if p > 0), None)
@@ -334,6 +334,5 @@ fig.legend(handles=p_legend, title="Pressure (marker)",
            ncol=min(3, len(p_legend)), fontsize=9, title_fontsize=10)
 
 
-plt.tight_layout(rect=[0, 0, 1, 0.94])
-#plt.savefig("bubble-velocity-fit_a_phi_b_U.png")
+plt.tight_layout(rect=[0, 0, 1, 0.9])
 plt.show()

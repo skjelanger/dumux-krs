@@ -798,5 +798,4 @@ fig.legend(
 )
 
 plt.tight_layout(rect=[0, 0, 1, 0.93])
-plt.savefig("bubble-waterflux-plotter-2x3-with-fits-a-b-d-e.png", dpi=200)
 plt.show()

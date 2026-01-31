@@ -251,6 +251,15 @@ public:
     const std::vector<std::vector<Scalar>>& rankedAlignOfPore() const
     { return rankedAlignOfPore_; }
 
+    void setMaxBubbleRadiusInThroatCallback(std::function<Scalar(std::size_t)> cb)
+    { maxBubbleRadiusInThroat_ = std::move(cb); }
+
+    Scalar maxBubbleRadiusInThroat(std::size_t throatElementIdx) const
+    {
+        if (!maxBubbleRadiusInThroat_) return 0.0;
+        return maxBubbleRadiusInThroat_(throatElementIdx);
+    }
+
 private:
 
     // rank the alignment of the pore-throats associated with each pore body.
@@ -356,6 +365,7 @@ private:
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
     bool bubbleSource_, randomSource_;
+    std::function<Scalar(std::size_t)> maxBubbleRadiusInThroat_;
 };
 } //end namespace Dumux
 

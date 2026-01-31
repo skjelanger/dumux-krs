@@ -198,16 +198,15 @@ int main(int argc, char** argv)
         return problem->spatialParams().gravity(x);
     };
 
-    // Construct particle algorithm
-    ParticleAlgorithm<GridGeometry, SpatialParams> particleAlgorithm(
-        gridGeometry,
-        spatialParams,
-        gravityFun,
-        problem->rankedThroatsOfPore(),
-        problem->rankedAlignOfPore()
-    );
+    // Construct particle algorithm (saving the pointer)
+    auto particleAlgorithm =
+        std::make_shared<ParticleAlgorithm<GridGeometry, SpatialParams>>(
+            gridGeometry, spatialParams, gravityFun,
+            problem->rankedThroatsOfPore(),
+            problem->rankedAlignOfPore()
+        );
 
-    particleAlgorithm.setInvadedCallback([&](std::size_t eIdx) -> bool
+    particleAlgorithm->setInvadedCallback([&](std::size_t eIdx) -> bool
     {
         const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
 
@@ -215,9 +214,25 @@ int main(int argc, char** argv)
         return inv.invaded(elem);
     });
 
-    particleAlgorithm.setDissolveCallback([&](std::size_t poreDofIdx, double mGasKg)
+    particleAlgorithm->setDissolveCallback([&](std::size_t poreDofIdx, double mGasKg)
     {
         problem->addBubbleGasMass(poreDofIdx, mGasKg);
+    });
+
+    problem->setMaxBubbleRadiusInThroatCallback(
+        [pa = particleAlgorithm](std::size_t throatIdx)
+        {
+            // false = center-based rule (your described s>R/L and s<1-R/L)
+            // true  = include bubble radius margin (often more physical)
+            return pa->maxBubbleRadiusInThroat(throatIdx, /*useBubbleRadiusMargin=*/false);
+        }
+    );
+
+    particleAlgorithm->setGetPorePressureCallback([&](std::size_t poreDofIdx)
+    {
+        // assumes primary variable pressureIdx corresponds to wetting pressure
+        const double pw = x[poreDofIdx][Indices::pressureIdx];
+        return std::make_pair(pw, 0.0);
     });
 
     // pore volume function
@@ -230,25 +245,25 @@ int main(int argc, char** argv)
             poreVolume[scv.dofIndex()] += scv.volume();
     }
 
-    particleAlgorithm.setGetPoreGasInfoCallback([&](std::size_t poreDofIdx)
+    particleAlgorithm->setGetPoreGasInfoCallback([&](std::size_t poreDofIdx)
     {
         const double sn = x[poreDofIdx][Indices::saturationIdx];
         const double Vp = poreVolume[poreDofIdx];
         return std::make_tuple(sn, Vp);
     });
     
-    particleAlgorithm.updateInletSourceDistribution();
+    particleAlgorithm->updateInletSourceDistribution();
 
     // Particle output
-    Dumux::IO::Particles::Writer particleWriter(particleAlgorithm.cloud(), "bubbles");
+    Dumux::IO::Particles::Writer particleWriter(particleAlgorithm->cloud(), "bubbles");
 
     // write particle id too (optional but nice)
     particleWriter.addParticleIDs();
 
     // add radius as scalar point field
-    using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm.cloud())>::Particle;
+    using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm->cloud())>::Particle;
     particleWriter.addParticleData([&](const Particle& p) -> double {
-        return particleAlgorithm.data()[p.id()].radius; }, "bubbleRadius");
+        return particleAlgorithm->data()[p.id()].radius; }, "bubbleRadius");
 
     // time loop
     timeLoop->start(); do
@@ -286,7 +301,7 @@ int main(int argc, char** argv)
         if (minParticleDt <= 0.0)
         {
             const Scalar dtParticles = timeLoop->time() - tStartParticles;
-            particleAlgorithm.run(dtParticles);
+            particleAlgorithm->run(dtParticles);
             particleWriter.write(timeLoop->time());
         }
         else 
@@ -300,8 +315,8 @@ int main(int argc, char** argv)
             timeLoopParticles->start();
             while (!timeLoopParticles->finished())
             {
-                particleAlgorithm.run(timeLoopParticles->timeStepSize());
-                std::cout << "Number of particles: " << particleAlgorithm.cloud()->size() << std::endl;
+                particleAlgorithm->run(timeLoopParticles->timeStepSize());
+                std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << std::endl;
                 timeLoopParticles->advanceTimeStep();
 
                 particleWriter.write(timeLoopParticles->time());
@@ -310,8 +325,8 @@ int main(int argc, char** argv)
             timeLoopParticles->finalize();
 
             // report statistics of this time step
-            std::cout << " Particles active=" << particleAlgorithm.cloud()->size(true)
-                << ", total="  << particleAlgorithm.cloud()->size(false) << "\n";
+            std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true)
+                << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
             timeLoop->reportTimeStep();
         }
 
@@ -322,7 +337,7 @@ int main(int argc, char** argv)
     printMassBalance<TypeTag>(*problem, *gridVariables, x);
 
     // Check total number of particles
-    std::cout << "\nTotal particles created: " << particleAlgorithm.bubbleCounter() << ".\n";
+    std::cout << "\nTotal particles created: " << particleAlgorithm->bubbleCounter() << ".\n";
     
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye
