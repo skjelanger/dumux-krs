@@ -38,6 +38,7 @@
 #include <dumux/assembly/fvlocalresidual.hh>
 
 #include "particles.hh"
+#include "bubble-logger.hh"
 
 namespace {
 // Mass-balance debug helper (only fluxes at final state)
@@ -254,6 +255,16 @@ int main(int argc, char** argv)
     
     particleAlgorithm->updateInletSourceDistribution();
 
+    // create logger
+    Dumux::Particles::BubbleHistogramLogger bubbleLog(
+        "bubble_hist.csv",
+        40,          // bins
+        1e-6,        // rMin
+        200e-6,      // rMax
+        true,        // log bins
+        true         // quantiles
+    );
+
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm->cloud(), "bubbles");
 
@@ -289,7 +300,10 @@ int main(int argc, char** argv)
 
         // write vtk output and refresh gravity field
         if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
+        {
             vtkWriter.write(timeLoop->time());
+            bubbleLog.write(timeLoop->time(), *particleAlgorithm);
+        }
 
         // set new dt as suggested by newton solver
         const Scalar minDt = getParam<Scalar>("TimeLoop.minDt", 1e-3);

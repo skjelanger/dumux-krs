@@ -692,8 +692,8 @@ private:
         const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
 
         // Use your fitted exponent for buoyant term
-        static const Scalar bv = getParam<Scalar>("BubbleFlux.bv");
-        const Scalar uBuoy = std::pow(1.0 - phi, bv) * uHR;
+        static const Scalar bVel = getParam<Scalar>("BubbleFlux.bVel");
+        const Scalar uBuoy = std::pow(1.0 - phi, bVel) * uHR;
 
         // ---- Background-water contribution (pressure + gravity)
         // u_w = (g_ij / A_t) * (Δp_w)
@@ -726,10 +726,10 @@ private:
         const Scalar uW = (gij * dpEff / A_t);
 
         // Fit parameters for background flow term (from your text)
-        static const Scalar a = getParam<Scalar>("BubbleFlux.a");
-        static const Scalar b = getParam<Scalar>("BubbleFlux.b");
+        static const Scalar aAdv = getParam<Scalar>("BubbleFlux.aAdv");
+        static const Scalar bAdv = getParam<Scalar>("BubbleFlux.bAdv");
 
-        const Scalar uAdv = a * std::pow(1.0 - phiA, b) * uW;
+        const Scalar uAdv = aAdv * std::pow(1.0 - phiA, bAdv) * uW;
 
         std::cout << "Bubble sizee: " << r_b << ", uadv: " << uAdv << ", uBuoy: " << uBuoy << ", tot: " << uAdv + uBuoy << ".\n";
 

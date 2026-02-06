@@ -367,6 +367,16 @@ for ax in axs.flat:
     ax.set_xlim(0, 65)
     ax.grid(True)
 
+ax_a.set_ylim(-1.0, 1.25)
+ax_b.set_ylim(-1.0, 1.25)
+ax_c.set_ylim(-1.0, 1.25)
+
+ax_d.set_ylim(-5e-9, 7e-9)
+ax_e.set_ylim(-5e-9, 7e-9)
+ax_f.set_ylim(-5e-9, 7e-9)
+
+
+
 #ax_d.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 #ax_e.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
 #ax_f.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)

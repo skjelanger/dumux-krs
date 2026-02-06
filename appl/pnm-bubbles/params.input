@@ -52,9 +52,10 @@ RandomSource = false
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 
 [BubbleFlux]
-a = 0.897
-b = 2.268
-bv = 2.268
+aFlux = 0.897
+aAdv = 2.185
+bAdv = 0.3233
+bVel = 2.268
 c3 = 3.08436
 c5 = -16.0164
 
