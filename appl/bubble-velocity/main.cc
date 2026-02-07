@@ -163,6 +163,7 @@ computeVolumetricFluxLabFrameAtInlet(
 
     double Q_local = 0.0;
     double A_local = 0.0;
+    double umax = 0.0;
 
     auto fvGeometry = localView(*gg);
     auto volVarsLV  = localView(gv->curGridVolVars());
@@ -196,6 +197,7 @@ computeVolumetricFluxLabFrameAtInlet(
 
             Q_local += (u * n) * A;
             A_local += A;
+            umax = std::max(umax, u.two_norm());
         }
     }
 
@@ -212,12 +214,13 @@ computeVolumetricFluxLabFrameAtInlet(
 
     if (comm.rank() == 0)
     {
-        std::cout << "[Inlet flux diagnostics]\n"
+        std::cout << "\n[Inlet flux diagnostics]\n"
                   << "  Integrated area (quarter): " << A_quarter << " m^2\n"
                   << "  Integrated area (full):    " << A_full    << " m^2\n"
                   << "  Volumetric flux (quarter): " << Q_quarter << " m^3/s\n"
                   << "  Volumetric flux (full):    " << Q_full    << " m^3/s\n"
-                  << "  Average inlet velocity:    " << u_avg_full << " m/s\n";
+                  << "  Average inlet velocity:    " << u_avg_full << " m/s\n"
+                  << "  Max inlet speed |u|:       " << umax  << " m/s\n\n";
     }
 
     return {u_avg_full, Q_full};
@@ -390,7 +393,6 @@ int main(int argc, char** argv)
     const auto bubbleRadius = getParam<double>("Problem.BubbleRadius");
     double wallVelocity = momentumProblem->wallVelocity();
     const auto hadamardVelocity = momentumProblem->hadamardVelocity();
-    auto stokesVelocity = 0.0;
     double viscosity = getParam<double>("Component.LiquidDynamicViscosity");
     double gForce = getParam<double>("Problem.gForce");
     std::cout << "Initial wall velocity (Hadamard-Rybczynski): " << wallVelocity << "\n";
@@ -416,6 +418,17 @@ int main(int argc, char** argv)
     if (std::abs(domainVolume - expectedBubbleVolume) > 1e-12)
         std::cout << "WARNING: Large analytical/calculated bubble volume discrepancy.\n";
 
+    // check drivng potential
+    double drivingPressure =  momentumProblem->drivingPressure();
+    const bool convergeFlux = (drivingPressure == 0.0) ? true: false;
+    double pressureGradient = momentumProblem->pressureGradient();
+    double newPressureGradient = pressureGradient;
+    double prevPressureGradient = pressureGradient;
+    double flux = 0.0;
+    double avg_water_velocity = 0.0;
+    double prevFlux = 0.0;
+    double conductance = 0.0;
+
     // solver settings
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 10);
     int iterations = 0;
@@ -439,34 +452,42 @@ int main(int argc, char** argv)
                 << "buoyancy = " << buoyancy << "\n"
                 << "drag = " << drag << "\n";
 
+        std::tie(avg_water_velocity, flux) = computeVolumetricFluxLabFrameAtInlet(
+            momentumGridGeometry,
+            momentumGridVariables,
+            momentumProblem,
+            x[momentumIdx],
+            wallVelocity
+        );
+
+        std::cout << "avg water velocity = " <<avg_water_velocity << "\n"
+                << "flux (bottom) = " << flux << "\n";
+
         // 3) check stopping criterion (zero traction on bubble)
-        if (std::abs(traction) <= 1e-15)
+        const bool tractionOk = std::abs(traction) <= 1e-15;
+        const bool fluxOk = !convergeFlux || (std::abs(flux) <= 1e-8);
+
+        if (tractionOk && fluxOk)
         {
-            if (gForce != 0.0)        
-            {
-                ratio = std::abs(drag) / std::max(std::abs(buoyancy), 1e-12);
-                std::cout << "\n" << "Converged - Drag / Buoyancy ratio: " << ratio << ".\n" 
-                        << "Final wall velocity: " << wallVelocity << ".\n";
-                buoyancyFinal = buoyancy;
-                dragFinal = drag;
-                break;
-            }
+            if (convergeFlux)
+                std::cout << "Converged traction and flux!\n";
             else
-            {
-                std::cout << "Converged without buoyancy!" << ".\n" 
-                        << "Final wall velocity: " << wallVelocity << ".\n";
-                buoyancyFinal = buoyancy;
-                dragFinal = drag;
-                break;
-            }
-        }
-        else {
-            std::cout << "Not yet converged. Traction: " << traction << ".\n";
+                std::cout << "Converged traction!\n";
+
+            buoyancyFinal = buoyancy;
+            dragFinal = drag;
+
+            if (gForce != 0.0)
+                ratio = std::abs(drag) / std::max(std::abs(buoyancy), 1e-12);
+
+            break;
         }
 
-        // TODO: Small bug in secant slope if the ratio drag/buoyancy is less than one? Can reproduce with driving pressure = 100 and r=2.5 and 1G.
-        // 4) update wall velocity
-        if (gForce != 0.0)
+        std::cout << "Not yet converged. Traction: " << traction
+                << " flux: " << flux << ".\n";
+
+        // 4) Converge wall velocity
+        if (gForce != 0.0 && !tractionOk)
         {
             if (it > 0)
             {
@@ -492,8 +513,49 @@ int main(int argc, char** argv)
             newWallVelocity = -buoyancy / dragCoeff;
             std::cout << "First iteration, old style update: " << newWallVelocity << ".\n";        
             }
+
+            std::cout << "\nUpdating wall velocity to " << newWallVelocity << "\n";
+            prevWallVelocity = wallVelocity;
+            wallVelocity = newWallVelocity;
+            prevTraction = traction;
+            buoyancyFinal = buoyancy;
+            dragFinal = drag;
+
         }
-        else
+        // Converge pressureGradient
+        if (gForce != 0.0 && convergeFlux && std::abs(flux) > 1e-8)
+        {
+            if (it > 0 && flux!=prevFlux)
+            {
+                // Secant slope approximation for pressure gradient
+                double denom2 = (pressureGradient - prevPressureGradient);
+                double fluxDerivative  = (flux - prevFlux) / (std::abs(denom2) > 1e-12 ? denom2 : 1e-12);
+                if (std::abs(fluxDerivative) > 1e-12)
+                {
+                    newPressureGradient = pressureGradient - flux/fluxDerivative;
+                    std::cout << "Newton-like update (Flux): p -> " << newPressureGradient << "\n";
+                }
+                else
+                {
+                    // Very small slope -> fall back to conservative update
+                    conductance = flux / pressureGradient;
+                    newPressureGradient = pressureGradient * 0.99;
+                    std::cout << "df/dv (flux) ~ 0, Setting new pressure simple way: " << newPressureGradient << ".\n";
+                }
+            }
+            else if (it == 0) 
+            {
+            newPressureGradient = pressureGradient * 0.99;
+            std::cout << "Setting new pressure simple way: " << newPressureGradient << " (current value: " << pressureGradient << ").\n";
+            }
+
+            std::cout << "Updating pressureGradient to " << newPressureGradient << " Pa\n";
+            prevPressureGradient = pressureGradient;
+            pressureGradient = newPressureGradient;
+            prevFlux = flux;
+        }
+
+        if (gForce == 0.0)
         {
             if (it > 0)
             {
@@ -513,39 +575,34 @@ int main(int argc, char** argv)
             else if (it==0)
             {
                 std::cout << "No gravity, setting wall velocity to the inlet water velocity.\n";
-                auto [avg_water_velocity, flux] = computeVolumetricFluxLabFrameAtInlet(
-                    momentumGridGeometry,
-                    momentumGridVariables,
-                    momentumProblem,
-                    x[momentumIdx],
-                    wallVelocity
-                );
                 newWallVelocity = avg_water_velocity;
             }
-        }
+            std::cout << "\nUpdating wall velocity to " << newWallVelocity << "\n";
+            prevWallVelocity = wallVelocity;
+            wallVelocity = newWallVelocity;
+            prevTraction = traction;
+            buoyancyFinal = buoyancy;
+            dragFinal = drag;
+        }   
 
-        std::cout << "\nUpdating wall velocity to " << newWallVelocity << "\n";
-        prevWallVelocity = wallVelocity;
-        wallVelocity = newWallVelocity;
-        prevTraction = traction;
-        buoyancyFinal = buoyancy;
-        dragFinal = drag;
-
-        stokesVelocity = traction / (6*M_PI * viscosity * bubbleRadius);
         momentumProblem->setWallVelocity(wallVelocity);
+        momentumProblem->setPressureGradient(pressureGradient);
     }
 
+    drivingPressure = momentumProblem->drivingPressure();
+    pressureGradient = momentumProblem->pressureGradient();
     std::cout << "\n===== SUMMARY =====\n"
             << "Bubble radius : " << bubbleRadius << " m, gravity: " << gForce << "G. Solved in " << iterations << " iterations.\n"
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
             << "Drag / Buoyancy ratio = " << ratio << "\n"
-            << "Hadamard velocity: " << hadamardVelocity << " m/s, Stokes velocity: " << stokesVelocity << " m/s\n"
-            << "Final wall velocity: " << wallVelocity << " m/s\n\n";
+            << "Hadamard velocity: " << hadamardVelocity << " m/s\n"
+            << "Final wall velocity: " << wallVelocity << " m/s\n\n"
+            << "Final driving pressure: " << drivingPressure << " m/s\n"
+            << "Final pressure gradient: " << pressureGradient << " Pa\n\n";
 
     // calculate throat conductance from Q_ij = q_ij  * dP
-    double drivingPressure = momentumProblem->drivingPressure();
-    double deltaP = momentumProblem->deltaP();
-    auto [avg_water_velocity, flux] = computeVolumetricFluxLabFrameAtInlet(
+
+    std::tie(avg_water_velocity, flux) = computeVolumetricFluxLabFrameAtInlet(
         momentumGridGeometry,
         momentumGridVariables,
         momentumProblem,
@@ -553,7 +610,7 @@ int main(int argc, char** argv)
         wallVelocity
     );
 
-    double conductance = flux / std::abs(drivingPressure);
+    conductance = flux / std::abs(drivingPressure);
 
     // calculate throat conductance from Weishaupt model (2020)
     double throatArea = momentumProblem->domainArea();
@@ -562,7 +619,7 @@ int main(int argc, char** argv)
     double throatLength = momentumProblem->domainLengthZ();
     double poiseuilleConductance = (0.5623 * throatArea * throatArea)/(16*viscosity*throatLength);
 
-    std::cout << "Driving pressure: "<< drivingPressure << " Pa, area: " << throatArea << " m^2.\n"
+    std::cout << "Driving pressure: "<< drivingPressure << " pressureGradient=" << pressureGradient << " Pa, area: " << throatArea << " m^2.\n"
             << "Flux: " << flux << " m^3/s.\n"
             << "Calculated conductance: " << conductance << ".\n" 
             << "Analytical conductance: " << poiseuilleConductance << ".\n"
@@ -573,7 +630,6 @@ int main(int argc, char** argv)
             << " conductance=" << conductance
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
-            << " drivingPressure=" << drivingPressure
             << " waterVelocity=" << avg_water_velocity
             << std::endl;
 

@@ -84,7 +84,8 @@ public:
         std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
                             << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
                             << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
-        deltaP_ = std::abs(domainSize_[2] * liquidDensity_ * (9.81) * gForce_) - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
+        hydrostaticPressure_ = std::abs(domainSize_[2] * liquidDensity_ * (9.81) * gForce_);
+        pressureGradient_ = hydrostaticPressure_ - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
 
         cx = domainSize_[0];
@@ -106,7 +107,7 @@ public:
         const auto modelVelocity = 0.86 * std::pow(1-(bubbleArea/throatArea), 3.26) * hadamardVelocity_;
         wallVelocity_ = modelVelocity;
 
-        std::cout << "Delta P: " << deltaP_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
+        std::cout << "Delta P: " << pressureGradient_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
         std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
     }
 
@@ -184,7 +185,7 @@ public:
         if constexpr (ParentType::isMomentumProblem()){
             if (isBottom_(globalPos) || isTop_(globalPos))
             {
-                const Scalar pB = isBottom_(globalPos) ? deltaP_ : 0.0;
+                const Scalar pB = isBottom_(globalPos) ? pressureGradient_ : 0.0;
                 auto n = scvf.unitOuterNormal();
                 const auto& fluxVarCache = elemFluxVarsCache[scvf];
 
@@ -288,6 +289,7 @@ public:
     { return viscosity_; }
 
     void setWallVelocity(Scalar uz) { wallVelocity_ = uz; }
+    void setPressureGradient(Scalar p) { pressureGradient_ = p; }
 
     Scalar wallVelocity() const { return wallVelocity_; }
     Scalar hadamardVelocity() const { return hadamardVelocity_; }
@@ -297,8 +299,8 @@ public:
     Scalar gravityAcceleration() const { return -9.81 * gForce_; }
     Scalar domainLengthZ() const { return domainSize_[2]; }
     Scalar domainArea() const {return domainSize_[0] * domainSize_[1]; } 
-    Scalar drivingPressure() const { return drivingPressure_; }
-    Scalar deltaP() const { return deltaP_; }
+    Scalar drivingPressure() const { return hydrostaticPressure_ - pressureGradient_; }
+    Scalar pressureGradient() const { return pressureGradient_; }
 
     bool isQuarterized() const { return quarterized_; }
     bool isBubble(const GlobalPosition& globalPos) const { return isBubble_(globalPos); }
@@ -343,7 +345,7 @@ private:
 
     Scalar eps_;
     Scalar liquidDensity_, viscosity_, surfaceTension_;
-    Scalar gForce_, deltaP_, drivingPressure_;
+    Scalar gForce_, pressureGradient_, drivingPressure_, hydrostaticPressure_;
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
     Scalar wallVelocity_, hadamardVelocity_ ;
