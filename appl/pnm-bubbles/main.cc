@@ -73,10 +73,10 @@ void printMassBalance(const Dumux::GetPropType<TypeTag, Dumux::Properties::Probl
     if (mpiHelper.rank() == 0)
     {
         std::cout << "\n==============================================\n";
-        std::cout << "Top    boundary non-wetting flux:    " << topFlux[nPhaseIdx] << " kg/s\n";
-        std::cout << "Top    boundary   wetting flux:      " << topFlux[wPhaseIdx] << " kg/s\n";
-        std::cout << "Bottom boundary non-wetting flux:    " << bottomFlux[nPhaseIdx] << " kg/s\n";
-        std::cout << "Bottom boundary   wetting flux:      " << bottomFlux[wPhaseIdx] << " kg/s\n";
+        std::cout << "Top boundary non-wetting flux: "  << topFlux[nPhaseIdx] << " kg/s\n";
+        std::cout << "Top boundary wetting flux: "      << topFlux[wPhaseIdx] << " kg/s\n";
+        std::cout << "Bottom boundary non-wetting flux: "   << bottomFlux[nPhaseIdx] << " kg/s\n";
+        std::cout << "Bottom boundary   wetting flux: "     << bottomFlux[wPhaseIdx] << " kg/s\n";
         std::cout << "==============================================\n";
     }
 }
@@ -218,6 +218,22 @@ int main(int argc, char** argv)
     particleAlgorithm->setDissolveCallback([&](std::size_t poreDofIdx, double mGasKg)
     {
         problem->addBubbleGasMass(poreDofIdx, mGasKg);
+    });
+
+
+    particleAlgorithm->setAddBubbleVolumeCallback( [&](std::size_t pore, double V)
+    { 
+        problem->addBubbleVolume(pore, V); 
+    });
+
+    particleAlgorithm->setRemoveBubbleVolumeCallback( [&](std::size_t pore, double V)
+    { 
+        problem->removeBubbleVolume(pore, V); } 
+    );
+    
+    particleAlgorithm->setMoveBubbleVolumeCallback([&](std::size_t fromPore, std::size_t toPore, double volume)
+    {
+        problem->moveBubbleVolume(fromPore, toPore, volume);
     });
 
     problem->setMaxBubbleRadiusInThroatCallback(

@@ -27,6 +27,7 @@
 
 #include "problem.hh"
 #include "spatialparams.hh"
+#include "localresidual.hh"
 
 //////////
 // Specify the properties
@@ -52,6 +53,11 @@ struct FluidSystem<TypeTag, TTag::DrainageProblem>
     using Scalar = GetPropType<TypeTag, Properties::Scalar>;
     using type = FluidSystems::H2OAir<Scalar, Components::SimpleH2O<Scalar>>;
 };
+
+// overwrite localresidual 
+template<class TypeTag>
+struct LocalResidual<TypeTag, TTag::DrainageProblem>
+{ using type = Dumux::ImmiscibleLocalResidualKRS<TypeTag>; };
 
 template<class TypeTag>
 struct SpatialParams<TypeTag, TTag::DrainageProblem>

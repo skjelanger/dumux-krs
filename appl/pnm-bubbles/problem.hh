@@ -109,7 +109,8 @@ public:
 
         // create the bubbleGasRate for each pore
         bubbleGasSource_.assign(gridGeometry->numDofs(), 0.0);
-
+        bubbleVolumeInPore_.assign(gridGeometry->numDofs(), 0.0);
+        
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x);
@@ -260,6 +261,30 @@ public:
         return maxBubbleRadiusInThroat_(throatElementIdx);
     }
 
+    void addBubbleVolume(std::size_t poreDofIdx, Scalar V)
+    {
+        if (poreDofIdx >= bubbleVolumeInPore_.size() || V <= 0.0) return;
+        bubbleVolumeInPore_[poreDofIdx] += V;
+    }
+
+    void removeBubbleVolume(std::size_t poreDofIdx, Scalar V)
+    {
+        if (poreDofIdx >= bubbleVolumeInPore_.size() || V <= 0.0) return;
+        bubbleVolumeInPore_[poreDofIdx] = std::max<Scalar>(0.0, bubbleVolumeInPore_[poreDofIdx] - V);
+    }
+
+    // convenience wrapper
+    void moveBubbleVolume(std::size_t fromPore, std::size_t toPore, Scalar V)
+    {
+        removeBubbleVolume(fromPore, V);
+        addBubbleVolume(toPore, V);
+    }
+
+    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const
+    {
+        return (poreDofIdx < bubbleVolumeInPore_.size()) ? bubbleVolumeInPore_[poreDofIdx] : 0.0;
+    }
+
 private:
 
     // rank the alignment of the pore-throats associated with each pore body.
@@ -360,7 +385,8 @@ private:
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;
     Scalar scvSourceTerm_;
-    mutable std::vector<Scalar> bubbleGasSource_; // [kg] per pore (dof)
+    mutable std::vector<Scalar> bubbleGasSource_; // [kg] per pore (dof) 
+    mutable std::vector<Scalar> bubbleVolumeInPore_; // [m^3] per pore dof
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores

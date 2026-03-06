@@ -36,6 +36,9 @@ class ParticleAlgorithm
     using DissolveCallback = std::function<void(std::size_t poreDofIdx, Scalar mGasKg)>;
     using InvadedCallback = std::function<bool(std::size_t throatElementIdx)>;
     using PoreGasInfoCallback = std::function<std::tuple<Scalar, Scalar>(std::size_t poreDofIdx)>;
+    using AddBubbleVolumeCallback    = std::function<void(std::size_t poreDofIdx, Scalar V)>;
+    using RemoveBubbleVolumeCallback = std::function<void(std::size_t poreDofIdx, Scalar V)>;   
+    using MoveBubbleVolumeCallback = std::function<void(std::size_t fromPoreDofIdx, std::size_t toPoreDofIdx, Scalar bubbleVolume)>;
 
     using GravityFunction = std::function<GlobalPosition(const GlobalPosition&)>;
     using ThroatRanking = std::vector<std::vector<int>>;
@@ -113,6 +116,9 @@ class ParticleAlgorithm
     void setDissolveCallback(DissolveCallback cb) { dissolveBubble_ = std::move(cb); }
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
     void setGetPoreGasInfoCallback(PoreGasInfoCallback cb) { getPoreGasInfo_ = std::move(cb); }
+    void setAddBubbleVolumeCallback(AddBubbleVolumeCallback cb) { addBubbleVolume_ = std::move(cb); }
+    void setRemoveBubbleVolumeCallback(RemoveBubbleVolumeCallback cb) { removeBubbleVolume_ = std::move(cb); }
+    void setMoveBubbleVolumeCallback(MoveBubbleVolumeCallback cb) { moveBubbleVolume_ = std::move(cb); }
 
     std::shared_ptr<Cloud> cloud() { return cloud_; }
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
@@ -202,7 +208,7 @@ class ParticleAlgorithm
             // clamp to [0,1]
             if (sMin >= sMax || sMin <= 0 || sMax <= 0 || sMin >= 1.0 || sMax >= 1.0)
             {
-                std::cout << "ERRROR IN S SIZESS!!";
+                std::cout << "ERRROR IN S SIZES!!";
                 return;
             }
 
@@ -257,15 +263,18 @@ private:
                         const auto id = particle.id();
                         auto& pd = data_[id];
                         if (pd.elementIdx != throatIdx) return;
-                        
-                        Scalar bubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_);
+
+                        Scalar bubbleVolume = sphericalVolume_(pd.radius);
+                        Scalar bubbleGasMass = bubbleVolume * rhoG_;
                         if (pd.s <= 0.5) {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS0 << ".\n";
                             dissolveBubble_(poreIdxS0, bubbleGasMass);
+                            removeBubbleVolume_(poreIdxS0, bubbleVolume);
                         } 
                         else {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS1 << ".\n";
-                            dissolveBubble_(poreIdxS1, bubbleGasMass);  
+                            dissolveBubble_(poreIdxS1, bubbleGasMass); 
+                            removeBubbleVolume_(poreIdxS1, bubbleVolume); 
                         }
                         cloud_->deactivateParticle(particle);
                         pd.remainingTime = 0.0;
@@ -294,7 +303,7 @@ private:
                     if (found == 1) { existingParticle = &particle; existingBubbleId = id; }
                 });
 
-                // warn if there are more than one bubble within the pore-body reagion
+                // warn if there are more than one bubble within the pore-body region
                 if (found > 1) std::cout << "WARNING: " << found << " bubbles in pore-body region\n";
 
                 // Bubble already exist, add the gas directly to the existing bubble.
@@ -308,8 +317,12 @@ private:
                     {
                         std::cout << "[Throat " << throatIdx << "] " << "New gas supplied to bubble made it too big, dissolving gas.\n";
                         // dissolve the source gas and pre-existing bubble
-                        Scalar totalBubbleGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
-                        dissolveBubble_(poreIdxS0, totalBubbleGasMass);
+                        Scalar totalGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
+                        dissolveBubble_(poreIdxS0, totalGasMass);
+                        
+                        // removing volume occupied by pre-existing bubble. The new sourceVolume is not in bubble form so we can ignore that.
+                        removeBubbleVolume_(poreIdxS0, sphericalVolume_(pd.radius)); 
+
                         cloud_->deactivateParticle(*existingParticle);
                         pd.remainingTime = 0.0;
                     }
@@ -317,6 +330,7 @@ private:
                     {
                         pd.elementIdx = throatIdx;
                         pd.radius = bubbleRadius;
+                        addBubbleVolume_(poreIdxS0, sourceVolume); // adding source volume as bubble volume
                         std::cout << "[Throat " << throatIdx << "] " << "Updating bubble with new mass, new radius: " << pd.radius << "\n";              
                     }
                     updateGlobalBubblePosition_(*existingParticle, pd);
@@ -342,6 +356,7 @@ private:
                     pd.remainingTime = dt;
                     pd.radius = bubbleRadius;
                     updateGlobalBubblePosition_(particle, pd);
+                    addBubbleVolume_(poreIdxS0, sphericalVolume_(pd.radius));
                     std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with radius: " << pd.radius << "\n";
 
                     bubbleCounter_ ++;
@@ -408,9 +423,11 @@ private:
 
             // we have reached the end of the throat, check if this is an outlet.
             // TODO: maybe bubble exit can be done more visually elegant than currently??
+            const auto oldPoreDofIdx = findPoreBodyAtS0_(throatIdx);
             if (isOutletThroat_[throatIdx]) 
             {
                 std::cout << "[Throat " << throatIdx << "] " << "Bubble exited domain.\n";
+                removeBubbleVolume_(oldPoreDofIdx, sphericalVolume_(pd.radius)); 
                 cloud_->deactivateParticle(particle);
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
@@ -424,24 +441,31 @@ private:
             pd.s = 1.0;
 
             // figure out which pore we arrived at (using scvfs)
-            const auto poreDofIdx = findPoreBodyAtS1_(throatIdx);
-            const auto next = pickNextThroat_(poreDofIdx, throatIdx, pd.radius);
+            const auto newPoreDofIdx = findPoreBodyAtS1_(throatIdx);
+            const auto next = pickNextThroat_(newPoreDofIdx, throatIdx, pd.radius);
             if (!next)
             {
-                // dissolving bubble in current throat
-                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << poreDofIdx <<".\n";
+                // if there is no next pore-throat, we have met a dead end (or the top of the network)
+                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << newPoreDofIdx <<".\n";
                 const Scalar mass = sphericalVolume_(pd.radius) * rhoG_;
-                dissolveBubble_(poreDofIdx, mass);
+                dissolveBubble_(newPoreDofIdx, mass);
+
+                // remove the bubble volume from the previous pore, but dont add it to the new one (since we dissolved the bubble there)
+                removeBubbleVolume_(oldPoreDofIdx, sphericalVolume_(pd.radius));
                 cloud_->deactivateParticle(particle);
                 return;
             }
 
             // switch throat and start at s=0
-            // TODO: WE NEED TO MOVE THE REMAINING AMOUNT WHEN WE GET HERE??
+            // TODO: WE NEED TO MOVE THE REMAINING AMOUNT WHEN WE GET HERE?? Later commnet: what does this mean?
             pd.elementIdx = *next;
             pd.s = 0.0;
             pd.sPrev = pd.s;
             updateGlobalBubblePosition_(particle, pd);
+
+            // Move the bubble occupied volume
+            const auto bubbleVolume = sphericalVolume_(pd.radius);
+            moveBubbleVolume_(oldPoreDofIdx, newPoreDofIdx, bubbleVolume);
 
             // loop continues with leftover remainingTime
         }
@@ -925,6 +949,9 @@ private:
     DissolveCallback dissolveBubble_;
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
+    AddBubbleVolumeCallback addBubbleVolume_;
+    RemoveBubbleVolumeCallback removeBubbleVolume_;
+    MoveBubbleVolumeCallback moveBubbleVolume_;
     GravityFunction gravity_;
     bool doActivateParticlesAtInlet_ = true;
     Scalar injectionProbability_;

@@ -31,6 +31,7 @@
 #include <dumux/freeflow/navierstokes/momentum/velocityoutput.hh>
 
 #include "properties.hh"
+#include "localresidual.hh"
 
 template<class Vector, class MomGG, class MassGG, class MomP, class MomIdx, class MassIdx>
 auto dirichletDofs(std::shared_ptr<MomGG> momentumGridGeometry,
@@ -544,7 +545,7 @@ int main(int argc, char** argv)
 
     // calculate throat conductance from Q_ij = q_ij  * dP
     double drivingPressure = momentumProblem->drivingPressure();
-    double deltaP = momentumProblem->deltaP();
+    double pressureGradient = momentumProblem->pressureGradient();
     auto [avg_water_velocity, flux] = computeVolumetricFluxLabFrameAtInlet(
         momentumGridGeometry,
         momentumGridVariables,
@@ -574,8 +575,8 @@ int main(int argc, char** argv)
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
             << " drivingPressure=" << drivingPressure
-            << " waterVelocity=" << avg_water_velocity
-            << std::endl;
+            << " pressureGradient=" << pressureGradient
+            << " waterVelocity=" << avg_water_velocity  << ".\n\n";
 
     timer.stop();
     const auto& comm = leafGridView.comm();
