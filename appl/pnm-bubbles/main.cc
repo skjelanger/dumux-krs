@@ -168,6 +168,17 @@ int main(int argc, char** argv)
         gravityField[dof] = problem->spatialParams().gravity(xg);
     }
 
+    // add bubble storage to the vtk
+    std::vector<Scalar> bubbleVolumeField(gridGeometry->numDofs(), 0.0);
+    vtkWriter.addField(bubbleVolumeField, "bubbleVolumeInPore");
+
+    for (const auto& v : vertices(leafGridView)) {
+        const auto dof = gridGeometry->vertexMapper().index(v);
+        const auto& xg = v.geometry().center();
+        gravityField[dof] = problem->spatialParams().gravity(xg);
+        bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
+    }
+
     vtkWriter.write(0.0);
 
     // instantiate time loop
@@ -219,7 +230,6 @@ int main(int argc, char** argv)
     {
         problem->addBubbleGasMass(poreDofIdx, mGasKg);
     });
-
 
     particleAlgorithm->setAddBubbleVolumeCallback( [&](std::size_t pore, double V)
     { 
@@ -286,6 +296,7 @@ int main(int argc, char** argv)
 
     // write particle id too (optional but nice)
     particleWriter.addParticleIDs();
+    particleWriter.write(0.0);
 
     // add radius as scalar point field
     using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm->cloud())>::Particle;
@@ -296,16 +307,36 @@ int main(int argc, char** argv)
     timeLoop->start(); do
     {
         // time at beginning of this PDE step
-        const auto tStartParticles = timeLoop->time();
+        const Scalar dtStep = timeLoop->timeStepSize();
+        const auto tStart = timeLoop->time();
+        const auto tEnd   = tStart + dtStep;        
         
         // Set current timestep so that bubble gas sources can calculate injectionr ate
         problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
 
-        // try solving the non-linear system
-        nonLinearSolver.solve(x, *timeLoop);
-
         // reset bubble settings
         problem->resetBubbleGasSources();
+        problem->setPrevBubbleVolume();
+
+        // Move particles with substepping over the PDE step
+        const Scalar minParticleDt = getParam<Scalar>("Problem.MinDtParticles", 1e-5);
+        int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
+        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
+
+        timeLoopParticles->start();
+        while (!timeLoopParticles->finished())
+        {
+            particleAlgorithm->run(timeLoopParticles->timeStepSize());
+            std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << std::endl;
+            timeLoopParticles->advanceTimeStep();
+
+            //particleWriter.write(timeLoopParticles->time());
+            //timeLoopParticles->reportTimeStep();
+        }
+        timeLoopParticles->finalize();
+
+        // solving the system
+        nonLinearSolver.solve(x, *timeLoop);
 
         // make the new solution the old solution
         xOld = x;
@@ -314,52 +345,26 @@ int main(int argc, char** argv)
         // advance the time loop to the next step
         timeLoop->advanceTimeStep();
 
-        // write vtk output and refresh gravity field
-        if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
-        {
-            vtkWriter.write(timeLoop->time());
-            bubbleLog.write(timeLoop->time(), *particleAlgorithm);
-        }
-
         // set new dt as suggested by newton solver
         const Scalar minDt = getParam<Scalar>("TimeLoop.minDt", 1e-3);
         timeLoop->setTimeStepSize(std::min(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()), minDt));
 
-        const auto tEndParticles = timeLoop->time();
-        const Scalar minParticleDt = getParam<Scalar>("Problem.MinDtParticles", 2e-5);
+        // report statistics of this time step
+        std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true)
+            << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
+        timeLoop->reportTimeStep();
 
-        if (minParticleDt <= 0.0)
+        // write vtk output
+        if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
         {
-            const Scalar dtParticles = timeLoop->time() - tStartParticles;
-            particleAlgorithm->run(dtParticles);
-            particleWriter.write(timeLoop->time());
+            for (std::size_t dof = 0; dof < bubbleVolumeField.size(); ++dof)
+                bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
+
+            const auto outputTime = timeLoop->time();
+            vtkWriter.write(outputTime);
+            particleWriter.write(outputTime);
+            bubbleLog.write(outputTime, *particleAlgorithm);
         }
-        else 
-        {
-            // Move particles with substepping over the PDE step
-            const auto dtParticles = (tEndParticles-tStartParticles);
-
-            int nSub = std::max(1, static_cast<int>(std::ceil(dtParticles / minParticleDt)));
-            auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStartParticles, nSub, tEndParticles);
-
-            timeLoopParticles->start();
-            while (!timeLoopParticles->finished())
-            {
-                particleAlgorithm->run(timeLoopParticles->timeStepSize());
-                std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << std::endl;
-                timeLoopParticles->advanceTimeStep();
-
-                particleWriter.write(timeLoopParticles->time());
-                //timeLoopParticles->reportTimeStep();
-            }
-            timeLoopParticles->finalize();
-
-            // report statistics of this time step
-            std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true)
-                << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
-            timeLoop->reportTimeStep();
-        }
-
 
     } while (!timeLoop->finished());
 

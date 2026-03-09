@@ -1,7 +1,7 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 1.0 # [s]
-minDt = 1e-2
+TEnd = 0.1 # [s]
+minDt = 1e-3
 
 # Geometry 3x3
 # Pore inscribed radii ~100-150µm
@@ -47,8 +47,7 @@ CapillaryPressure = 1000
 PressureGradient = 5000 # [Pa/m]
 OxygenFlux = 2.49e-4 # [kg/m²s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
-BubbleSource = true
-RandomSource = false
+RandomSource = true
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 
 [BubbleFlux]
@@ -85,7 +84,8 @@ Temperature = 333.15
 
 [Particles]
 ActivateParticlesAtInlet = true
+SingleInjection = false
 TotalParticles = 10000
-InjectionProbability = 0.50
+InjectionProbability = 0.1
 Alpha = 0.85
 Beta = 3.2

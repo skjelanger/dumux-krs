@@ -73,7 +73,7 @@ class ParticleAlgorithm
         alpha_ = getParam<Scalar>("Particles.Alpha", 0.85);
         beta_  = getParam<Scalar>("Particles.Beta", 3.2);
         doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
-        injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.50);
+        injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.20);
         muL_  = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
         muG_  = getParam<Scalar>("Component.GasViscosity", 2.253e-5);    // gas [Pa s]
         rhoL_ = getParam<Scalar>("Component.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
@@ -81,8 +81,8 @@ class ParticleAlgorithm
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
-        bubbleSource_ = getParam<bool>("Problem.BubbleSource", false);
         randomSource_ = getParam<bool>("Problem.RandomSource", false);
+        singleInjection_ = getParam<bool>("Problem.SingleInjection", false);
 
         initializeData_();
     }
@@ -236,7 +236,9 @@ private:
             return;
         }
 
-        if (bubbleSource_)
+        if (singleInjection_){ doActivateParticlesAtInlet_ = false; }
+
+        if (!randomSource_)
         {
             for (const auto throatIdx : inletThroats_)
             {
@@ -364,6 +366,7 @@ private:
             }
         }
         else if (randomSource_){
+            std::cout << "INJECTINGBBBLES RANDOMLY!!\n";
             // random distribution for spawning a particle.
             std::bernoulli_distribution spawn(injectionProbability_);
             std::uniform_real_distribution<Scalar> bubbleRadiusDist(25e-6, 60e-6);
@@ -371,6 +374,28 @@ private:
             for (const auto throatIdx : inletThroats_)
             {
                 if (!spawn(rndGen_)) continue;
+                if (isInvaded_(throatIdx)) continue;
+
+                const auto poreIdxS0 = findPoreBodyAtS0_(throatIdx);
+                Scalar sn = 0.0, Vp = 0.0;
+                std::tie(sn, Vp) = getPoreGasInfo_(poreIdxS0);
+                Scalar Rpore = sphericalRadius_(Vp); // assume spherical pore shape and get radius from volume.
+
+                // Find existing bubbles within the pore-body
+                Particle* existingParticle = nullptr;
+                std::optional<std::size_t> existingBubbleId;
+                
+                int found = 0;
+                cloud_->forEachActiveParticle([&](auto& particle){
+                    const auto id = particle.id();
+                    auto& pd = data_[id];
+                    if (pd.elementIdx != throatIdx) return;
+                    if (!bubbleIsInPoreBody_(poreIdxS0, throatIdx, pd, Rpore)) return;
+                    ++found;
+                    if (found == 1) { existingParticle = &particle; existingBubbleId = id; }
+                });
+
+                if (found != 0) continue;
 
                 auto& particle = cloud_->spawnParticle();
 
@@ -380,16 +405,11 @@ private:
                 pd.s = 0.0;
                 pd.remainingTime = dt;
                 pd.radius = bubbleRadiusDist(rndGen_);
+                addBubbleVolume_(poreIdxS0, sphericalVolume_(pd.radius));
                 std::cout << "Added [RANDOM] bubble with radius: " << pd.radius << "\n";
 
                 updateGlobalBubblePosition_(particle, pd);
             }
-            doActivateParticlesAtInlet_ = false;
-        }
-        else 
-        {
-            // not using bubble or random source.
-            doActivateParticlesAtInlet_ = false;
         }
     }
 
@@ -755,7 +775,7 @@ private:
 
         const Scalar uAdv = aAdv * std::pow(1.0 - phiA, bAdv) * uW;
 
-        std::cout << "Bubble sizee: " << r_b << ", uadv: " << uAdv << ", uBuoy: " << uBuoy << ", tot: " << uAdv + uBuoy << ".\n";
+        std::cout << "Bubble size: " << r_b << ", uadv: " << uAdv << ", uBuoy: " << uBuoy << ", tot: " << uAdv + uBuoy << ".\n";
 
         return uAdv + uBuoy;
     }
@@ -960,7 +980,7 @@ private:
     const ThroatRanking* rankedThroatsOfPore_ = nullptr;
     const AlignRanking* rankedAlignOfPore_ = nullptr;
     mutable std::mt19937 rndGen_;
-    bool bubbleSource_, randomSource_;
+    bool randomSource_, singleInjection_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_;                   // q [kg/(m^3 s)]
     int bubbleCounter_;
     PorePressureCallback getPorePressure_;
