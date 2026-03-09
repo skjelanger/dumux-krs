@@ -81,8 +81,17 @@ public:
         prevStorage *= prevVolVars.extrusionFactor();
         storage *= curVolVars.extrusionFactor();
 
+        // determine available volumes by subtracting bubble volumes
+        const Scalar volume = Extrusion::volume(fvGeometry, scv);
+        const Scalar dofIdx = scv.dofIndex();
+        const Scalar curAvailVol = volume - problem.bubbleVolumeInPore(dofIdx);
+        const Scalar prevAvailVol = volume - problem.prevBubbleVolumeInPore(dofIdx);
+
+        // multiply storage terms with volumes
+        prevStorage *= prevAvailVol;
+        storage     *= curAvailVol;
+
         storage -= prevStorage;
-        storage *= Extrusion::volume(fvGeometry, scv);
         storage /= this->timeLoop().timeStepSize();
 
         residual[scv.localDofIndex()] += storage;

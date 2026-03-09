@@ -52,6 +52,7 @@ class ParticleAlgorithm
         std::size_t elementIdx; // in which element this particle is
         double s;              // 0..1 along throat, in buoyancy direction
         double sPrev;           // position at start of a run-step
+        double eIdxPrev;           // element at start of a run-step
         double remainingTime; // at which time the particle lives
         double radius; // radius of the bubble
     };
@@ -69,6 +70,7 @@ class ParticleAlgorithm
     , rankedThroatsOfPore_(&rankedThroats)
     , rankedAlignOfPore_(&rankedAlign)
     , bubbleCounter_(0)
+    , multipleThroatJumpCounter_(0)
     {
         alpha_ = getParam<Scalar>("Particles.Alpha", 0.85);
         beta_  = getParam<Scalar>("Particles.Beta", 3.2);
@@ -81,8 +83,8 @@ class ParticleAlgorithm
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
-        randomSource_ = getParam<bool>("Problem.RandomSource", false);
-        singleInjection_ = getParam<bool>("Problem.SingleInjection", false);
+        randomSource_ = getParam<bool>("Particles.RandomSource", false);
+        singleInjection_ = getParam<bool>("Particles.SingleInjection", false);
 
         initializeData_();
     }
@@ -95,6 +97,7 @@ class ParticleAlgorithm
         cloud_->forEachActiveParticle([&](auto& p){
             auto& pd = data_[p.id()];
             pd.sPrev = pd.s;
+            pd.eIdxPrev = pd.elementIdx;
         });
 
         // activate new particles at the inlet
@@ -155,11 +158,13 @@ class ParticleAlgorithm
     }
 
     int bubbleCounter() const { return bubbleCounter_; }
+    int multipleThroatJumpCounter() const { return multipleThroatJumpCounter_; }
 
     void setGetPorePressureCallback(PorePressureCallback cb) { getPorePressure_ = std::move(cb); }
 
-    // Return max bubble radius in a throat, but ignore bubbles whose center is inside pore-body regions.
-    Scalar maxBubbleRadiusInThroat(std::size_t throatIdx, bool useBubbleRadiusMargin = false)
+    // Return max bubble radius in a throat
+    // TODO: evaluate this function and its necessity... Particularly the "poper throat region" parts
+    Scalar maxBubbleRadiusInThroat(std::size_t throatIdx)
     {
         if (!getPoreGasInfo_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPoreGasInfo_ callback not set");
@@ -175,7 +180,7 @@ class ParticleAlgorithm
         const auto p0 = findPoreBodyAtS0_(throatIdx);
         const auto p1 = findPoreBodyAtS1_(throatIdx);
 
-        // pore radii from pore volumes (same assumption you already use elsewhere)
+        // pore radii from pore volumes (same assumption as elsewhere)
         Scalar sn0=0.0, Vp0=0.0;
         Scalar sn1=0.0, Vp1=0.0;
         std::tie(sn0, Vp0) = getPoreGasInfo_(p0);
@@ -197,13 +202,6 @@ class ParticleAlgorithm
             // compute admissible s-interval (center-based)
             Scalar sMin = R0 / L;
             Scalar sMax = Scalar(1.0) - (R1 / L);
-
-            // Optional: margin by bubble radius so bubble body isn't overlapping pore body regions
-            if (useBubbleRadiusMargin)
-            {
-                sMin = (R0 + pd.radius) / L;
-                sMax = Scalar(1.0) - (R1 + pd.radius) / L;
-            }
 
             // clamp to [0,1]
             if (sMin >= sMax || sMin <= 0 || sMax <= 0 || sMin >= 1.0 || sMax >= 1.0)
@@ -268,7 +266,7 @@ private:
 
                         Scalar bubbleVolume = sphericalVolume_(pd.radius);
                         Scalar bubbleGasMass = bubbleVolume * rhoG_;
-                        if (pd.s <= 0.5) {
+                        if (pd.s < 0.5) {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in pore "<< poreIdxS0 << ".\n";
                             dissolveBubble_(poreIdxS0, bubbleGasMass);
                             removeBubbleVolume_(poreIdxS0, bubbleVolume);
@@ -321,19 +319,17 @@ private:
                         // dissolve the source gas and pre-existing bubble
                         Scalar totalGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
                         dissolveBubble_(poreIdxS0, totalGasMass);
-                        
-                        // removing volume occupied by pre-existing bubble. The new sourceVolume is not in bubble form so we can ignore that.
-                        removeBubbleVolume_(poreIdxS0, sphericalVolume_(pd.radius)); 
+                        removeBubbleVolume_(poreIdxS0, sphericalVolume_(pd.radius)); // removing volume occupied by pre-existing bubble. The new sourceVolume is not in bubble form so we can ignore that.
 
                         cloud_->deactivateParticle(*existingParticle);
                         pd.remainingTime = 0.0;
                     }
                     else
                     {
+                        std::cout << "[Throat " << throatIdx << "] " << "Updating bubble with new mass, new radius: " << pd.radius << "\n";              
                         pd.elementIdx = throatIdx;
                         pd.radius = bubbleRadius;
                         addBubbleVolume_(poreIdxS0, sourceVolume); // adding source volume as bubble volume
-                        std::cout << "[Throat " << throatIdx << "] " << "Updating bubble with new mass, new radius: " << pd.radius << "\n";              
                     }
                     updateGlobalBubblePosition_(*existingParticle, pd);
                     continue;
@@ -366,10 +362,9 @@ private:
             }
         }
         else if (randomSource_){
-            std::cout << "INJECTINGBBBLES RANDOMLY!!\n";
             // random distribution for spawning a particle.
             std::bernoulli_distribution spawn(injectionProbability_);
-            std::uniform_real_distribution<Scalar> bubbleRadiusDist(25e-6, 60e-6);
+            std::uniform_real_distribution<Scalar> bubbleRadiusDist(20e-6, 50e-6);
 
             for (const auto throatIdx : inletThroats_)
             {
@@ -381,10 +376,7 @@ private:
                 std::tie(sn, Vp) = getPoreGasInfo_(poreIdxS0);
                 Scalar Rpore = sphericalRadius_(Vp); // assume spherical pore shape and get radius from volume.
 
-                // Find existing bubbles within the pore-body
-                Particle* existingParticle = nullptr;
-                std::optional<std::size_t> existingBubbleId;
-                
+                // Find existing bubbles within the pore-body                
                 int found = 0;
                 cloud_->forEachActiveParticle([&](auto& particle){
                     const auto id = particle.id();
@@ -392,7 +384,6 @@ private:
                     if (pd.elementIdx != throatIdx) return;
                     if (!bubbleIsInPoreBody_(poreIdxS0, throatIdx, pd, Rpore)) return;
                     ++found;
-                    if (found == 1) { existingParticle = &particle; existingBubbleId = id; }
                 });
 
                 if (found != 0) continue;
@@ -406,9 +397,10 @@ private:
                 pd.remainingTime = dt;
                 pd.radius = bubbleRadiusDist(rndGen_);
                 addBubbleVolume_(poreIdxS0, sphericalVolume_(pd.radius));
-                std::cout << "Added [RANDOM] bubble with radius: " << pd.radius << "\n";
+                std::cout << "Added [RANDOM] bubble with radius: " << pd.radius << " in throat: " << throatIdx << ".\n";
 
                 updateGlobalBubblePosition_(particle, pd);
+                bubbleCounter_ ++;
             }
         }
     }
@@ -416,23 +408,34 @@ private:
     void moveParticle_(Particle& particle, const Scalar dt)
     {
         auto& pd = data_[particle.id()];
-        pd.remainingTime = dt;            
+        pd.remainingTime = dt;
+        Scalar iteration = 0;            
 
         while (pd.remainingTime > 0.0 && pd.radius > 3e-6)
         {
+            iteration += 1;
+            if (iteration > 1)
+                std::cout << "Moving bubbles iteration: " << iteration << ".\n";
+            if (iteration == 3)
+                multipleThroatJumpCounter_ ++;
             const auto throatIdx = pd.elementIdx;
-            const Scalar L = throatLength_[throatIdx]; // lookup: throat length
+            const Scalar L = throatLength_[throatIdx];
 
             // --- speed on this throat ---
-            const Scalar u = bubbleSpeedModel_(throatIdx, pd.radius);
-            const Scalar speed = std::max<Scalar>(std::abs(u), 1e-30);
-            // how much s advances per time
-            const Scalar dsdt = speed / L;
+            const Scalar speed = std::abs(bubbleSpeedModel_(throatIdx, pd.radius)); //TODO: Does this have to be abs? the bubble can be forced downwards by flow.
+            const Scalar dsdt = speed / L; // how much s advances per time
 
             // try to advance within remaining time
+            const Scalar sInitial = pd.s;
             const Scalar ds = dsdt * pd.remainingTime;
-            const Scalar sNew = pd.s + ds;
+            const Scalar sNew = sInitial + ds;
 
+            // If the bubble has moved from one half of the throat to the next, we need to move the bubble Volume from S0 to S1
+            if (sInitial < 0.5 && sNew >= 0.5)
+                moveBubbleVolume_(findPoreBodyAtS0_(throatIdx), findPoreBodyAtS1_(throatIdx), sphericalVolume_(pd.radius));
+            // TODO: what if the bubble goes downward, then we need to move the bubble from S1 to S0
+
+            // bubble is done moving when sNew < 1.0.
             if (sNew < 1.0)
             {
                 pd.s = sNew;
@@ -441,53 +444,44 @@ private:
                 return;
             }
 
-            // we have reached the end of the throat, check if this is an outlet.
+            // We have reached the end of the throat. bubblevolume has already been moved to S1.  Calculate remaining movement.
+            const Scalar dsToEnd = 1.0 - pd.s;
+            const Scalar tToEnd = dsToEnd / dsdt;
+            pd.remainingTime -= tToEnd;
+            pd.s = 1.0;
+
+            // check if this is an outlet.
             // TODO: maybe bubble exit can be done more visually elegant than currently??
-            const auto oldPoreDofIdx = findPoreBodyAtS0_(throatIdx);
+            const auto poreDofIdx = findPoreBodyAtS1_(throatIdx); // this has to be S1, since we now are at the end of the throat.
             if (isOutletThroat_[throatIdx]) 
             {
                 std::cout << "[Throat " << throatIdx << "] " << "Bubble exited domain.\n";
-                removeBubbleVolume_(oldPoreDofIdx, sphericalVolume_(pd.radius)); 
+                removeBubbleVolume_(poreDofIdx, sphericalVolume_(pd.radius)); 
                 cloud_->deactivateParticle(particle);
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
                 return;
             }
 
-            // we reach the pore at s=1 during this remainingTime
-            const Scalar dsToEnd = 1.0 - pd.s;
-            const Scalar tToEnd = dsToEnd / dsdt;
-            pd.remainingTime -= tToEnd;
-            pd.s = 1.0;
-
             // figure out which pore we arrived at (using scvfs)
-            const auto newPoreDofIdx = findPoreBodyAtS1_(throatIdx);
-            const auto next = pickNextThroat_(newPoreDofIdx, throatIdx, pd.radius);
+            const auto next = pickNextThroat_(poreDofIdx, throatIdx, pd.radius);
             if (!next)
             {
                 // if there is no next pore-throat, we have met a dead end (or the top of the network)
-                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << newPoreDofIdx <<".\n";
+                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << poreDofIdx <<".\n";
                 const Scalar mass = sphericalVolume_(pd.radius) * rhoG_;
-                dissolveBubble_(newPoreDofIdx, mass);
-
-                // remove the bubble volume from the previous pore, but dont add it to the new one (since we dissolved the bubble there)
-                removeBubbleVolume_(oldPoreDofIdx, sphericalVolume_(pd.radius));
+                dissolveBubble_(poreDofIdx, mass);
+                removeBubbleVolume_(poreDofIdx, sphericalVolume_(pd.radius));
                 cloud_->deactivateParticle(particle);
                 return;
             }
 
-            // switch throat and start at s=0
-            // TODO: WE NEED TO MOVE THE REMAINING AMOUNT WHEN WE GET HERE?? Later commnet: what does this mean?
+            // Moving bubble to next throat and start at s=0 (bubble volume was already moved)
             pd.elementIdx = *next;
             pd.s = 0.0;
-            pd.sPrev = pd.s;
             updateGlobalBubblePosition_(particle, pd);
 
-            // Move the bubble occupied volume
-            const auto bubbleVolume = sphericalVolume_(pd.radius);
-            moveBubbleVolume_(oldPoreDofIdx, newPoreDofIdx, bubbleVolume);
-
-            // loop continues with leftover remainingTime
+            // loop continues with leftover remainingTime in the while loop
         }
     }
 
@@ -627,6 +621,7 @@ private:
                 // same throat by construction, but keep it safe
                 if (pdA.elementIdx != throatIdx || pdB.elementIdx != throatIdx) { ++i; continue; }
 
+                // TODO: could in principle have eIdxPrev also...
 
                 // crossing / overtaking detection
                 const bool crossed = (pdA.sPrev <= pdB.sPrev) && (pdA.s >= pdB.s);
@@ -982,7 +977,7 @@ private:
     mutable std::mt19937 rndGen_;
     bool randomSource_, singleInjection_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_;                   // q [kg/(m^3 s)]
-    int bubbleCounter_;
+    int bubbleCounter_, multipleThroatJumpCounter_;
     PorePressureCallback getPorePressure_;
 
 };

@@ -232,7 +232,7 @@ public:
 
     void resetBubbleGasSources()
     {
-        std::cout << " ==== resetBubbleGasSources =====\n";
+        std::cout << "Resetting bubble gas source for next iteration.\n";
         std::fill(bubbleGasSource_.begin(), bubbleGasSource_.end(), 0.0);
     }
 
@@ -276,6 +276,11 @@ public:
     Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const
     {
         return bubbleVolumeInPore_[poreDofIdx];
+    }
+
+    Scalar prevBubbleVolumeInPore(std::size_t poreDofIdx) const
+    {
+        return prevBubbleVolumeInPore_[poreDofIdx];
     }
 
     void setPrevBubbleVolume() { prevBubbleVolumeInPore_ = bubbleVolumeInPore_; }

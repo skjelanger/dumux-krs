@@ -249,9 +249,8 @@ int main(int argc, char** argv)
     problem->setMaxBubbleRadiusInThroatCallback(
         [pa = particleAlgorithm](std::size_t throatIdx)
         {
-            // false = center-based rule (your described s>R/L and s<1-R/L)
-            // true  = include bubble radius margin (often more physical)
-            return pa->maxBubbleRadiusInThroat(throatIdx, /*useBubbleRadiusMargin=*/false);
+            std::cout << "ASUDNSAIDSADSADSADSADSADSADSAD\n";
+            return pa->maxBubbleRadiusInThroat(throatIdx);
         }
     );
 
@@ -319,7 +318,7 @@ int main(int argc, char** argv)
         problem->setPrevBubbleVolume();
 
         // Move particles with substepping over the PDE step
-        const Scalar minParticleDt = getParam<Scalar>("Problem.MinDtParticles", 1e-5);
+        const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles", 1e-5);
         int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
         auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
 
@@ -327,7 +326,7 @@ int main(int argc, char** argv)
         while (!timeLoopParticles->finished())
         {
             particleAlgorithm->run(timeLoopParticles->timeStepSize());
-            std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << std::endl;
+            std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << "\n\n";
             timeLoopParticles->advanceTimeStep();
 
             //particleWriter.write(timeLoopParticles->time());
@@ -373,7 +372,8 @@ int main(int argc, char** argv)
 
     // Check total number of particles
     std::cout << "\nTotal particles created: " << particleAlgorithm->bubbleCounter() << ".\n";
-    
+    std::cout << "Total multi-throat jumping particles: " << particleAlgorithm->multipleThroatJumpCounter() << ".\n\n";
+
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye
     ////////////////////////////////////////////////////////////
