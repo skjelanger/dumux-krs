@@ -197,9 +197,6 @@ int main(int argc, char** argv)
     using NewtonSolver = PoreNetwork::TwoPNewtonSolver<Assembler, LinearSolver>;
     NewtonSolver nonLinearSolver(assembler, linearSolver);
 
-    // reset bubble settings
-    problem->resetBubbleGasSources();
-
     // --- Particle setup --------------------------------------------------
     // Define the particle algorithm's GlobalPosition type
     using GlobalPosition = Dune::FieldVector<double, GridView::dimensionworld>;
@@ -218,32 +215,32 @@ int main(int argc, char** argv)
             problem->rankedAlignOfPore()
         );
 
-    particleAlgorithm->setInvadedCallback([&](std::size_t eIdx) -> bool
+    particleAlgorithm->setInvadedCallback([&](std::size_t elementIdx) -> bool
     {
         const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
 
-        const auto elem = gridGeometry->element(eIdx);
+        const auto elem = gridGeometry->element(elementIdx);
         return inv.invaded(elem);
     });
 
-    particleAlgorithm->setDissolveCallback([&](std::size_t poreDofIdx, double mGasKg)
+    particleAlgorithm->setDissolveCallback([&](std::size_t elementIdx, std::size_t localDofIdx, double mGasKg)
     {
-        problem->addBubbleGasMass(poreDofIdx, mGasKg);
+        problem->addBubbleGasMass(elementIdx, localDofIdx, mGasKg);
     });
 
-    particleAlgorithm->setAddBubbleVolumeCallback( [&](std::size_t pore, double V)
+    particleAlgorithm->setAddBubbleVolumeCallback( [&](std::size_t elementIdx, std::size_t localDofIdx, double volume)
     { 
-        problem->addBubbleVolume(pore, V); 
+        problem->addBubbleVolume(elementIdx, localDofIdx, volume); 
     });
 
-    particleAlgorithm->setRemoveBubbleVolumeCallback( [&](std::size_t pore, double V)
+    particleAlgorithm->setRemoveBubbleVolumeCallback( [&](std::size_t elementIdx, std::size_t localDofIdx, double volume)
     { 
-        problem->removeBubbleVolume(pore, V); } 
+        problem->removeBubbleVolume(elementIdx, localDofIdx, volume); } 
     );
     
-    particleAlgorithm->setMoveBubbleVolumeCallback([&](std::size_t fromPore, std::size_t toPore, double volume)
+    particleAlgorithm->setMoveBubbleVolumeCallback([&](std::size_t elementIdx, std::size_t fromLocalDofIdx, std::size_t toLocalDofIdx, double volume)
     {
-        problem->moveBubbleVolume(fromPore, toPore, volume);
+        problem->moveBubbleVolume(elementIdx, fromLocalDofIdx, toLocalDofIdx, volume);
     });
 
     problem->setMaxBubbleRadiusInThroatCallback(
@@ -261,23 +258,26 @@ int main(int argc, char** argv)
         return std::make_pair(pw, 0.0);
     });
 
-    // pore volume function
-    std::vector<Scalar> poreVolume(gridGeometry->numDofs(), 0.0);
-    auto fvGeometry = localView(*gridGeometry);
-    for (const auto& element : elements(leafGridView))
+    particleAlgorithm->setGetPoreGasInfoCallback([&](std::size_t elementIdx, std::size_t localDofIdx)
     {
+        const auto& element = gridGeometry->element(elementIdx);
+        auto fvGeometry = localView(*gridGeometry);
         fvGeometry.bind(element);
-        for (const auto& scv : scvs(fvGeometry))
-            poreVolume[scv.dofIndex()] += scv.volume();
-    }
 
-    particleAlgorithm->setGetPoreGasInfoCallback([&](std::size_t poreDofIdx)
-    {
-        const double sn = x[poreDofIdx][Indices::saturationIdx];
-        const double Vp = poreVolume[poreDofIdx];
-        return std::make_tuple(sn, Vp);
+        for (const auto& scv : scvs(fvGeometry))
+        {
+            if (scv.localDofIndex() == localDofIdx)
+            {
+                const auto dofIdx = scv.dofIndex();
+                const double sn = x[dofIdx][Indices::saturationIdx];
+                const double Vp = scv.volume();
+                return std::make_tuple(sn, Vp);
+            }
+        }
+
+        DUNE_THROW(Dune::InvalidStateException, "Local SCV not found in setGetPoreGasInfoCallback");
     });
-    
+
     particleAlgorithm->updateInletSourceDistribution();
 
     // create logger
@@ -314,7 +314,7 @@ int main(int argc, char** argv)
         problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
 
         // reset bubble settings
-        problem->resetBubbleGasSources();
+        problem->resetBubbleGasSource();
         problem->setPrevBubbleVolume();
 
         // Move particles with substepping over the PDE step

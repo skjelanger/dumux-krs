@@ -19,7 +19,7 @@ minDt = 1e-3
 
 [Grid]
 UpperRight = 6.5e-4 6.5e-4 6.5e-4
-NumPores = 3 3 3
+NumPores = 1 1 3
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -28,7 +28,7 @@ StandardDeviationPoreInscribedRadius = 1e-5
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
-DeletionProbability = 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
+DeletionProbability = 1 1 0 1 1 1 1 1 1 1 1 0.66 1 #0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
 Sanitize = true
 DeletionRandomNumberSeed = 33
 ParameterRandomNumberSeed = 22
@@ -83,7 +83,7 @@ Temperature = 333.15
 
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-RandomSource = true
+RandomSource = false
 InjectionProbability = 0.01
 ActivateParticlesAtInlet = true
 SingleInjection = false

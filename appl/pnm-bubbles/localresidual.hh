@@ -83,9 +83,10 @@ public:
 
         // determine available volumes by subtracting bubble volumes
         const Scalar volume = Extrusion::volume(fvGeometry, scv);
-        const Scalar dofIdx = scv.dofIndex();
-        const Scalar curAvailVol = volume - problem.bubbleVolumeInPore(dofIdx);
-        const Scalar prevAvailVol = volume - problem.prevBubbleVolumeInPore(dofIdx);
+        const auto eIdx = problem.gridGeometry().elementMapper().index(element);
+        const auto localDofIdx = scv.localDofIndex();
+        const Scalar curAvailVol = volume - problem.bubbleVolumeInSCV(eIdx, localDofIdx);
+        const Scalar prevAvailVol = volume - problem.prevBubbleVolumeInSCV(eIdx, localDofIdx);
 
         // multiply storage terms with volumes
         prevStorage *= prevAvailVol;
