@@ -33,7 +33,8 @@ class ParticleAlgorithm
     using GlobalPosition = Particle::GlobalPosition;
     using Scalar = double;
 
-    using DissolveCallback = std::function<void(std::size_t elementIdx, std::size_t localDofIdx, Scalar mGasKg)>;
+    using AddGasMassCallback = std::function<void(std::size_t elementIdx, std::size_t localDofIdx, Scalar mGasKg)>;
+    using AddLiquidMassCallback = std::function<void(std::size_t elementIdx, std::size_t localDofIdx, Scalar mGasKg)>;
     using InvadedCallback = std::function<bool(std::size_t elementIdx)>;
     using PoreGasInfoCallback = std::function<std::tuple<Scalar, Scalar>(std::size_t elementIdx, std::size_t localDofIdx)>;
     using AddBubbleVolumeCallback    = std::function<void(std::size_t elementIdx, std::size_t localDofIdx, Scalar bubbleVolume)>;
@@ -80,6 +81,7 @@ class ParticleAlgorithm
         muG_  = getParam<Scalar>("Component.GasViscosity", 2.253e-5);    // gas [Pa s]
         rhoL_ = getParam<Scalar>("Component.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
         rhoG_ = getParam<Scalar>("Component.GasDensity", 1.156);       // gas [kg/m^3]
+        reactionRatio_ = getParam<Scalar>("Component.ReactionRatio", 1.0); // [-]
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
@@ -116,7 +118,8 @@ class ParticleAlgorithm
         mergeCloseBubbles_();
     }
 
-    void setDissolveCallback(DissolveCallback cb) { dissolveBubble_ = std::move(cb); }
+    void setAddGasMassCallback(AddGasMassCallback cb) { addGasMass_ = std::move(cb); }
+    void setAddLiquidMassCallback(AddLiquidMassCallback cb) { addLiquidMass_ = std::move(cb); }
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
     void setGetPoreGasInfoCallback(PoreGasInfoCallback cb) { getPoreGasInfo_ = std::move(cb); }
     void setAddBubbleVolumeCallback(AddBubbleVolumeCallback cb) { addBubbleVolume_ = std::move(cb); }
@@ -219,14 +222,15 @@ private:
                 const Scalar sourceVolume = sourceMass / rhoG_; // m^3
                 Scalar bubbleRadius = sphericalRadius_(sourceVolume);
 
-                //const Scalar sinkMass = sourceMass / 0.887902331; // kg
+                const Scalar sinkMass = sourceMass / reactionRatio_; // kg
                 //const Scalar sinkVolume = sinkMass / rhoL_; // m^3
 
                 // If the throat is already invaded, we add the gas directly in the gas phase.
                 if (isInvaded_(throatIdx))
                 {
                     std::cout << "[Throat " << throatIdx << "] " << " already invaded, dissolving source directly.\n";
-                    dissolveBubble_(throatIdx, localDofIdxS0, sourceMass);
+                    addGasMass_(throatIdx, localDofIdxS0, sourceMass);
+                    addLiquidMass_(throatIdx, localDofIdxS0, -sinkMass);
                     const auto localDofIdxS1 = findLocalDofIdxS1_(throatIdx);
 
                     // iterate over all bubbles, if they are in the invaded throat, we dissolve them.
@@ -240,12 +244,12 @@ private:
 
                         if (pd.s < 0.5) {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in scv "<< localDofIdxS0 << ".\n";
-                            dissolveBubble_(throatIdx, localDofIdxS0, bubbleGasMass);
+                            addGasMass_(throatIdx, localDofIdxS0, bubbleGasMass);
                             removeBubbleVolume_(throatIdx, localDofIdxS0, bubbleVolume);
                         } 
                         else {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in scv "<< localDofIdxS1 << ".\n";
-                            dissolveBubble_(throatIdx, localDofIdxS1, bubbleGasMass); 
+                            addGasMass_(throatIdx, localDofIdxS1, bubbleGasMass); 
                             removeBubbleVolume_(throatIdx, localDofIdxS1, bubbleVolume); 
                         }
                         cloud_->deactivateParticle(particle);
@@ -257,7 +261,8 @@ private:
                 if (sn > 0.0)
                 {
                     std::cout << "[Pore " << localDofIdxS0 << "] " << " has non-wetting phase saturation "<< sn <<", dissolving source directly.\n";
-                    dissolveBubble_(throatIdx, localDofIdxS0, sourceMass);
+                    addGasMass_(throatIdx, localDofIdxS0, sourceMass);
+                    addLiquidMass_(throatIdx, localDofIdxS0, -sinkMass);
                     continue;
                 }
 
@@ -290,7 +295,8 @@ private:
                         std::cout << "[Throat " << throatIdx << "] " << "New gas supplied to bubble made it too big, dissolving gas.\n";
                         // dissolve the source gas and pre-existing bubble
                         Scalar totalGasMass = (sphericalVolume_(pd.radius) * rhoG_) + sourceMass;
-                        dissolveBubble_(throatIdx, localDofIdxS0, totalGasMass);
+                        addGasMass_(throatIdx, localDofIdxS0, totalGasMass);
+                        addLiquidMass_(throatIdx, localDofIdxS0, -sinkMass);
                         removeBubbleVolume_(throatIdx, localDofIdxS0, sphericalVolume_(pd.radius)); // removing volume occupied by pre-existing bubble. The new sourceVolume is not in bubble form so we can ignore that.
 
                         cloud_->deactivateParticle(*existingParticle);
@@ -302,6 +308,7 @@ private:
                         pd.elementIdx = throatIdx;
                         pd.radius = bubbleRadius;
                         addBubbleVolume_(throatIdx, localDofIdxS0, sourceVolume); // adding source volume as bubble volume
+                        addLiquidMass_(throatIdx, localDofIdxS0, -sinkMass);
                     }
                     updateGlobalBubblePosition_(*existingParticle, pd);
                     continue;
@@ -313,7 +320,8 @@ private:
                 if (bubbleRadius >= throatRadius_(throatIdx) ) 
                 {
                     std::cout << "[Throat " << throatIdx << "] " << "Too big source, dissolving directly.\n";
-                    dissolveBubble_(throatIdx, localDofIdxS0, sourceMass);
+                    addGasMass_(throatIdx, localDofIdxS0, sourceMass);
+                    addLiquidMass_(throatIdx, localDofIdxS0, -sinkMass);
                 }
 
                 // we can actually nucleate a new bubble, 
@@ -328,6 +336,7 @@ private:
                     pd.radius = bubbleRadius;
                     updateGlobalBubblePosition_(particle, pd);
                     addBubbleVolume_(throatIdx, localDofIdxS0, sphericalVolume_(pd.radius));
+                    addLiquidMass_(throatIdx, localDofIdxS0, -sinkMass);
                     std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with radius: " << pd.radius << "\n";
 
                     bubbleCounter_ ++;
@@ -449,7 +458,7 @@ private:
                 // if there is no next pore-throat, we have met a dead end (or the top of the network)
                 std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << localDofIdxS1 <<".\n";
                 const Scalar mass = sphericalVolume_(pd.radius) * rhoG_;
-                dissolveBubble_(throatIdx, localDofIdxS1, mass);
+                addGasMass_(throatIdx, localDofIdxS1, mass);
                 removeBubbleVolume_(throatIdx, localDofIdxS1, sphericalVolume_(pd.radius));
                 cloud_->deactivateParticle(particle);
                 return;
@@ -986,7 +995,8 @@ private:
     std::vector<bool> isOutletThroat_;
     std::vector<ParticleData> data_;
     std::shared_ptr<Cloud> cloud_;
-    DissolveCallback dissolveBubble_;
+    AddGasMassCallback addGasMass_;
+    AddLiquidMassCallback addLiquidMass_;
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
     AddBubbleVolumeCallback addBubbleVolume_;
@@ -1001,7 +1011,7 @@ private:
     const AlignRanking* rankedAlignOfPore_ = nullptr;
     mutable std::mt19937 rndGen_;
     bool randomSource_, singleInjection_;
-    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_;                   // q [kg/(m^3 s)]
+    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_;                   // q [kg/(m^3 s)]
     int bubbleCounter_, multipleThroatJumpCounter_;
     PorePressureCallback getPorePressure_;
 

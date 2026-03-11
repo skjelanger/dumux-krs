@@ -223,9 +223,14 @@ int main(int argc, char** argv)
         return inv.invaded(elem);
     });
 
-    particleAlgorithm->setDissolveCallback([&](std::size_t elementIdx, std::size_t localDofIdx, double mGasKg)
+    particleAlgorithm->setAddGasMassCallback([&](std::size_t elementIdx, std::size_t localDofIdx, double mGasKg)
     {
-        problem->addBubbleGasMass(elementIdx, localDofIdx, mGasKg);
+        problem->addGasMass(elementIdx, localDofIdx, mGasKg);
+    });
+
+    particleAlgorithm->setAddLiquidMassCallback([&](std::size_t elementIdx, std::size_t localDofIdx, double mLiqKg)
+    {
+        problem->addLiquidMass(elementIdx, localDofIdx, mLiqKg);
     });
 
     particleAlgorithm->setAddBubbleVolumeCallback( [&](std::size_t elementIdx, std::size_t localDofIdx, double volume)
@@ -314,7 +319,7 @@ int main(int argc, char** argv)
         problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
 
         // reset bubble settings
-        problem->resetBubbleGasSource();
+        problem->resetBubbleSources();
         problem->setPrevBubbleVolume();
 
         // Move particles with substepping over the PDE step

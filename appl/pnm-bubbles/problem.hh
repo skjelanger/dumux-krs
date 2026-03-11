@@ -111,6 +111,7 @@ public:
         // initialize storage vectors used for passing info from particle tracker
         const auto numElements = gridGeometry->gridView().size(0);
         bubbleGasSource_.assign(numElements, {0.0, 0.0});
+        bubbleLiquidSource_.assign(numElements, {0.0, 0.0});
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         
@@ -202,15 +203,17 @@ public:
         // Bubble dissolution source for this pore (internal point source)
         const auto eIdx = this->gridGeometry().elementMapper().index(element);
         const auto localDofIdx = scv.localDofIndex();
-        const Scalar sourceKg = bubbleGasSource_[eIdx][localDofIdx]; // [kg]
-        if (sourceKg != 0.0)
+        const Scalar sourceGasKg = bubbleGasSource_[eIdx][localDofIdx]; // [kg]
+        const Scalar sourceLiqKg = bubbleLiquidSource_[eIdx][localDofIdx]; // [kg]
+        if (sourceGasKg != 0.0 || sourceLiqKg != 0.0)
         {
             if (currentDt_ <= 1e-15)
                 DUNE_THROW(Dune::InvalidStateException, "currentDt_ way too small.");
 
-            const Scalar poreSource = sourceKg / (scv.volume() * currentDt_);
-            values[nPhaseIdx] += poreSource;
-            values[wPhaseIdx] -= poreSource;
+            const Scalar poreSourceGas = sourceGasKg / (scv.volume() * currentDt_);
+            const Scalar poreSourceLiq = sourceLiqKg / (scv.volume() * currentDt_);
+            values[nPhaseIdx] += poreSourceGas;
+            values[wPhaseIdx] += poreSourceLiq;
         } 
         return values;
     }
@@ -235,18 +238,26 @@ public:
         return values;
     }
 
-    // bubble gas source functions
-    void resetBubbleGasSource()
+    // source functions connecting to the particles.hh
+    void resetBubbleSources()
     {
-        std::cout << "Resetting bubble gas source for next iteration.\n";
+        std::cout << "Resetting bubble sources for next iteration.\n";
         for (auto& entry : bubbleGasSource_)
+            entry = {0.0, 0.0};
+        for (auto& entry : bubbleLiquidSource_)
             entry = {0.0, 0.0};
     }
 
-    void addBubbleGasMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mGasKg)
+    void addGasMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mGasKg)
     {
         if (eIdx >= bubbleGasSource_.size() || localDofIdx >= 2) return;
         bubbleGasSource_[eIdx][localDofIdx] += mGasKg;
+    }
+
+    void addLiquidMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mLiqKg)
+    {
+        if (eIdx >= bubbleLiquidSource_.size() || localDofIdx >= 2) return;
+        bubbleLiquidSource_[eIdx][localDofIdx] += mLiqKg;
     }
 
     void setCurrentDt(Scalar dt) { currentDt_ = dt; }
@@ -423,7 +434,7 @@ private:
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;
     Scalar scvSourceTerm_, totalSourceTerm_;
-    mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_; // [kg] per scv (eIdx & localDofIdx)
+    mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
     Scalar currentDt_ = 0.0; // [s]

@@ -58,6 +58,7 @@ c3 = 3.08436
 c5 = -16.0164
 
 [Component]
+ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 LiquidDensity = 983.19 # kg/m³
 LiquidViscosity = 4.656e-4 # Pa/s
 GasDensity = 1.156 # kg/m³
