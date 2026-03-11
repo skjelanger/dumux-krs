@@ -165,12 +165,10 @@ class ParticleAlgorithm
     void setGetPorePressureCallback(PorePressureCallback cb) { getPorePressure_ = std::move(cb); }
 
     // Return max bubble radius in a throat
-    // TODO: evaluate this function and its necessity... Particularly the "poper throat region" parts
     Scalar maxBubbleRadiusInThroat(std::size_t throatIdx)
     {
-        // TODO: maybe raise errors here?
         if (throatIdx >= throatLength_.size())
-            return 0.0;
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: maxBubbleRadiusInThroat, throatIdx out of range.");
 
         Scalar rMax = 0.0;
 
@@ -437,7 +435,6 @@ private:
             pd.s = 1.0;
 
             // check if this is an outlet.
-            // TODO: maybe bubble exit can be done more visually elegant than currently??
             const auto localDofIdxS1 = findLocalDofIdxS1_(throatIdx); // this has to be S1, since we now are at the end of the throat.
             if (isOutletThroat_[throatIdx]) 
             {
@@ -449,9 +446,8 @@ private:
                 return;
             }
 
-            const auto poreDofIdx = findPoreDofIdxS1_(throatIdx); // this has to be S1, since we now are at the end of the throat.
-
             // figure out which pore we arrived at (using scvfs)
+            const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdxS1);; // this has to be S1, since we now are at the end of the throat.
             const auto next = pickNextThroat_(throatIdx, localDofIdxS1, poreDofIdx, pd.radius);
             if (!next)
             {
@@ -738,14 +734,14 @@ private:
         }
 
         // Get connected pore dofs at the "down" end (S0) and "up" end (S1)
-        const auto pDown = findPoreDofIdxS0_(throatIdx);
-        const auto pUp   = findPoreDofIdxS1_(throatIdx);
+        const auto poreS0 = poreDofIdx_(throatIdx, findLocalDofIdxS0_(throatIdx));
+        const auto poreS1   = poreDofIdx_(throatIdx, findLocalDofIdxS1_(throatIdx));
 
-        const auto [pwDown, pnDown] = getPorePressure_(pDown);
-        const auto [pwUp,   pnUp]   = getPorePressure_(pUp);
+        const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
+        const auto [pressureWettingS1,   pressureNonS1]   = getPorePressure_(poreS1);
 
         // Water phase pressure drop along dirUp_ (up minus down)
-        const Scalar dpEff = pwUp - pwDown;
+        const Scalar dpEff = pressureWettingS1 - pressureWettingS0;
 
         // g_ij = (d^4 *0.5623/ (16 * mu * L))
         // Then average velocity u = Q / A = g_ij * dp / A
@@ -837,17 +833,17 @@ private:
         {
             const auto throatIdx = gridGeometry1D_->elementMapper().index(element);
 
-            const auto pDown = findPoreDofIdxS0_(throatIdx);
-            const auto pUp   = findPoreDofIdxS1_(throatIdx);
+            const auto poreS0 = poreDofIdx_(throatIdx, findLocalDofIdxS0_(throatIdx));
+            const auto poreS1 = poreDofIdx_(throatIdx, findLocalDofIdxS1_(throatIdx));
 
-            if (gridGeometry1D_->poreLabel(pUp) == 6)
+            if (gridGeometry1D_->poreLabel(poreS1) == 6)
             {
                 isOutletThroat_[throatIdx] = true;
                 ++outlets;
             }
-            else if (gridGeometry1D_->poreLabel(pDown) == 4)
+            else if (gridGeometry1D_->poreLabel(poreS0) == 4)
             {
-                const auto poreDofIdx = pDown;
+                const auto poreDofIdx = poreS0;
                 if (!rankedThroatsOfPore_ || poreDofIdx >= rankedThroatsOfPore_->size())
                     continue;
 
@@ -908,50 +904,21 @@ private:
         return localDofIdxS0S1_(throatIdx).second;
     }
 
-    // keeping legacy dofIdx finder, might be able to remove it later. 
-    // TODO: review and see if this functions can be removed..
-    std::pair<std::size_t, std::size_t> poreDofIdxS0S1_(std::size_t throatIdx) const
+    std::size_t poreDofIdx_(std::size_t throatIdx, std::size_t localDofIdx) const
     {
         const auto& elem = gridGeometry1D_->element(throatIdx);
 
         auto fvGeometry = localView(*gridGeometry1D_);
         fvGeometry.bind(elem);
 
-        // In a 1D pore-network throat element you should have exactly 2 SCVs
-        const auto& dirUp = throatDirUp_[throatIdx];
-        const auto& x0    = throatX0_[throatIdx];
-
-        bool first = true;
-        std::size_t poreDofIdxS0 = 0, poreDofIdxS1 = 0;
-        Scalar tMin = 0.0, tMax = 0.0;
-
         for (const auto& scv : scvs(fvGeometry))
         {
-            const Scalar t = (scv.center() - x0) * dirUp; // coordinate along the throat direction
-            if (first)
-            {
-                first = false;
-                tMin = tMax = t;
-                poreDofIdxS0 = poreDofIdxS1 = scv.dofIndex();
-            }
-            else
-            {
-                if (t < tMin) { tMin = t; poreDofIdxS0 = scv.dofIndex(); }
-                if (t > tMax) { tMax = t; poreDofIdxS1 = scv.dofIndex(); }
-            }
+            if (scv.localDofIndex() == localDofIdx)
+                return scv.dofIndex();
         }
 
-        return {poreDofIdxS0, poreDofIdxS1}; // {S0, S1}
-    }
-
-    std::size_t findPoreDofIdxS0_(std::size_t throatIdx) const
-    {
-        return poreDofIdxS0S1_(throatIdx).first;
-    }
-
-    std::size_t findPoreDofIdxS1_(std::size_t throatIdx) const
-    {
-        return poreDofIdxS0S1_(throatIdx).second;
+        DUNE_THROW(Dune::InvalidStateException,
+                "ParticleAlgorithm::poreDofIdx_(): localDofIdx not found in throat");
     }
 
     void updateGlobalBubblePosition_(Particle& particle, const ParticleData& pd) const
