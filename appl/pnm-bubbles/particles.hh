@@ -139,7 +139,6 @@ class ParticleAlgorithm
         const Scalar mDotTot = oxygenFlux_ * clSurfaceArea_;
         int nInletSCVs = 0;
         Scalar Vsum = 0.0;
-        std::unordered_set<std::size_t> seen;
 
         for (auto throatIdx : inletThroats_)
         {
@@ -447,7 +446,7 @@ private:
             }
 
             // figure out which pore we arrived at (using scvfs)
-            const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdxS1);; // this has to be S1, since we now are at the end of the throat.
+            const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdxS1); // this has to be S1, since we now are at the end of the throat.
             const auto next = pickNextThroat_(throatIdx, localDofIdxS1, poreDofIdx, pd.radius);
             if (!next)
             {
@@ -768,6 +767,7 @@ private:
 
         // setup throat orientations and inlets/outlets
         initializeThroatOrientation_();
+        initializeThroatConnectivity_();
         initializeInletsOutlets_();
     }
 
@@ -860,65 +860,67 @@ private:
         std::cout << "[Particles] Inlet throats: " << inletThroats_.size() << ", outlets: " << outlets << "\n";
     }
 
-    std::pair<std::size_t, std::size_t> localDofIdxS0S1_(std::size_t throatIdx) const
+    void initializeThroatConnectivity_()
     {
-        const auto& elem = gridGeometry1D_->element(throatIdx);
+        const auto& gv = gridGeometry1D_->gridView();
+        const auto numElems = gv.size(0);
 
-        auto fvGeometry = localView(*gridGeometry1D_);
-        fvGeometry.bind(elem);
+        localDofIdxS0S1OfThroat_.assign(numElems, {0, 1});
+        poreDofIdxS0S1OfThroat_.assign(numElems, {0, 0});
 
-        // In a 1D pore-network throat element you should have exactly 2 SCVs
-        const auto& dirUp = throatDirUp_[throatIdx];
-        const auto& x0    = throatX0_[throatIdx];
-
-        bool first = true;
-        std::size_t localDofIdxS0 = 0, localDofIdxS1 = 0;
-        Scalar tMin = 0.0, tMax = 0.0;
-
-        for (const auto& scv : scvs(fvGeometry))
+        for (const auto& element : elements(gv))
         {
-            const Scalar t = (scv.center() - x0) * dirUp; // coordinate along the throat direction
-            if (first)
-            {
-                first = false;
-                tMin = tMax = t;
-                localDofIdxS0 = localDofIdxS1 = scv.localDofIndex();
-            }
-            else
-            {
-                if (t < tMin) { tMin = t; localDofIdxS0 = scv.localDofIndex(); }
-                if (t > tMax) { tMax = t; localDofIdxS1 = scv.localDofIndex(); }
-            }
-        }
+            const auto throatIdx = gridGeometry1D_->elementMapper().index(element);
 
-        return {localDofIdxS0, localDofIdxS1}; // {S0, S1}
+            auto fvGeometry = localView(*gridGeometry1D_);
+            fvGeometry.bind(element);
+
+            const auto& dirUp = throatDirUp_[throatIdx];
+            const auto& x0    = throatX0_[throatIdx];
+
+            bool first = true;
+            Scalar tMin = 0.0, tMax = 0.0;
+            std::size_t localS0 = 0, localS1 = 0;
+            std::size_t poreS0 = 0, poreS1 = 0;
+
+            for (const auto& scv : scvs(fvGeometry))
+            {
+                const Scalar t = (scv.center() - x0) * dirUp;
+                if (first)
+                {
+                    first = false;
+                    tMin = tMax = t;
+                    localS0 = localS1 = scv.localDofIndex();
+                    poreS0  = poreS1  = scv.dofIndex();
+                }
+                else
+                {
+                    if (t < tMin) { tMin = t; localS0 = scv.localDofIndex(); poreS0 = scv.dofIndex(); }
+                    if (t > tMax) { tMax = t; localS1 = scv.localDofIndex(); poreS1 = scv.dofIndex(); }
+                }
+            }
+
+            localDofIdxS0S1OfThroat_[throatIdx] = {localS0, localS1};
+            poreDofIdxS0S1OfThroat_[throatIdx]  = {poreS0, poreS1};
+        }
     }
 
     std::size_t findLocalDofIdxS0_(std::size_t throatIdx) const
-    {
-        return localDofIdxS0S1_(throatIdx).first;
-    }
+    { return localDofIdxS0S1OfThroat_[throatIdx][0]; }
 
     std::size_t findLocalDofIdxS1_(std::size_t throatIdx) const
-    {
-        return localDofIdxS0S1_(throatIdx).second;
-    }
+    { return localDofIdxS0S1OfThroat_[throatIdx][1]; }
 
     std::size_t poreDofIdx_(std::size_t throatIdx, std::size_t localDofIdx) const
     {
-        const auto& elem = gridGeometry1D_->element(throatIdx);
+        const auto localS0 = localDofIdxS0S1OfThroat_[throatIdx][0];
+        const auto localS1 = localDofIdxS0S1OfThroat_[throatIdx][1];
 
-        auto fvGeometry = localView(*gridGeometry1D_);
-        fvGeometry.bind(elem);
-
-        for (const auto& scv : scvs(fvGeometry))
-        {
-            if (scv.localDofIndex() == localDofIdx)
-                return scv.dofIndex();
-        }
+        if (localDofIdx == localS0) return poreDofIdxS0S1OfThroat_[throatIdx][0];
+        if (localDofIdx == localS1) return poreDofIdxS0S1OfThroat_[throatIdx][1];
 
         DUNE_THROW(Dune::InvalidStateException,
-                "ParticleAlgorithm::poreDofIdx_(): localDofIdx not found in throat");
+                "ParticleAlgorithm::poreDofIdx_(): invalid localDofIdx");
     }
 
     void updateGlobalBubblePosition_(Particle& particle, const ParticleData& pd) const
@@ -962,6 +964,7 @@ private:
     std::vector<bool> isOutletThroat_;
     std::vector<ParticleData> data_;
     std::shared_ptr<Cloud> cloud_;
+    std::vector<std::array<std::size_t, 2>> localDofIdxS0S1OfThroat_, poreDofIdxS0S1OfThroat_;
     AddGasMassCallback addGasMass_;
     AddLiquidMassCallback addLiquidMass_;
     InvadedCallback isInvaded_;
