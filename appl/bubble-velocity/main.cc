@@ -31,7 +31,6 @@
 #include <dumux/freeflow/navierstokes/momentum/velocityoutput.hh>
 
 #include "properties.hh"
-#include "localresidual.hh"
 
 template<class Vector, class MomGG, class MassGG, class MomP, class MomIdx, class MassIdx>
 auto dirichletDofs(std::shared_ptr<MomGG> momentumGridGeometry,
