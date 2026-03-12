@@ -44,18 +44,6 @@ DirectSolverForVelocity = true
 GMResRestart = 500
 Type = gmres
 Verbosity = 1
-UseIterativeSolver = false
-
-[LinearSolver.Preconditioner]
-Mode = Triangular
-Iterations = 5
-AmgSmootherIterations = 2
-AmgDefaultAggregationDimension = 3
-AmgMinAggregateSize = 2
-AmgMaxAggregateSize = 2
-AmgAdditive = false
-AmgGamma = 1 # 1: V-cycle 2: W-cycle
-AmgCriterionSymmetric = true
 
 [Newton]
 MinSteps = 1

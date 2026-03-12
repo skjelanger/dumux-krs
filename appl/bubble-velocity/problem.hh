@@ -71,9 +71,6 @@ public:
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
         drivingPressure_ = getParam<Scalar>("Problem.DrivingPressure", 0.0);
         eps_ = getParam<Scalar>("Problem.Epsilon", 1e-9);
-
-        std::cout << "Epsilon: " << eps_ << ".\n";
-
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         quarterized_ = getParam<bool>("Problem.EnableQuarterization");
 
@@ -81,9 +78,7 @@ public:
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
 
         if (std::abs(domainSize_[1] - domainSize_[0]) > eps_) { std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; }
-        std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
-                            << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
-                            << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
+
         hydrostaticPressure_ = std::abs(domainSize_[2] * liquidDensity_ * (9.81) * gForce_);
         pressureGradient_ = hydrostaticPressure_ - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
@@ -107,6 +102,11 @@ public:
         const auto modelVelocity = 0.86 * std::pow(1-(bubbleArea/throatArea), 3.26) * hadamardVelocity_;
         wallVelocity_ = modelVelocity;
 
+        std::cout << "\n[Problem setup]\n";
+        std::cout << "Epsilon: " << eps_ << ".\n";
+        std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
+            << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
+            << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
         std::cout << "Delta P: " << pressureGradient_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
         std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
     }
@@ -253,7 +253,7 @@ public:
         }
 
         Scalar mu = this->effectiveViscosity(element, fvGeometry, scvf);
-        Scalar p  = this->pressure(element, fvGeometry, scvf);
+        Scalar p  = this->pressure(element, fvGeometry, scvf); //TODO: this line is giving a compile warning...
 
         auto symGradV = gradV + getTransposed(gradV);
         auto sigmaN  = p * n - mu * mv(symGradV, n); // sigma · n

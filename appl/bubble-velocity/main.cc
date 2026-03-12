@@ -65,36 +65,6 @@ inline std::pair<double, double> solve2x2(
     return {x1, x2};
 }
 
-template<class Vector, class MomGG, class MassGG, class MomP, class MomIdx, class MassIdx>
-auto dirichletDofs(std::shared_ptr<MomGG> momentumGridGeometry,
-                   std::shared_ptr<MassGG> massGridGeometry,
-                   std::shared_ptr<MomP> momentumProblem,
-                   MomIdx momentumIdx, MassIdx massIdx)
-{
-    Vector dirichletDofs;
-    dirichletDofs[momentumIdx].resize(momentumGridGeometry->numDofs());
-    dirichletDofs[massIdx].resize(massGridGeometry->numDofs());
-    dirichletDofs = 0.0;
-
-    auto fvGeometry = localView(*momentumGridGeometry);
-    for (const auto& element : elements(momentumGridGeometry->gridView()))
-    {
-        fvGeometry.bind(element);
-        for (const auto& scv : scvs(fvGeometry))
-        {
-            if (momentumGridGeometry->dofOnBoundary(scv.dofIndex()))
-            {
-                const auto bcTypes = momentumProblem->boundaryTypes(element, scv);
-                for (int i = 0; i < bcTypes.size(); ++i)
-                    if (bcTypes.isDirichlet(i))
-                        dirichletDofs[momentumIdx][scv.dofIndex()][i] = 1.0;
-            }
-        }
-    }
-
-    return dirichletDofs;
-}
-
 template<class GridView>
 double computeMeshVolume(const GridView& gv)
 {
@@ -347,12 +317,6 @@ int main(int argc, char** argv)
     vtkWriter.addVelocityOutput(std::make_shared<NavierStokesVelocityOutput<MassGridVariables>>());
 
     // Element-wise boundary label:
-    // 0 = interior
-    // 1 = wall
-    // 2 = symmetry plane
-    // 3 = bottom (inlet)
-    // 4 = top (outlet)
-    // 5 = bubble surface
     std::vector<int> bcId(leafGridView.size(0), 0);
 
     auto fvGeometry = localView(*momentumGridGeometry);
@@ -387,32 +351,18 @@ int main(int argc, char** argv)
         bcId[eIdx]   = label;
     }
 
-    // Add as cell data (element data)
     vtkWriter.addField(bcId,   "bc_id");
 
-    auto solveSystem = [&](double timeTag)
+    auto solveSystem = [&](double timeTag, bool writeOutput)
     {
-        if (getParam<bool>("LinearSolver.UseIterativeSolver", false))
-        {
-            using Matrix = typename Assembler::JacobianMatrix;
-            using Vector = typename Assembler::ResidualType;
-            using LinearSolver = StokesSolver<Matrix, Vector, MomentumGridGeometry, MassGridGeometry>;
-            auto dDofs = dirichletDofs<Vector>(momentumGridGeometry, massGridGeometry, momentumProblem, momentumIdx, massIdx);
-            auto linearSolver = std::make_shared<LinearSolver>(momentumGridGeometry, massGridGeometry, dDofs);
-            using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-            NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-            nonLinearSolver.solve(x);
-        }
-        else
-        {
-            using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
-            auto linearSolver = std::make_shared<LinearSolver>();
-            using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
-            NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
-            nonLinearSolver.solve(x);
-        }
+        using LinearSolver = UMFPackIstlSolver<SeqLinearSolverTraits, LinearAlgebraTraitsFromAssembler<Assembler>>;
+        auto linearSolver = std::make_shared<LinearSolver>();
+        using NewtonSolver = MultiDomainNewtonSolver<Assembler, LinearSolver, CouplingManager>;
+        NewtonSolver nonLinearSolver(assembler, linearSolver, couplingManager);
+        nonLinearSolver.solve(x);
 
-        vtkWriter.write(timeTag);
+        if (writeOutput)
+            vtkWriter.write(timeTag);
         couplingManager->updateSolution(x);
     };
 
@@ -422,13 +372,14 @@ int main(int argc, char** argv)
     std::cout << "\n===== ITERATIVE COUPLING START =====\n";
 
     auto solveAndEvaluate = [&](double trialWallVelocity,
-                                 double trialPressureGradient,
-                                 double timeTag)
+                                double trialPressureGradient,
+                                double timeTag,
+                                bool writeOutput)
     {
         momentumProblem->setWallVelocity(trialWallVelocity);
         momentumProblem->setPressureGradient(trialPressureGradient);
 
-        solveSystem(timeTag);
+        solveSystem(timeTag, writeOutput);
 
         auto [traction, drag, buoyancy] =
             computeForces(momentumGridGeometry,
@@ -457,9 +408,7 @@ int main(int argc, char** argv)
     const auto bubbleRadius = getParam<double>("Problem.BubbleRadius");
     double wallVelocity = momentumProblem->wallVelocity();
     double newWallVelocity = wallVelocity;
-    const auto hadamardVelocity = momentumProblem->hadamardVelocity();
-    double viscosity = getParam<double>("Component.LiquidDynamicViscosity");
-    double gForce = getParam<double>("Problem.gForce");
+    const double gForce = getParam<double>("Problem.gForce");
     std::cout << "Initial wall velocity (Hadamard-Rybczynski): " << wallVelocity << "\n";
 
     // initializing values
@@ -468,57 +417,55 @@ int main(int argc, char** argv)
 
     // calculate bubble volume (if radius is bigger than half the domain length)
     // TODO: ADD GUARD AGAINST QUARTER DOMAINS
-    std::cout << "Bubble radius: " << bubbleRadius << ".\n";
     const auto vMesh = computeMeshVolume(leafGridView);
     const auto domainVolume =  momentumProblem->domainLengthZ() * momentumProblem->domainArea();
-    const auto expectedBubbleVolume =  (4.0/3.0) * 3.141592 * bubbleRadius*bubbleRadius*bubbleRadius;
-    std::cout << "Mesh volume (sum of elements) = " << vMesh << " m^3\n"
-                << " expected bubble volume: " <<expectedBubbleVolume <<
-                "\nCalculated bubble volume: " << domainVolume - vMesh << "\n";
+    const double fullSphereVolume = (4.0/3.0) * M_PI * bubbleRadius*bubbleRadius*bubbleRadius;
+    const int scale = momentumProblem->isQuarterized() ? 4 : 1;
+    const double calculatedBubbleVolumeLocalDomain = domainVolume - vMesh;
+    const double calculatedBubbleVolumeFull = scale * calculatedBubbleVolumeLocalDomain;
 
-    if (std::abs(domainVolume - expectedBubbleVolume) > 1e-12)
-        std::cout << "WARNING: Large analytical/calculated bubble volume discrepancy.\n";
+    std::cout << "Mesh volume (fluid mesh) = " << vMesh << " m^3\n"
+            << "Domain box volume = " << domainVolume << " m^3\n"
+            << "Calculated bubble volume (local domain) = " << calculatedBubbleVolumeLocalDomain << " m^3\n"
+            << "Calculated bubble volume (full) = " << calculatedBubbleVolumeFull << " m^3\n"
+            << "Expected bubble volume (full sphere) = " << fullSphereVolume << " m^3\n";
+
+    // raise error if the bubble volume deviates too much from the expected value (just to guard against mistakes)
+    if (std::abs(calculatedBubbleVolumeFull - fullSphereVolume) > 0.05 * fullSphereVolume)
+        throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
 
     // check driving potential
     const double initialDrivingPressure = momentumProblem->drivingPressure();
     double drivingPressure = initialDrivingPressure;
-    const bool convergeFlux = (drivingPressure == 0.0) ? true: false;
+    const bool convergeFlux = (drivingPressure == 0.0);
     double pressureGradient = momentumProblem->pressureGradient();
     double newPressureGradient = pressureGradient;
     double flux = 0.0;
     double avg_water_velocity = 0.0;
-    double conductance = 0.0;
 
     // solver settings
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 10);
     int iterations = 0;
-    double ratio = 100.0;
 
     const double tractionTol = 1e-15;
     const double fluxTol = 1e-8;
-
     const double fdWallAbs = 1e-9;
     const double fdPressAbs = 1e-3;
 
-    const double newtonDamping = getParam<double>("Problem.CoupledUpdateDamping", 1.0);
+    Jacobian2 J;
 
     for (int it = 0; it < maxIter; ++it)
     {
         std::cout << "\n===== ITERATION " << (it+1) << " =====\n";
         iterations += 1;
+        const bool rebuildJacobian = (it % 2 == 0);
 
         // 1) Evaluate residuals at current iterate
-        auto [F0, drag, buoyancy, avgWaterVelocity] = solveAndEvaluate(wallVelocity, pressureGradient, /*timeTag=*/it+1);
+        auto [F0, drag, buoyancy, avgWaterVelocity] = solveAndEvaluate(wallVelocity, pressureGradient, /*timeTag=*/it+1, true);
 
         const double traction = F0.traction;
         flux = F0.flux;
         avg_water_velocity = avgWaterVelocity;
-
-        std::cout << "tractionZ = " << traction << "\n"
-                  << "buoyancy = " << buoyancy << "\n"
-                  << "drag = " << drag << "\n"
-                  << "avg water velocity = " << avg_water_velocity << "\n"
-                  << "flux (bottom) = " << flux << "\n";
 
         buoyancyFinal = buoyancy;
         dragFinal = drag;
@@ -532,13 +479,10 @@ int main(int argc, char** argv)
                 std::cout << "Converged traction and flux!\n";
             else
                 std::cout << "Converged traction!\n";
-            if (gForce != 0.0)
-                ratio = std::abs(drag) / std::max(std::abs(buoyancy), 1e-12);
             break;
         }
 
-        std::cout << "Not yet converged. Traction: " << traction
-                  << " flux: " << flux << ".\n";
+        std::cout << "Not yet converged. Traction: " << traction << " flux: " << flux << ".\n";
 
         // Special case: if you do not want to couple flux when driving pressure is fixed,
         // only solve the scalar wallVelocity update.
@@ -546,7 +490,7 @@ int main(int argc, char** argv)
         {
             const double dv = safePerturbation(wallVelocity, fdWallAbs);
 
-            auto [Fv, dragV, buoyancyV, avgWaterVelocityV] = solveAndEvaluate(wallVelocity + dv, pressureGradient, /*timeTag=*/it+1 + 0.1);
+            auto [Fv, dragV, buoyancyV, avgWaterVelocityV] = solveAndEvaluate(wallVelocity + dv, pressureGradient, /*timeTag=*/it+1 + 0.1, false);
 
             const double dTdV = (Fv.traction - traction) / dv;
 
@@ -554,7 +498,7 @@ int main(int argc, char** argv)
                 throw std::runtime_error("d(traction)/d(wallVelocity) too small in scalar update.");
 
             const double deltaV = -traction / dTdV;
-            newWallVelocity = wallVelocity + newtonDamping * deltaV;
+            newWallVelocity = wallVelocity + deltaV;
 
             std::cout << "Scalar coupled-mode fallback:\n"
                       << "  dT/dV = " << dTdV << "\n"
@@ -568,23 +512,25 @@ int main(int argc, char** argv)
         }
 
         // 2) Build 2x2 finite-difference Jacobian
-        const double dv = safePerturbation(wallVelocity, fdWallAbs);
-        const double dp = safePerturbation(pressureGradient, fdPressAbs);
+        if (rebuildJacobian)
+        {
+            const double dv = safePerturbation(wallVelocity, fdWallAbs);
+            const double dp = safePerturbation(pressureGradient, fdPressAbs);
 
-        auto [Fv, dragV, buoyancyV, avgWaterVelocityV] = solveAndEvaluate(wallVelocity + dv, pressureGradient, /*timeTag=*/it+1 + 0.1);
-        auto [Fp, dragP, buoyancyP, avgWaterVelocityP] = solveAndEvaluate(wallVelocity, pressureGradient + dp, /*timeTag=*/it+1 + 0.2);
+            auto [Fv, dragV, buoyancyV, avgWaterVelocityV] = solveAndEvaluate(wallVelocity + dv, pressureGradient, /*timeTag=*/it+1 + 0.1, false);
+            auto [Fp, dragP, buoyancyP, avgWaterVelocityP] = solveAndEvaluate(wallVelocity, pressureGradient + dp, /*timeTag=*/it+1 + 0.2, false);
 
-        Jacobian2 J;
-        J.a11 = (Fv.traction - traction) / dv; // dT/dv
-        J.a12 = (Fp.traction - traction) / dp; // dT/dp
-        J.a21 = (Fv.flux     - flux)     / dv; // dQ/dv
-        J.a22 = (Fp.flux     - flux)     / dp; // dQ/dp
+            J.a11 = (Fv.traction - traction) / dv; // dT/dv
+            J.a12 = (Fp.traction - traction) / dp; // dT/dp
+            J.a21 = (Fv.flux     - flux)     / dv; // dQ/dv
+            J.a22 = (Fp.flux     - flux)     / dp; // dQ/dp
 
-        std::cout << "\n[Coupled Jacobian]\n"
-                  << "  dT/dv = " << J.a11 << "\n"
-                  << "  dT/dp = " << J.a12 << "\n"
-                  << "  dQ/dv = " << J.a21 << "\n"
-                  << "  dQ/dp = " << J.a22 << "\n";
+            std::cout << "\n[Coupled Jacobian]\n"
+                    << "  dT/dv = " << J.a11 << "\n"
+                    << "  dT/dp = " << J.a12 << "\n"
+                    << "  dQ/dv = " << J.a21 << "\n"
+                    << "  dQ/dp = " << J.a22 << "\n";
+        }
 
         // 3) Newton step: J * delta = -F
         double deltaV = 0.0;
@@ -609,10 +555,10 @@ int main(int argc, char** argv)
                   << "  delta pressureGradient = " << deltaP << "\n";
 
         // 4) Damped update
-        newWallVelocity = wallVelocity + newtonDamping * deltaV;
-        newPressureGradient = pressureGradient + newtonDamping * deltaP;
+        newWallVelocity = wallVelocity + deltaV;
+        newPressureGradient = pressureGradient + deltaP;
 
-        std::cout << "\nApplying damped update with omega = " << newtonDamping << "\n"
+        std::cout << "\n[Updating] \n"
                   << "  wallVelocity:     " << wallVelocity
                   << " -> " << newWallVelocity << "\n"
                   << "  pressureGradient: " << pressureGradient
@@ -627,47 +573,44 @@ int main(int argc, char** argv)
 
     drivingPressure = momentumProblem->drivingPressure();
     pressureGradient = momentumProblem->pressureGradient();
+    const auto pressureCorrection = drivingPressure - initialDrivingPressure;
+
     std::cout << "\n===== SUMMARY =====\n"
-            << "Bubble radius : " << bubbleRadius << " m, gravity: " << gForce << "G. Solved in " << iterations << " iterations.\n"
+            << "Solved in " << iterations << " iterations.\n"
+            << "Bubble radius : " << bubbleRadius << " m.\n"
+            << "Gravity: " << gForce << "G.\n"
+            << "Pressure gradient: " << pressureGradient << " Pa\n"
+            << "Driving pressure: " << drivingPressure << " Pa\n"
+            << "Pressure correction: " << pressureCorrection  << " Pa\n"
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
-            << "Drag / Buoyancy ratio = " << ratio << "\n"
-            << "Hadamard velocity: " << hadamardVelocity << " m/s\n"
-            << "Pressure correction: " << pressureGradient - initialDrivingPressure  << " Pa\n"
-            << "Final wall velocity: " << wallVelocity << " m/s\n\n"
-            << "Final driving pressure: " << drivingPressure << " Pa\n"
-            << "Final pressure gradient: " << pressureGradient << " Pa\n\n";
+            << "Wall velocity: " << wallVelocity << " m/s\n"
+            << "Hadamard velocity: " << momentumProblem->hadamardVelocity() << " m/s\n";
 
-    // calculate throat conductance from Q_ij = q_ij  * dP
-
-    std::tie(avg_water_velocity, flux) = computeVolumetricFluxLabFrameAtInlet(
-        momentumGridGeometry,
-        momentumGridVariables,
-        momentumProblem,
-        x[momentumIdx],
-        wallVelocity
-    );
-
-    conductance = flux / std::abs(drivingPressure);
+    // numerically obtained conductance
+    const double conductance = flux / std::abs(drivingPressure);
 
     // calculate throat conductance from Weishaupt model (2020)
     double throatArea = momentumProblem->domainArea();
     if (momentumProblem->isQuarterized())
         throatArea *= 4.0;   // restore full width
-    double throatLength = momentumProblem->domainLengthZ();
-    double poiseuilleConductance = (0.5623 * throatArea * throatArea)/(16*viscosity*throatLength);
+    const double throatLength = momentumProblem->domainLengthZ();
+    const double poiseuilleConductance = (0.5623 * throatArea * throatArea)/(16*getParam<double>("Component.LiquidDynamicViscosity")*throatLength);
 
-    std::cout << "Driving pressure: "<< drivingPressure << " pressureGradient=" << pressureGradient << " Pa, area: " << throatArea << " m^2.\n"
-            << "Flux: " << flux << " m^3/s.\n"
+    std::cout << "Inlet area: " << throatArea << " m^2.\n"
+            << "Water flux: " << flux << " m^3/s.\n"
+            << "Average inlet water velocity: " << avg_water_velocity << " m/s\n"
             << "Calculated conductance: " << conductance << ".\n" 
             << "Analytical conductance: " << poiseuilleConductance << ".\n"
-            << "Difference: " << std::abs(std::abs(poiseuilleConductance)-std::abs(conductance)) << ".\n\n";
+            << "Conductance delta: " << std::abs(std::abs(poiseuilleConductance)-std::abs(conductance)) << ".\n\n";
 
-    std::cout << "RESULT wallVelocity=" << wallVelocity
+    std::cout << "[RESULTS] \n" 
+            << " wallVelocity=" << wallVelocity
             << " bubbleVelocity=" << -wallVelocity
             << " conductance=" << conductance
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
             << " waterVelocity=" << avg_water_velocity
+            << " pressureCorrection="<< pressureCorrection
             << std::endl;
 
     timer.stop();
