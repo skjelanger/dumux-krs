@@ -132,13 +132,8 @@ public:
             else if (isBottom_(globalPos) || isBubble_(globalPos))
                 values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
             else if (isTop_(globalPos))
-            {
-                // fix the velocity on top boundary if no driving pressure. Neumann if not.
-                //if (drivingPressure_ == 0.0) { values.setAllDirichlet(); }
-                //else { values.setAllNeumann(); }
                 values.setAllNeumann();
-            }
-            // TODO: Should there be an else catch here??
+            // TODO: Do we need this else catch?
             else
                 values.setAllDirichlet();
         }
