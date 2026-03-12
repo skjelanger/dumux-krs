@@ -102,14 +102,19 @@ public:
                 DUNE_THROW(Dune::InvalidStateException, "No bottom boundary SCVs found (label 4), cannot distribute source.");
 
             scvSourceTerm_ = oxygenFlux_ * clSurfaceArea_ / bottomScvVolume_; // kg/m^3s
+            totalSourceTerm_ = oxygenFlux_ * clSurfaceArea_;
         }
 
         // --- compute per-pore "best aligned" throat with gravity ---
         buildThroatRanking_(*gridGeometry);
 
-        // create the bubbleGasRate for each pore
-        bubbleGasSource_.assign(gridGeometry->numDofs(), 0.0);
-
+        // initialize storage vectors used for passing info from particle tracker
+        const auto numElements = gridGeometry->gridView().size(0);
+        bubbleGasSource_.assign(numElements, {0.0, 0.0});
+        bubbleLiquidSource_.assign(numElements, {0.0, 0.0});
+        bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
+        prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
+        
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x);
@@ -122,6 +127,7 @@ public:
             std::cout << "bottomScvCount_ = " << bottomScvCount_ << "[-]\n";
             std::cout << "oxygenFlux_     = " << oxygenFlux_ << "[kg/m^2s]\n";
             std::cout << "clSurfaceArea_  = " << clSurfaceArea_ << "[m^2]\n";
+            std::cout << "totalSourceTerm_  = " << totalSourceTerm_ << " [kg/s], or " << totalSourceTerm_/getParam<Scalar>("Component.GasDensity") << " [m^3/s] \n";
             std::cout << "scvSourceTerm_  = " << scvSourceTerm_ << " [kg/m^3s]\n";
         }
     }
@@ -195,15 +201,19 @@ public:
             }
         }
         // Bubble dissolution source for this pore (internal point source)
-        const Scalar sourceKg = bubbleGasSource_[scv.dofIndex()]; // [kg]
-        if (sourceKg != 0.0)
+        const auto eIdx = this->gridGeometry().elementMapper().index(element);
+        const auto localDofIdx = scv.localDofIndex();
+        const Scalar sourceGasKg = bubbleGasSource_[eIdx][localDofIdx]; // [kg]
+        const Scalar sourceLiqKg = bubbleLiquidSource_[eIdx][localDofIdx]; // [kg]
+        if (sourceGasKg != 0.0 || sourceLiqKg != 0.0)
         {
             if (currentDt_ <= 1e-15)
                 DUNE_THROW(Dune::InvalidStateException, "currentDt_ way too small.");
 
-            const Scalar poreSource = sourceKg / (scv.volume() * currentDt_);
-            values[nPhaseIdx] += poreSource;
-            values[wPhaseIdx] -= poreSource;
+            const Scalar poreSourceGas = sourceGasKg / (scv.volume() * currentDt_);
+            const Scalar poreSourceLiq = sourceLiqKg / (scv.volume() * currentDt_);
+            values[nPhaseIdx] += poreSourceGas;
+            values[wPhaseIdx] += poreSourceLiq;
         } 
         return values;
     }
@@ -228,20 +238,31 @@ public:
         return values;
     }
 
-    void resetBubbleGasSources()
+    // source functions connecting to the particles.hh
+    void resetBubbleSources()
     {
-        std::cout << " ==== resetBubbleGasSources =====\n";
-        std::fill(bubbleGasSource_.begin(), bubbleGasSource_.end(), 0.0);
+        std::cout << "Resetting bubble sources for next iteration.\n";
+        for (auto& entry : bubbleGasSource_)
+            entry = {0.0, 0.0};
+        for (auto& entry : bubbleLiquidSource_)
+            entry = {0.0, 0.0};
     }
 
-    void addBubbleGasMass(std::size_t poreDofIdx, Scalar mGasKg)
+    void addGasMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mGasKg)
     {
-        if (poreDofIdx >= bubbleGasSource_.size()) return;
-        bubbleGasSource_[poreDofIdx] += mGasKg;
+        if (eIdx >= bubbleGasSource_.size() || localDofIdx >= 2) return;
+        bubbleGasSource_[eIdx][localDofIdx] += mGasKg;
+    }
+
+    void addLiquidMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mLiqKg)
+    {
+        if (eIdx >= bubbleLiquidSource_.size() || localDofIdx >= 2) return;
+        bubbleLiquidSource_[eIdx][localDofIdx] += mLiqKg;
     }
 
     void setCurrentDt(Scalar dt) { currentDt_ = dt; }
 
+    // network throat functions
     bool initialInvasionState(const Element& element) const
     { return false; }
 
@@ -258,6 +279,59 @@ public:
     {
         if (!maxBubbleRadiusInThroat_) return 0.0;
         return maxBubbleRadiusInThroat_(throatElementIdx);
+    }
+
+    // functions for tracking bubble volumes in the network.
+    void addBubbleVolume(std::size_t eIdx, std::size_t localDofIdx, Scalar volume)
+    {
+        if (eIdx >= bubbleVolumeInSCV_.size() || localDofIdx >= 2) return;
+        bubbleVolumeInSCV_[eIdx][localDofIdx] += volume;
+    }
+
+    void removeBubbleVolume(std::size_t eIdx, std::size_t localDofIdx, Scalar volume)
+    {
+        if (eIdx >= bubbleVolumeInSCV_.size() || localDofIdx >= 2) return;
+        bubbleVolumeInSCV_[eIdx][localDofIdx] -= volume;
+    }
+
+    void moveBubbleVolume(std::size_t eIdx, std::size_t fromlocalDofIdx, std::size_t tolocalDofIdx, Scalar volume)
+    {
+        removeBubbleVolume(eIdx, fromlocalDofIdx, volume);
+        addBubbleVolume(eIdx, tolocalDofIdx, volume);
+    }
+
+    Scalar bubbleVolumeInSCV(std::size_t eIdx, std::size_t localDofIdx) const
+    {
+        return bubbleVolumeInSCV_[eIdx][localDofIdx];
+    }
+
+    Scalar prevBubbleVolumeInSCV(std::size_t eIdx, std::size_t localDofIdx) const
+    {
+        return prevBubbleVolumeInSCV_[eIdx][localDofIdx];
+    }
+
+    void setPrevBubbleVolume() { prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; }
+
+    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const
+    {
+        Scalar bubbleVolume = 0.0;
+
+        auto fvGeometry = localView(this->gridGeometry());
+        const auto& gv = this->gridGeometry().gridView();
+
+        for (const auto& element : elements(gv))
+        {
+            const auto eIdx = this->gridGeometry().elementMapper().index(element);
+            fvGeometry.bind(element);
+
+            for (const auto& scv : scvs(fvGeometry))
+            {
+                if (scv.dofIndex() == poreDofIdx)
+                    bubbleVolume += bubbleVolumeInSCV_[eIdx][scv.localDofIndex()];
+            }
+        }
+
+        return bubbleVolume;
     }
 
 private:
@@ -359,8 +433,10 @@ private:
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;
-    Scalar scvSourceTerm_;
-    mutable std::vector<Scalar> bubbleGasSource_; // [kg] per pore (dof)
+    Scalar scvSourceTerm_, totalSourceTerm_;
+    mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_; // [kg] per scv (eIdx & localDofIdx)
+    mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
+    mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
