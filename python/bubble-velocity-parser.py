@@ -6,7 +6,7 @@ import time
 import datetime
 import gc
 
-RUN_ID = f"runPG5_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+RUN_ID = f"runG6_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
 
 # ----------------- user config -----------------
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -21,13 +21,13 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- RUN parametes -----------------
 RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-mesh_quality = "normal_quart"
+mesh_quality = "coarse_quart"
 
 #RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
 #mesh_quality = "pillcoarse_quart"
 
 GRAVITY = [1, 50, 100]
-PRESSURE = [-100, 100]
+PRESSURE = [0]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
@@ -67,7 +67,7 @@ def msh2_element_count(mesh_path: Path) -> int | None:
 
 # Run each simulation and extract relevant data.
 re_iter = re.compile(r"^=+\s*ITERATION\s+(\d+)\s*=+")
-re_result_line = re.compile(r"^RESULT\b(.*)$")
+re_results_header = re.compile(r"^\[RESULTS\]\s*$")
 re_kv = re.compile(r"(\w+)=([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
 re_bbtree = re.compile( r"Computed bounding box tree with\s+(\d+)\s+nodes\s+for\s+(\d+)\s+grid entities", re.IGNORECASE)
 re_dofs = re.compile(r"Total number of dofs on rank 0:\s+(\d+)", re.IGNORECASE)
@@ -143,10 +143,11 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
 
     # Parse RESULT line
     kv_pairs = {}
-    for line in output.splitlines():
-        m = re_result_line.match(line)
-        if m:
-            kv_pairs = dict(re_kv.findall(m.group(1)))
+    lines_out = output.splitlines()
+    for i, line in enumerate(lines_out):
+        if re_results_header.match(line.strip()):
+            if i + 1 < len(lines_out):
+                kv_pairs = dict(re_kv.findall(lines_out[i + 1]))
             break
 
     def get_float(key):
@@ -170,8 +171,9 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "conductance": get_float("conductance"),
         "bubbleRadius": get_float("bubbleRadius"),
         "gForce": get_float("gForce"),
-        "drivingPressure": get_float("drivingPressure"),
         "waterVelocity": get_float("waterVelocity"),
+        "drivingPressure": get_float("drivingPressure"),
+        "pressureCorrection": get_float("pressureCorrection"),
         "log": str(log_path),
         "cmd": " ".join(cmd),
     }
@@ -198,8 +200,9 @@ def main():
         "conductance",
         "bubbleRadius",
         "gForce",
-        "drivingPressure",
         "waterVelocity",
+        "drivingPressure",
+        "pressureCorrection",
     ]
 
     N_total = len(PRESSURE) * len(GRAVITY) * len(RADII)

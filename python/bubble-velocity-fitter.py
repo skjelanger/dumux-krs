@@ -23,13 +23,13 @@ matplotlib.use("QtAgg")
 # ----------------------------
 # What to plot / fit config
 # ----------------------------
-G_list = [1, 100, 200]
-P_list = [-100, 100]
+G_list = [1, 50, 100]
+P_list = [0]
 MESH_QUALITY = "coarse_quart"
 
 G_fit = 1
-P_fit = 100
-RUN = "PG4"
+P_fit = 0
+RUN = "G6"
 
 # Styles
 mesh_styles = {

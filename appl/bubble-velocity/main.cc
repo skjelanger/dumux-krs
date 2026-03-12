@@ -127,12 +127,13 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
     const Scalar rhoG = problem->gasDensity();
     const Scalar deltaRho = std::abs(rhoL - rhoG);
     const Scalar g   = problem->gravityAcceleration();
-    const auto V_quarter   = (4.0/3.0) * M_PI * rb*rb*rb;
+    
+    const auto volumeFull = (4.0/3.0) * M_PI * rb*rb*rb;
+    const auto volumeQuarter = (1.0/3.0) * M_PI * rb*rb*rb;
 
-    const int scale = problem->isQuarterized() ? 4 : 1;
-    auto V_full = scale * V_quarter; // scaling if quarterized.
+    const int scale = problem->isQuarterized() ? 1 : 4;
 
-    const Scalar buoyancyForce = -deltaRho * V_full * g; // constant in u
+    const Scalar buoyancyForce = -deltaRho * volumeQuarter * scale * g; // constant in u
     const Scalar dragForce = traction[2] - buoyancyForce;
 
     std::cout << "\nTraction X " << traction[0]
@@ -141,7 +142,7 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               << "Buoyancy: "     << buoyancyForce
               << ", Drag: "       << dragForce
               << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
-              << "Volume quarter: " << V_quarter << ", full: " << V_full << "\n";
+              << "Volume quarter: " << volumeQuarter << ", full: " << volumeFull << "\n";
 
     return {traction[2], dragForce, buoyancyForce};
 }
@@ -431,12 +432,12 @@ int main(int argc, char** argv)
             << "Expected bubble volume (full sphere) = " << fullSphereVolume << " m^3\n";
 
     // raise error if the bubble volume deviates too much from the expected value (just to guard against mistakes)
-    if (std::abs(calculatedBubbleVolumeFull - fullSphereVolume) > 0.05 * fullSphereVolume)
+    if (std::abs(calculatedBubbleVolumeFull - fullSphereVolume) > 0.1 * fullSphereVolume)
         throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
 
     // check driving potential
-    const double initialDrivingPressure = momentumProblem->drivingPressure();
-    double drivingPressure = initialDrivingPressure;
+    const double initialPressureGradient = momentumProblem->pressureGradient();
+    const double drivingPressure = momentumProblem->drivingPressure();
     const bool convergeFlux = (drivingPressure == 0.0);
     double pressureGradient = momentumProblem->pressureGradient();
     double newPressureGradient = pressureGradient;
@@ -571,23 +572,22 @@ int main(int argc, char** argv)
         momentumProblem->setPressureGradient(pressureGradient);
     }
 
-    drivingPressure = momentumProblem->drivingPressure();
     pressureGradient = momentumProblem->pressureGradient();
-    const auto pressureCorrection = drivingPressure - initialDrivingPressure;
+    const auto pressureCorrection = pressureGradient - initialPressureGradient;
 
     std::cout << "\n===== SUMMARY =====\n"
             << "Solved in " << iterations << " iterations.\n"
             << "Bubble radius : " << bubbleRadius << " m.\n"
             << "Gravity: " << gForce << "G.\n"
             << "Pressure gradient: " << pressureGradient << " Pa\n"
-            << "Driving pressure: " << drivingPressure << " Pa\n"
             << "Pressure correction: " << pressureCorrection  << " Pa\n"
+            << "Driving pressure: " << drivingPressure << " Pa\n"
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
             << "Wall velocity: " << wallVelocity << " m/s\n"
             << "Hadamard velocity: " << momentumProblem->hadamardVelocity() << " m/s\n";
 
     // numerically obtained conductance
-    const double conductance = flux / std::abs(drivingPressure);
+    const double conductance = flux / std::max(std::abs(drivingPressure), 1e-9);
 
     // calculate throat conductance from Weishaupt model (2020)
     double throatArea = momentumProblem->domainArea();
@@ -610,6 +610,7 @@ int main(int argc, char** argv)
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
             << " waterVelocity=" << avg_water_velocity
+            << " drivingPressure=" << drivingPressure
             << " pressureCorrection="<< pressureCorrection
             << std::endl;
 

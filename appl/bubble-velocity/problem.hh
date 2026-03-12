@@ -294,7 +294,7 @@ public:
     Scalar gravityAcceleration() const { return -9.81 * gForce_; }
     Scalar domainLengthZ() const { return domainSize_[2]; }
     Scalar domainArea() const {return domainSize_[0] * domainSize_[1]; } 
-    Scalar drivingPressure() const { return hydrostaticPressure_ - pressureGradient_; }
+    Scalar drivingPressure() const { return drivingPressure_; }
     Scalar pressureGradient() const { return pressureGradient_; }
 
     bool isQuarterized() const { return quarterized_; }
