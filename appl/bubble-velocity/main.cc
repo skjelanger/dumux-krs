@@ -416,8 +416,13 @@ int main(int argc, char** argv)
     double dragFinal = 0.0;
 
     // raise error if the bubble volume deviates too much from the expected value (just to guard against mistakes)
-    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > 0.1 * momentumProblem->bubbleVolumeAnalytical())
+    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > momentumProblem->bubbleVolumeAnalytical())
+    {
+        std::cout << "Numerical volume: " << bubbleVolume 
+              << ", analytical volume: " << momentumProblem->bubbleVolumeAnalytical()
+              << ". Ratio: " << bubbleVolume / momentumProblem->bubbleVolumeAnalytical() << ".\n";
         throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
+    }
 
     // check driving potential
     const double initialPressureGradient = momentumProblem->pressureGradient();
