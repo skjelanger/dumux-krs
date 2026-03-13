@@ -80,11 +80,12 @@ template<class MomentumGridGeometry,
          class MomentumGridVariables,
          class MomentumProblem,
          class MomentumSolutionVector>
-std::tuple<double, double, double> // tractionZ, dragForce, buoyancyForce
+std::tuple<double, double, double>
 computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
               const std::shared_ptr<MomentumGridVariables>& gv,
               const std::shared_ptr<MomentumProblem>& problem,
-              const MomentumSolutionVector& xMomentum)
+              const MomentumSolutionVector& xMomentum,
+              const double bubbleVolume)
 {
     using Scalar = double;
     using VelocityVector = Dune::FieldVector<
@@ -122,27 +123,21 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
         }
     }
 
-    const Scalar rb  = problem->bubbleRadius();
     const Scalar rhoL = problem->liquidDensity();
     const Scalar rhoG = problem->gasDensity();
     const Scalar deltaRho = std::abs(rhoL - rhoG);
     const Scalar g   = problem->gravityAcceleration();
-    
-    const auto volumeFull = (4.0/3.0) * M_PI * rb*rb*rb;
-    const auto volumeQuarter = (1.0/3.0) * M_PI * rb*rb*rb;
 
-    const int scale = problem->isQuarterized() ? 1 : 4;
-
-    const Scalar buoyancyForce = -deltaRho * volumeQuarter * scale * g; // constant in u
+    const Scalar buoyancyForce = -deltaRho * bubbleVolume * g; // constant in u
     const Scalar dragForce = traction[2] - buoyancyForce;
 
     std::cout << "\nTraction X " << traction[0]
-              << ", Y " << traction[1]
-              << ", Z " << traction[2] << "\n"
-              << "Buoyancy: "     << buoyancyForce
-              << ", Drag: "       << dragForce
-              << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
-              << "Volume quarter: " << volumeQuarter << ", full: " << volumeFull << "\n";
+            << ", Y " << traction[1]
+            << ", Z " << traction[2] << "\n"
+            << "Buoyancy: "     << buoyancyForce
+            << ", Drag: "       << dragForce
+            << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
+            << "Bubble volume: " << bubbleVolume << "\n";
 
     return {traction[2], dragForce, buoyancyForce};
 }
@@ -370,6 +365,9 @@ int main(int argc, char** argv)
     // write initial field (u=0 etc.)
     vtkWriter.write(0.0);
 
+    // compute bubble volume and area
+    const double bubbleVolume = momentumProblem->bubbleVolumeMesh();
+
     std::cout << "\n===== ITERATIVE COUPLING START =====\n";
 
     auto solveAndEvaluate = [&](double trialWallVelocity,
@@ -384,9 +382,10 @@ int main(int argc, char** argv)
 
         auto [traction, drag, buoyancy] =
             computeForces(momentumGridGeometry,
-                          momentumGridVariables,
-                          momentumProblem,
-                          x[momentumIdx]);
+                        momentumGridVariables,
+                        momentumProblem,
+                        x[momentumIdx],
+                        bubbleVolume);
 
         auto [avgWaterVelocity, flux] =
             computeVolumetricFluxLabFrameAtInlet(
@@ -416,29 +415,14 @@ int main(int argc, char** argv)
     double buoyancyFinal = 0.0;
     double dragFinal = 0.0;
 
-    // calculate bubble volume (if radius is bigger than half the domain length)
-    // TODO: ADD GUARD AGAINST QUARTER DOMAINS
-    const auto vMesh = computeMeshVolume(leafGridView);
-    const auto domainVolume =  momentumProblem->domainLengthZ() * momentumProblem->domainArea();
-    const double fullSphereVolume = (4.0/3.0) * M_PI * bubbleRadius*bubbleRadius*bubbleRadius;
-    const int scale = momentumProblem->isQuarterized() ? 4 : 1;
-    const double calculatedBubbleVolumeLocalDomain = domainVolume - vMesh;
-    const double calculatedBubbleVolumeFull = scale * calculatedBubbleVolumeLocalDomain;
-
-    std::cout << "Mesh volume (fluid mesh) = " << vMesh << " m^3\n"
-            << "Domain box volume = " << domainVolume << " m^3\n"
-            << "Calculated bubble volume (local domain) = " << calculatedBubbleVolumeLocalDomain << " m^3\n"
-            << "Calculated bubble volume (full) = " << calculatedBubbleVolumeFull << " m^3\n"
-            << "Expected bubble volume (full sphere) = " << fullSphereVolume << " m^3\n";
-
     // raise error if the bubble volume deviates too much from the expected value (just to guard against mistakes)
-    if (std::abs(calculatedBubbleVolumeFull - fullSphereVolume) > 0.1 * fullSphereVolume)
+    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > 0.1 * momentumProblem->bubbleVolumeAnalytical())
         throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
 
     // check driving potential
     const double initialPressureGradient = momentumProblem->pressureGradient();
     const double drivingPressure = momentumProblem->drivingPressure();
-    const bool convergeFlux = (drivingPressure == 0.0);
+    const bool convergeFlux = getParam<bool>("Problem.ConvergeFlux");
     double pressureGradient = momentumProblem->pressureGradient();
     double newPressureGradient = pressureGradient;
     double flux = 0.0;
@@ -450,7 +434,7 @@ int main(int argc, char** argv)
 
     const double tractionTol = 1e-15;
     const double fluxTol = 1e-8;
-    const double fdWallAbs = 1e-9;
+    const double fdWallAbs = 1e-6;
     const double fdPressAbs = 1e-3;
 
     Jacobian2 J;

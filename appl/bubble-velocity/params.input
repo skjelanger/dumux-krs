@@ -6,6 +6,7 @@ Name = bubble
 EnableGravity = true
 EnableInertiaTerms = false
 EnableQuarterization = true
+ConvergeFlux = false
 gForce = 100
 DrivingPressure = 0.0 # Pa, positive value drives water down
 BubbleRadius = 40e-6

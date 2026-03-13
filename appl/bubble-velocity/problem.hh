@@ -79,7 +79,23 @@ public:
 
         if (std::abs(domainSize_[1] - domainSize_[0]) > eps_) { std::cout << "\nERROR! THROAT IS NOT SQUARE! \n"; }
 
-        hydrostaticPressure_ = std::abs(domainSize_[2] * liquidDensity_ * (9.81) * gForce_);
+        bubbleVolumeAnalytical_ = analyticalBubbleVolume_(); 
+        bubbleAreaAnalytical_ = analyticalBubbleArea_();
+        bubbleVolumeMesh_ = computeBubbleVolumeMesh_();
+        bubbleAreaMesh_ = computeBubbleAreaMesh_();
+        domainVolume_ = computeDomainVolume_();
+
+        std::cout << "\nDomain volume: " << domainVolume_ << " m^3.\n"
+                  << "Analytical bubble volume: " << bubbleVolumeAnalytical_ << " m^3.\n"
+                  << "Mesh bubble volume: " << bubbleVolumeMesh_ << " m^3.\n"
+                  << "Analytical bubble area: " << bubbleAreaAnalytical_ << " m^2.\n"
+                  << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n\n";
+                
+        const auto waterMass = (domainVolume_ - bubbleVolumeMesh_) * liquidDensity_;
+        const auto bubbleMass = bubbleVolumeMesh_ * gasDensity_;
+        const auto bubbleBuoyancy = (liquidDensity_ - gasDensity_) * bubbleVolumeMesh_ * gForce_ * 9.81;
+        hydrostaticPressure_ = ((waterMass + bubbleMass) * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])) - bubbleBuoyancy/(bubbleAreaMesh_/2);
+
         pressureGradient_ = hydrostaticPressure_ - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
 
@@ -97,9 +113,9 @@ public:
 
         // originally, we set the hadamardVelocity_ as the initial wallVelociy, but we can use our own model.
         // this might give a faster convergence towards the correct result.
-        const auto bubbleArea = 3.141592 * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
+        const auto bubbleCrossSectionalArea = 3.141592 * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
         const auto throatArea = domainSize_[0] * domainSize_[1];
-        const auto modelVelocity = 0.86 * std::pow(1-(bubbleArea/throatArea), 3.26) * hadamardVelocity_;
+        const auto modelVelocity = 0.86 * std::pow(1-(bubbleCrossSectionalArea/throatArea), 3.26) * hadamardVelocity_;
         wallVelocity_ = modelVelocity;
 
         std::cout << "\n[Problem setup]\n";
@@ -283,6 +299,17 @@ public:
                               const ScvOrScvf&) const
     { return viscosity_; }
 
+    Scalar throatArea() const
+    {
+        return domainSize_[0] * domainSize_[1];
+    }
+
+    Scalar domainVolume() const { return domainVolume_; }
+    Scalar bubbleVolumeMesh() const { return bubbleVolumeMesh_; }
+    Scalar bubbleAreaMesh() const { return bubbleAreaMesh_; }
+    Scalar bubbleVolumeAnalytical() const { return bubbleVolumeAnalytical_; }
+    Scalar bubbleAreaAnalytical() const { return bubbleAreaAnalytical_; }
+
     void setWallVelocity(Scalar uz) { wallVelocity_ = uz; }
     void setPressureGradient(Scalar p) { pressureGradient_ = p; }
 
@@ -305,6 +332,69 @@ public:
     bool isSymmetryPlane(const GlobalPosition& globalPos) const { return isSymmetryPlane_(globalPos); }
 
 private:
+    Scalar computeDomainVolume_() const
+    {
+        return domainSize_[0] * domainSize_[1] * domainSize_[2];
+    }
+
+    Scalar computeMeshVolume_() const
+    {
+        Scalar V_local = 0.0;
+        for (const auto& e : elements(this->gridGeometry().gridView()))
+            V_local += e.geometry().volume();
+
+        return this->gridGeometry().gridView().comm().sum(V_local);
+    }
+
+    Scalar computeBubbleVolumeMesh_() const
+    {
+        return computeDomainVolume_() - computeMeshVolume_();
+    }
+
+    Scalar computeBubbleAreaMesh_() const
+    {
+        Scalar A_local = 0.0;
+        auto fvGeometry = localView(this->gridGeometry());
+
+        for (const auto& element : elements(this->gridGeometry().gridView()))
+        {
+            fvGeometry.bind(element);
+
+            for (const auto& scvf : scvfs(fvGeometry))
+            {
+                if (!scvf.boundary())
+                    continue;
+
+                if (!isBubble_(scvf.ipGlobal()))
+                    continue;
+
+                A_local += scvf.area();
+            }
+        }
+
+        return this->gridGeometry().gridView().comm().sum(A_local);
+    }
+
+    Scalar analyticalBubbleVolume_() const
+    {
+        const Scalar r = bubbleRadius_;
+        Scalar volume = (4.0/3.0) * M_PI * r*r*r;
+
+        if (quarterized_) { volume /= 4.0; }
+
+        return volume;
+    }
+
+    Scalar analyticalBubbleArea_() const
+    {
+        const Scalar r = bubbleRadius_;
+        Scalar area = 4.0 * M_PI * r*r;
+
+        if (quarterized_) { area /= 4.0;  }
+
+        return area;
+    }
+
     bool isBottom_(const GlobalPosition& globalPos) const
     { return globalPos[2] < this->gridGeometry().bBoxMin()[2] + eps_; }
 
@@ -343,6 +433,7 @@ private:
     Scalar gForce_, pressureGradient_, drivingPressure_, hydrostaticPressure_;
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
+    Scalar bubbleVolumeMesh_, bubbleAreaMesh_, bubbleVolumeAnalytical_, bubbleAreaAnalytical_, domainVolume_;
     Scalar wallVelocity_, hadamardVelocity_ ;
     bool velocityWalls_, quarterized_;
     std::array<Scalar, dimWorld> domainSize_;
