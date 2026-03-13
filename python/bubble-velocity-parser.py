@@ -6,7 +6,7 @@ import time
 import datetime
 import gc
 
-RUN_ID = f"runG6_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+RUN_ID = f"runG7_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
 
 # ----------------- user config -----------------
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -31,6 +31,7 @@ PRESSURE = [0]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
+convergeFlux = False
 
 # convert seconds to hours minutes, and seconds, in string format.
 def fmt_hms(seconds: float) -> str:
@@ -82,6 +83,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Grid.File", str(mesh_path),
         "-Problem.Name", str(name),
         "-Problem.EnableQuarterization", str(enableQuarterization).lower(),
+        "-Problem.ConvergeFlux", str(convergeFlux).lower(),
         "-Problem.BubbleRadius", f"{R}e-6",
         "-Problem.gForce", str(G),
         "-Problem.DrivingPressure", str(P),

@@ -89,13 +89,13 @@ public:
                   << "Analytical bubble volume: " << bubbleVolumeAnalytical_ << " m^3.\n"
                   << "Mesh bubble volume: " << bubbleVolumeMesh_ << " m^3.\n"
                   << "Analytical bubble area: " << bubbleAreaAnalytical_ << " m^2.\n"
-                  << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n\n";
+                  << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n";
                 
         const auto waterMass = (domainVolume_ - bubbleVolumeMesh_) * liquidDensity_;
         const auto bubbleMass = bubbleVolumeMesh_ * gasDensity_;
         const auto bubbleBuoyancy = (liquidDensity_ - gasDensity_) * bubbleVolumeMesh_ * gForce_ * 9.81;
-        hydrostaticPressure_ = ((waterMass + bubbleMass) * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])) - bubbleBuoyancy/(bubbleAreaMesh_/2);
-
+        //hydrostaticPressure_ = ((waterMass + bubbleMass) * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])); // - bubbleBuoyancy/(bubbleAreaMesh_/2);
+        hydrostaticPressure_ = liquidDensity_ * domainSize_[2] * 9.81 * gForce_;
         pressureGradient_ = hydrostaticPressure_ - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
 
