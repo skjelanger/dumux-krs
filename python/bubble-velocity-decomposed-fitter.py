@@ -54,7 +54,7 @@ P_list_all = [-100, -50, 50, 100]   # runP_* (G fixed to 0)
 P_list_up   = [p for p in P_list_all if p <= 0]   # (b) includes 0
 P_list_down = [p for p in P_list_all if p >= 0]   # (e) includes 0
 MESH_LIST = ["coarse_quart"]
-RUN = "4"
+RUN = "7"
 PLOT_VELOCITY = False
 SEPERATE_AXES = True
 # ----------------------------------------
@@ -297,8 +297,7 @@ def Vb_model(R_um, g_force):
     Here we interpret Vbubble/Vthroat as your existing volume fraction phi.
     """
     phi = phi_from_R_um(R_um)  # Vbubble/Vchannel (your current definition)
-    psi = 1.0 - phi
-    return (psi ** 2.268) * HR_velocity(R_um, g_force)
+    return ((1-phi) ** 6.410254) * HR_velocity(R_um, g_force)
 
 def Abubble(R_um):
     """Bubble cross-sectional area."""
@@ -675,7 +674,7 @@ def add_fit_box(ax, mesh_q):
     # Build a multi-line label with equation + coefficients per G
     lines = []
     lines.append(r"$|Q| = a\,(U_b A_b)$")
-    lines.append(r"$U_b = (1-\phi)^{2.268}\,V_{HR}$")
+    lines.append(r"$U_b = (1-\phi)^{6.41}\,V_{HR}$")
     lines.append(r"$\phi = V_b/V_{\mathrm{chan}}$")
 
     for G in G_list:

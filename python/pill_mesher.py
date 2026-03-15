@@ -134,7 +134,7 @@ def convert_mesh_medit_to_msh2_meshio(
 
 def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *, force: bool = False):
     MESH_PRESETS = {
-        "pillcoarse": dict(Ntarget=50000),
+        "pillcoarse": dict(Ntarget=40000),
         "pillnormal": dict(Ntarget=200000),
         "pillfine":   dict(Ntarget=400000),
         "pillcoarse_quart": dict(Ntarget=50000),
@@ -272,6 +272,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
             "curvature_radius_scaled": radK,
             "bubble_area_z0": bubble_area,
             "bubble_length": bubble_length,
+            "bubble_length_um": bubble_length * 100,
             "cross_section_area_z0": total_area,
             "n_tetra": int(0 if tets is None else len(tets)),
         }
@@ -283,8 +284,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [65, 62, 60, 57, 55, 53, 51, 50, 49, 47, 45, 40]
-    mesh_quality = "pillnormal_quart"
+    RADII = [52] #[65, 62, 60, 57, 55, 53, 51, 50, 49, 47, 45, 40]
+    mesh_quality = "pillcoarse_quart"
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()

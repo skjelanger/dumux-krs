@@ -6,7 +6,7 @@ import time
 import datetime
 import gc
 
-RUN_ID = f"runG7_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+RUN_ID = f"runPG7_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
 
 # ----------------- user config -----------------
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -18,20 +18,72 @@ BASE_INPUT = BUILD_DIR / "params.input"
 BASE_OUT = BUILD_DIR / "sweep_runs"
 OUT_DIR = BASE_OUT / RUN_ID
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+PRESSURE_CORR_CSV = (SCRIPT_DIR / "bubble-velocity-data" / "pressure_correction_summary_runG7.csv").resolve()
 
 # ----------------- RUN parametes -----------------
-#RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-#mesh_quality = "coarse_quart"
+RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+mesh_quality = "coarse_quart"
 
-RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
-mesh_quality = "pillcoarse_quart"
+#RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
+#mesh_quality = "pillcoarse_quart"
 
-GRAVITY = [1, 50, 100]
-PRESSURE = [0]
+GRAVITY = [1, 100] # 1, 50, 100
+PRESSURE = [-100, 100]
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = True
+convergeFlux = False
+applyPressureCorrection = True
+
+if (applyPressureCorrection and convergeFlux):
+    print(f"WARNING: Applied pressure correction {appliedPressureCorrection}, while converging flux!")
+elif (convergeFlux):
+    print("Converging flux.")
+elif (applyPressureCorrection):
+    print("Applying pressure correction.")
+
+def load_pressure_corrections(csv_path: Path) -> dict[tuple[str, int, int], float]:
+    """
+    Returns lookup:
+        (mesh_quality, gravity, radius_um) -> pressureCorrection
+    """
+    if not csv_path.exists():
+        raise FileNotFoundError(f"Pressure correction CSV not found: {csv_path}")
+
+    table = {}
+
+    with csv_path.open(newline="") as f:
+        reader = csv.DictReader(f)
+
+        for row in reader:
+            try:
+                mq = str(row["mesh_quality"]).strip()
+                g = int(float(row["gravity"]))
+
+                r = int(float(row["radius_um"]))
+                pc = float(row["pressureCorrection"])
+            except Exception:
+                continue
+
+            table[(mq, g, r)] = pc
+
+    if not table:
+        raise RuntimeError(f"No valid pressure correction entries found in: {csv_path}")
+
+    return table
+
+if (applyPressureCorrection):
+    PRESSURE_CORR_TABLE = load_pressure_corrections(PRESSURE_CORR_CSV)
+
+def get_pressure_correction(mesh_quality: str, G: int, R: int) -> float:
+    key = (mesh_quality, G, R)
+
+    if key not in PRESSURE_CORR_TABLE:
+        raise KeyError(
+            f"No pressureCorrection found for mesh_quality={mesh_quality}, G={G}, R={R}"
+        )
+
+    return PRESSURE_CORR_TABLE[key]
 
 # convert seconds to hours minutes, and seconds, in string format.
 def fmt_hms(seconds: float) -> str:
@@ -79,6 +131,11 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
     if not mesh_path.exists():
         raise FileNotFoundError(f"Mesh not found: {mesh_path}")
 
+    appliedPressureCorrection = 0.0
+    if (applyPressureCorrection):
+        appliedPressureCorrection = get_pressure_correction(mesh_quality, G, R)
+        print(f"Applying pressure correction {appliedPressureCorrection} Pa")
+
     overrides = [
         "-Grid.File", str(mesh_path),
         "-Problem.Name", str(name),
@@ -87,6 +144,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Problem.BubbleRadius", f"{R}e-6",
         "-Problem.gForce", str(G),
         "-Problem.DrivingPressure", str(P),
+        "-Problem.PressureCorrection", str(appliedPressureCorrection),
         "-Problem.Epsilon", "1e-7",
     ]
 
@@ -175,6 +233,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "gForce": get_float("gForce"),
         "waterVelocity": get_float("waterVelocity"),
         "drivingPressure": get_float("drivingPressure"),
+        "appliedPressureCorrection": appliedPressureCorrection,
         "pressureCorrection": get_float("pressureCorrection"),
         "log": str(log_path),
         "cmd": " ".join(cmd),
@@ -204,6 +263,7 @@ def main():
         "gForce",
         "waterVelocity",
         "drivingPressure",
+        "appliedPressureCorrection",
         "pressureCorrection",
     ]
 

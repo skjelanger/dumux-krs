@@ -562,14 +562,16 @@ int main(int argc, char** argv)
     }
 
     pressureGradient = momentumProblem->pressureGradient();
-    const auto pressureCorrection = pressureGradient - initialPressureGradient;
+    const auto initialPressureCorrection = momentumProblem->pressureCorrection();
+    const auto appliedPressureCorrection = pressureGradient - initialPressureGradient;
 
     std::cout << "\n===== SUMMARY =====\n"
             << "Solved in " << iterations << " iterations.\n"
             << "Bubble radius : " << bubbleRadius << " m.\n"
             << "Gravity: " << gForce << "G.\n"
             << "Pressure gradient: " << pressureGradient << " Pa\n"
-            << "Pressure correction: " << pressureCorrection  << " Pa\n"
+            << "Initial pressure correction: " << initialPressureCorrection << " Pa\n"
+            << "Pressure correction: " << appliedPressureCorrection  << " Pa\n"
             << "Driving pressure: " << drivingPressure << " Pa\n"
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
             << "Wall velocity: " << wallVelocity << " m/s\n"
@@ -592,6 +594,8 @@ int main(int argc, char** argv)
             << "Analytical conductance: " << poiseuilleConductance << ".\n"
             << "Conductance delta: " << std::abs(std::abs(poiseuilleConductance)-std::abs(conductance)) << ".\n\n";
 
+    std::cout << std::fixed << std::setprecision(7); // increase precision for the logs being read by the python code
+
     std::cout << "[RESULTS] \n" 
             << " wallVelocity=" << wallVelocity
             << " bubbleVelocity=" << -wallVelocity
@@ -600,8 +604,10 @@ int main(int argc, char** argv)
             << " gForce=" << gForce
             << " waterVelocity=" << avg_water_velocity
             << " drivingPressure=" << drivingPressure
-            << " pressureCorrection="<< pressureCorrection
+            << " pressureCorrection="<< appliedPressureCorrection
             << std::endl;
+
+    std::cout << std::defaultfloat; // reset prescision
 
     timer.stop();
     const auto& comm = leafGridView.comm();

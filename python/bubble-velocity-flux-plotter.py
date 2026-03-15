@@ -67,7 +67,7 @@ p_markers = {
 
 
 # Nice display labels (optional)
-RUN = "3"
+RUN = "7"
 
 mesh_labels = {
     "coarse_quart": f"run{RUN}_coarse quart",

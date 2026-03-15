@@ -70,9 +70,13 @@ public:
         bubbleRadius_ = getParam<Scalar>("Problem.BubbleRadius");
         surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
         drivingPressure_ = getParam<Scalar>("Problem.DrivingPressure", 0.0);
+        pressureCorrection_ = getParam<Scalar>("Problem.PressureCorrection", 0.0);
         eps_ = getParam<Scalar>("Problem.Epsilon", 1e-9);
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         quarterized_ = getParam<bool>("Problem.EnableQuarterization");
+
+        if (getParam<bool>("Problem.ConvergeFlux"))
+            drivingPressure_ = 0.0;
 
         for (int i = 0; i < dimWorld; ++i)
             domainSize_[i] = gridGeometry->bBoxMax()[i] -  gridGeometry->bBoxMin()[i];
@@ -96,7 +100,7 @@ public:
         const auto bubbleBuoyancy = (liquidDensity_ - gasDensity_) * bubbleVolumeMesh_ * gForce_ * 9.81;
         hydrostaticPressure_ = ((waterMass + bubbleMass) * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])); // - bubbleBuoyancy/(bubbleAreaMesh_/2);
         //hydrostaticPressure_ = liquidDensity_ * domainSize_[2] * 9.81 * gForce_;
-        pressureGradient_ = hydrostaticPressure_ - drivingPressure_; // Defined as the pressure at the bottom, relative to the top.
+        pressureGradient_ = hydrostaticPressure_ - drivingPressure_ + pressureCorrection_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
 
         cx = domainSize_[0];
@@ -322,6 +326,7 @@ public:
     Scalar domainLengthZ() const { return domainSize_[2]; }
     Scalar domainArea() const {return domainSize_[0] * domainSize_[1]; } 
     Scalar drivingPressure() const { return drivingPressure_; }
+    Scalar pressureCorrection() const { return pressureCorrection_; }
     Scalar pressureGradient() const { return pressureGradient_; }
 
     bool isQuarterized() const { return quarterized_; }
@@ -430,7 +435,7 @@ private:
 
     Scalar eps_;
     Scalar liquidDensity_, viscosity_, surfaceTension_;
-    Scalar gForce_, pressureGradient_, drivingPressure_, hydrostaticPressure_;
+    Scalar gForce_, pressureGradient_, drivingPressure_, hydrostaticPressure_, pressureCorrection_;
     Scalar cx, cy, cz;
     Scalar bubblePressure_, bubbleRadius_, gasDensity_;
     Scalar bubbleVolumeMesh_, bubbleAreaMesh_, bubbleVolumeAnalytical_, bubbleAreaAnalytical_, domainVolume_;

@@ -1,5 +1,5 @@
 [Grid]
-File = ../../../appl/bubble-velocity/mesh/coarse_quart/channel_r3_coarse_quart.msh
+File = ../../../appl/bubble-velocity/mesh/coarse_quart/channel_r30_coarse_quart.msh
 
 [Problem]
 Name = bubble
@@ -9,7 +9,8 @@ EnableQuarterization = true
 ConvergeFlux = true
 gForce = 100
 DrivingPressure = 0.0 # Pa, positive value drives water down
-BubbleRadius = 3e-6
+PressureCorrection = 0.0 #-11.8676
+BubbleRadius = 30e-6
 VelocityWalls = true
 MaxBalancingIterations = 10
 Epsilon = 1e-9

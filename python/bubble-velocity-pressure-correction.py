@@ -9,7 +9,8 @@
 # Plots:
 #   pressureCorrection vs bubble radius
 #
-# Different line styles represent different gravity strengths.
+# Different colors represent mesh type.
+# Different line styles represent gravity strength.
 # ============================================================
 
 import csv
@@ -24,8 +25,8 @@ from matplotlib.lines import Line2D
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G6"
-MESH_QUALITY = "coarse_quart"
+RUN = "G7"
+MESH_QUALITIES = ["coarse_quart", "pillcoarse_quart"]
 
 # Gravity strengths to plot
 G_list = [1, 50, 100]
@@ -38,7 +39,8 @@ P_REQUIRED = 0
 # ----------------------------
 mesh_styles = {
     "coarse_quart": dict(color="C1"),
-    "normal_quart": dict(color="C0"),
+    "pillcoarse_quart": dict(color="C0"),
+    "normal_quart": dict(color="C2"),
 }
 
 g_linestyles = {
@@ -81,11 +83,9 @@ def load_pressure_dataset(mesh_quality: str, G: int):
         reader = csv.DictReader(f)
 
         for row in reader:
-
             if str(row.get("returncode", "")).strip() != "0":
                 continue
 
-            # Guard: enforce P = 0 rows
             try:
                 dp = float(row.get("drivingPressure", 0))
                 if abs(dp) > 1e-9:
@@ -121,38 +121,64 @@ def load_pressure_dataset(mesh_quality: str, G: int):
 fig, ax = plt.subplots(figsize=(8, 5))
 
 plotted_g = set()
+plotted_meshes = set()
+export_rows = []
 
-base_style = mesh_styles.get(MESH_QUALITY, dict(color="C0"))
+for mesh_quality in MESH_QUALITIES:
+    base_style = mesh_styles.get(mesh_quality, dict(color="C0"))
 
-for G in G_list:
+    for G in G_list:
+        data, csv_path = load_pressure_dataset(mesh_quality, G)
 
-    data, csv_path = load_pressure_dataset(MESH_QUALITY, G)
+        if data is None:
+            print(f"No valid P=0 data: mesh={mesh_quality}, G={G} -> {csv_path}")
+            continue
 
-    if data is None:
-        print(f"No valid P=0 data: mesh={MESH_QUALITY}, G={G} -> {csv_path}")
-        continue
+        R, Pcorr = data
 
-    R, Pcorr = data
+        for r, p in zip(R, Pcorr):
+            export_rows.append({
+                "mesh_quality": mesh_quality,
+                "gravity": G,
+                "radius_um": float(r),
+                "pressureCorrection": float(p),
+            })
 
-    ls = g_linestyles.get(G, "-")
+        ls = g_linestyles.get(G, "-")
 
-    ax.plot(
-        R,
-        Pcorr,
-        linestyle=ls,
-        marker="o",
-        lw=1.6,
-        ms=5,
-        label=f"{G}G",
-        **base_style
-    )
+        ax.plot(
+            R,
+            Pcorr,
+            linestyle=ls,
+            marker="o",
+            lw=1.6,
+            ms=5,
+            **base_style
+        )
 
-    plotted_g.add(G)
+        plotted_g.add(G)
+        plotted_meshes.add(mesh_quality)
+
+
+# ----------------------------
+# Export combined dataset
+# ----------------------------
+export_path = DATA_DIR / f"pressure_correction_summary_run{RUN}.csv"
+
+with open(export_path, "w", newline="") as f:
+    fieldnames = ["mesh_quality", "gravity", "radius_um", "pressureCorrection"]
+    writer = csv.DictWriter(f, fieldnames=fieldnames)
+
+    writer.writeheader()
+    writer.writerows(export_rows)
+
+print(f"\nExported combined dataset to:\n{export_path}")
 
 # ----------------------------
 # Labels / layout
 # ----------------------------
-ax.set_title(f"Pressure correction vs bubble radius ({MESH_QUALITY}, run {RUN}, P=0)")
+mesh_label_str = ", ".join(MESH_QUALITIES)
+ax.set_title(f"Pressure correction vs bubble radius ({mesh_label_str}, run {RUN}, P=0)")
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Pressure correction [Pa]")
 
@@ -162,6 +188,14 @@ ax.grid(True)
 # ----------------------------
 # Legend
 # ----------------------------
+mesh_legend = [
+    Line2D([0], [0],
+           color=mesh_styles.get(mesh, {}).get("color", "C0"),
+           lw=2,
+           label=mesh)
+    for mesh in MESH_QUALITIES if mesh in plotted_meshes
+]
+
 g_legend = [
     Line2D([0], [0],
            color="k",
@@ -171,15 +205,9 @@ g_legend = [
     for g in sorted(plotted_g)
 ]
 
-mesh_legend = [
-    Line2D([0], [0],
-           color=base_style.get("color", "C0"),
-           lw=2,
-           label=MESH_QUALITY)
-]
-
-leg1 = ax.legend(handles=mesh_legend, title="Mesh", loc="upper left")
-ax.add_artist(leg1)
+if mesh_legend:
+    leg1 = ax.legend(handles=mesh_legend, title="Mesh", loc="upper left")
+    ax.add_artist(leg1)
 
 if g_legend:
     ax.legend(handles=g_legend, title="Gravity", loc="upper right")

@@ -23,7 +23,7 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 G_list = [1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 50, 100]          # for runP_* (G fixed to 0)
 MESH_LIST = ["coarse_quart", "pillcoarse_quart"]
-RUN = "4"
+RUN = "7"
 # ----------------------------------------
 # Styles
 # ----------------------------------------

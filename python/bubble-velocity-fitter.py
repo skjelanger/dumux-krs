@@ -24,12 +24,12 @@ matplotlib.use("QtAgg")
 # What to plot / fit config
 # ----------------------------
 G_list = [1, 50, 100]
-P_list = [0]
+P_list = [-100, 100]
 MESH_QUALITY = "coarse_quart"
 
 G_fit = 1
-P_fit = 0
-RUN = "G6"
+P_fit = 100
+RUN = "PG7"
 
 # Styles
 mesh_styles = {
@@ -64,7 +64,7 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 AREA = (101e-6)**2        # m^2
 
 # HR term (kept fixed exactly like your code)
-B_HR = 2.26823
+B_HR = 6.410254
 
 # ----------------------------
 # Physical parameters (HR)
