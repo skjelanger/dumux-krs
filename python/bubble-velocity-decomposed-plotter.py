@@ -1,18 +1,24 @@
 # ============================================================
 # Automated plotting: 2x3 layout (a..f)
-#   runG_* : P=0, sweep G  -> (a)=V, (d)=C
-#   runP_* : G=0, sweep P  -> (b)=V, (e)=C
-#   combined: c=a+b (V), f=d+e (C)
+#   runG_*  : P=0, sweep G  -> (a)=V, (d)=Q
+#   runP_*  : G=0, sweep P  -> (b)=V, (e)=Q
+#   combined: c=a+b (V), f=d+e (Q)
+#
+# Added model overlays:
+#   (a) bubble velocity model for buoyancy only
+#   (b) bubble velocity model for advection only
+#   (e) wetting phase flux model for pressure only
+#
+# Model curves use bubble_length_from_radius(R_um) to compute phi(R).
 # ============================================================
 
 import numpy as np
+import matplotlib
+matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from pathlib import Path
 import csv
-
-import matplotlib
-matplotlib.use("QtAgg")
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
@@ -20,12 +26,46 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 # Choose what you want to sweep
 # ----------------------------------------
-G_list = [1, 100, 200]                 # for runG_* (P fixed to 0)
-P_list = [-100, -50, 50, 100]          # for runP_* (G fixed to 0)
+G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
+P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
 MESH_LIST = ["coarse_quart", "pillcoarse_quart"]
 RUN = "7"
-R_THROAT_UM = 50
 
+# throat radius used in the fitted bubble-length relation
+
+# throat side lengths used for velocity/flux scalings
+THROAT_XY_UM = 51.0
+THROAT_Z_UM = 200.0
+
+# ----------------------------------------
+# Physical parameters
+# ----------------------------------------
+muw = 4.656e-4
+mun = 2.253e-5
+drho = 983.19 - 1.156
+g0 = 9.81
+
+# analytical average inlet velocity / flux constants
+A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
+Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
+
+# ----------------------------------------
+# Fitted model parameters
+# ----------------------------------------
+# (1) Bubble velocity model (buoyancy)
+B_GRAVITY = 6.410254
+
+# (2) Bubble velocity model (pressure / advection)
+VEL_P_YMAX = 8.173
+VEL_P_YMIN = 2.604
+VEL_P_B    = 14.01
+VEL_P_C    = 0.4525
+
+# (3) Wetting phase flux model (pressure)
+FLUX_P_YMAX = 4.024
+FLUX_P_YMIN = 2.643
+FLUX_P_B    = 45.32
+FLUX_P_C    = 0.4979
 
 # ----------------------------------------
 # Styles
@@ -37,6 +77,7 @@ mesh_styles = {
 
 # linestyle per gravity
 g_linestyles = {
+    0:   "-",
     1:   ":",
     100: "--",
     200: "-.",
@@ -46,6 +87,7 @@ g_linestyles = {
 p_markers = {
     -100: "v",
     -50:  "s",
+    0:  "+",
      50:  "o",
     100: "D",
 }
@@ -55,23 +97,28 @@ mesh_labels = {
     "pillcoarse_quart": f"run{RUN}_pillcoarse quart",
 }
 
+MODEL_COLOR = "C2"
+MODEL_ALPHA = 0.6
+MODEL_LW = 1.5
+
+SUPERPOSITION_COLOR = "C0"
+SUPERPOSITION_ALPHA = 0.9
+
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
 # ----------------------------
-# CSV loading (your original, unchanged)
+# CSV loading
 # ----------------------------
 def load_csv_points_from_file(csv_file: Path, G: int, P: int):
-    r, vb, C, vw = [], [], [], []        
-    
+    r, vb, C, vw = [], [], [], []
+
     with open(csv_file, newline="") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            # skip failed runs if present
             if row.get("returncode") not in ("0", 0, None, ""):
                 continue
 
-            # optional filters (in case CSV contains mixed values)
             try:
                 gf = float(row.get("gForce", G))
                 dp = float(row.get("drivingPressure", P))
@@ -84,9 +131,10 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
 
             r.append(float(row["radius_um"]))
             vb.append(float(row["bubbleVelocity"]))
+
             try:
                 C.append(float(row["conductance"]))
-            except:
+            except Exception:
                 C.append(np.nan)
 
             try:
@@ -98,26 +146,24 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
         return None
 
     order = np.argsort(r)
-    r = np.array(r)[order]
-    vb = np.array(vb)[order]
-    C = np.array(C)[order]
-    vw = np.array(vw)[order] if len(vw) else None
-    print("Loaded ", csv_file)
+    r = np.asarray(r, dtype=float)[order]
+    vb = np.asarray(vb, dtype=float)[order]
+    C = np.asarray(C, dtype=float)[order]
+    vw = np.asarray(vw, dtype=float)[order] if len(vw) else None
+
+    print("Loaded", csv_file)
     return r, vb, C, vw
 
-
 # ----------------------------
-# Path builders for your new folder structure
+# Path builders
 # ----------------------------
 def csv_path_runG(data_dir: Path, mesh_quality: str, G: int):
-    # runG_<mesh>/... with P=0
     path = (data_dir / f"runG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0.0)}Pa.csv").resolve()
     if not path.exists():
         path = (data_dir / f"runG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(0)}Pa.csv").resolve()
     return path
 
 def csv_path_runP(data_dir: Path, mesh_quality: str, P: int):
-    # runP_<mesh>/... with G=0
     path = (data_dir / f"runP{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{0.0}G_{ptag(P)}Pa.csv").resolve()
     if not path.exists():
         path = (data_dir / f"runP{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{0}G_{ptag(P)}Pa.csv").resolve()
@@ -142,111 +188,91 @@ def load_runP(data_dir: Path, mesh_quality: str, P: int):
         return None, path
 
 def csv_path_runPG(data_dir: Path, mesh_quality: str, G: int, P: int):
-    # true combined runs: run_<mesh>/...
-    csv_path = (data_dir / f"runPG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
-    return csv_path
+    return (data_dir / f"runPG{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv").resolve()
 
 def load_runPG(data_dir: Path, mesh_quality: str, G: int, P: int):
     path = csv_path_runPG(data_dir, mesh_quality, G, P)
     try:
         data = load_csv_points_from_file(path, G=G, P=P)
         return data, path
-    except Exception as e:
+    except Exception:
         print("Could not load runPG CSV:", path)
-        #print("  ->", type(e).__name__, e)
         return None, None
 
 # ----------------------------
-# Combining helper: y_comb(r) = yG(r) + yP(r)
-# Interpolates yP onto rG (or vice versa). Here we use rG as the base grid.
+# Combining helper
 # ----------------------------
 def combine_curves_on_rG(rG, yG, rP, yP):
-    # Ensure monotonic radius arrays (they should be after sorting)
-    # Interpolate yP onto rG
     yP_on_rG = np.interp(rG, rP, yP, left=np.nan, right=np.nan)
-
-    # Keep only radii where interpolation is valid
-    m = ~np.isnan(yP_on_rG)
-    return rG[m], (yG[m] + yP_on_rG[m])
-
+    return rG, (yG + yP_on_rG)
 
 # ============================================================
-# Ransohoff–Radke (RR) corner conductance (approx.)
-# Uses:
-#   ra(R) from curvature_radius_scaled (pill meshes, R>=50)
-#   L(R)  from bubble_length (pill meshes, all R in file)
-#   Ath(R) from cross_section_area_z0 (pill meshes, all R in file)
-#
-# Model (approx):
-#   g_RR(R) = ra(R)^2 / (muw * L(R)) * A_corner(R) *beta
-# where we approximate:
-#   A_corner(R) ~ Ath(R) - pi * R^2
+# Bubble-length and model helpers
 # ============================================================
 
-# Single phase transmissibility
-muw = 4.656e-4  # wetting viscosity
-k = 0.5623
-G = 1/16
-l  = 200e-6
-A_tot = (101e-6)**2
-
-q_analytical = (k * G * A_tot**2) / ( muw * l)   # m^3/(s*Pa)
-
-PILL_MESH_SUMMARY = (SCRIPT_DIR / "../appl/bubble-velocity/mesh/pillcoarse_quart/mesh_summary_pillcoarse_quart.csv").resolve()
-
-CHANNEL_WIDTH_M = 50e-6
-A_THROAT_M2 = CHANNEL_WIDTH_M * CHANNEL_WIDTH_M
-
-def load_pill_summary(csv_file: Path):
+def bubble_length_from_radius(R_um):
     """
-    Returns dict: R_um (int) -> dict with keys:
-      ra_m, L_m, Ab_m2
+    Empirical fitted relation:
+        L/R = 3.852 - 4.611*(R/Rt) + 2.757*(R/Rt)^2
+    so
+        L = (...) * R
     """
-    if not csv_file.exists():
-        print("RR: pill mesh summary not found:", csv_file)
-        return {}
+    R_um = np.asarray(R_um, dtype=float)
+    rr = R_um / THROAT_XY_UM
+    return (3.852 - 4.611 * rr + 2.757 * rr**2) * R_um
 
-    lut = {}
-    with open(csv_file, newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            try:
-                R_um = int(round(float(row["R_um"])))
-                ra = float(row["curvature_radius_scaled"])
-                L  = float(row["bubble_length"]) * 1e-4
-                Ab   = float(row["bubble_area_z0"])
-                lut[R_um] = dict(ra=ra, L=L, Ab=Ab)
-            except Exception:
-                continue
-    return lut
+def phi_from_radius(R_um):
+    """
+    phi = V_b / V_t
+    with
+        V_b = (1/3) * pi * R^3      (quarter bubble)
+        V_t = R_t^2 * L_b
+    all in micrometers
+    """
+    R_um = np.asarray(R_um, dtype=float)
+    L_um = bubble_length_from_radius(R_um)
+    V_bub_um3 = (1.0 / 3.0) * np.pi * R_um**3
+    V_throat_um3 = (THROAT_XY_UM**2) * L_um
+    return V_bub_um3 / V_throat_um3
 
-_PILL_LUT = load_pill_summary(PILL_MESH_SUMMARY)
+def HR_velocity(R_um, G):
+    """
+    Hadamard–Rybczynski terminal velocity for buoyancy-driven bubble motion.
+    """
+    R_m = np.asarray(R_um, dtype=float) * 1e-6
+    factor = (muw + mun) / (2.0 * muw + 3.0 * mun)
+    return ((2.0 / 3.0) * R_m**2 * (g0 * G) * drho / muw) * factor
 
-def ra_m(mesh_quality: str, R_um: float) -> float:
-    if "pill" in mesh_quality:
-        key = int(round(R_um))
-        if key in _PILL_LUT:
-            return _PILL_LUT[key]["ra"]
-    return R_um * 1e-6
+def average_inlet_water_velocity(P):
+    """
+    Analytical average inlet water velocity in the square throat.
+    """
+    return Gij * float(P) / A_THROAT_M2
 
-def bubble_length(mesh_quality: str, R_um: float) -> float:
-    if "pill" in mesh_quality:
-        key = int(round(R_um))
-        if key in _PILL_LUT:
-            return _PILL_LUT[key]["L"]
-    return 2.0 * R_um * 1e-6
+def analytical_wetting_flux(P):
+    """
+    Analytical wetting phase volumetric flux in the square throat.
+    """
+    return Gij * float(P)
 
-def bubble_area_z0(mesh_quality: str, R_um: float) -> float:
-    if "pill" in mesh_quality:
-        key = int(round(R_um))
-        if key in _PILL_LUT and "Ab" in _PILL_LUT[key]:
-            return _PILL_LUT[key]["Ab"]
-    return np.pi * (R_um * 1e-6)**2 / 4
+def logistic(phi, y_max, y_min, B, C):
+    phi = np.asarray(phi, dtype=float)
+    z = B * (phi - C)
+    return y_min + (y_max - y_min) / (1.0 + np.exp(z))
 
+def bubble_velocity_model_gravity(R_um, G):
+    phi = phi_from_radius(R_um)
+    return HR_velocity(R_um, G) * (1.0 - phi)**B_GRAVITY
 
-def bubble_length_from_radius(R_UM: float):
-    return (3.852 - 4.611 (R_UM/R_THROAT_UM) + 2.757 (R_UM/R_THROAT_UM)**2 ) * R_UM
+def bubble_velocity_model_pressure(R_um, P):
+    phi = phi_from_radius(R_um)
+    ratio = logistic(phi, VEL_P_YMAX, VEL_P_YMIN, VEL_P_B, VEL_P_C)
+    return ratio * average_inlet_water_velocity(P)
 
+def wetting_flux_model_pressure(R_um, P):
+    phi = phi_from_radius(R_um)
+    ratio = logistic(phi, FLUX_P_YMAX, FLUX_P_YMIN, FLUX_P_B, FLUX_P_C)
+    return ratio * analytical_wetting_flux(P)
 
 # ============================================================
 # Figure + axes: 2 rows x 3 cols
@@ -257,13 +283,13 @@ ax_a, ax_b, ax_c = axs[0, 0], axs[0, 1], axs[0, 2]
 ax_d, ax_e, ax_f = axs[1, 0], axs[1, 1], axs[1, 2]
 
 # Titles
-ax_a.set_title("(a) Velocity- G sweep (P = 0)")
-ax_b.set_title("(b) Velocity- P sweep (G = 0)")
-ax_c.set_title("(c) Velocity- combined (G + P)")
+ax_a.set_title("(a) Velocity - G sweep (P = 0)")
+ax_b.set_title("(b) Velocity - P sweep (G = 0)")
+ax_c.set_title("(c) Velocity - combined (G + P)")
 
-ax_d.set_title("(d) Volumetric flux- G sweep (P = 0)")
-ax_e.set_title("(e) Volumetric flux- P sweep (G = 0)")
-ax_f.set_title("(f) Volumetric flux- combined (G + P)")
+ax_d.set_title("(d) Volumetric flux - G sweep (P = 0)")
+ax_e.set_title("(e) Volumetric flux - P sweep (G = 0)")
+ax_f.set_title("(f) Volumetric flux - combined (G + P)")
 
 # Labels
 ax_a.set_ylabel("Velocity [m/s]")
@@ -276,30 +302,21 @@ for ax in axs.flat:
     ax.set_xlim(0, 65)
     ax.grid(True)
 
-ax_a.set_ylim(-1.0, 1.25)
-ax_b.set_ylim(-1.0, 1.25)
-ax_c.set_ylim(-1.0, 1.25)
+ax_a.set_ylim(-1.0, 1.2)
+ax_b.set_ylim(-1.0, 1.2)
+ax_c.set_ylim(-1.0, 1.2)
 
-ax_d.set_ylim(-5e-9, 7e-9)
-ax_e.set_ylim(-5e-9, 7e-9)
-ax_f.set_ylim(-5e-9, 7e-9)
-
-
-
-#ax_d.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-#ax_e.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
-#ax_f.axhline(q_analytical, linestyle=":", color="k", lw=2.0, alpha=0.6)
+ax_d.set_ylim(-2e-9, 2e-9)
+ax_e.set_ylim(-2e-9, 2e-9)
+ax_f.set_ylim(-2e-9, 2e-9)
 
 # ============================================================
-# Plot everything
+# Plot data
 # ============================================================
 plotted_meshes = set()
 plotted_g = set()
 plotted_p = set()
-
-rr_plotted_d = set()
-rr_plotted_e = set()
-rr_plotted_f = set()
+r_model = np.linspace(1.0, 65.0, 600)
 
 for mesh_q in MESH_LIST:
     if mesh_q not in mesh_styles:
@@ -314,8 +331,7 @@ for mesh_q in MESH_LIST:
             continue
 
         rG, vbG, CG, vwG = dataG
-
-        qG = vwG * (100e-6 * 100e-6)
+        qG = vwG * A_THROAT_M2
 
         ax_a.plot(
             rG, vbG,
@@ -325,10 +341,27 @@ for mesh_q in MESH_LIST:
             **mesh_styles[mesh_q],
         )
 
-        ax_d.plot(rG, qG, linestyle=g_linestyles.get(G, "-"), marker="o", lw=1.4, **mesh_styles[mesh_q])
+        ax_d.plot(
+            rG, qG,
+            linestyle=g_linestyles.get(G, "-"),
+            marker="o",
+            lw=1.4,
+            **mesh_styles[mesh_q],
+        )
 
         plotted_meshes.add(mesh_q)
         plotted_g.add(G)
+
+        # (a) buoyancy-only bubble velocity model
+        ax_a.plot(
+            r_model,
+            bubble_velocity_model_gravity(r_model, G),
+            color=MODEL_COLOR,
+            linestyle=g_linestyles.get(G, "-"),
+            lw=MODEL_LW,
+            alpha=MODEL_ALPHA,
+            zorder=5,
+        )
 
     # ---- (b,e) runP: sweep P at G=0 ----
     for P in P_list:
@@ -338,7 +371,7 @@ for mesh_q in MESH_LIST:
             continue
 
         rP, vbP, CP, vwP = dataP
-        qP = vwP * (100e-6 * 100e-6)
+        qP = vwP * A_THROAT_M2
 
         ax_b.plot(
             rP, vbP,
@@ -348,48 +381,84 @@ for mesh_q in MESH_LIST:
             color=mesh_styles[mesh_q]["color"],
         )
 
-        ax_e.plot(rP, qP, linestyle="-", marker=p_markers.get(P, "o"), lw=1.4, color=mesh_styles[mesh_q]["color"])
+        ax_e.plot(
+            rP, qP,
+            linestyle="-",
+            marker=p_markers.get(P, "o"),
+            lw=1.4,
+            color=mesh_styles[mesh_q]["color"],
+        )
 
         plotted_meshes.add(mesh_q)
         plotted_p.add(P)
+
+        # (b) pressure-only bubble velocity model
+        ax_b.plot(
+            r_model,
+            bubble_velocity_model_pressure(r_model, P),
+            color=MODEL_COLOR,
+            linestyle="-",
+            lw=MODEL_LW,
+            alpha=MODEL_ALPHA,
+            zorder=5,
+        )
+        
+        # (e) pressure-only wetting phase flux model
+        ax_e.plot(
+            r_model,
+            wetting_flux_model_pressure(r_model, P),
+            color=MODEL_COLOR,
+            linestyle="-",
+            lw=MODEL_LW,
+            alpha=MODEL_ALPHA,
+            zorder=5,
+        )
 
     # ---- (c,f) combined: for each (G,P) do (runG(G)+runP(P)) ----
     for G in G_list:
         dataG, pathG = load_runG(DATA_DIR, mesh_q, G)
         if dataG is None:
             continue
+
         rG, vbG, CG, vwG = dataG
-        qG = vwG * (100e-6 * 100e-6)
+        qG = vwG * A_THROAT_M2
 
         for P in P_list:
             dataP, pathP = load_runP(DATA_DIR, mesh_q, P)
             if dataP is None:
                 continue
-            rP, vbP, CP, vwP = dataP
-            qP = vwP * (100e-6 * 100e-6)
 
-            # combine velocity and conductance on rG grid
+            rP, vbP, CP, vwP = dataP
+            qP = vwP * A_THROAT_M2
+
+            # combine velocity and flux on rG grid
             rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
-            rQ, qSum = combine_curves_on_rG(rG, qG, rP, qP)
+            rQ, qSum  = combine_curves_on_rG(rG, qG, rP, qP)
 
             ax_c.scatter(
                 rV, vbSum,
                 marker=p_markers.get(P, "o"),
                 s=25,
-                color="C2",
-                alpha=0.6,
-                zorder=3,
+                color=SUPERPOSITION_COLOR,
+                alpha=SUPERPOSITION_ALPHA,
+                zorder=6,
             )
 
-            ax_f.scatter(rQ, qSum, marker=p_markers.get(P, "o"), s=25, color="C2", alpha=0.6, zorder=3)
+            ax_f.scatter(
+                rQ, qSum,
+                marker=p_markers.get(P, "o"),
+                s=25,
+                color=SUPERPOSITION_COLOR,
+                alpha=SUPERPOSITION_ALPHA,
+                zorder=6,
+            )
 
-            # ---- True combined run overlay (run_<mesh>) ----
+            # ---- True combined run overlay ----
             dataGP, pathGP = load_runPG(DATA_DIR, mesh_q, G, P)
             if dataGP is not None:
                 rGP, vbGP, CGP, vwPG = dataGP
-                qPG = vwPG * (100e-6 * 100e-6)
-                #continue
-                # velocity (c)
+                qPG = vwPG * A_THROAT_M2
+
                 ax_c.plot(
                     rGP, vbGP,
                     linestyle=g_linestyles.get(G, "-"),
@@ -412,8 +481,30 @@ for mesh_q in MESH_LIST:
             plotted_g.add(G)
             plotted_p.add(P)
 
+            # (c) bubble velocity model
+            ax_c.plot(
+                r_model,
+                bubble_velocity_model_pressure(r_model, P) + bubble_velocity_model_gravity(r_model, G),
+                color=MODEL_COLOR,
+                linestyle="-",
+                lw=MODEL_LW,
+                alpha=MODEL_ALPHA,
+                zorder=5,
+            )
+            
+            # (f) wetting phase flux model
+            ax_f.plot(
+                r_model,
+                wetting_flux_model_pressure(r_model, P),
+                color=MODEL_COLOR,
+                linestyle="-",
+                lw=MODEL_LW,
+                alpha=MODEL_ALPHA,
+                zorder=5,
+            )
+
 # ============================================================
-# Legends (shared): mesh color, G marker, P linestyle
+# Legends
 # ============================================================
 mesh_legend = [
     Line2D([0], [0],
@@ -422,6 +513,18 @@ mesh_legend = [
            lw=2.0,
            label=mesh_labels.get(k, k))
     for k in MESH_LIST if k in plotted_meshes
+] + [
+    Line2D([0], [0],
+           color=MODEL_COLOR,
+           linestyle="-",
+           lw=MODEL_LW,
+           label="Model")
+] + [
+    Line2D([0], [0],
+           color=SUPERPOSITION_COLOR,
+           linestyle="-",
+           lw=2.0,
+           label="Superpos")
 ]
 
 g_legend = [
@@ -443,7 +546,6 @@ p_legend = [
     for p in sorted(plotted_p)
 ]
 
-# Put three legends across the top
 fig.legend(
     handles=g_legend,
     title="Gravity (linestyle)",
