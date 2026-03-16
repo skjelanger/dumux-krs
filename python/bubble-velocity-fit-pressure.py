@@ -239,7 +239,6 @@ def model_ratio_from_x(x, y_max, y_min, B, C):
     """
     x = np.asarray(x, dtype=float)
     z = B * (x - C)
-    z = np.clip(z, -700.0, 700.0)
     return y_min + (y_max - y_min) / (1.0 + np.exp(z))
 
 def collect_dimensionless_fit_data(mesh_qualities, p_list, G_fixed=0):
@@ -307,11 +306,10 @@ def fit_dimensionless_global(mesh_qualities, p_list, G_fixed=0):
 # ----------------------------
 def add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, p_list, G_fixed):
     lines = [
-        r"$y = y_{\min} + \frac{y_{\max}-y_{\min}}{1+\exp(B(x-C))}$",
-        r"$y=\frac{U_b}{u_w},\quad x=\frac{V_{bub}}{V_{throat}}$",
+        r"$y = y_{\min} + \frac{y_{\max}-y_{\min}}{1+\exp(B(\phi-C))}$",
+        r"$y=\frac{U_b}{u_w},\quad \phi=\frac{V_{bub}}{V_{throat}}$",
         "",
         f"Shared fit to all meshes, P = {p_list}:",
-        f"  G      = {G_fixed}",
         f"  y_max  = {y_max_fit:.4g}",
         f"  y_min  = {y_min_fit:.4g}",
         f"  B      = {B_fit:.4g}",
@@ -432,7 +430,7 @@ if p_legend:
     ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 
 plt.ylim(2,12)
-plt.xlim(0,0.6)
+plt.xlim(0,0.7)
 
 plt.tight_layout()
 plt.show()
