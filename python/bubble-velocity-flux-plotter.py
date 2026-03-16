@@ -1,3 +1,4 @@
+# THIS IS AN OLDER CODE WHICH IS NOT CURENTLY IN USE
 # ============================================================
 # Automated plotting (only choose G and P)
 # ============================================================

@@ -24,16 +24,20 @@ PRESSURE_CORR_CSV = (SCRIPT_DIR / "bubble-velocity-data" / "pressure_correction_
 #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
 #mesh_quality = "coarse_quart"
 
-RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
-mesh_quality = "pillcoarse_quart"
+#RADII = [65, 62, 60, 57, 55, 52, 51, 50, 49, 47, 45, 40]
+#mesh_quality = "pillcoarse_quart"
 
-GRAVITY = [0] # 1, 50, 100
-PRESSURE = [-50, 50]
+RADII = [24, 22, 20, 18, 16, 14, 10, 5, 3]
+mesh_quality = "coarse25_quart"
+
+
+GRAVITY = [1, 100] # 1, 50, 100
+PRESSURE = [-50, 50, 100] #-50, 50, 100
 MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 enableQuarterization = mesh_quality.endswith("_quart")
 convergeFlux = False
-applyPressureCorrection = False
+applyPressureCorrection = True
 
 if (applyPressureCorrection and convergeFlux):
     print(f"WARNING: Applied pressure correction {appliedPressureCorrection}, while converging flux!")

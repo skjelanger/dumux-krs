@@ -31,25 +31,33 @@ from scipy.optimize import least_squares
 # ----------------------------
 RUN = "P7"
 G_FIXED = 0
-P_LIST = [-100, 100]
-MESH_QUALITIES = ["coarse_quart", "pillcoarse_quart"]
+P_LIST = [-100, -50, 50, 100]
+MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
 
 # throat dimensions in micrometers
-THROAT_X_UM = 51.0
-THROAT_Y_UM = 51.0
+THROAT_XY_UM = 51.0
 THROAT_Z_UM = 200.0
 
 # ----------------------------
 # Styles
 # ----------------------------
-mesh_styles = {
-    "coarse_quart_data": dict(color="C1"),
-    "pillcoarse_quart_data": dict(color="C0"),
+mesh_labels = {
+    "coarse_quart": f"coarse",
+    "coarse25_quart": f"coarse25",
+    "pillcoarse_quart": f"pillcoarse",
 }
 
 p_markers = {
-    -100: "<",
-    100: "^",
+    -100: "^",
+    -50: "v",
+    50: "<",
+    100: ">",
+}
+
+mesh_styles = {
+    "coarse_quart":      dict(color="C1"),
+    "coarse25_quart":      dict(color="C4"),
+    "pillcoarse_quart":  dict(color="C6"),
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
@@ -69,6 +77,11 @@ muw = 4.656e-4
 # ----------------------------
 # Helpers
 # ----------------------------
+def throat_xy_um_for_mesh(mesh_quality: str) -> float:
+    if "25" in mesh_quality:
+        return 25.0
+    return 51.0
+
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
@@ -120,15 +133,7 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, float]:
 
     return bubble_lengths
 
-def throat_volume_um3_from_radius(
-    R_um: np.ndarray,
-    bubble_length_lookup: dict[int, float]
-) -> np.ndarray:
-    """
-    Compute V_throat in µm^3 from bubble_length in the mesh summary.
-    Assumes:
-        V_throat = 51 * 51 * bubble_length
-    """
+def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     R_um = np.asarray(R_um, dtype=float)
     Vt = np.full_like(R_um, np.nan, dtype=float)
 
@@ -137,25 +142,21 @@ def throat_volume_um3_from_radius(
         if r_key not in bubble_length_lookup:
             raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
         bubble_length_um = bubble_length_lookup[r_key]
-        Vt[i] = THROAT_X_UM * THROAT_Y_UM * bubble_length_um
+        Vt[i] = throat_xy_um * throat_xy_um * bubble_length_um
 
     return Vt
 
-def relative_volume_occupied_from_R(
-    R_um: np.ndarray,
-    bubble_length_lookup: dict[int, float]
-) -> np.ndarray:
-    """
-    phi = V_bub / V_throat
-    """
+def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     V_bub = radius_to_volume_um3(R_um)
-    V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup)
+    V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
     return V_bub / V_throat
 
 def average_inlet_water_velocity_from_pressure(
     R_um: np.ndarray,
     P_pa: float,
     bubble_length_lookup: dict[int, float],
+    throat_xy_um: float,
+    throat_z_um: float = 200.0,
 ) -> np.ndarray:
     """
     Analytical average inlet water velocity for a square throat.
@@ -163,7 +164,7 @@ def average_inlet_water_velocity_from_pressure(
     """
     R_um = np.asarray(R_um, dtype=float)
 
-    A_m2 = (THROAT_X_UM * 1e-6) * (THROAT_Y_UM * 1e-6)
+    A_m2 = (throat_xy_um * 1e-6) ** 2
     u_avg = np.full_like(R_um, np.nan, dtype=float)
 
     for i, r in enumerate(R_um):
@@ -171,7 +172,7 @@ def average_inlet_water_velocity_from_pressure(
         if r_key not in bubble_length_lookup:
             raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
 
-        u_avg[i] = -(0.5623 * A_m2 / (16.0 * muw * THROAT_Z_UM * 1e-6)) * P_pa
+        u_avg[i] = -(0.5623 * A_m2 / (16.0 * muw * throat_z_um * 1e-6)) * P_pa
 
     return u_avg
 
@@ -250,12 +251,13 @@ def model_ratio_from_phi(phi, y_max, y_min, B, C):
     z = np.clip(z, -700.0, 700.0)
     return y_min + (y_max - y_min) / (1.0 + np.exp(z))
 
-def collect_dimensionless_fit_data(mesh_qualities, p_list, G_fixed=0):
+def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
     phi_all = []
     y_all = []
 
-    for mesh_q in mesh_qualities:
+    for mesh_q in MESH_LIST:
         bubble_length_lookup = load_mesh_summary(mesh_q)
+        throat_xy_um = throat_xy_um_for_mesh(mesh_q)
 
         for P in p_list:
             data, csv_path = load_dataset(mesh_q, G_fixed, P)
@@ -264,9 +266,8 @@ def collect_dimensionless_fit_data(mesh_qualities, p_list, G_fixed=0):
                 continue
 
             R, Uw_sim = data
-            phi = relative_volume_occupied_from_R(R, bubble_length_lookup)
-            u_avg = average_inlet_water_velocity_from_pressure(R, P, bubble_length_lookup)
-
+            phi = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
+            u_avg = average_inlet_water_velocity_from_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
             y = Uw_sim / u_avg
 
             phi_all.append(phi)
@@ -279,8 +280,8 @@ def collect_dimensionless_fit_data(mesh_qualities, p_list, G_fixed=0):
 
     return np.concatenate(phi_all), np.concatenate(y_all)
 
-def fit_dimensionless_global(mesh_qualities, p_list, G_fixed=0):
-    phi_all, y_all = collect_dimensionless_fit_data(mesh_qualities, p_list, G_fixed)
+def fit_dimensionless_global(MESH_LIST, p_list, G_fixed=0):
+    phi_all, y_all = collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed)
 
     def residuals(p):
         y_max, y_min, B, C = p
@@ -302,7 +303,7 @@ def fit_dimensionless_global(mesh_qualities, p_list, G_fixed=0):
     rmse = float(np.sqrt(np.mean(res.fun**2)))
 
     print("===== Global dimensionless fit results =====")
-    print(f"Fit datasets: meshes={mesh_qualities}, P={p_list}, G={G_fixed}")
+    print(f"Fit datasets: meshes={MESH_LIST}, P={p_list}, G={G_fixed}")
     print("Model: y = y_min + (y_max - y_min)/(1 + exp(B * (phi - C)))")
     print(f"y_max = {y_max:.6f}")
     print(f"y_min = {y_min:.6f}")
@@ -347,7 +348,7 @@ def add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, p_list):
 # Shared fit using all pressure data
 # ----------------------------
 y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit = fit_dimensionless_global(
-    MESH_QUALITIES, P_LIST, G_FIXED
+    MESH_LIST, P_LIST, G_FIXED
 )
 
 # ----------------------------
@@ -356,9 +357,11 @@ y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit = fit_dimensionless_global(
 fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_p = set()
+plotted_meshes = []
 
-for mesh_q in MESH_QUALITIES:
+for mesh_q in MESH_LIST:
     bubble_length_lookup = load_mesh_summary(mesh_q)
+    throat_xy_um = throat_xy_um_for_mesh(mesh_q)
 
     for P in P_LIST:
         data, csv_path = load_dataset(mesh_q, G_FIXED, P)
@@ -368,8 +371,8 @@ for mesh_q in MESH_QUALITIES:
             continue
 
         R, Uw_sim = data
-        phi = relative_volume_occupied_from_R(R, bubble_length_lookup)
-        u_avg = average_inlet_water_velocity_from_pressure(R, P, bubble_length_lookup)
+        phi = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
+        u_avg = average_inlet_water_velocity_from_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
         y = Uw_sim / u_avg
 
         ax.scatter(
@@ -381,10 +384,11 @@ for mesh_q in MESH_QUALITIES:
             edgecolors="k",
             linewidths=0.6,
             alpha=0.75,
-            **mesh_styles[f"{mesh_q}_data"],
+            **mesh_styles[f"{mesh_q}"],
         )
 
         plotted_p.add(P)
+        plotted_meshes.append(mesh_q)
 
 phi_curve = np.linspace(0.0, 1.0, 500)
 y_curve = model_ratio_from_phi(phi_curve, y_max_fit, y_min_fit, B_fit, C_fit)
@@ -406,22 +410,11 @@ add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, P_LIST)
 
 mesh_legend = [
     Line2D([0], [0],
-           color=mesh_styles["coarse_quart_data"]["color"],
-           marker="o",
-           linestyle="None",
-           markersize=6,
-           label="coarse"),
-    Line2D([0], [0],
-           color=mesh_styles["pillcoarse_quart_data"]["color"],
-           marker="o",
-           linestyle="None",
-           markersize=6,
-           label="pillcoarse"),
-    Line2D([0], [0],
-           color=shared_fit_style["color"],
+           color=mesh_styles[k]["color"],
+           linestyle="-",
            lw=2.0,
-           linestyle=shared_fit_style["linestyle"],
-           label="Model"),
+           label=mesh_labels.get(k, k))
+    for k in MESH_LIST if k in plotted_meshes
 ]
 
 p_legend = [

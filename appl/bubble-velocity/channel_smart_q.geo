@@ -13,8 +13,8 @@ SetFactory("OpenCASCADE");
 // Fine ~ 400.000
 
 // Domain size
-Lx = 51e-6;
-Ly = 51e-6;
+//Lx = 51e-6;
+//Ly = 51e-6;
 Lz = 200e-6;
 
 // Geometry

@@ -53,6 +53,7 @@ def write_mesh_summary(mesh_quality: str, mesh_dir: Path, summary_rows: list[dic
     fieldnames = [
         "timestamp",
         "mesh_name",
+        "Rt_um",
         "R_um",
         "bubble_length_um",
         "bubble_volume_m3",
@@ -71,6 +72,7 @@ def gmsh_all_radii(
     radii_um: list[int],
     mesh_quality: str,
     mesh_dir: Path,
+    THROAT_RADII: int, 
     force: bool = False,
 ) -> list[Path]:
     """
@@ -80,6 +82,7 @@ def gmsh_all_radii(
     MESH_PRESETS = {
         # quarterized gmsh
         "coarse_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
+        "coarse25_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
         "normal_quart": dict(kind="quart", Ntarget=200000, C=2.2),
         "fine_quart":   dict(kind="quart", Ntarget=400000, C=0.8),
 
@@ -137,6 +140,8 @@ def gmsh_all_radii(
             "-setnumber", "R", R_str,
             "-setnumber", "Ntarget", str(Ntarget),
             "-setnumber", "C", str(C),
+            "-setnumber", "Lx", str(THROAT_RADII),
+            "-setnumber", "Ly", str(THROAT_RADII),    
         ]
 
         print("[mesh] running:", " ".join(cmd), "\n")
@@ -175,6 +180,7 @@ def gmsh_all_radii(
         summary_rows.append({
             "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
             "mesh_name": msh_path.name,
+            "Rt_um": THROAT_RADII,
             "R_um": R_um,
             "bubble_length_um": bubble_length_um,
             "bubble_volume_m3": bubble_volume_m3,
@@ -191,12 +197,13 @@ def gmsh_all_radii(
 
 
 if __name__ == "__main__":
-    #RADII = [49, 50,51, 55, 60, 65]
-    RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-    mesh_quality = "coarse_quart"
+    RADII = [24, 22, 20, 18, 16, 14, 10, 5, 3]
+    #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+    mesh_quality = "coarse25_quart"
+    THROAT_RADII = 25e-6
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
 
     # mesh
-    gmsh_all_radii(RADII, mesh_quality, MESH_DIR, force=True)
+    gmsh_all_radii(RADII, mesh_quality, MESH_DIR, THROAT_RADII, force=True)
 

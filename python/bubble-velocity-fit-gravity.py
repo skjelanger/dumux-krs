@@ -31,18 +31,18 @@ from scipy.optimize import least_squares
 RUN = "G7"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
-MESH_QUALITIES = ["coarse_quart", "pillcoarse_quart"]
+MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
 
 # throat cross section in micrometers
-THROAT_X_UM = 51.0
-THROAT_Y_UM = 51.0
+THROAT_XY_UM = 51.0
 
 # ----------------------------
 # Styles
 # ----------------------------
-mesh_styles = {
-    "coarse_quart_data": dict(color="C1"),
-    "pillcoarse_quart_data": dict(color="C0"),
+mesh_labels = {
+    "coarse_quart": f"coarse",
+    "coarse25_quart": f"coarse25",
+    "pillcoarse_quart": f"pillcoarse",
 }
 
 g_markers = {
@@ -50,6 +50,12 @@ g_markers = {
     50: "d",
     100: "<",
     200: ">",
+}
+
+mesh_styles = {
+    "coarse_quart":      dict(color="C1"),
+    "coarse25_quart":      dict(color="C4"),
+    "pillcoarse_quart":  dict(color="C6"),
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
@@ -72,6 +78,11 @@ g0 = 9.81
 # ----------------------------
 # Helpers
 # ----------------------------
+def throat_xy_um_for_mesh(mesh_quality: str) -> float:
+    if "25" in mesh_quality:
+        return 25.0
+    return 51.0
+    
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
@@ -129,12 +140,7 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, float]:
 
     return bubble_lengths
 
-def throat_volume_um3_from_radius(R_um: np.ndarray, bubble_length_lookup: dict[int, float]) -> np.ndarray:
-    """
-    Compute V_throat in µm^3 from bubble_length in the mesh summary.
-    Assumes:
-        V_throat = 51 * 51 * bubble_length
-    """
+def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     R_um = np.asarray(R_um, dtype=float)
     Vt = np.full_like(R_um, np.nan, dtype=float)
 
@@ -143,16 +149,13 @@ def throat_volume_um3_from_radius(R_um: np.ndarray, bubble_length_lookup: dict[i
         if r_key not in bubble_length_lookup:
             raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
         bubble_length_um = bubble_length_lookup[r_key]
-        Vt[i] = THROAT_X_UM * THROAT_Y_UM * bubble_length_um
+        Vt[i] = throat_xy_um * throat_xy_um * bubble_length_um
 
     return Vt
 
-def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float]) -> np.ndarray:
-    """
-    x = V_bub / V_throat
-    """
+def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     V_bub = radius_to_volume_um3(R_um)
-    V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup)
+    V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
     return V_bub / V_throat
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
@@ -229,18 +232,13 @@ def model_ratio_from_x(x, b):
     x = np.asarray(x, dtype=float)
     return (1.0 - x) ** b
 
-def collect_dimensionless_fit_data(mesh_qualities, g_list, P=0):
-    """
-    Collect dimensionless data using all G in g_list:
-        x_all = V_bub / V_throat
-        y_all = U_b / U_HR
-    across all mesh qualities.
-    """
+def collect_dimensionless_fit_data(MESH_LIST, g_list, P=0):
     x_all = []
     y_all = []
 
-    for mesh_q in mesh_qualities:
+    for mesh_q in MESH_LIST:
         bubble_length_lookup = load_mesh_summary(mesh_q)
+        throat_xy_um = throat_xy_um_for_mesh(mesh_q)
 
         for G in g_list:
             data, csv_path = load_dataset(mesh_q, G, P)
@@ -249,7 +247,7 @@ def collect_dimensionless_fit_data(mesh_qualities, g_list, P=0):
                 continue
 
             R, Vb = data
-            x = relative_volume_occupied_from_R(R, bubble_length_lookup)
+            x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
             U_HR = HR_velocity(R, G)
 
             y = Vb / U_HR
@@ -261,13 +259,13 @@ def collect_dimensionless_fit_data(mesh_qualities, g_list, P=0):
 
     return np.concatenate(x_all), np.concatenate(y_all)
 
-def fit_dimensionless_global(mesh_qualities, g_list, P=0):
+def fit_dimensionless_global(MESH_LIST, g_list, P=0):
     """
     Fit one shared b to:
         U_b / U_HR = (1 - x)^b
     using all data in g_list.
     """
-    x_all, y_all = collect_dimensionless_fit_data(mesh_qualities, g_list, P)
+    x_all, y_all = collect_dimensionless_fit_data(MESH_LIST, g_list, P)
 
     def residuals(p):
         b = p[0]
@@ -283,7 +281,7 @@ def fit_dimensionless_global(mesh_qualities, g_list, P=0):
     rmse = float(np.sqrt(np.mean(res.fun**2)))
 
     print("===== Global dimensionless fit results =====")
-    print(f"Fit datasets: meshes={mesh_qualities}, G={g_list}, P={P}Pa")
+    print(f"Fit datasets: meshes={MESH_LIST}, G={g_list}, P={P}Pa")
     print(f"Model: U_b / U_HR = (1 - x)^b")
     print(f"b = {b:.6f}")
     print(f"RMSE = {rmse:.6e}")
@@ -323,7 +321,7 @@ def add_fit_box(ax, b_fit, rmse_fit, g_list):
 # Shared fit using all data
 # ----------------------------
 b_fit, rmse_fit = fit_dimensionless_global(
-    MESH_QUALITIES, G_LIST, P_FIXED
+    MESH_LIST, G_LIST, P_FIXED
 )
 
 # ----------------------------
@@ -332,10 +330,12 @@ b_fit, rmse_fit = fit_dimensionless_global(
 fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_g = set()
+plotted_meshes = []
 
 # plot datasets individually in dimensionless form
-for mesh_q in MESH_QUALITIES:
+for mesh_q in MESH_LIST:
     bubble_length_lookup = load_mesh_summary(mesh_q)
+    throat_xy_um = throat_xy_um_for_mesh(mesh_q)
 
     for G in G_LIST:
         data, csv_path = load_dataset(mesh_q, G, P_FIXED)
@@ -345,7 +345,7 @@ for mesh_q in MESH_QUALITIES:
             continue
 
         R, Vb = data
-        x = relative_volume_occupied_from_R(R, bubble_length_lookup)
+        x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)        
         U_HR_data = HR_velocity(R, G)
         y = Vb / U_HR_data
 
@@ -355,11 +355,12 @@ for mesh_q in MESH_QUALITIES:
             s=34,
             marker=g_markers.get(G, "o"),
             linestyle="None",
-            **mesh_styles[f"{mesh_q}_data"],
+            **mesh_styles[f"{mesh_q}"],
             alpha = 0.7
         )
 
         plotted_g.add(G)
+        plotted_meshes.append(mesh_q)
 
 # plot one continuous shared dimensionless fit on [0, 1]
 x_curve = np.linspace(0.0, 0.8, 500)
@@ -389,22 +390,11 @@ add_fit_box(ax, b_fit, rmse_fit, G_LIST)
 # ----------------------------
 mesh_legend = [
     Line2D([0], [0],
-           color=mesh_styles["coarse_quart_data"]["color"],
-           marker="o",
-           linestyle="None",
-           markersize=6,
-           label="coarse"),
-    Line2D([0], [0],
-           color=mesh_styles["pillcoarse_quart_data"]["color"],
-           marker="o",
-           linestyle="None",
-           markersize=6,
-           label="pillcoarse"),
-    Line2D([0], [0],
-           color=shared_fit_style["color"],
+           color=mesh_styles[k]["color"],
+           linestyle="-",
            lw=2.0,
-           linestyle=shared_fit_style["linestyle"],
-           label="Model"),
+           label=mesh_labels.get(k, k))
+    for k in MESH_LIST if k in plotted_meshes
 ]
 
 g_legend = [

@@ -26,7 +26,7 @@ from matplotlib.lines import Line2D
 # Configuration
 # ----------------------------
 RUN = "G7"
-MESH_QUALITIES = ["coarse_quart", "pillcoarse_quart"]
+MESH_QUALITIES = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
 
 # Gravity strengths to plot
 G_list = [1, 50, 100]
@@ -39,6 +39,7 @@ P_REQUIRED = 0
 # ----------------------------
 mesh_styles = {
     "coarse_quart": dict(color="C1"),
+    "coarse25_quart": dict(color="C3"),
     "pillcoarse_quart": dict(color="C0"),
     "normal_quart": dict(color="C2"),
 }

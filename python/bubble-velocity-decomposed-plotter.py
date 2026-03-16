@@ -28,14 +28,8 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
-MESH_LIST = ["coarse_quart", "pillcoarse_quart"]
+MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
 RUN = "7"
-
-# throat radius used in the fitted bubble-length relation
-
-# throat side lengths used for velocity/flux scalings
-THROAT_XY_UM = 51.0
-THROAT_Z_UM = 200.0
 
 # ----------------------------------------
 # Physical parameters
@@ -45,7 +39,9 @@ mun = 2.253e-5
 drho = 983.19 - 1.156
 g0 = 9.81
 
-# analytical average inlet velocity / flux constants
+# geometry (CAN BE OVERWRITTEN LATER FOR EACH MESH)
+THROAT_XY_UM = 51.0
+THROAT_Z_UM = 200.0
 A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
 Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 
@@ -56,22 +52,23 @@ Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 B_GRAVITY = 6.410254
 
 # (2) Bubble velocity model (pressure / advection)
-VEL_P_YMAX = 8.173
-VEL_P_YMIN = 2.604
-VEL_P_B    = 14.01
-VEL_P_C    = 0.4525
+VEL_P_YMAX = 8.173361
+VEL_P_YMIN = 2.603548
+VEL_P_B    = 14.014206
+VEL_P_C    = 0.452541
 
 # (3) Wetting phase flux model (pressure)
-FLUX_P_YMAX = 4.024
-FLUX_P_YMIN = 2.643
-FLUX_P_B    = 45.32
-FLUX_P_C    = 0.4979
+FLUX_P_YMAX = 4.024260
+FLUX_P_YMIN = 2.642765
+FLUX_P_B    = 45.340380
+FLUX_P_C    = 0.497870
 
 # ----------------------------------------
 # Styles
 # ----------------------------------------
 mesh_styles = {
     "coarse_quart":      dict(color="C1"),
+    "coarse25_quart":      dict(color="C4"),
     "pillcoarse_quart":  dict(color="C6"),
 }
 
@@ -93,8 +90,9 @@ p_markers = {
 }
 
 mesh_labels = {
-    "coarse_quart": f"run{RUN}_coarse quart",
-    "pillcoarse_quart": f"run{RUN}_pillcoarse quart",
+    "coarse_quart": f"coarse",
+    "coarse25_quart": f"coarse25",
+    "pillcoarse_quart": f"pillcoarse",
 }
 
 MODEL_COLOR = "C2"
@@ -322,6 +320,15 @@ for mesh_q in MESH_LIST:
     if mesh_q not in mesh_styles:
         print("ERROR - Could not find mesh style:", mesh_q)
         continue
+
+    # geometry
+    THROAT_XY_UM = 51.0
+    if ("25" in mesh_q):
+        THROAT_XY_UM = 25.0
+        
+    # analytical average inlet velocity / flux constants
+    A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
+    Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 
     # ---- (a,d) runG: sweep G at P=0 ----
     for G in G_list:
@@ -566,7 +573,7 @@ fig.legend(
 )
 fig.legend(
     handles=mesh_legend,
-    title="Mesh (color)",
+    title=f"Run {RUN}",
     loc="upper center",
     bbox_to_anchor=(0.84, 0.99),
     ncol=max(1, min(4, len(mesh_legend))),
