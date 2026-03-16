@@ -1,3 +1,4 @@
+# THIS IS AN OLDER CODE WHICH IS NOT CURENTLY IN USE
 # ============================================================
 # Fit on ONE dataset:
 #   Vb = a * phi(R)^b * U + A_HR * phi(R)^B_HR * HR(R,G)

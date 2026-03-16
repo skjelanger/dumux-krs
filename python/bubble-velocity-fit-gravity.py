@@ -329,7 +329,7 @@ b_fit, rmse_fit = fit_dimensionless_global(
 # ----------------------------
 # Plot
 # ----------------------------
-fig, ax = plt.subplots(figsize=(8, 5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_g = set()
 

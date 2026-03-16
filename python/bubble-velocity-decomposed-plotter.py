@@ -24,6 +24,9 @@ G_list = [1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 50, 100]          # for runP_* (G fixed to 0)
 MESH_LIST = ["coarse_quart", "pillcoarse_quart"]
 RUN = "7"
+R_THROAT_UM = 50
+
+
 # ----------------------------------------
 # Styles
 # ----------------------------------------
@@ -102,54 +105,6 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     print("Loaded ", csv_file)
     return r, vb, C, vw
 
-
-# OLD RR CONDUCTANCE
-def rr_conductance(mesh_quality: str, r_um_array: np.ndarray) -> np.ndarray:
-    ra = np.array([ra_m(mesh_quality, r) for r in r_um_array], dtype=float)
-    L  = np.array([bubble_length(mesh_quality, r) for r in r_um_array], dtype=float)
-    Ac = np.array([corner_area(mesh_quality, r) for r in r_um_array], dtype=float)
-    beta = beta_zhou(alpha=np.pi/4, theta=np.deg2rad(0), f=0.0)
-
-    # Avoid division by zero / nans
-    out = np.full_like(ra, np.nan, dtype=float)
-    m = np.isfinite(ra) & np.isfinite(L) & np.isfinite(Ac) & (L > 0) & (muw > 0)
-    out[m] = (ra[m]**2) * (4*Ac[m]) / (muw * L[m] * beta)
-    return out
-
-def beta_zhou(alpha, theta, f=0.0):
-    """
-    Crevice resistance factor beta from Zhou et al. (1997), eq. 19;
-    Singh & Mohanty (2002), eq. 8.
-
-    Parameters
-    ----------
-    alpha : float or array
-        Corner half-angle [rad]
-    theta : float or array
-        Contact angle [rad]
-    f : float
-        Boundary condition factor (0 = free interface)
-    """
-    alpha = np.asarray(alpha, dtype=float)
-    theta = np.asarray(theta, dtype=float)
-    f = float(f)
-
-    sinAlpha = np.sin(alpha)
-    sinSum   = np.sin(alpha + theta)
-    cosSum   = np.cos(alpha + theta)
-
-    # Zhou definitions
-    phi1 = cosSum*cosSum + cosSum*sinSum*np.tan(alpha)
-    phi2 = 1.0 - theta/(np.pi/2 - alpha)
-    phi3 = cosSum / np.cos(alpha)
-    B    = (np.pi/2 - alpha) * np.tan(alpha)
-
-    # This is the algebraically simplified form of your C++ expression
-    t = (phi1 - B*phi2)
-    num = 12.0 * (sinAlpha**2) * ((1.0 - B)**2) * (phi3 + f*B*phi2)**2
-    den = ((1.0 - sinAlpha)**2) * (B**2) * (t**2)
-
-    return num/den
 
 # ----------------------------
 # Path builders for your new folder structure
@@ -288,56 +243,10 @@ def bubble_area_z0(mesh_quality: str, R_um: float) -> float:
             return _PILL_LUT[key]["Ab"]
     return np.pi * (R_um * 1e-6)**2 / 4
 
-def corner_area(mesh_quality: str, R_um: float) -> float:
-    Ab = bubble_area_z0(mesh_quality, R_um)
-    return max(A_THROAT_M2 - Ab, 0.0)
 
-def rr_conductance(mesh_quality: str, r_um_array: np.ndarray) -> np.ndarray:
-    ra = np.array([ra_m(mesh_quality, r) for r in r_um_array], dtype=float)
-    L  = np.array([bubble_length(mesh_quality, r) for r in r_um_array], dtype=float)
-    Ac = np.array([corner_area(mesh_quality, r) for r in r_um_array], dtype=float)
-    beta = beta_zhou(alpha=np.pi/4, theta=np.deg2rad(0), f=0.0)
+def bubble_length_from_radius(R_UM: float):
+    return (3.852 - 4.611 (R_UM/R_THROAT_UM) + 2.757 (R_UM/R_THROAT_UM)**2 ) * R_UM
 
-    # Avoid division by zero / nans
-    out = np.full_like(ra, np.nan, dtype=float)
-    m = np.isfinite(ra) & np.isfinite(L) & np.isfinite(Ac) & (L > 0) & (muw > 0)
-    out[m] = (ra[m]**2) * (4*Ac[m]) / (muw * L[m] * beta)
-    return out
-
-def beta_zhou(alpha, theta, f=0.0):
-    """
-    Crevice resistance factor beta from Zhou et al. (1997), eq. 19;
-    Singh & Mohanty (2002), eq. 8.
-
-    Parameters
-    ----------
-    alpha : float or array
-        Corner half-angle [rad]
-    theta : float or array
-        Contact angle [rad]
-    f : float
-        Boundary condition factor (0 = free interface)
-    """
-    alpha = np.asarray(alpha, dtype=float)
-    theta = np.asarray(theta, dtype=float)
-    f = float(f)
-
-    sinAlpha = np.sin(alpha)
-    sinSum   = np.sin(alpha + theta)
-    cosSum   = np.cos(alpha + theta)
-
-    # Zhou definitions
-    phi1 = cosSum*cosSum + cosSum*sinSum*np.tan(alpha)
-    phi2 = 1.0 - theta/(np.pi/2 - alpha)
-    phi3 = cosSum / np.cos(alpha)
-    B    = (np.pi/2 - alpha) * np.tan(alpha)
-
-    # This is the algebraically simplified form of your C++ expression
-    t = (phi1 - B*phi2)
-    num = 12.0 * (sinAlpha**2) * ((1.0 - B)**2) * (phi3 + f*B*phi2)**2
-    den = ((1.0 - sinAlpha)**2) * (B**2) * (t**2)
-
-    return num/den
 
 # ============================================================
 # Figure + axes: 2 rows x 3 cols
