@@ -77,3 +77,4 @@ dist
 
 # ignore generated data
 python/bubble-velocity-data/
+appl/bubble-velocity/mesh/
