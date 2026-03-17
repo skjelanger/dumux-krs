@@ -603,6 +603,7 @@ int main(int argc, char** argv)
             << " bubbleRadius=" << bubbleRadius
             << " gForce=" << gForce
             << " waterVelocity=" << avg_water_velocity
+            << " waterFlux=" << flux
             << " drivingPressure=" << drivingPressure
             << " pressureCorrection="<< appliedPressureCorrection
             << std::endl;

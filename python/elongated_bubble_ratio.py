@@ -19,7 +19,9 @@ import matplotlib.pyplot as plt
 # Shared fit model (second degree):
 #   L/R = a + b (R/R_throat) + c (R/R_throat)^2
 #
-# Fit only for R >= FIT_MIN_RADIUS
+# Fit rule:
+#   - for 25 µm throat meshes: use only R > 25 µm
+#   - for 50 µm throat meshes: use only R > 50 µm
 # ============================================================
 
 
@@ -27,30 +29,22 @@ import matplotlib.pyplot as plt
 # Configuration
 # ----------------------------
 MESH_LIST = [
-    "pillcoarse_quart",
+    "pillcoarse50_quart",
     "pillcoarse25_quart",
-    # "pillnormal_quart",
 ]
 
-FIT_MIN_RADIUS = 50.0   # µm
-
-# throat radius by mesh quality
-THROAT_RADIUS_BY_MESH = {
-    "pillcoarse_quart": 50.0,
-    "pillnormal_quart": 50.0,
-    "pillfine_quart": 50.0,
-    "pillcoarse25_quart": 25.0,
-    "pillnormal25_quart": 25.0,
-    "pillfine25_quart": 25.0,
+mesh_labels = {
+    "coarse50_quart": "coarse50",
+    "coarse25_quart": "coarse25",
+    "pillcoarse50_quart": "pillcoarse50",
+    "pillcoarse25_quart": "pillcoarse25",
 }
 
 mesh_styles = {
-    "pillcoarse_quart": dict(color="C0", marker="o"),
-    "pillnormal_quart": dict(color="C1", marker="s"),
-    "pillfine_quart": dict(color="C2", marker="^"),
-    "pillcoarse25_quart": dict(color="C3", marker="d"),
-    "pillnormal25_quart": dict(color="C4", marker="v"),
-    "pillfine25_quart": dict(color="C5", marker=">"),
+    "coarse50_quart":      dict(color="C1", marker="o"),
+    "coarse25_quart":      dict(color="C4", marker="o"),
+    "pillcoarse50_quart":  dict(color="C6", marker="o"),
+    "pillcoarse25_quart":  dict(color="C7", marker="o"),
 }
 
 
@@ -59,6 +53,7 @@ mesh_styles = {
 # ----------------------------
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
+
 
 # ----------------------------
 # Load mesh summary
@@ -106,20 +101,25 @@ def load_mesh_summary(mesh_quality: str):
     if not r_vals:
         raise RuntimeError(f"No valid data found in: {csv_path}")
 
-    R_um = np.asarray(r_vals)
-    bubble_length_um = np.asarray(bubble_length_vals)
+    R_um = np.asarray(r_vals, dtype=float)
+    bubble_length_um = np.asarray(bubble_length_vals, dtype=float)
 
     order = np.argsort(R_um)
     return R_um[order], bubble_length_um[order], csv_path
 
 
 def throat_radius_um_for_mesh(mesh_quality: str) -> float:
-    if mesh_quality in THROAT_RADIUS_BY_MESH:
-        return THROAT_RADIUS_BY_MESH[mesh_quality]
-
     if "25" in mesh_quality:
         return 25.0
-    return 50.0
+    elif "50" in mesh_quality:
+        return 50.0
+    else:
+        raise RuntimeError(f"No throat size encoded in mesh name: {mesh_quality}")
+
+
+def fit_min_radius_um_for_mesh(mesh_quality: str) -> float:
+    throat_radius_um = throat_radius_um_for_mesh(mesh_quality)
+    return throat_radius_um
 
 
 # ----------------------------
@@ -134,28 +134,37 @@ for mesh_quality in MESH_LIST:
     print(f"Loaded: {csv_path}")
 
     throat_radius_um = throat_radius_um_for_mesh(mesh_quality)
+    fit_min_radius_um = fit_min_radius_um_for_mesh(mesh_quality)
 
     R_norm = R_um / throat_radius_um
     ratio = bubble_length_um / R_um
 
-    fit_mask = R_um >= FIT_MIN_RADIUS
-    R_fit_data = R_norm[fit_mask]
-    ratio_fit_data = ratio[fit_mask]
+    fit_mask = R_um > fit_min_radius_um
+    R_fit = R_norm[fit_mask]
+    ratio_fit = ratio[fit_mask]
+
+    print(
+        f"  throat radius = {throat_radius_um:.1f} µm, "
+        f"fit uses R > {fit_min_radius_um:.1f} µm, "
+        f"n_fit = {len(R_fit)}"
+    )
 
     all_data.append({
         "mesh_quality": mesh_quality,
+        "throat_radius_um": throat_radius_um,
+        "fit_min_radius_um": fit_min_radius_um,
         "R_um": R_um,
         "bubble_length_um": bubble_length_um,
         "R_norm": R_norm,
         "ratio": ratio,
         "fit_mask": fit_mask,
-        "R_fit_data": R_fit_data,
-        "ratio_fit_data": ratio_fit_data,
+        "R_fit": R_fit,
+        "ratio_fit": ratio_fit,
     })
 
-    if len(R_fit_data) > 0:
-        R_fit_all.append(R_fit_data)
-        ratio_fit_all.append(ratio_fit_data)
+    if len(R_fit) > 0:
+        R_fit_all.append(R_fit)
+        ratio_fit_all.append(ratio_fit)
 
 if not R_fit_all:
     raise RuntimeError("No fit data found across the selected mesh qualities.")
@@ -164,7 +173,7 @@ R_fit_all = np.concatenate(R_fit_all)
 ratio_fit_all = np.concatenate(ratio_fit_all)
 
 if len(R_fit_all) < 3:
-    raise RuntimeError("Need at least 3 total points to fit a second-degree polynomial.")
+    raise RuntimeError("Need at least 3 total fit points to fit a second-degree polynomial.")
 
 
 # ----------------------------
@@ -182,13 +191,18 @@ rmse = float(np.sqrt(np.mean((ratio_eval - ratio_fit_all) ** 2)))
 print("\n===== Shared second-degree fit =====")
 print("Model: L/R = a + b (R/R_throat) + c (R/R_throat)^2")
 print(f"Meshes: {MESH_LIST}")
+print("Fit rule:")
+print("  - 25 µm throat meshes: use R > 25 µm")
+print("  - 50 µm throat meshes: use R > 50 µm")
 print(f"a = {a:.6f}")
 print(f"b = {b:.6f}")
 print(f"c = {c:.6f}")
 print(f"RMSE = {rmse:.6e}")
 
 
-# smooth curve
+# ----------------------------
+# Smooth curve
+# ----------------------------
 R_min = min(np.min(d["R_norm"]) for d in all_data)
 R_max = max(np.max(d["R_norm"]) for d in all_data)
 
@@ -203,26 +217,26 @@ fig, ax = plt.subplots(figsize=(7, 5))
 
 for d in all_data:
     mesh_quality = d["mesh_quality"]
-    style = mesh_styles.get(mesh_quality, dict(color=None, marker="o"))
+    style = mesh_styles.get(mesh_quality, {"color": None, "marker": "o"})
+    label = mesh_labels.get(mesh_quality, mesh_quality)
 
     ax.scatter(
         d["R_norm"],
         d["ratio"],
         s=45,
         alpha=0.45,
-        label=f"{mesh_quality} data",
+        label=label,
         color=style.get("color", None),
         marker=style.get("marker", "o"),
-        edgecolors="k",
     )
 
     if np.any(d["fit_mask"]):
         ax.scatter(
-            d["R_fit_data"],
-            d["ratio_fit_data"],
+            d["R_fit"],
+            d["ratio_fit"],
             s=65,
             alpha=0.9,
-            label=f"{mesh_quality} fit data",
+            label=f"{label} fit",
             color=style.get("color", None),
             marker=style.get("marker", "o"),
             edgecolors="k",
@@ -232,7 +246,7 @@ ax.plot(
     R_curve,
     ratio_curve,
     linewidth=1.7,
-    linestyle = '--',
+    linestyle="--",
     color="C2",
     label="Shared second-degree fit",
 )
@@ -250,7 +264,9 @@ ax.legend(fontsize=8)
 fit_text = "\n".join([
     r"$\frac{L}{R} = a + b\left(\frac{R}{R_{throat}}\right) + c\left(\frac{R}{R_{throat}}\right)^2$",
     "",
-    f"Shared fit",
+    "Shared fit",
+    r"25 µm meshes: $R > 25\,\mu$m",
+    r"50 µm meshes: $R > 50\,\mu$m",
     "",
     f"a = {a:.4g}",
     f"b = {b:.4g}",

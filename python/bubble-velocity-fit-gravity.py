@@ -11,7 +11,7 @@
 # Notes:
 #   - x = V_bub / V_throat
 #   - V_bub = (1/3) pi R^3   for quarter bubble
-#   - V_throat = 51 * 51 * bubble_length
+#   - V_throat = Rt * Rt * bubble_length
 #   - U_HR is the Hadamard–Rybczynski velocity
 # ============================================================
 
@@ -28,35 +28,35 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G7"
+RUN = "G8"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
-MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart", "pillcoarse25_quart"]
+MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
 
 # throat cross section in micrometers
-THROAT_XY_UM = 51.0
+THROAT_XY_UM = 50.0
 
 # ----------------------------
 # Styles
 # ----------------------------
 mesh_labels = {
-    "coarse_quart": f"coarse",
+    "coarse50_quart": f"coarse50",
     "coarse25_quart": f"coarse25",
-    "pillcoarse_quart": f"pillcoarse",
+    "pillcoarse50_quart": f"pillcoarse50",
     "pillcoarse25_quart": f"pillcoarse25",
 }
 
 g_markers = {
-    1: "+",
-    50: "d",
+    1: "o",
+    50: "^",
     100: "<",
     200: ">",
 }
 
 mesh_styles = {
-    "coarse_quart":      dict(color="C1"),
+    "coarse50_quart":      dict(color="C1"),
     "coarse25_quart":      dict(color="C4"),
-    "pillcoarse_quart":  dict(color="C6"),
+    "pillcoarse50_quart":  dict(color="C6"),
     "pillcoarse25_quart":  dict(color="C7"),
 }
 
@@ -83,7 +83,7 @@ g0 = 9.81
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
     if "25" in mesh_quality:
         return 25.0
-    return 51.0
+    return 50.0
     
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
@@ -413,7 +413,7 @@ leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
 ax.legend(handles=g_legend, title="Gravity", loc="upper right")
 
-#plt.ylim(0,1.4)
-#plt.xlim(0,0.7)
+plt.ylim(0,1.4)
+plt.xlim(0,0.7)
 plt.tight_layout()
 plt.show()

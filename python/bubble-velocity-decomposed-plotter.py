@@ -28,8 +28,8 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
-MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart", "pillcoarse25_quart"]
-RUN = "7"
+MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
+RUN = "8"
 
 # ----------------------------------------
 # Physical parameters
@@ -40,7 +40,7 @@ drho = 983.19 - 1.156
 g0 = 9.81
 
 # geometry (CAN BE OVERWRITTEN LATER FOR EACH MESH)
-THROAT_XY_UM = 51.0
+THROAT_XY_UM = 50.0
 THROAT_Z_UM = 200.0
 A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
 Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
@@ -49,7 +49,7 @@ Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 # Fitted model parameters
 # ----------------------------------------
 # (1) Bubble velocity model (buoyancy)
-B_GRAVITY = 6.410254
+B_GRAVITY = 6.418615
 
 # (2) Bubble velocity model (pressure / advection)
 VEL_P_YMAX = 8.173361
@@ -67,9 +67,9 @@ FLUX_P_C    = 0.497870
 # Styles
 # ----------------------------------------
 mesh_styles = {
-    "coarse_quart":      dict(color="C1"),
+    "coarse50_quart":      dict(color="C1"),
     "coarse25_quart":      dict(color="C4"),
-    "pillcoarse_quart":  dict(color="C6"),
+    "pillcoarse50_quart":  dict(color="C6"),
     "pillcoarse25_quart":  dict(color="C7"),
 }
 
@@ -91,9 +91,9 @@ p_markers = {
 }
 
 mesh_labels = {
-    "coarse_quart": f"coarse",
+    "coarse50_quart": f"coarse50",
     "coarse25_quart": f"coarse25",
-    "pillcoarse_quart": f"pillcoarse",
+    "pillcoarse50_quart": f"pillcoarse50",
     "pillcoarse25_quart": f"pillcoarse25",
 }
 
@@ -219,7 +219,7 @@ def bubble_length_from_radius(R_um):
     """
     R_um = np.asarray(R_um, dtype=float)
     rr = R_um / THROAT_XY_UM
-    return (3.852 - 4.611 * rr + 2.757 * rr**2) * R_um
+    return (3.249122 - 3.569880 * rr + 2.309715 * rr**2) * R_um
 
 def phi_from_radius(R_um):
     """
@@ -324,7 +324,7 @@ for mesh_q in MESH_LIST:
         continue
 
     # geometry
-    THROAT_XY_UM = 51.0
+    THROAT_XY_UM = 50.0
     if ("25" in mesh_q):
         THROAT_XY_UM = 25.0
         

@@ -1,14 +1,13 @@
 # ============================================================
 # Fit ONE shared dimensionless logistic model to ALL datasets in P_LIST, for G = 0,
-# using WATER VELOCITY from the CSV instead of bubble velocity:
 #
 #   y = y_min + (y_max - y_min) / (1 + exp(B * (phi - C)))
 #
 # where
-#   y   = U_w,sim / u_w,avg
+#   y   = Q_sim / Q_a
 #   phi = V_bub / V_throat
-#   U_w,sim is the simulated water velocity read from the CSV ("waterVelocity")
-#   u_w,avg is the analytical average inlet water velocity
+#   Q_sim is the simulated inlet water flux read from the CSV ("waterFlux")
+#   Q_a is the analytical inlet water flux
 #
 # Then:
 #   - plot each dataset individually as scatter
@@ -29,22 +28,22 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P7"
+RUN = "P9"
 G_FIXED = 0
 P_LIST = [-100, -50, 50, 100]
-MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart", "pillcoarse25_quart"]
+MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
 
 # throat dimensions in micrometers
-THROAT_XY_UM = 51.0
+THROAT_XY_UM = 50.0
 THROAT_Z_UM = 200.0
 
 # ----------------------------
 # Styles
 # ----------------------------
 mesh_labels = {
-    "coarse_quart": f"coarse",
+    "coarse50_quart": f"coarse50",
     "coarse25_quart": f"coarse25",
-    "pillcoarse_quart": f"pillcoarse",
+    "pillcoarse50_quart": f"pillcoarse50",
     "pillcoarse25_quart": f"pillcoarse25",
 }
 
@@ -56,9 +55,9 @@ p_markers = {
 }
 
 mesh_styles = {
-    "coarse_quart":      dict(color="C1"),
+    "coarse50_quart":      dict(color="C1"),
     "coarse25_quart":      dict(color="C4"),
-    "pillcoarse_quart":  dict(color="C6"),
+    "pillcoarse50_quart":  dict(color="C6"),
     "pillcoarse25_quart":  dict(color="C7"),
 }
 
@@ -74,7 +73,7 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 # ----------------------------
 # Physical parameters
 # ----------------------------
-muw = 4.656e-4
+muw = 4.656e-4 # liquid viscosity [Pa/s]
 
 # ----------------------------
 # Helpers
@@ -82,7 +81,7 @@ muw = 4.656e-4
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
     if "25" in mesh_quality:
         return 25.0
-    return 51.0
+    return 50.0
 
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
@@ -153,7 +152,7 @@ def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict
     V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
     return V_bub / V_throat
 
-def average_inlet_water_velocity_from_pressure(
+def inlet_water_flux_from_pressure(
     R_um: np.ndarray,
     P_pa: float,
     bubble_length_lookup: dict[int, float],
@@ -161,22 +160,22 @@ def average_inlet_water_velocity_from_pressure(
     throat_z_um: float = 200.0,
 ) -> np.ndarray:
     """
-    Analytical average inlet water velocity for a square throat.
+    Analytical inlet water flux for a square throat.
     Current implementation uses the same Poiseuille-based expression as before.
     """
     R_um = np.asarray(R_um, dtype=float)
 
     A_m2 = (throat_xy_um * 1e-6) ** 2
-    u_avg = np.full_like(R_um, np.nan, dtype=float)
+    Q_a = np.full_like(R_um, np.nan, dtype=float)
 
     for i, r in enumerate(R_um):
         r_key = int(round(float(r)))
         if r_key not in bubble_length_lookup:
             raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
 
-        u_avg[i] = -(0.5623 * A_m2 / (16.0 * muw * throat_z_um * 1e-6)) * P_pa
+        Q_a[i] = -(0.5623 * A_m2**2 / (16.0 * muw * throat_z_um * 1e-6)) * P_pa
 
-    return u_avg
+    return Q_a
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
     """
@@ -184,7 +183,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
         R_um, Uw_sim
     Only loads rows with requested G and P.
 
-    Uw_sim is read from column "waterVelocity".
+    Q_sim is obtained by reading from column "waterFlux".
     """
     csv_path = (
         DATA_DIR
@@ -195,7 +194,8 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     if not csv_path.exists():
         return None, csv_path
 
-    r, uw_sim = [], []
+    throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
+    r, Q_sim = [], []
 
     with open(csv_path, newline="") as f:
         reader = csv.DictReader(f)
@@ -220,24 +220,27 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
                 continue
 
             try:
-                uw_val = float(row["waterVelocity"])
+                Q_val = float(row["waterFlux"])
             except Exception:
-                continue
+                try:
+                    Q_val = float(row["waterVelocity"]) * (throat_xy_um * 1e-6)**2
+                except Exception:
+                    continue
 
             if not np.isfinite(r_val) or not np.isfinite(uw_val):
                 continue
 
             r.append(r_val)
-            uw_sim.append(uw_val)
+            Q_sim.append(Q_val)
 
     if len(r) == 0:
         return None, csv_path
 
     order = np.argsort(r)
     R = np.asarray(r, dtype=float)[order]
-    Uw = np.asarray(uw_sim, dtype=float)[order]
+    Qw = np.asarray(Q_sim, dtype=float)[order]
 
-    return (R, Uw), csv_path
+    return (R, Qw), csv_path
 
 # ----------------------------
 # Logistic model + fitting
@@ -267,10 +270,10 @@ def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
                 print(f"Missing fit dataset: {mesh_q}_{G_fixed}G_{ptag(P)}Pa -> {csv_path}")
                 continue
 
-            R, Uw_sim = data
+            R, Q_sim = data
             phi = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
-            u_avg = average_inlet_water_velocity_from_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
-            y = Uw_sim / u_avg
+            Q_a = inlet_water_flux_from_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
+            y = Q_sim / Q_a
 
             phi_all.append(phi)
             y_all.append(y)
@@ -374,8 +377,8 @@ for mesh_q in MESH_LIST:
 
         R, Uw_sim = data
         phi = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
-        u_avg = average_inlet_water_velocity_from_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
-        y = Uw_sim / u_avg
+        Q_a = inlet_water_flux_from_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
+        y = Uw_sim / Q_a
 
         ax.scatter(
             phi,
@@ -402,10 +405,10 @@ ax.plot(
 )
 
 ax.set_title(
-    f"Dimensionless water velocity vs occupied volume fraction (run {RUN}, G=0)"
+    f"Dimensionless water flux vs occupied volume fraction (run {RUN}, G=0)"
 )
 ax.set_xlabel(r"Relative throat volume occupied $\phi = V_{bub}/V_{throat}$")
-ax.set_ylabel(r"Dimensionless water velocity $U_{w,\mathrm{sim}}/u_{w,\mathrm{avg}}$")
+ax.set_ylabel(r"Dimensionless water flux $Q_{\mathrm{sim}}/Q_{a}$")
 ax.grid(True)
 
 add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, P_LIST)
@@ -435,8 +438,8 @@ ax.add_artist(leg1)
 if p_legend:
     ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 
-plt.ylim(0, 6)
-plt.xlim(0, 0.7)
+#plt.ylim(0, 6)
+#plt.xlim(0, 0.7)
 
 plt.tight_layout()
 plt.show()

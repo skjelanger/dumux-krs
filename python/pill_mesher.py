@@ -140,7 +140,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, T
         "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=100000),
         "pillcoarse50_quart": dict(Ntarget=80000),
-        "pillnormal_quart": dict(Ntarget=200000),
+        "pillnormal25_quart": dict(Ntarget=200000),
+        "pillnormal50_quart": dict(Ntarget=160000),
         "pillfine_quart":   dict(Ntarget=500000),
     }
 
@@ -298,10 +299,10 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, T
 
 
 if __name__ == "__main__":
-    #RADII = [65, 63, 60, 57, 55, 53, 50, 49, 47, 45]
-    RADII = [24, 26, 28, 30, 32, 34]
-    mesh_quality = "pillcoarse25_quart"
-    THROAT_RADII_UM = 25 # Valid values are 25 or 50.
+    RADII = [65, 63, 60, 57, 55, 53, 50, 49, 47, 45]
+    #RADII = [26, 28, 30, 32, 34]
+    mesh_quality = "pillcoarse50_quart"
+    THROAT_RADII_UM = 50 # Valid values are 25 or 50.
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()

@@ -1,5 +1,5 @@
-// bubble_in_duct.fe
-// Non-wetting bubble in a rectangular duct
+// bubble_in_duct2.fe
+// Non-wetting bubble in a rectangular duct (25µm)^2
 // Units are arbitrary but consistent (e.g. microns)
 
 // -------------------- PARAMETERS --------------------

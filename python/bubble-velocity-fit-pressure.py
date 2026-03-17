@@ -26,22 +26,22 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P7"
+RUN = "P9"
 G_FIXED = 0
 P_LIST = [-100, -50, 50, 100]
-MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart", "pillcoarse25_quart"]
+MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
 
 # throat dimensions in micrometers
-THROAT_XY_UM = 51.0
+THROAT_XY_UM = 50.0
 THROAT_Z_UM = 200.0
 
 # ----------------------------
 # Styles
 # ----------------------------
 mesh_labels = {
-    "coarse_quart": f"coarse",
+    "coarse50_quart": f"coarse50",
     "coarse25_quart": f"coarse25",
-    "pillcoarse_quart": f"pillcoarse",
+    "pillcoarse50_quart": f"pillcoarse50",
     "pillcoarse25_quart": f"pillcoarse25",
 }
 
@@ -53,9 +53,9 @@ p_markers = {
 }
 
 mesh_styles = {
-    "coarse_quart":      dict(color="C1"),
+    "coarse50_quart":      dict(color="C1"),
     "coarse25_quart":      dict(color="C4"),
-    "pillcoarse_quart":  dict(color="C6"),
+    "pillcoarse50_quart":  dict(color="C6"),
     "pillcoarse25_quart":  dict(color="C7"),
 }
 
@@ -71,7 +71,7 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 # ----------------------------
 # Physical parameters
 # ----------------------------
-muw = 4.656e-4
+muw = 4.656e-4 # liquid viscosity [Pa/s]
 
 # ----------------------------
 # Helpers
@@ -79,7 +79,7 @@ muw = 4.656e-4
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
     if "25" in mesh_quality:
         return 25.0
-    return 51.0
+    return 50.0
 
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
@@ -170,7 +170,7 @@ def throat_water_velocity_from_radius_and_pressure(
         if r_key not in bubble_length_lookup:
             raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
 
-        uw[i] = -(0.5623 * A_m2 / (16.0 * muw * throat_z_um * 1e-6)) * P_pa
+        uw[i] = -(0.5623 * A_m2 / (16.0 * muw * throat_z_um * 1e-6)) * P_pa 
 
     return uw
 
@@ -216,10 +216,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
             try:
                 vb_val = float(row["bubbleVelocity"])
             except Exception:
-                try:
-                    vb_val = -float(row["wallVelocity"])
-                except Exception:
-                    continue
+                continue
 
             if not np.isfinite(r_val) or not np.isfinite(vb_val):
                 continue
@@ -265,7 +262,7 @@ def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
 
             R, Vb = data
             x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
-            u_w = throat_water_velocity_from_radius_and_pressure( R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
+            u_w = throat_water_velocity_from_radius_and_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
             y = Vb / u_w
 
             x_all.append(x)
@@ -368,7 +365,7 @@ for mesh_q in MESH_LIST:
 
         R, Vb = data
         x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)        
-        u_w = throat_water_velocity_from_radius_and_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM )
+        u_w = throat_water_velocity_from_radius_and_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
         y = Vb / u_w
 
         ax.scatter(
@@ -386,7 +383,7 @@ for mesh_q in MESH_LIST:
         plotted_p.add(P)
         plotted_meshes.append(mesh_q)
 
-x_curve = np.linspace(0.0, 1.0, 500)
+x_curve = np.linspace(0.0, 0.8, 500)
 y_curve = model_ratio_from_x(x_curve, y_max_fit, y_min_fit, B_fit, C_fit)
 
 ax.plot(
@@ -395,9 +392,7 @@ ax.plot(
     **shared_fit_style,
 )
 
-ax.set_title(
-    f"Dimensionless bubble velocity vs occupied volume fraction (run {RUN}, G=0)"
-)
+ax.set_title( f"Dimensionless bubble velocity vs occupied volume fraction (run {RUN}, G=0)")
 ax.set_xlabel(r"Relative throat volume occupied $V_{bub}/V_{throat}$")
 ax.set_ylabel(r"Dimensionless velocity $U_b/u_w$")
 ax.grid(True)

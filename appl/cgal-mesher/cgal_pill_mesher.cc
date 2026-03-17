@@ -82,8 +82,8 @@ int main(int argc, char** argv)
   const double height = 2.0;          // = 200 µm
 
   // Inner box is [0,width-1] and outer is [0,width]
-  const double eps = 1e-2;     // = 1 µm, in internal units
-  const double width_outer = (throat_xy_um / 100.0); // µm -> internal units  const double 
+  const double eps = (throat_xy_um/50) * 1e-2;     // 1 µm or 0.5 µm depending on throat geometry, in internal units
+  const double width_outer = (throat_xy_um / 100.0); // µm -> internal units
   const double width = width_outer - eps;
 
   if (width <= 0.0) {
