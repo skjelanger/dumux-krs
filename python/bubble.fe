@@ -4,9 +4,9 @@
 
 // -------------------- PARAMETERS --------------------
 
-parameter duct_w = 1.0
-parameter duct_h = 1.0
-parameter tens   = 1.0
+parameter width = 1.0
+parameter tens = 1.0
+parameter vtx = 0.5
 
 // Equivalent spherical radius
 parameter Rad = 0.40
@@ -14,27 +14,26 @@ parameter Rad = 0.40
 // -------------------- CONSTRAINTS --------------------
 
 // x walls
-constraint 1 nonnegative formula:  0.5*duct_w - x
-constraint 2 nonnegative formula:  x + 0.5*duct_w
+constraint 1 nonnegative formula:  0.5*width - x
+constraint 2 nonnegative formula:  x + 0.5*width
 
 // y walls
-constraint 3 nonnegative formula:  0.5*duct_h - y
-constraint 4 nonnegative formula:  y + 0.5*duct_h
+constraint 3 nonnegative formula:  0.5*width - y
+constraint 4 nonnegative formula:  y + 0.5*width
 
 // -------------------- VERTICES --------------------
 
 // Back cap (z = -1.0)
 vertices
-1  -0.5  -0.5  -1.0  constraint 1 2 3 4
-2   0.5  -0.5  -1.0  constraint 1 2 3 4
-3   0.5   0.5  -1.0  constraint 1 2 3 4
-4  -0.5   0.5  -1.0  constraint 1 2 3 4
+1  -vtx  -vtx  -1.0  constraint 1 2 3 4
+2   vtx  -vtx  -1.0  constraint 1 2 3 4
+3   vtx   vtx  -1.0  constraint 1 2 3 4
+4  -vtx   vtx  -1.0  constraint 1 2 3 4
 
-// Front cap (z = 1.0)
-5  -0.5  -0.5   1.0  constraint 1 2 3 4
-6   0.5  -0.5   1.0  constraint 1 2 3 4
-7   0.5   0.5   1.0  constraint 1 2 3 4
-8  -0.5   0.5   1.0  constraint 1 2 3 4
+5  -vtx  -vtx   1.0  constraint 1 2 3 4
+6   vtx  -vtx   1.0  constraint 1 2 3 4
+7   vtx   vtx   1.0  constraint 1 2 3 4
+8  -vtx   vtx   1.0  constraint 1 2 3 4
 
 // -------------------- EDGES --------------------
 

@@ -28,7 +28,7 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
-MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
+MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart", "pillcoarse25_quart"]
 RUN = "7"
 
 # ----------------------------------------
@@ -70,6 +70,7 @@ mesh_styles = {
     "coarse_quart":      dict(color="C1"),
     "coarse25_quart":      dict(color="C4"),
     "pillcoarse_quart":  dict(color="C6"),
+    "pillcoarse25_quart":  dict(color="C7"),
 }
 
 # linestyle per gravity
@@ -93,6 +94,7 @@ mesh_labels = {
     "coarse_quart": f"coarse",
     "coarse25_quart": f"coarse25",
     "pillcoarse_quart": f"pillcoarse",
+    "pillcoarse25_quart": f"pillcoarse25",
 }
 
 MODEL_COLOR = "C2"
@@ -304,9 +306,9 @@ ax_a.set_ylim(-1.0, 1.2)
 ax_b.set_ylim(-1.0, 1.2)
 ax_c.set_ylim(-1.0, 1.2)
 
-ax_d.set_ylim(-2e-9, 2e-9)
-ax_e.set_ylim(-2e-9, 2e-9)
-ax_f.set_ylim(-2e-9, 2e-9)
+ax_d.set_ylim(-1.5e-9, 1.5e-9)
+ax_e.set_ylim(-1.5e-9, 1.5e-9)
+ax_f.set_ylim(-1.5e-9, 1.5e-9)
 
 # ============================================================
 # Plot data

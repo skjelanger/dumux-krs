@@ -132,12 +132,14 @@ def convert_mesh_medit_to_msh2_meshio(
     meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
 
 
-def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *, force: bool = False):
+def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, THROAT_RADII_UM: int, *, force: bool = False):
     MESH_PRESETS = {
         "pillcoarse": dict(Ntarget=40000),
         "pillnormal": dict(Ntarget=200000),
         "pillfine":   dict(Ntarget=400000),
-        "pillcoarse_quart": dict(Ntarget=50000),
+        "pillcoarse_quart": dict(Ntarget=80000),
+        "pillcoarse25_quart": dict(Ntarget=100000),
+        "pillcoarse50_quart": dict(Ntarget=80000),
         "pillnormal_quart": dict(Ntarget=200000),
         "pillfine_quart":   dict(Ntarget=500000),
     }
@@ -145,6 +147,16 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
     if mesh_quality not in MESH_PRESETS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
+
+    throat_scale = 1.0
+    if (THROAT_RADII_UM == 50):
+        throat_scale = 1.0
+    elif (THROAT_RADII_UM == 25):
+        throat_scale = 0.5
+    else:
+        raise ValueError(f"Invalid THROAT_RADII_UM '{THROAT_RADII_UM}'.")
+
+    print(f"Throat scale set to {throat_scale}, corresponding to {50*throat_scale}µm.")
 
     script_dir = Path(__file__).resolve().parent
     workdir = (script_dir).resolve()
@@ -200,6 +212,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
                 str(R_um/100),
                 "--workdir",
                 str(workdir),
+                "--scale", str(throat_scale)
             ],
             cwd=workdir
         )
@@ -225,7 +238,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
         print("[CGAL] meshing ...")
         t0 = time.time()
         res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off)],
+            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(THROAT_RADII_UM)],
             cwd=workdir
         )        
         print(f"    mesher done in {fmt_s(time.time() - t0)}")
@@ -268,6 +281,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
             "timestamp": datetime.now().isoformat(timespec="seconds"),
             "mesh_name": msh_name,
             "R_um": R_um,
+            "throat_xy_um": THROAT_RADII_UM,
             "max_curvature_scaled": maxK,
             "curvature_radius_scaled": radK,
             "bubble_area_z0": bubble_area,
@@ -284,10 +298,12 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, *
 
 
 if __name__ == "__main__":
-    RADII = [52] #[65, 62, 60, 57, 55, 53, 51, 50, 49, 47, 45, 40]
-    mesh_quality = "pillcoarse_quart"
+    #RADII = [65, 63, 60, 57, 55, 53, 50, 49, 47, 45]
+    RADII = [24, 26, 28, 30, 32, 34]
+    mesh_quality = "pillcoarse25_quart"
+    THROAT_RADII_UM = 25 # Valid values are 25 or 50.
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
-    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, force=True)
+    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, THROAT_RADII_UM, force=True)

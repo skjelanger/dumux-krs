@@ -67,29 +67,36 @@ static Mesh make_box(double w, double h)
 
 int main(int argc, char** argv)
 {
-  if (argc < 4) {
-    std::cerr << "Usage: " << argv[0] << " <target_tets> <bubble_radius> <bubble_off>\n";
+  if (argc < 5) {
+    std::cerr << "Usage: " << argv[0]
+              << " <target_tets> <bubble_radius> <bubble_off> <throat_xy_um>\n";
     return 1;
   }
 
   const std::size_t target_tets = static_cast<std::size_t>(std::stoull(argv[1]));
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   const std::string off_path = argv[3];
+  const double throat_xy_um = std::stod(argv[4]);
 
   // ---------- Geometry parameters ----------
-  const double height = 2.0;
+  const double height = 2.0;          // = 200 µm
 
-  // Inner box is [0,width] and outer is [0,width+eps]
-  const double eps   = 1e-2;
-  const double width = 0.5;
-  const double width_outer = width + eps;
+  // Inner box is [0,width-1] and outer is [0,width]
+  const double eps = 1e-2;     // = 1 µm, in internal units
+  const double width_outer = (throat_xy_um / 100.0); // µm -> internal units  const double 
+  const double width = width_outer - eps;
+
+  if (width <= 0.0) {
+    std::cerr << "ERROR: width must be positive. Got throat_xy_um=" << throat_xy_um << " with eps=1 um\n";
+    return 1;
+  }
 
   // ---------- Volume estimate (rough) ----------
   const double V_outer = width_outer * width_outer * height;
   const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
 
   // Volume is outer_box - bubble.
-  const double C = 0.1;
+  const double C = 0.032; // chosen by trial and error
   const double h = std::cbrt((V_outer - V_bubble) / (C * static_cast<double>(target_tets)));
 
   std::cout << "Pre-mesh estimate:\n";

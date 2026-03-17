@@ -29,7 +29,7 @@ from scipy.optimize import least_squares
 RUN = "P7"
 G_FIXED = 0
 P_LIST = [-100, -50, 50, 100]
-MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
+MESH_LIST = ["coarse_quart", "coarse25_quart", "pillcoarse_quart", "pillcoarse25_quart"]
 
 # throat dimensions in micrometers
 THROAT_XY_UM = 51.0
@@ -42,6 +42,7 @@ mesh_labels = {
     "coarse_quart": f"coarse",
     "coarse25_quart": f"coarse25",
     "pillcoarse_quart": f"pillcoarse",
+    "pillcoarse25_quart": f"pillcoarse25",
 }
 
 p_markers = {
@@ -55,6 +56,7 @@ mesh_styles = {
     "coarse_quart":      dict(color="C1"),
     "coarse25_quart":      dict(color="C4"),
     "pillcoarse_quart":  dict(color="C6"),
+    "pillcoarse25_quart":  dict(color="C7"),
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
@@ -423,12 +425,10 @@ p_legend = [
 
 leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
+ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 
-if p_legend:
-    ax.legend(handles=p_legend, title="Pressure", loc="upper right")
-
-plt.ylim(2,12)
-plt.xlim(0,0.7)
+#plt.ylim(2,12)
+#plt.xlim(0,0.7)
 
 plt.tight_layout()
 plt.show()

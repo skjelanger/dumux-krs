@@ -82,7 +82,8 @@ def gmsh_all_radii(
     MESH_PRESETS = {
         # quarterized gmsh
         "coarse_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
-        "coarse25_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
+        "coarse25_quart": dict(kind="quart", Ntarget=40000,  C=2.2),
+        "coarse50_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
         "normal_quart": dict(kind="quart", Ntarget=200000, C=2.2),
         "fine_quart":   dict(kind="quart", Ntarget=400000, C=0.8),
 
@@ -197,10 +198,10 @@ def gmsh_all_radii(
 
 
 if __name__ == "__main__":
-    RADII = [24, 22, 20, 18, 16, 14, 10, 5, 3]
-    #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-    mesh_quality = "coarse25_quart"
-    THROAT_RADII = 25e-6
+    #RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
+    RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+    mesh_quality = "coarse50_quart"
+    THROAT_RADII = 50e-6
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
 

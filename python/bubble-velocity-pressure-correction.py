@@ -26,7 +26,7 @@ from matplotlib.lines import Line2D
 # Configuration
 # ----------------------------
 RUN = "G7"
-MESH_QUALITIES = ["coarse_quart", "coarse25_quart", "pillcoarse_quart"]
+MESH_QUALITIES = ["coarse_quart", "coarse25_quart", "pillcoarse25_quart", "pillcoarse_quart"]
 
 # Gravity strengths to plot
 G_list = [1, 50, 100]
@@ -41,6 +41,7 @@ mesh_styles = {
     "coarse_quart": dict(color="C1"),
     "coarse25_quart": dict(color="C3"),
     "pillcoarse_quart": dict(color="C0"),
+    "pillcoarse25_quart": dict(color="C4"),
     "normal_quart": dict(color="C2"),
 }
 
@@ -149,7 +150,7 @@ for mesh_quality in MESH_QUALITIES:
 
         ax.plot(
             R,
-            Pcorr,
+            -Pcorr,
             linestyle=ls,
             marker="o",
             lw=1.6,
@@ -179,7 +180,7 @@ print(f"\nExported combined dataset to:\n{export_path}")
 # Labels / layout
 # ----------------------------
 mesh_label_str = ", ".join(MESH_QUALITIES)
-ax.set_title(f"Pressure correction vs bubble radius ({mesh_label_str}, run {RUN}, P=0)")
+ax.set_title(f"Pressure correction vs bubble radius (run {RUN}, P=0)")
 ax.set_xlabel("Bubble radius R (µm)")
 ax.set_ylabel("Pressure correction [Pa]")
 
