@@ -28,10 +28,15 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P9"
+RUN = "P11"
 G_FIXED = 0
-P_LIST = [-100, -50, 50, 100]
-MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
+P_LIST = [-50, 50, 100]
+MESH_LIST = [
+    "coarse50_quart", 
+    "coarse25_quart", 
+    "pillcoarse50_quart", 
+    "pillcoarse25_quart"
+    ]
 
 # throat dimensions in micrometers
 THROAT_XY_UM = 50.0
@@ -81,7 +86,11 @@ muw = 4.656e-4 # liquid viscosity [Pa/s]
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
     if "25" in mesh_quality:
         return 25.0
-    return 50.0
+    elif "50" in mesh_quality:
+        return 50.0
+    else:
+        raise RuntimeError(f"No valid bubble_length data found in: {summary_path}")
+
 
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
@@ -221,13 +230,14 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 
             try:
                 Q_val = float(row["waterFlux"])
+                #Q_val = float(row["waterVelocity"]) * (throat_xy_um * 1e-6)**2
             except Exception:
                 try:
                     Q_val = float(row["waterVelocity"]) * (throat_xy_um * 1e-6)**2
                 except Exception:
                     continue
 
-            if not np.isfinite(r_val) or not np.isfinite(uw_val):
+            if not np.isfinite(r_val) or not np.isfinite(Q_val):
                 continue
 
             r.append(r_val)
@@ -438,8 +448,8 @@ ax.add_artist(leg1)
 if p_legend:
     ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 
-#plt.ylim(0, 6)
-#plt.xlim(0, 0.7)
+plt.ylim(8, 20)
+plt.xlim(0, 0.7)
 
 plt.tight_layout()
 plt.show()

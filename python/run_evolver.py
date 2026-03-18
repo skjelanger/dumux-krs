@@ -7,7 +7,6 @@ import re
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rad", type=float, required=True, help="Bubble radius (same units as FE)")
-    parser.add_argument("--scale", type=float, default=1.0, help="Throat scale - 1.0 corresponds to 50µm in the end.")
     parser.add_argument("--refine-iters", type=int, default=10)
     parser.add_argument("--tolVerr", type=float, default=1e-6)
     parser.add_argument("--tolE", type=float, default=1e-3)
@@ -20,7 +19,6 @@ def main():
     fe_scripts = Path.home() / "opt/evolver-2.70/fe"
 
     base_fe  = workdir / "bubble.fe"
-    scaled_fe  = workdir / "bubble2.fe"
     state_fe = workdir / "_state.fe"
 
     export_off_script = fe_scripts / "off.cmd"
@@ -30,7 +28,6 @@ def main():
     out_vtk = workdir / "bubble.vtk"
 
     Rad = args.rad
-    scale = args.scale
     refine_iters = args.refine_iters
     tolVerr = args.tolVerr
     tolE = args.tolE
@@ -112,9 +109,6 @@ quit 0
 
     # loop
     load_file = base_fe
-    if (scale == 0.5):
-        print("Using scaled bubble.fe")
-        load_file = scaled_fe
     prev_E = None
     good = 0
 

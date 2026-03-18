@@ -221,7 +221,7 @@ axs[1, 1].set_ylabel("Flux [m³/s]")
 
 # Limits / grids (adjust if needed)
 for ax in axs.flat:
-    ax.set_xlim(0, 65)
+    ax.set_xlim(0, 70)
     ax.grid(True)
 
 # Your old ranges (feel free to tweak)

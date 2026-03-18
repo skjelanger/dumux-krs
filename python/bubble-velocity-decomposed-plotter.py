@@ -29,7 +29,7 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
 MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
-RUN = "8"
+RUN = "11"
 
 # ----------------------------------------
 # Physical parameters
@@ -43,25 +43,36 @@ g0 = 9.81
 THROAT_XY_UM = 50.0
 THROAT_Z_UM = 200.0
 A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
-Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 
 # ----------------------------------------
 # Fitted model parameters
 # ----------------------------------------
-# (1) Bubble velocity model (buoyancy)
-B_GRAVITY = 6.418615
+# (1) Gravity velocity model (buoyancy)
+#B_GRAVITY = 6.418615
 
-# (2) Bubble velocity model (pressure / advection)
-VEL_P_YMAX = 8.173361
-VEL_P_YMIN = 2.603548
-VEL_P_B    = 14.014206
-VEL_P_C    = 0.452541
+B_GRAVITY = 6.414467
 
-# (3) Wetting phase flux model (pressure)
-FLUX_P_YMAX = 4.024260
-FLUX_P_YMIN = 2.642765
-FLUX_P_B    = 45.340380
-FLUX_P_C    = 0.497870
+# (2) Pressure velocity model (pressure / advection)
+#VEL_P_YMAX = 8.173361
+#VEL_P_YMIN = 2.603548
+#VEL_P_B    = 14.014206
+#VEL_P_C    = 0.452541
+
+VEL_P_YMAX = 8.192531
+VEL_P_YMIN = 2.520158
+VEL_P_B    = 12.397493
+VEL_P_C    = 0.456582
+
+# (3) Pressure flux model (pressure)
+#FLUX_P_YMAX = 4.024260
+#FLUX_P_YMIN = 2.642765
+#FLUX_P_B    = 45.340380
+#FLUX_P_C    = 0.497870
+
+FLUX_P_YMAX = 16.018998
+FLUX_P_YMIN = 10.449405
+FLUX_P_B    = 29.986624
+FLUX_P_C    = 0.510757
 
 # ----------------------------------------
 # Styles
@@ -111,7 +122,7 @@ def ptag(P: int) -> str:
 # CSV loading
 # ----------------------------
 def load_csv_points_from_file(csv_file: Path, G: int, P: int):
-    r, vb, C, vw = [], [], [], []
+    r, vb, C, q = [], [], [], []
 
     with open(csv_file, newline="") as f:
         reader = csv.DictReader(f)
@@ -137,10 +148,7 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
             except Exception:
                 C.append(np.nan)
 
-            try:
-                vw.append(float(row["waterVelocity"]))
-            except Exception:
-                vw.append(np.nan)
+            q.append(float(row["waterFlux"]))
 
     if len(r) == 0:
         return None
@@ -149,10 +157,10 @@ def load_csv_points_from_file(csv_file: Path, G: int, P: int):
     r = np.asarray(r, dtype=float)[order]
     vb = np.asarray(vb, dtype=float)[order]
     C = np.asarray(C, dtype=float)[order]
-    vw = np.asarray(vw, dtype=float)[order] if len(vw) else None
+    q = np.asarray(q, dtype=float)[order]
 
-    print("Loaded", csv_file)
-    return r, vb, C, vw
+    #print("Loaded", csv_file)
+    return r, vb, C, q
 
 # ----------------------------
 # Path builders
@@ -175,7 +183,7 @@ def load_runG(data_dir: Path, mesh_quality: str, G: int):
         data = load_csv_points_from_file(path, G=G, P=0)
         return data, path
     except Exception:
-        print("Could not load runG CSV:", path)
+        #print("Could not load runG CSV:", path)
         return None, path
 
 def load_runP(data_dir: Path, mesh_quality: str, P: int):
@@ -184,7 +192,7 @@ def load_runP(data_dir: Path, mesh_quality: str, P: int):
         data = load_csv_points_from_file(path, G=0, P=P)
         return data, path
     except Exception:
-        print("Could not load runP CSV:", path)
+        #print("Could not load runP CSV:", path)
         return None, path
 
 def csv_path_runPG(data_dir: Path, mesh_quality: str, G: int, P: int):
@@ -196,7 +204,7 @@ def load_runPG(data_dir: Path, mesh_quality: str, G: int, P: int):
         data = load_csv_points_from_file(path, G=G, P=P)
         return data, path
     except Exception:
-        print("Could not load runPG CSV:", path)
+        #print("Could not load runPG CSV:", path)
         return None, None
 
 # ----------------------------
@@ -210,7 +218,7 @@ def combine_curves_on_rG(rG, yG, rP, yP):
 # Bubble-length and model helpers
 # ============================================================
 
-def bubble_length_from_radius(R_um):
+def bubble_length_from_radius(R_um, R_THROAT_UM):
     """
     Empirical fitted relation:
         L/R = 3.852 - 4.611*(R/Rt) + 2.757*(R/Rt)^2
@@ -218,10 +226,10 @@ def bubble_length_from_radius(R_um):
         L = (...) * R
     """
     R_um = np.asarray(R_um, dtype=float)
-    rr = R_um / THROAT_XY_UM
-    return (3.249122 - 3.569880 * rr + 2.309715 * rr**2) * R_um
+    rr = R_um / R_THROAT_UM
+    return (3.131783 - 3.398290 * rr + 2.239250 * rr**2) * R_um
 
-def phi_from_radius(R_um):
+def phi_from_radius(R_um, R_THROAT_M2):
     """
     phi = V_b / V_t
     with
@@ -229,11 +237,11 @@ def phi_from_radius(R_um):
         V_t = R_t^2 * L_b
     all in micrometers
     """
-    R_um = np.asarray(R_um, dtype=float)
-    L_um = bubble_length_from_radius(R_um)
-    V_bub_um3 = (1.0 / 3.0) * np.pi * R_um**3
-    V_throat_um3 = (THROAT_XY_UM**2) * L_um
-    return V_bub_um3 / V_throat_um3
+    R = np.asarray(R_um, dtype=float) * 1e-6
+    L = bubble_length_from_radius(R_um, R_THROAT_M2/1e-6) * 1e-6
+    V_bub = (1.0 / 3.0) * np.pi * R**3
+    V_throat = R_THROAT_M2**2 * L
+    return V_bub / V_throat
 
 def HR_velocity(R_um, G):
     """
@@ -243,36 +251,39 @@ def HR_velocity(R_um, G):
     factor = (muw + mun) / (2.0 * muw + 3.0 * mun)
     return ((2.0 / 3.0) * R_m**2 * (g0 * G) * drho / muw) * factor
 
-def average_inlet_water_velocity(P):
+def average_inlet_water_velocity(P, A_THROAT_M2):
     """
     Analytical average inlet water velocity in the square throat.
     """
-    return Gij * float(P) / A_THROAT_M2
+    return analyticalGij(A_THROAT_M2) * float(P) / A_THROAT_M2
 
-def analytical_wetting_flux(P):
+def analytical_wetting_flux(P, A_THROAT_M2):
     """
     Analytical wetting phase volumetric flux in the square throat.
     """
-    return Gij * float(P)
+    return analyticalGij(A_THROAT_M2) * float(P)
+
+def analyticalGij(A_THROAT_M2):
+    return -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 
 def logistic(phi, y_max, y_min, B, C):
     phi = np.asarray(phi, dtype=float)
     z = B * (phi - C)
     return y_min + (y_max - y_min) / (1.0 + np.exp(z))
 
-def bubble_velocity_model_gravity(R_um, G):
-    phi = phi_from_radius(R_um)
+def bubble_velocity_model_gravity(R_um, G, A_THROAT_M2):
+    phi = phi_from_radius(R_um, np.sqrt(A_THROAT_M2))
     return HR_velocity(R_um, G) * (1.0 - phi)**B_GRAVITY
 
-def bubble_velocity_model_pressure(R_um, P):
-    phi = phi_from_radius(R_um)
+def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2):
+    phi = phi_from_radius(R_um, np.sqrt(A_THROAT_M2))
     ratio = logistic(phi, VEL_P_YMAX, VEL_P_YMIN, VEL_P_B, VEL_P_C)
-    return ratio * average_inlet_water_velocity(P)
+    return ratio * average_inlet_water_velocity(P, A_THROAT_M2)
 
-def wetting_flux_model_pressure(R_um, P):
-    phi = phi_from_radius(R_um)
+def wetting_flux_model_pressure(R_um, P, A_THROAT_M2):
+    phi = phi_from_radius(R_um, np.sqrt(A_THROAT_M2))
     ratio = logistic(phi, FLUX_P_YMAX, FLUX_P_YMIN, FLUX_P_B, FLUX_P_C)
-    return ratio * analytical_wetting_flux(P)
+    return ratio * analytical_wetting_flux(P, A_THROAT_M2)
 
 # ============================================================
 # Figure + axes: 2 rows x 3 cols
@@ -302,13 +313,13 @@ for ax in axs.flat:
     ax.set_xlim(0, 65)
     ax.grid(True)
 
-ax_a.set_ylim(-1.0, 1.2)
-ax_b.set_ylim(-1.0, 1.2)
-ax_c.set_ylim(-1.0, 1.2)
+ax_a.set_ylim(-0.2, 0.2)
+ax_b.set_ylim(-1.0, 1.0)
+ax_c.set_ylim(-1.0, 1.0)
 
-ax_d.set_ylim(-1.5e-9, 1.5e-9)
-ax_e.set_ylim(-1.5e-9, 1.5e-9)
-ax_f.set_ylim(-1.5e-9, 1.5e-9)
+ax_d.set_ylim(-4e-15, 4e-15)
+ax_e.set_ylim(-4e-9, 4e-9)
+ax_f.set_ylim(-4e-9, 4e-9)
 
 # ============================================================
 # Plot data
@@ -327,10 +338,12 @@ for mesh_q in MESH_LIST:
     THROAT_XY_UM = 50.0
     if ("25" in mesh_q):
         THROAT_XY_UM = 25.0
+    elif ("50" not in mesh_q):
+        raise RuntimeError(f"Throat radius not found in mesh quality {mesh_q}.")
         
     # analytical average inlet velocity / flux constants
     A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
-    Gij = -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
+    Gij = analyticalGij(A_THROAT_M2)
 
     # ---- (a,d) runG: sweep G at P=0 ----
     for G in G_list:
@@ -339,8 +352,7 @@ for mesh_q in MESH_LIST:
             print("Missing runG:", pathG)
             continue
 
-        rG, vbG, CG, vwG = dataG
-        qG = vwG * A_THROAT_M2
+        rG, vbG, CG, qG = dataG
 
         ax_a.plot(
             rG, vbG,
@@ -364,7 +376,7 @@ for mesh_q in MESH_LIST:
         # (a) buoyancy-only bubble velocity model
         ax_a.plot(
             r_model,
-            bubble_velocity_model_gravity(r_model, G),
+            bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
             color=MODEL_COLOR,
             linestyle=g_linestyles.get(G, "-"),
             lw=MODEL_LW,
@@ -379,8 +391,7 @@ for mesh_q in MESH_LIST:
             print("Missing runP:", pathP)
             continue
 
-        rP, vbP, CP, vwP = dataP
-        qP = vwP * A_THROAT_M2
+        rP, vbP, CP, qP = dataP
 
         ax_b.plot(
             rP, vbP,
@@ -404,7 +415,7 @@ for mesh_q in MESH_LIST:
         # (b) pressure-only bubble velocity model
         ax_b.plot(
             r_model,
-            bubble_velocity_model_pressure(r_model, P),
+            bubble_velocity_model_pressure(r_model, P, A_THROAT_M2),
             color=MODEL_COLOR,
             linestyle="-",
             lw=MODEL_LW,
@@ -415,7 +426,7 @@ for mesh_q in MESH_LIST:
         # (e) pressure-only wetting phase flux model
         ax_e.plot(
             r_model,
-            wetting_flux_model_pressure(r_model, P),
+            wetting_flux_model_pressure(r_model, P, A_THROAT_M2),
             color=MODEL_COLOR,
             linestyle="-",
             lw=MODEL_LW,
@@ -429,16 +440,14 @@ for mesh_q in MESH_LIST:
         if dataG is None:
             continue
 
-        rG, vbG, CG, vwG = dataG
-        qG = vwG * A_THROAT_M2
+        rG, vbG, CG, qG = dataG
 
         for P in P_list:
             dataP, pathP = load_runP(DATA_DIR, mesh_q, P)
             if dataP is None:
                 continue
 
-            rP, vbP, CP, vwP = dataP
-            qP = vwP * A_THROAT_M2
+            rP, vbP, CP, qP = dataP
 
             # combine velocity and flux on rG grid
             rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
@@ -465,8 +474,7 @@ for mesh_q in MESH_LIST:
             # ---- True combined run overlay ----
             dataGP, pathGP = load_runPG(DATA_DIR, mesh_q, G, P)
             if dataGP is not None:
-                rGP, vbGP, CGP, vwPG = dataGP
-                qPG = vwPG * A_THROAT_M2
+                rGP, vbGP, CGP, qPG = dataGP
 
                 ax_c.plot(
                     rGP, vbGP,
@@ -493,7 +501,7 @@ for mesh_q in MESH_LIST:
             # (c) bubble velocity model
             ax_c.plot(
                 r_model,
-                bubble_velocity_model_pressure(r_model, P) + bubble_velocity_model_gravity(r_model, G),
+                bubble_velocity_model_pressure(r_model, P, A_THROAT_M2) + bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
                 color=MODEL_COLOR,
                 linestyle="-",
                 lw=MODEL_LW,
@@ -504,7 +512,7 @@ for mesh_q in MESH_LIST:
             # (f) wetting phase flux model
             ax_f.plot(
                 r_model,
-                wetting_flux_model_pressure(r_model, P),
+                wetting_flux_model_pressure(r_model, P, A_THROAT_M2),
                 color=MODEL_COLOR,
                 linestyle="-",
                 lw=MODEL_LW,

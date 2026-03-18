@@ -438,7 +438,7 @@ int main(int argc, char** argv)
     int iterations = 0;
 
     const double tractionTol = 1e-15;
-    const double fluxTol = 1e-8;
+    const double fluxTol = 1e-16;
     const double fdWallAbs = 1e-6;
     const double fdPressAbs = 1e-3;
 
@@ -594,7 +594,7 @@ int main(int argc, char** argv)
             << "Analytical conductance: " << poiseuilleConductance << ".\n"
             << "Conductance delta: " << std::abs(std::abs(poiseuilleConductance)-std::abs(conductance)) << ".\n\n";
 
-    std::cout << std::fixed << std::setprecision(7); // increase precision for the logs being read by the python code
+    std::cout << std::scientific << std::setprecision(5); // increase precision for the logs being read by the python code
 
     std::cout << "[RESULTS] \n" 
             << " wallVelocity=" << wallVelocity
@@ -604,6 +604,7 @@ int main(int argc, char** argv)
             << " gForce=" << gForce
             << " waterVelocity=" << avg_water_velocity
             << " waterFlux=" << flux
+            << " waterFluxQuart=" << flux/4
             << " drivingPressure=" << drivingPressure
             << " pressureCorrection="<< appliedPressureCorrection
             << std::endl;

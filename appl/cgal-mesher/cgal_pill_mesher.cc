@@ -69,25 +69,25 @@ int main(int argc, char** argv)
 {
   if (argc < 5) {
     std::cerr << "Usage: " << argv[0]
-              << " <target_tets> <bubble_radius> <bubble_off> <throat_xy_um>\n";
+              << " <target_tets> <bubble_radius> <bubble_off> <width_scale>\n";
     return 1;
   }
 
   const std::size_t target_tets = static_cast<std::size_t>(std::stoull(argv[1]));
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   const std::string off_path = argv[3];
-  const double throat_xy_um = std::stod(argv[4]);
+  const double width_scale = std::stod(argv[4]);
 
   // ---------- Geometry parameters ----------
-  const double height = 2.0;          // = 200 µm
+  const double height = 2.0 / width_scale; // Default 200 µm, then scaled inversely with the width scale to remain 200µm. 
 
   // Inner box is [0,width-1] and outer is [0,width]
-  const double eps = (throat_xy_um/50) * 1e-2;     // 1 µm or 0.5 µm depending on throat geometry, in internal units
-  const double width_outer = (throat_xy_um / 100.0); // µm -> internal units
+  const double eps = 1e-2;     // 1 µm or 0.5 µm depending on throat geometry, in internal units
+  const double width_outer = 0.5; // µm -> internal units
   const double width = width_outer - eps;
 
   if (width <= 0.0) {
-    std::cerr << "ERROR: width must be positive. Got throat_xy_um=" << throat_xy_um << " with eps=1 um\n";
+    std::cerr << "ERROR: width must be positive.\n";
     return 1;
   }
 
@@ -281,7 +281,7 @@ int main(int argc, char** argv)
 
   // ---- scale mesh before export ----
   std::cout << "Scaling mesh ...\n";
-  const double scale = 1e-4;
+  const double scale = 1e-4 * width_scale; // scaling the entire geometry.
   for(auto vit = tr.finite_vertices_begin(); vit != tr.finite_vertices_end(); ++vit)
   {
     const auto wp = vit->point(); // Weighted_point_3

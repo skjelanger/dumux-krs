@@ -54,7 +54,6 @@ mesh_styles = {
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
-
 # ----------------------------
 # Load mesh summary
 # ----------------------------

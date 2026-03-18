@@ -6,40 +6,28 @@ import time
 import datetime
 import gc
 
-RUN_ID = f"runP10_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
 
 # ----------------- user config -----------------
-SCRIPT_DIR = Path(__file__).resolve().parent
-BUILD_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity").resolve()
-print("BUILD DIR: ", BUILD_DIR)
+RUN = "11"
+TYPE = "G"    
 
-EXE = BUILD_DIR / "bubble_velocity_stokes"
-BASE_INPUT = BUILD_DIR / "params.input"
-BASE_OUT = BUILD_DIR / "sweep_runs"
-OUT_DIR = BASE_OUT / RUN_ID
-OUT_DIR.mkdir(parents=True, exist_ok=True)
-PRESSURE_CORR_CSV = (SCRIPT_DIR / "bubble-velocity-data" / "pressure_correction_summary_runG10.csv").resolve()
-
-# ----------------- RUN parametes -----------------
-    
-#RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
-#mesh_quality = "coarse25_quart"
+RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
+mesh_quality = "coarse25_quart"
 
 #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
 #mesh_quality = "coarse50_quart"
 
-RADII = [65, 63, 60, 57, 55, 53, 50, 49, 47, 45]
-mesh_quality = "pillcoarse50_quart"
-
-#RADII = [26, 28, 30, 32, 34] 
+#RADII = [32, 30, 27, 26, 25, 24, 23]
 #mesh_quality = "pillcoarse25_quart"
 
-GRAVITY = [0] # 1, 50, 100
-PRESSURE = [-50,50,100] #-50, 50, 100
-MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
+#RADII = [65, 63, 59, 57, 55, 53, 51, 49, 47, 45]
+#mesh_quality = "pillcoarse50_quart"
+
+GRAVITY = [1, 50, 100] # 1, 50, 100
+PRESSURE = [0] #-50, 50, 100
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = False
+convergeFlux = True
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
@@ -48,6 +36,20 @@ elif (convergeFlux):
     print("Converging flux.")
 elif (applyPressureCorrection):
     print("Applying pressure correction.")
+
+# ----------------- directories -----------------
+SCRIPT_DIR = Path(__file__).resolve().parent
+BUILD_DIR = (SCRIPT_DIR / "../build-cmake/appl/bubble-velocity").resolve()
+print("BUILD DIR: ", BUILD_DIR)
+
+RUN_ID = f"run{TYPE}{RUN}_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+PRESSURE_CORR_CSV = (SCRIPT_DIR / "bubble-velocity-data" / f"pressure_correction_summary_runG{RUN}.csv").resolve()
+EXE = BUILD_DIR / "bubble_velocity_stokes"
+BASE_INPUT = BUILD_DIR / "params.input"
+BASE_OUT = BUILD_DIR / "sweep_runs"
+OUT_DIR = BASE_OUT / RUN_ID
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+MESH_DIR = (BUILD_DIR / "../../../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
 def load_pressure_corrections(csv_path: Path) -> dict[tuple[str, int, int], float]:
     """
@@ -239,6 +241,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "bubbleRadius": get_float("bubbleRadius"),
         "gForce": get_float("gForce"),
         "waterFlux": get_float("waterFlux"),
+        "waterFluxQuart": get_float("waterFluxQuart"),
         "waterVelocity": get_float("waterVelocity"),
         "drivingPressure": get_float("drivingPressure"),
         "appliedPressureCorrection": appliedPressureCorrection,
@@ -270,6 +273,7 @@ def main():
         "bubbleRadius",
         "gForce",
         "waterFlux",
+        "waterFluxQuart",
         "waterVelocity",
         "drivingPressure",
         "appliedPressureCorrection",

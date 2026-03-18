@@ -28,10 +28,15 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G8"
+RUN = "G11"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
-MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
+MESH_LIST = [
+    "coarse50_quart", 
+    "coarse25_quart", 
+    "pillcoarse50_quart", 
+    "pillcoarse25_quart"
+    ]
 
 # throat cross section in micrometers
 THROAT_XY_UM = 50.0

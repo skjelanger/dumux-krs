@@ -26,10 +26,15 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P9"
+RUN = "P11"
 G_FIXED = 0
-P_LIST = [-100, -50, 50, 100]
-MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
+P_LIST = [-50, 50, 100]
+MESH_LIST = [
+    "coarse50_quart", 
+    "coarse25_quart", 
+    "pillcoarse50_quart", 
+    "pillcoarse25_quart"
+    ]
 
 # throat dimensions in micrometers
 THROAT_XY_UM = 50.0
@@ -422,8 +427,8 @@ leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
 ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 
-#plt.ylim(2,12)
-#plt.xlim(0,0.7)
+plt.ylim(2,12)
+plt.xlim(0,0.7)
 
 plt.tight_layout()
 plt.show()

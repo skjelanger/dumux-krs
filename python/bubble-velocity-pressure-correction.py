@@ -25,7 +25,7 @@ from matplotlib.lines import Line2D
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G8"
+RUN = "G12"
 MESH_QUALITIES = ["coarse50_quart", "coarse25_quart", "pillcoarse25_quart", "pillcoarse50_quart"]
 
 # Gravity strengths to plot
@@ -119,7 +119,7 @@ def load_pressure_dataset(mesh_quality: str, G: int):
 # ----------------------------
 # Plot
 # ----------------------------
-fig, ax = plt.subplots(figsize=(8, 5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_g = set()
 plotted_meshes = set()
