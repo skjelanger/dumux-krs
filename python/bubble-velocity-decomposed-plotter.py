@@ -28,8 +28,8 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
-MESH_LIST = ["coarse50_quart", "coarse25_quart", "pillcoarse50_quart", "pillcoarse25_quart"]
-RUN = "11"
+MESH_LIST = ["coarse50_quart", "normal25_quart", "pillnormal50_quart", "pillnormal25_quart"]
+RUN = "12"
 
 # ----------------------------------------
 # Physical parameters
@@ -50,7 +50,7 @@ A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
 # (1) Gravity velocity model (buoyancy)
 #B_GRAVITY = 6.418615
 
-B_GRAVITY = 6.414467
+B_GRAVITY = 6.466634
 
 # (2) Pressure velocity model (pressure / advection)
 #VEL_P_YMAX = 8.173361
@@ -58,10 +58,10 @@ B_GRAVITY = 6.414467
 #VEL_P_B    = 14.014206
 #VEL_P_C    = 0.452541
 
-VEL_P_YMAX = 8.192531
-VEL_P_YMIN = 2.520158
-VEL_P_B    = 12.397493
-VEL_P_C    = 0.456582
+VEL_P_YMAX = 8.198474
+VEL_P_YMIN = 2.600089
+VEL_P_B    = 13.040288
+VEL_P_C    = 0.454823
 
 # (3) Pressure flux model (pressure)
 #FLUX_P_YMAX = 4.024260
@@ -69,19 +69,19 @@ VEL_P_C    = 0.456582
 #FLUX_P_B    = 45.340380
 #FLUX_P_C    = 0.497870
 
-FLUX_P_YMAX = 16.018998
-FLUX_P_YMIN = 10.449405
-FLUX_P_B    = 29.986624
-FLUX_P_C    = 0.510757
+FLUX_P_YMAX = 16.040839
+FLUX_P_YMIN = 10.822182
+FLUX_P_B    = 49.998407
+FLUX_P_C    = 0.499112
 
 # ----------------------------------------
 # Styles
 # ----------------------------------------
 mesh_styles = {
     "coarse50_quart":      dict(color="C1"),
-    "coarse25_quart":      dict(color="C4"),
-    "pillcoarse50_quart":  dict(color="C6"),
-    "pillcoarse25_quart":  dict(color="C7"),
+    "normal25_quart":      dict(color="C4"),
+    "pillnormal50_quart":  dict(color="C6"),
+    "pillnormal25_quart":  dict(color="C7"),
 }
 
 # linestyle per gravity
@@ -103,9 +103,9 @@ p_markers = {
 
 mesh_labels = {
     "coarse50_quart": f"coarse50",
-    "coarse25_quart": f"coarse25",
-    "pillcoarse50_quart": f"pillcoarse50",
-    "pillcoarse25_quart": f"pillcoarse25",
+    "normal25_quart": f"normal25",
+    "pillnormal50_quart": f"pillnormal50",
+    "pillnormal25_quart": f"pillnormal25",
 }
 
 MODEL_COLOR = "C2"

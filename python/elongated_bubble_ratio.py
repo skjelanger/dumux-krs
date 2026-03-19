@@ -29,22 +29,22 @@ import matplotlib.pyplot as plt
 # Configuration
 # ----------------------------
 MESH_LIST = [
-    "pillcoarse50_quart",
-    "pillcoarse25_quart",
+    "pillnormal50_quart",
+    "pillnormal25_quart",
 ]
 
 mesh_labels = {
     "coarse50_quart": "coarse50",
-    "coarse25_quart": "coarse25",
-    "pillcoarse50_quart": "pillcoarse50",
-    "pillcoarse25_quart": "pillcoarse25",
+    "normal25_quart": "normal25",
+    "pillnormal50_quart": "pillnormal50",
+    "pillnormal25_quart": "pillnormal25",
 }
 
 mesh_styles = {
     "coarse50_quart":      dict(color="C1", marker="o"),
-    "coarse25_quart":      dict(color="C4", marker="o"),
-    "pillcoarse50_quart":  dict(color="C6", marker="o"),
-    "pillcoarse25_quart":  dict(color="C7", marker="o"),
+    "normal25_quart":      dict(color="C4", marker="o"),
+    "pillnormal50_quart":  dict(color="C6", marker="o"),
+    "pillnormal25_quart":  dict(color="C7", marker="o"),
 }
 
 

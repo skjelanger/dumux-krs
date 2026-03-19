@@ -140,10 +140,11 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
         "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=40000),
         "pillcoarse50_quart": dict(Ntarget=80000),
-        "pillnormal25_quart": dict(Ntarget=80000),
-        "pillnormal50_quart": dict(Ntarget=160000),
-        "pillfine_quart":   dict(Ntarget=500000),
-    }
+        "pillnormal25_quart": dict(Ntarget=320000),
+        "pillnormal50_quart": dict(Ntarget=320000),
+        "pillfine25_quart": dict(Ntarget=700000),
+        "pillfine50_quart": dict(Ntarget=700000),
+        }
 
     if mesh_quality not in MESH_PRESETS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
@@ -295,9 +296,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
 
 if __name__ == "__main__":
     RADII = [65, 63, 59, 57, 55, 53, 51, 49, 47, 45]
-    #RADII = [64, 60, 54, 52, 50, 48, 46]
-    RADII = [72, 68]
-    mesh_quality = "pillcoarse25_quart"
+    #RADII = [66, 60, 54, 52, 50, 48, 46]
+    mesh_quality = "pillfine50_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
     width_scale = 1.0 

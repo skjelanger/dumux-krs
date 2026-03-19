@@ -28,14 +28,14 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P11"
+RUN = "P12"
 G_FIXED = 0
 P_LIST = [-50, 50, 100]
 MESH_LIST = [
     "coarse50_quart", 
-    "coarse25_quart", 
-    "pillcoarse50_quart", 
-    "pillcoarse25_quart"
+    "normal25_quart", 
+    "pillnormal50_quart", 
+    "pillnormal25_quart"
     ]
 
 # throat dimensions in micrometers
@@ -47,9 +47,9 @@ THROAT_Z_UM = 200.0
 # ----------------------------
 mesh_labels = {
     "coarse50_quart": f"coarse50",
-    "coarse25_quart": f"coarse25",
-    "pillcoarse50_quart": f"pillcoarse50",
-    "pillcoarse25_quart": f"pillcoarse25",
+    "normal25_quart": f"normal25",
+    "pillnormal50_quart": f"pillnormal50",
+    "pillnormal25_quart": f"pillnormal25",
 }
 
 p_markers = {
@@ -61,9 +61,9 @@ p_markers = {
 
 mesh_styles = {
     "coarse50_quart":      dict(color="C1"),
-    "coarse25_quart":      dict(color="C4"),
-    "pillcoarse50_quart":  dict(color="C6"),
-    "pillcoarse25_quart":  dict(color="C7"),
+    "normal25_quart":      dict(color="C4"),
+    "pillnormal50_quart":  dict(color="C6"),
+    "pillnormal25_quart":  dict(color="C7"),
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")

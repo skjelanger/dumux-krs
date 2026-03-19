@@ -1,7 +1,7 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 0.1 # [s]
-minDt = 1e-3
+TEnd = 0.05 # [s]
+minDt = 1e-4
 
 # Geometry 3x3
 # Pore inscribed radii ~100-150µm
@@ -39,7 +39,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = true
 CustomBubbleFlux = false
 RPM = 500
-gForce = 1
+gForce = 50
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5
@@ -48,14 +48,6 @@ PressureGradient = 5000 # [Pa/m]
 OxygenFlux = 2.49e-4 # [kg/m²s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
 BubbleSource = true
-
-[BubbleFlux]
-aFlux = 0.897
-aAdv = 2.185
-bAdv = 0.3233
-bVel = 2.268
-c3 = 3.08436
-c5 = -16.0164
 
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
@@ -91,3 +83,11 @@ SingleInjection = false
 TotalParticles = 10000
 Alpha = 0.85
 Beta = 3.2
+
+[BubbleVelocityModel]
+BGravity = 6.414467
+VelPYMax = 8.192531
+VelPYMin = 2.520158
+VelPB = 12.397493
+VelPC = 0.456582
+UseAdvection = true

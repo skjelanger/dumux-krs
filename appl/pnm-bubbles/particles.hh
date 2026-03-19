@@ -40,6 +40,7 @@ class ParticleAlgorithm
     using AddBubbleVolumeCallback    = std::function<void(std::size_t elementIdx, std::size_t localDofIdx, Scalar bubbleVolume)>;
     using RemoveBubbleVolumeCallback = std::function<void(std::size_t elementIdx, std::size_t localDofIdx,  Scalar bubbleVolume)>;   
     using MoveBubbleVolumeCallback = std::function<void(std::size_t elementIdx, std::size_t fromLocalDofIdx, std::size_t toLocalDofIdx, Scalar bubbleVolume)>;
+    using ThroatWaterFluxCallback = std::function<Scalar(std::size_t throatIdx)>;
 
     using GravityFunction = std::function<GlobalPosition(const GlobalPosition&)>;
     using ThroatRanking = std::vector<std::vector<int>>;
@@ -125,6 +126,7 @@ class ParticleAlgorithm
     void setAddBubbleVolumeCallback(AddBubbleVolumeCallback cb) { addBubbleVolume_ = std::move(cb); }
     void setRemoveBubbleVolumeCallback(RemoveBubbleVolumeCallback cb) { removeBubbleVolume_ = std::move(cb); }
     void setMoveBubbleVolumeCallback(MoveBubbleVolumeCallback cb) { moveBubbleVolume_ = std::move(cb); }
+    void setGetThroatWaterFluxCallback(ThroatWaterFluxCallback cb){ getThroatWaterFlux_ = std::move(cb); }
 
     std::shared_ptr<Cloud> cloud() { return cloud_; }
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
@@ -186,21 +188,19 @@ class ParticleAlgorithm
         return rMax;
     }
 
+    // Public helpers for accessing bubble flux
+    std::size_t localDofIdxS0(std::size_t throatIdx) const { return findLocalDofIdxS0_(throatIdx); }
+    std::size_t localDofIdxS1(std::size_t throatIdx) const { return findLocalDofIdxS1_(throatIdx); }
+
 private:
     // spawn particles at the inlet during the current dt step
     void activateParticlesAtInlet(const Scalar dt)
     {
         if (inletThroats_.empty())        
-        {
-            std::cout <<"ERROR NO INLET THROATS!\n";    
-            return;
-        }
+            throw std::runtime_error("NO INLET THROATS FOUND!");
 
         if (cloud_->size(true) >= cloud_->size(false))
-        {
-            std::cout <<"ERROR PARTICLE POOL IS FULLL!\n";
-            return;
-        }
+            throw std::runtime_error("PARTICLE POOL IS FULLL!");
 
         if (singleInjection_){ doActivateParticlesAtInlet_ = false; }
 
@@ -401,25 +401,27 @@ private:
             const Scalar L = throatLength_[throatIdx];
 
             // --- speed on this throat ---
-            const Scalar speed = std::abs(bubbleSpeedModel_(throatIdx, pd.radius)); //TODO: Does this have to be abs? the bubble can be forced downwards by flow.
+            const Scalar speed = bubbleSpeedModel_(throatIdx, pd.radius);
             const Scalar dsdt = speed / L; // how much s advances per time
 
             // try to advance within remaining time
             const Scalar sInitial = pd.s;
-            const Scalar ds = dsdt * pd.remainingTime;
-            const Scalar sNew = sInitial + ds;
+            const Scalar ds = dsdt * pd.remainingTime; //how far the bubble can move in this step
+            const Scalar sNew = sInitial + ds; // new bubble position in throat
 
             // If the bubble has moved from one half of the throat to the next, we need to move the bubble Volume from S0 to S1
             if (sInitial < 0.5 && sNew >= 0.5)
             {
                 moveBubbleVolume_(throatIdx, findLocalDofIdxS0_(throatIdx), findLocalDofIdxS1_(throatIdx), sphericalVolume_(pd.radius));
-                std::cout << "Moving bubble to new scv in throat "<< throatIdx << ".\n";
+                std::cout << "Moving bubble to new scv (S1) in throat "<< throatIdx << ".\n";
+            } else if (sInitial >= 0.5 && sNew < 0.5)
+            {
+                moveBubbleVolume_(throatIdx, findLocalDofIdxS1_(throatIdx), findLocalDofIdxS0_(throatIdx), sphericalVolume_(pd.radius));
+                std::cout << "Moving bubble to new scv (S0) in throat "<< throatIdx << ".\n";
             }
 
-            // TODO: what if the bubble goes downward, then we need to move the bubble from S1 to S0
-
-            // bubble is done moving when sNew < 1.0.
-            if (sNew < 1.0)
+            // bubble is done moving when sNew < 1.0 and sNew > 0.0, because it then is stopping in the same throat it started.
+            if (sNew < 1.0 && sNew > 0.0)
             {
                 pd.s = sNew;
                 pd.remainingTime = 0.0;
@@ -427,18 +429,30 @@ private:
                 return;
             }
 
-            // We have reached the end of the throat. bubblevolume has already been moved to S1.  Calculate remaining movement.
-            const Scalar dsToEnd = 1.0 - pd.s;
+            // We have reached the end of the throat. bubblevolume has already been moved correctly.
+            //calculate the distance moved in this throat
+            const Scalar dsToEnd = (sNew >= 1.0) ? 1.0 - pd.s : pd.s; 
             const Scalar tToEnd = dsToEnd / dsdt;
             pd.remainingTime -= tToEnd;
-            pd.s = 1.0;
+
+            if (sNew >= 1.0) 
+                pd.s = 1.0;
+            else if (sNew <= 0.0)
+                pd.s = 0.0;
+            else
+                throw std::runtime_error("Something strange happened with ending position of bubble.");
 
             // check if this is an outlet.
-            const auto localDofIdxS1 = findLocalDofIdxS1_(throatIdx); // this has to be S1, since we now are at the end of the throat.
-            if (isOutletThroat_[throatIdx]) 
+            const auto localDofIdx = (sNew >= 1.0) ? findLocalDofIdxS1_(throatIdx) : findLocalDofIdxS0_(throatIdx); // this has to be S1, since we now are at the end of the throat.
+
+            if (isOutletThroat_[throatIdx] || (isInletThroat_[throatIdx] && pd.s == 0.0)) 
             {
-                std::cout << "[Throat " << throatIdx << "] " << "Bubble exited domain.\n";
-                removeBubbleVolume_(throatIdx, localDofIdxS1, sphericalVolume_(pd.radius)); 
+                if (isOutletThroat_[throatIdx])
+                    std::cout << "[Throat " << throatIdx << "] " << "Bubble exited domain at outlet.\n";
+                else
+                    std::cout << "[Throat " << throatIdx << "] " << "Bubble reached inlet again, dissolving.\n";
+
+                removeBubbleVolume_(throatIdx, localDofIdx, sphericalVolume_(pd.radius)); 
                 cloud_->deactivateParticle(particle);
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
@@ -446,15 +460,15 @@ private:
             }
 
             // figure out which pore we arrived at (using scvfs)
-            const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdxS1); // this has to be S1, since we now are at the end of the throat.
-            const auto next = pickNextThroat_(throatIdx, localDofIdxS1, poreDofIdx, pd.radius);
+            const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdx); // this has to be S1, since we now are at the end of the throat.
+            const auto next = pickNextThroat_(throatIdx, localDofIdx, poreDofIdx, pd.radius);
             if (!next)
             {
                 // if there is no next pore-throat, we have met a dead end (or the top of the network)
-                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << localDofIdxS1 <<".\n";
+                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << localDofIdx <<".\n";
                 const Scalar mass = sphericalVolume_(pd.radius) * rhoG_;
-                addGasMass_(throatIdx, localDofIdxS1, mass);
-                removeBubbleVolume_(throatIdx, localDofIdxS1, sphericalVolume_(pd.radius));
+                addGasMass_(throatIdx, localDofIdx, mass);
+                removeBubbleVolume_(throatIdx, localDofIdx, sphericalVolume_(pd.radius));
                 cloud_->deactivateParticle(particle);
                 return;
             }
@@ -481,10 +495,7 @@ private:
         const auto& align  = (*rankedAlignOfPore_)[poreDofIdx];
 
         if (ranked.empty())
-        {
-            std::cout << "ERROR No ranked throats.\n";
-            return std::nullopt;
-        }
+            throw std::runtime_error("NO RANKED THROATS FOUND!");
 
         // 1) dissolve if there is already a non-wetting phase saturation in pore body
         Scalar Sn, Vp;
@@ -533,13 +544,16 @@ private:
             return tidx;
         }
 
-        // No eligible throats found, to see if there is an error.
+        // No eligible throats found
         std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats connected to pore " << poreDofIdx << ".\n";
         if (totalThroats != (throatTooSmall + fromThroat + notAligned))
-            std::cout << "ERROR: No eligible throat found. Total throats: " << totalThroats << 
+        {
+            std::cout << "No eligible throat found. Total throats: " << totalThroats << 
                         ", throats accounted for: "<< (throatTooSmall + fromThroat + notAligned) << ".\n" <<
                         "\n" << "From throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall <<
                         " not aligned: " <<  notAligned << ".\n";
+            throw std::runtime_error("No eligible pore throat found.");
+        }
         return std::nullopt;
     }
 
@@ -551,14 +565,10 @@ private:
         const auto localDofIdxS0 = findLocalDofIdxS0_(throatIdx);
         const auto localDofIdxS1 = findLocalDofIdxS1_(throatIdx);
 
-        if (localDofIdxS0 == localDofIdx) {
-            // bubble near s=0 end
-            return (pd.s * L) <= Rpore;
-        }
-        else if (localDofIdxS1 == localDofIdx) {
-            // bubble near s=1 end
-            return ((1.0 - pd.s) * L) <= Rpore;
-        }
+        if (localDofIdxS0 == localDofIdx)
+            return (pd.s * L) < Rpore; // bubble near s=0 end
+        else if (localDofIdxS1 == localDofIdx)
+            return ((1.0 - pd.s) * L) < Rpore; // bubble near s=1 end
 
         return false;
     }
@@ -628,11 +638,10 @@ private:
                 keepPd.radius = sphericalRadius_(Vnew);
 
                 // place merged bubble at volume-weighted position in s
-                keepPd.s = (Vk*keepPd.s + Vd*killPd.s) / std::max<Scalar>(Vnew, 1e-30);
+                keepPd.s = (Vk*keepPd.s + Vd*killPd.s) / Vnew;
 
-                // remainingTime: keep whatever your mover expects; safest is "max" or "min".
-                // Here: keep the larger leftover (doesn't matter much since run() resets it each step anyway)
-                keepPd.remainingTime = std::max(keepPd.remainingTime, killPd.remainingTime);
+                // remainingTime: set the remainingTime from the volume-weighted values
+                keepPd.remainingTime = (Vk * keepPd.remainingTime + Vd*killPd.remainingTime) / Vnew;
 
                 // update global position of survivor
                 Particle* keepParticlePtr = nullptr;
@@ -678,84 +687,102 @@ private:
     // both reduced by bubble occupancy. Returns signed speed along throatDirUp_.
     Scalar bubbleSpeedModel_(std::size_t throatIdx, Scalar r_b) const
     {
-        if (r_b <= 0.0) return 0.0;
+        if (r_b <= 0.0)
+            return 0.0;
+
         if (!getPorePressure_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPorePressure_ callback not set");
 
-        // ---- Geometry (square throat assumption, consistent with your writing)
-        const Scalar r_t = throatRadius_(throatIdx);
-        if (r_t <= 0.0) 
-        {
-            std::cout << "ERROR no throat radii...\n";
+        // ---- throat geometry ----
+        const Scalar r_t = throatRadius_(throatIdx);   // inscribed radius
+        if (r_t <= 0.0)
             return 0.0;
-        }
-        // side length d_t = 2 r_t, throat area A_t = d_t^2
-        const Scalar d_t = 2.0 * r_t;
-        const Scalar A_t = d_t * d_t;
 
-        // Bubble area/volume
-        const Scalar A_b = M_PI * r_b * r_b;
-        const Scalar V_b = (4.0/3.0) * M_PI * r_b * r_b * r_b;
-        const Scalar V_t = A_t * (2.0 * r_b);
+        const Scalar A_t = (2*r_t) * (2*r_t); // full throat area
+        const Scalar L_t = throatLength_[throatIdx];
 
-        // Fractions
-        Scalar phiA = A_b / A_t;
-        Scalar phi = V_b / V_t;
-
-        if (phiA >= 1 || phi >= 1)
-        {
-            std::cout << "ERROR phiA: " << phiA << ", phi: " << phi << "...\n";
+        if (A_t <= 0.0 || L_t <= 0.0)
             return 0.0;
-        }
 
-        // ---- HR buoyant contribution (signed along dirUp_)
-        // gAligned_[throatIdx] is buoyancy component along dirUp_ (>=0 by construction)
-        const Scalar gScale = gAligned_[throatIdx] / 9.81; // normalize to 1G scaling
-        const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
+        // ---- occupied throat volume fraction phi ----
+        const Scalar L_b = bubbleLengthModel_(r_b, r_t);
+        if (L_b <= 0.0)
+            return 0.0;
 
-        // Use your fitted exponent for buoyant term
-        static const Scalar bVel = getParam<Scalar>("BubbleFlux.bVel");
-        const Scalar uBuoy = std::pow(1.0 - phi, bVel) * uHR;
+        const Scalar V_b   = sphericalVolume_(r_b); // full bubble volume
+        const Scalar V_occ = A_t * L_b;
 
-        // ---- Background-water contribution (pressure + gravity)
-        // u_w = (g_ij / A_t) * (Δp_w)
-        //
-        // Sign convention:
-        // - throatDirUp_ points "up" (buoyancy direction)
-        // - We compute Δx along dirUp_ as +L*dirUp_
-        // - If u_w > 0 => along dirUp_ (upwards)
+        Scalar phi = V_b / V_occ;
 
-        const Scalar L = throatLength_[throatIdx];
-        if (L <= 0.0) 
+        // ---- buoyancy model contribution ----
+        static const Scalar bGravity = getParam<Scalar>("BubbleVelocityModel.BGravity", 6.41);
+        const Scalar gScale = gAligned_[throatIdx] / 9.81;
+        const Scalar uHR    = velocityHadamardRybczynski_(r_b) * gScale;
+        const Scalar uBuoy  = std::pow(1.0 - phi, bGravity) * uHR;
+        Scalar uTot = uBuoy;
+
+        // ---- pressure-driven liquid velocity ----
+        const bool useAdvection_ = getParam<bool>("BubbleVelocityModel.UseAdvection");
+        if (useAdvection_)
         {
-            std::cout << "ERROR no throat length: "<< L << "...\n";
-            return uBuoy;
+            // ---- fitted parameters for model, pressure driven flow ----
+            static const Scalar velPYMax = getParam<Scalar>("BubbleVelocityModel.VelPYMax", 8.19);
+            static const Scalar velPYMin = getParam<Scalar>("BubbleVelocityModel.VelPYMin", 2.52);
+            static const Scalar velPB = getParam<Scalar>("BubbleVelocityModel.VelPB", 12.40);
+            static const Scalar velPC = getParam<Scalar>("BubbleVelocityModel.VelPC", 0.46);
+            
+            // We define dp as p_down - p_up, so that a higher pressure at the bottom pushes the water in the same direction as the buoyancy with a positive velocity.
+            const auto poreS0 = poreDofIdx_(throatIdx, findLocalDofIdxS0_(throatIdx)); // down end
+            const auto hydrostaticPressure_ = rhoL_ * gAligned_[throatIdx] * L_t;
+            const auto poreS1 = poreDofIdx_(throatIdx, findLocalDofIdxS1_(throatIdx)); // up end
+
+            const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
+            const auto [pressureWettingS1, pressureNonS1] = getPorePressure_(poreS1);
+
+            const Scalar dpW = (pressureWettingS0 - hydrostaticPressure_) - pressureWettingS1; // this is not entirely correct as we need to correct for the hydrostatic pressure
+
+            // model setup
+            const Scalar gij = (0.5623 * A_t * A_t) / (16.0 * muL_ * L_t);
+            const Scalar uW  = gij * dpW / A_t;
+            const Scalar qW = getThroatWaterFlux_(throatIdx);
+            
+            std::cout << "[Throat " << throatIdx 
+                    << "] pS0 " << pressureWettingS0 
+                    << ", pS1 " << pressureWettingS1 
+                    << ", hydrostatic " << hydrostaticPressure_ 
+                    << ", potential delta: " << dpW 
+                    <<  ". Expected flux = " << gij * dpW << ", actual flux = " << qW << ".\n";
+
+            const Scalar advModel = logistic_(phi, velPYMax, velPYMin, velPB, velPC);
+            const Scalar uAdv = advModel * uW;
+            uTot += uAdv;
         }
 
-        // Get connected pore dofs at the "down" end (S0) and "up" end (S1)
-        const auto poreS0 = poreDofIdx_(throatIdx, findLocalDofIdxS0_(throatIdx));
-        const auto poreS1   = poreDofIdx_(throatIdx, findLocalDofIdxS1_(throatIdx));
+        std::cout << "[Velocity model] Bubble size: " << r_b
+                  << ", phi: " << phi
+                  << ", uAdv: " << uTot - uBuoy
+                  << ", uBuoy: " << uBuoy
+                  << ", uTot: " << uTot << ".\n";
 
-        const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
-        const auto [pressureWettingS1,   pressureNonS1]   = getPorePressure_(poreS1);
+        return uTot;
+    }
 
-        // Water phase pressure drop along dirUp_ (up minus down)
-        const Scalar dpEff = pressureWettingS1 - pressureWettingS0;
+    Scalar logistic_(Scalar phi, Scalar yMax, Scalar yMin, Scalar B, Scalar C) const
+    {
+        phi = std::clamp(phi, Scalar(0.0), Scalar(1.0));
+        Scalar z = B * (phi - C);
+        z = std::clamp(z, Scalar(-700.0), Scalar(700.0));
+        return yMin + (yMax - yMin) / (1.0 + std::exp(z));
+    }
 
-        // g_ij = (d^4 *0.5623/ (16 * mu * L))
-        // Then average velocity u = Q / A = g_ij * dp / A
-        const Scalar gij = std::pow(d_t, 4) * 0.5623 / (16 * muL_ * L);
-        const Scalar uW = (gij * dpEff / A_t);
+    Scalar bubbleLengthModel_(Scalar rBubble, Scalar throatRadius) const
+    {
+        if (rBubble <= 0.0 || throatRadius <= 0.0)
+            return 0.0;
 
-        // Fit parameters for background flow term (from your text)
-        static const Scalar aAdv = getParam<Scalar>("BubbleFlux.aAdv");
-        static const Scalar bAdv = getParam<Scalar>("BubbleFlux.bAdv");
-
-        const Scalar uAdv = aAdv * std::pow(1.0 - phiA, bAdv) * uW;
-
-        std::cout << "Bubble size: " << r_b << ", uadv: " << uAdv << ", uBuoy: " << uBuoy << ", tot: " << uAdv + uBuoy << ".\n";
-
-        return uAdv + uBuoy;
+        const Scalar rr = rBubble / throatRadius;
+        const Scalar factor = 3.131783 - 3.398290*rr + 2.239250*rr*rr;
+        return factor * rBubble;
     }
 
     void initializeData_()
@@ -826,6 +853,7 @@ private:
         const auto& gv = gridGeometry1D_->gridView();
 
         isOutletThroat_.assign(gv.size(0), false);
+        isInletThroat_.assign(gv.size(0), false);
         inletThroats_.clear();
         int outlets = 0;
 
@@ -844,8 +872,7 @@ private:
             else if (gridGeometry1D_->poreLabel(poreS0) == 4)
             {
                 const auto poreDofIdx = poreS0;
-                if (!rankedThroatsOfPore_ || poreDofIdx >= rankedThroatsOfPore_->size())
-                    continue;
+                if (!rankedThroatsOfPore_ || poreDofIdx >= rankedThroatsOfPore_->size()) continue;
 
                 const auto& ranked = (*rankedThroatsOfPore_)[poreDofIdx];
                 if (ranked.empty()) continue;
@@ -853,6 +880,7 @@ private:
                 if (static_cast<std::size_t>(ranked.front()) == throatIdx)
                 {
                     inletThroats_.push_back(throatIdx);
+                    isInletThroat_[throatIdx] = true;
                 }
             }
         }
@@ -961,7 +989,7 @@ private:
     std::vector<Scalar> throatLength_;          // L
     std::vector<Scalar> gAligned_;              // buoyancy component along dirUp (m/s^2)
     std::vector<std::size_t> inletThroats_;
-    std::vector<bool> isOutletThroat_;
+    std::vector<bool> isOutletThroat_, isInletThroat_;
     std::vector<ParticleData> data_;
     std::shared_ptr<Cloud> cloud_;
     std::vector<std::array<std::size_t, 2>> localDofIdxS0S1OfThroat_, poreDofIdxS0S1OfThroat_;
@@ -972,6 +1000,7 @@ private:
     AddBubbleVolumeCallback addBubbleVolume_;
     RemoveBubbleVolumeCallback removeBubbleVolume_;
     MoveBubbleVolumeCallback moveBubbleVolume_;
+    ThroatWaterFluxCallback getThroatWaterFlux_;
     GravityFunction gravity_;
     bool doActivateParticlesAtInlet_ = true;
     Scalar injectionProbability_;

@@ -283,6 +283,76 @@ int main(int argc, char** argv)
         DUNE_THROW(Dune::InvalidStateException, "Local SCV not found in setGetPoreGasInfoCallback");
     });
 
+    std::vector<Scalar> throatWettingFlux(leafGridView.size(0), 0.0);    
+    auto updateThroatWettingFlux = [&]()
+    {
+        using FluxVariables = GetPropType<TypeTag, Properties::FluxVariables>;
+        using FluidSystem = GetPropType<TypeTag, Properties::FluidSystem>;
+
+        constexpr int wPhaseIdx = FluidSystem::phase0Idx;
+
+        std::fill(throatWettingFlux.begin(), throatWettingFlux.end(), 0.0);
+
+        const auto& gv = gridGeometry->gridView();
+        const auto& curGridVolVars = gridVariables->curGridVolVars();
+        const auto& gridFluxVarsCache = gridVariables->gridFluxVarsCache();
+
+        auto fvGeometry = localView(*gridGeometry);
+        auto elemVolVars = localView(curGridVolVars);
+        auto elemFluxVarsCache = localView(gridFluxVarsCache);
+
+        for (const auto& element : elements(gv))
+        {
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+            fvGeometry.bind(element);
+            elemVolVars.bind(element, fvGeometry, x);
+            elemFluxVarsCache.bind(element, fvGeometry, elemVolVars);
+
+            const auto localS0 = particleAlgorithm->localDofIdxS0(throatIdx);
+            const auto localS1 = particleAlgorithm->localDofIdxS1(throatIdx);
+
+            for (const auto& scvf : scvfs(fvGeometry))
+            {
+                if (scvf.boundary())
+                    continue;
+
+                FluxVariables fluxVars;
+                fluxVars.init(*problem, element, fvGeometry, elemVolVars, scvf, elemFluxVarsCache);
+
+                auto upwindTerm = [wPhaseIdx](const auto& volVars)
+                {
+                    return volVars.mobility(wPhaseIdx);
+                };
+
+                const Scalar qRaw = fluxVars.advectiveFlux(wPhaseIdx, upwindTerm);
+
+                const auto insideLocal  = fvGeometry.scv(scvf.insideScvIdx()).localDofIndex();
+                const auto outsideLocal = fvGeometry.scv(scvf.outsideScvIdx()).localDofIndex();
+
+                Scalar qS0toS1 = 0.0;
+
+                if (insideLocal == localS0 && outsideLocal == localS1)
+                    qS0toS1 = qRaw;
+                else if (insideLocal == localS1 && outsideLocal == localS0)
+                    qS0toS1 = -qRaw;
+                else
+                    DUNE_THROW(Dune::InvalidStateException,
+                        "Unexpected SCVF orientation: not between local S0 and S1");
+
+                throatWettingFlux[throatIdx] = qS0toS1;
+                break;
+            }
+        }
+    };
+
+    particleAlgorithm->setGetThroatWaterFluxCallback(
+        [&](std::size_t throatIdx) -> double
+        {
+            return throatWettingFlux.at(throatIdx);
+        }
+    );
+
     particleAlgorithm->updateInletSourceDistribution();
 
     // create logger
@@ -321,6 +391,7 @@ int main(int argc, char** argv)
         // reset bubble settings
         problem->resetBubbleSources();
         problem->setPrevBubbleVolume();
+        updateThroatWettingFlux();
 
         // Move particles with substepping over the PDE step
         const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles", 1e-5);
