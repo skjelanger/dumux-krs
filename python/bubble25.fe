@@ -1,4 +1,4 @@
-// bubble_in_duct2.fe
+// bubble_in_duct25.fe
 // Non-wetting bubble in a rectangular duct (25µm)^2
 // Units are arbitrary but consistent (e.g. microns)
 
@@ -77,7 +77,7 @@ read
   recalc;
 }
 
-gogo_initial :={ g 50; r 3; u; V ; g 100;}
+gogo_initial :={ g 20; r; g 20; r; g 20; r; u; V; g 50;}
 gogo_ref :=   { g 50; r; u; V;  g 100;}
 gogo_go :=   { g 50; u; V ; g 100;}
 gogo_final :={ g 100; recalc; }

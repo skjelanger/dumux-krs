@@ -7,6 +7,7 @@ import re
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rad", type=float, required=True, help="Bubble radius (same units as FE)")
+    parser.add_argument("--throatradius", type=float, required=True, help="Throat radius.")
     parser.add_argument("--refine-iters", type=int, default=10)
     parser.add_argument("--tolVerr", type=float, default=1e-6)
     parser.add_argument("--tolE", type=float, default=1e-3)
@@ -18,7 +19,10 @@ def main():
     evolver = Path.home() / "opt/evolver-2.70/src/evolver"
     fe_scripts = Path.home() / "opt/evolver-2.70/fe"
 
-    base_fe  = workdir / "bubble.fe"
+    base50_fe  = workdir / "bubble50.fe"
+    base50_short_fe  = workdir / "bubble50_short.fe"
+    base25_fe  = workdir / "bubble25.fe"
+    base25_short_fe  = workdir / "bubble25_short.fe"
     state_fe = workdir / "_state.fe"
 
     export_off_script = fe_scripts / "off.cmd"
@@ -28,6 +32,7 @@ def main():
     out_vtk = workdir / "bubble.vtk"
 
     Rad = args.rad
+    throat_radius = args.throatradius
     refine_iters = args.refine_iters
     tolVerr = args.tolVerr
     tolE = args.tolE
@@ -108,7 +113,21 @@ quit 0
             raise RuntimeError(f"Export failed.\n--- STDOUT ---\n{p.stdout}\n--- STDERR ---\n{p.stderr}\n")
 
     # loop
-    load_file = base_fe
+    throat_radius = args.throatradius
+    if throat_radius == 25:
+        if Rad > 25:
+            load_file = base25_fe
+        else:
+            load_file = base25_short_fe
+    elif throat_radius == 50:
+        if Rad > 50:
+            load_file = base50_fe
+        else:
+            load_file = base50_short_fe
+    else:
+        raise ValueError(f"Unsupported throat radius: {throat_radius}")
+
+    print(f"Using FE file: {load_file}")
     prev_E = None
     good = 0
 

@@ -33,20 +33,42 @@ def z_length_off(off_path: str):
     xmin, xmax, ymin, ymax, zmin, zmax = surf.bounds
     return abs(zmax-zmin)
 
-def mean_curvature_off_area_weighted(off_path: str):
+def mean_curvature_off(off_path: str, percentile: float = 95.0):
     mesh = pv.read(str(off_path))
 
-    # Make sure we have PolyData
+    # Make sure we have clean triangulated PolyData
     surf = mesh.extract_surface().triangulate().clean()
 
     k1 = surf.curvature(curv_type="maximum")
     k2 = surf.curvature(curv_type="minimum")
-    H = 0.5*(k1 + k2)   # if convention is (k1+k2)/2
+    H = 0.5 * (k1 + k2)
 
-    maxK = float(np.max(np.abs(H))) * 1e4
-    radK = 1/(maxK)
+    absH = np.abs(np.asarray(H, dtype=float))
 
-    return maxK, radK
+    # Guard against NaN/inf from curvature evaluation
+    absH = absH[np.isfinite(absH)]
+    if absH.size == 0:
+        raise ValueError(f"No finite curvature values found in {off_path}")
+
+    percK = float(np.percentile(absH, percentile))
+    if percK <= 0.0:
+        raise ValueError(f"Non-positive percentile curvature in {off_path}: {percK}")
+
+    radK = 1.0 / percK
+
+    # Optional diagnostics
+    maxK = float(np.max(absH))
+    meanK = float(np.mean(absH))
+    medianK = float(np.median(absH))
+
+    return {
+        "curvature_percentile_inv_internal": percK,
+        "curvature_radius_percentile_internal": radK,
+        "max_curvature_inv_internal": maxK,
+        "mean_abs_curvature_inv_internal": meanK,
+        "median_abs_curvature_inv_internal": medianK,
+        "percentile": percentile,
+    }
 
 def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
     m = meshio.read(str(msh_path))
@@ -132,7 +154,7 @@ def convert_mesh_medit_to_msh2_meshio(
     meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
 
 
-def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, width_scale: float, *, force: bool = False):
+def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, throat_radius: int, *, force: bool = False):
     MESH_PRESETS = {
         "pillcoarse": dict(Ntarget=40000),
         "pillnormal": dict(Ntarget=200000),
@@ -142,15 +164,15 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
         "pillcoarse50_quart": dict(Ntarget=80000),
         "pillnormal25_quart": dict(Ntarget=320000),
         "pillnormal50_quart": dict(Ntarget=320000),
-        "pillfine25_quart": dict(Ntarget=700000),
-        "pillfine50_quart": dict(Ntarget=700000),
+        "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
+        "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
         }
 
     if mesh_quality not in MESH_PRESETS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
 
-    print(f"Width scale set to {width_scale}, corresponding to {50*width_scale}µm.")
+    print(f"Throat width set to {throat_radius} µm.")
 
     script_dir = Path(__file__).resolve().parent
     workdir = (script_dir).resolve()
@@ -180,9 +202,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
     out_paths: list[Path] = []
 
     for R_um in radii:
-        R_scaled = R_um * width_scale *1e-6  # convention (75 -> 75e-6)
-        R_scaled_um = int(R_um * width_scale)
-        msh_name = f"channel_r{R_scaled_um}_{mesh_quality}.msh"
+        msh_name = f"channel_r{R_um}_{mesh_quality}.msh"
         msh_path = (mesh_dir / msh_name).resolve()
 
         if msh_path.exists() and not force:
@@ -192,7 +212,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
         if msh_path.exists() and force:
             msh_path.unlink()
 
-        print(f"\n==== {msh_name} (R={R_scaled}) ====")
+        print(f"\n==== {msh_name} (R={R_um}) ====")
         t00 = time.time()
 
         if force:
@@ -210,6 +230,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
                 str(R_um/100),
                 "--workdir",
                 str(workdir),
+                "--throatradius",
+                str(throat_radius)
             ],
             cwd=workdir
         )
@@ -224,9 +246,15 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
                 print("   ", line)
 
         # find curvature from .off
-        maxK, radK = mean_curvature_off_area_weighted(bubble_off)
-        print("Maximum curvature: ", maxK)
-        print("Curvature radius: ", radK)
+        curv = mean_curvature_off(bubble_off, percentile=95.0)
+
+        percK = curv["curvature_percentile_inv_internal"]
+        radK = curv["curvature_radius_percentile_internal"]
+        maxK = curv["max_curvature_inv_internal"]
+
+        print(f"95th percentile curvature: {percK/100:.6f} 1/µm")
+        print(f"95th percentile curvature radius: {radK*100:.6f} µm")
+        print(f"Raw maximum curvature: {maxK/100:.6f} 1/µm")
 
         bubble_length = z_length_off(bubble_off)
         print("bubble length", bubble_length)
@@ -235,7 +263,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
         print("[CGAL] meshing ...")
         t0 = time.time()
         res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(width_scale)],
+            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius)],
             cwd=workdir
         )        
         print(f"    mesher done in {fmt_s(time.time() - t0)}")
@@ -277,13 +305,15 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
         row = {
             "timestamp": datetime.now().isoformat(timespec="seconds"),
             "mesh_name": msh_name,
-            "R_um": R_scaled_um,
-            "throat_xy_um": 50*width_scale,
-            "max_curvature_scaled": maxK,
-            "curvature_radius_scaled": radK,
+            "R_um": R_um,
+            "throat_xy_um": throat_radius,
+            "max_curvature": maxK,
+            "curvature_radius": radK,
+            "max_curvature_um": maxK/100,
+            "curvature_radius_um": radK*100,
             "bubble_area_z0": bubble_area,
             "bubble_length": bubble_length,
-            "bubble_length_um": int(bubble_length * 100 * width_scale),
+            "bubble_length_um": bubble_length*100, # scaling since the measured file is in terms of 100µm scale.
             "cross_section_area_z0": total_area,
             "n_tetra": int(0 if tets is None else len(tets)),
         }
@@ -295,18 +325,18 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, w
 
 
 if __name__ == "__main__":
-    RADII = [65, 63, 59, 57, 55, 53, 51, 49, 47, 45]
-    #RADII = [66, 60, 54, 52, 50, 48, 46]
-    mesh_quality = "pillfine50_quart"
+    RADII = [15, 30, 35]#[65, 63, 59, 57, 55, 53, 51, 49, 47, 45]
+    #RADII = [33, 30, 28, 26, 25, 23, 20]
+    mesh_quality = "pillfine25_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
-    width_scale = 1.0 
+    throat_radius = 50
     if ("25" in mesh_quality):
-        width_scale = 0.5
+        throat_radius = 25
     elif ("50" not in mesh_quality):    
-        raise ValueError(f"Invalid width_scale '{width_scale}'.")
+        raise ValueError(f"Invalid throat_radius '{throat_radius}'.")
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
-    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, width_scale, force=True)
+    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, throat_radius, force=True)
