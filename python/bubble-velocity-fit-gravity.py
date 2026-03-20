@@ -164,10 +164,7 @@ def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[
 def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     V_bub = radius_to_volume_um3(R_um)
     V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
-    A_bub = 3.141592 * R_um**2
-    A_throat = throat_xy_um**2 
-
-    return A_bub / A_throat
+    return V_bub / V_throat
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
     """

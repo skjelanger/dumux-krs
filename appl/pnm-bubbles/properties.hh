@@ -13,6 +13,7 @@
 #define DUMUX_PNM2P_PROPERTIES_HH_PNM_BUBBLE_KRS
 
 #include <dune/foamgrid/foamgrid.hh>
+#include "advection.hh"
 
 #include <dumux/porousmediumflow/problem.hh>
 #include <dumux/porenetwork/2p/model.hh>
@@ -68,6 +69,19 @@ private:
     using LocalRules = PoreNetwork::FluidMatrix::MultiShapeTwoPLocalRules<Scalar>;
 public:
     using type = PoreNetwork::TwoPDrainageSpatialParams<GridGeometry, Scalar, LocalRules>;
+};
+
+template<class TypeTag>
+struct AdvectionType<TypeTag, TTag::DrainageProblem>
+{
+private:
+    using Scalar = GetPropType<TypeTag, Properties::Scalar>;
+    using S = PoreNetwork::TransmissibilityPatzekSilin<Scalar>;
+    using W = PoreNetwork::WettingLayerTransmissibility::RansohoffRadke<Scalar>;
+    using N = PoreNetwork::NonWettingPhaseTransmissibility::BakkeOren<Scalar>;
+
+public:
+    using type = PoreNetwork::CreepingFlowKRS<Scalar, S, W, N>;
 };
 
 // Set the grid type

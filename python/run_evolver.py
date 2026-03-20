@@ -119,7 +119,7 @@ quit 0
     if throat_radius == 25:
         if Rad > 25:
             load_file = base25_fe
-        elif rad > 12:
+        elif Rad > 12:
             load_file = base25_short_fe
         else:
             load_file = base25_xshort_fe
