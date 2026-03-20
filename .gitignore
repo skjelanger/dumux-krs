@@ -73,7 +73,6 @@ dist
 *.off
 *.stl
 *.mesh
-*.fe
 
 # ignore generated data
 python/bubble-velocity-data/

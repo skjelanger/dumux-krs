@@ -6,10 +6,9 @@ import time
 import datetime
 import gc
 
-
 # ----------------- user config -----------------
-RUN = "12"
-TYPE = "PG"    
+RUN = "13"
+TYPE = "P"    
 
 #RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
 #mesh_quality = "normal25_quart"
@@ -17,18 +16,18 @@ TYPE = "PG"
 #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
 #mesh_quality = "normal50_quart"
 
-#RADII = [33, 30, 27, 26, 25, 24, 23]
-#mesh_quality = "pillnormal25_quart"
+#RADII = [34, 32, 30, 28, 26, 25, 23, 20, 16, 14]
+#mesh_quality = "pillfine25_quart"
 
-RADII = [65, 63, 59, 57, 55, 53, 51, 49, 47, 45]
-mesh_quality = "pillnormal50_quart"
+RADII = [59, 57, 55, 53, 51, 49, 47, 45, 40, 35, 30, 25, 20, 15, 10]#[65, 63, 59, 57, 55, 53, 51, 49, 47, 45, 40, 35, 30, 25, 20, 15, 10]
+mesh_quality = "pillfine50_quart"
 
-GRAVITY = [1, 50, 100] # 1, 50, 100
-PRESSURE = [-100, 50, 100] #-50, 50, 100
+GRAVITY = [0] # 1, 50, 100
+PRESSURE = [-50, 50, 100] #-50, 50, 100
 
 enableQuarterization = mesh_quality.endswith("_quart")
 convergeFlux = False
-applyPressureCorrection = True
+applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
     print(f"WARNING: Applied pressure correction {appliedPressureCorrection}, while converging flux!")

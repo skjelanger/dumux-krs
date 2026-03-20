@@ -82,6 +82,7 @@ mun = 2.253e-5
 drho = 983.19 - 1.156
 g0 = 9.81
 
+fit = False
 # ----------------------------
 # Helpers
 # ----------------------------
@@ -163,7 +164,10 @@ def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[
 def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     V_bub = radius_to_volume_um3(R_um)
     V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
-    return V_bub / V_throat
+    A_bub = 3.141592 * R_um**2
+    A_throat = throat_xy_um**2 
+
+    return A_bub / A_throat
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
     """
@@ -325,13 +329,6 @@ def add_fit_box(ax, b_fit, rmse_fit, g_list):
     )
 
 # ----------------------------
-# Shared fit using all data
-# ----------------------------
-b_fit, rmse_fit = fit_dimensionless_global(
-    MESH_LIST, G_LIST, P_FIXED
-)
-
-# ----------------------------
 # Plot
 # ----------------------------
 fig, ax = plt.subplots(figsize=(7, 5))
@@ -369,15 +366,20 @@ for mesh_q in MESH_LIST:
         plotted_g.add(G)
         plotted_meshes.append(mesh_q)
 
-# plot one continuous shared dimensionless fit on [0, 1]
-x_curve = np.linspace(0.0, 0.8, 500)
-y_curve = model_ratio_from_x(x_curve, b_fit)
+# ----------------------------
+# Shared fit using all data
+# ----------------------------
+if fit:
+    b_fit, rmse_fit = fit_dimensionless_global( MESH_LIST, G_LIST, P_FIXED)
+    x_curve = np.linspace(0.0, 0.8, 500)
+    y_curve = model_ratio_from_x(x_curve, b_fit)
 
-ax.plot(
-    x_curve,
-    y_curve,
-    **shared_fit_style,
-)
+    ax.plot(
+        x_curve,
+        y_curve,
+        **shared_fit_style,
+    )
+    add_fit_box(ax, b_fit, rmse_fit, G_LIST)
 
 # ----------------------------
 # Labels / layout
@@ -390,7 +392,6 @@ ax.set_ylabel(r"Dimensionless velocity $U_b/U_{HR}$")
 ax.set_xlim(0, 1)
 ax.grid(True)
 
-add_fit_box(ax, b_fit, rmse_fit, G_LIST)
 
 # ----------------------------
 # Legends
@@ -418,7 +419,7 @@ leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
 ax.legend(handles=g_legend, title="Gravity", loc="upper right")
 
-plt.ylim(0,1.4)
-plt.xlim(0,0.7)
+#plt.ylim(0,1.4)
+#plt.xlim(0,0.7)
 plt.tight_layout()
 plt.show()

@@ -29,8 +29,8 @@ import matplotlib.pyplot as plt
 # Configuration
 # ----------------------------
 MESH_LIST = [
-    "pillnormal50_quart",
-    "pillnormal25_quart",
+    "pillfine50_quart",
+    "pillfine25_quart",
 ]
 
 mesh_labels = {
@@ -38,6 +38,8 @@ mesh_labels = {
     "normal25_quart": "normal25",
     "pillnormal50_quart": "pillnormal50",
     "pillnormal25_quart": "pillnormal25",
+    "pillfine50_quart": "pillfine50",
+    "pillfine25_quart": "pillfine25",
 }
 
 mesh_styles = {
@@ -45,6 +47,8 @@ mesh_styles = {
     "normal25_quart":      dict(color="C4", marker="o"),
     "pillnormal50_quart":  dict(color="C6", marker="o"),
     "pillnormal25_quart":  dict(color="C7", marker="o"),
+    "pillnormal50_quart":  dict(color="C2", marker="d"),
+    "pillnormal25_quart":  dict(color="C0", marker="d"),
 }
 
 
@@ -255,7 +259,8 @@ ax.set_xlabel(r"Normalized radius $R/R_{throat}$")
 ax.set_ylabel(r"$L_{bubble} / R$")
 ax.grid(True)
 ax.legend(fontsize=8)
-
+ax.set_xlim(0.6, 1.4)
+ax.set_ylim(1.8, 2.7)
 
 # ----------------------------
 # Text box with fit parameters

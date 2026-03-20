@@ -21,8 +21,10 @@ def main():
 
     base50_fe  = workdir / "bubble50.fe"
     base50_short_fe  = workdir / "bubble50_short.fe"
+    base50_xshort_fe  = workdir / "bubble50_xshort.fe"
     base25_fe  = workdir / "bubble25.fe"
     base25_short_fe  = workdir / "bubble25_short.fe"
+    base25_xshort_fe  = workdir / "bubble25_xshort.fe"
     state_fe = workdir / "_state.fe"
 
     export_off_script = fe_scripts / "off.cmd"
@@ -117,13 +119,17 @@ quit 0
     if throat_radius == 25:
         if Rad > 25:
             load_file = base25_fe
-        else:
+        elif rad > 12:
             load_file = base25_short_fe
+        else:
+            load_file = base25_xshort_fe
     elif throat_radius == 50:
         if Rad > 50:
             load_file = base50_fe
-        else:
+        elif Rad > 24:
             load_file = base50_short_fe
+        else:
+            load_file = base50_xshort_fe
     else:
         raise ValueError(f"Unsupported throat radius: {throat_radius}")
 

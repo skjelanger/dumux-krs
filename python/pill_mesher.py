@@ -43,32 +43,21 @@ def mean_curvature_off(off_path: str, percentile: float = 95.0):
     k2 = surf.curvature(curv_type="minimum")
     H = 0.5 * (k1 + k2)
 
-    absH = np.abs(np.asarray(H, dtype=float))
-
     # Guard against NaN/inf from curvature evaluation
-    absH = absH[np.isfinite(absH)]
+    absH = np.abs(np.asarray(H, dtype=float))
+    absH = absH[np.isfinite(absH) & (absH > 1e-12)]
     if absH.size == 0:
-        raise ValueError(f"No finite curvature values found in {off_path}")
+        raise ValueError(f"No positive finite curvature values found in {off_path}")
 
-    percK = float(np.percentile(absH, percentile))
-    if percK <= 0.0:
-        raise ValueError(f"Non-positive percentile curvature in {off_path}: {percK}")
+    # Get max and mean curvature
+    maxKappa = float(np.max(k1))
 
-    radK = 1.0 / percK
-
-    # Optional diagnostics
     maxK = float(np.max(absH))
+    minK = float(np.min(absH))
     meanK = float(np.mean(absH))
-    medianK = float(np.median(absH))
 
-    return {
-        "curvature_percentile_inv_internal": percK,
-        "curvature_radius_percentile_internal": radK,
-        "max_curvature_inv_internal": maxK,
-        "mean_abs_curvature_inv_internal": meanK,
-        "median_abs_curvature_inv_internal": medianK,
-        "percentile": percentile,
-    }
+    print(f"\n H, max: {maxK}, min: {minK}, mean: {meanK}\n")
+    return maxK, meanK, maxKappa
 
 def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
     m = meshio.read(str(msh_path))
@@ -154,16 +143,17 @@ def convert_mesh_medit_to_msh2_meshio(
     meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
 
 
-def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, throat_radius: int, *, force: bool = False):
+def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, throat_radius_um: int, *, force: bool = False):
     MESH_PRESETS = {
         "pillcoarse": dict(Ntarget=40000),
         "pillnormal": dict(Ntarget=200000),
         "pillfine":   dict(Ntarget=400000),
         "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=40000),
-        "pillcoarse50_quart": dict(Ntarget=80000),
-        "pillnormal25_quart": dict(Ntarget=320000),
-        "pillnormal50_quart": dict(Ntarget=320000),
+        "pillcoarse50_quart": dict(Ntarget=80000), 
+        "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~200k
+        "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~200k
+        "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~200k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
         }
@@ -172,7 +162,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
 
-    print(f"Throat width set to {throat_radius} µm.")
+    print(f"Throat width set to {throat_radius_um} µm.")
 
     script_dir = Path(__file__).resolve().parent
     workdir = (script_dir).resolve()
@@ -195,9 +185,6 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     bubble_off = workdir / "bubble.off"
     bubble_mesh = workdir / "bubble.mesh"
     summary_csv = mesh_dir / f"mesh_summary_{mesh_quality}.csv"
-
-    if force:
-        summary_csv.unlink(missing_ok=True)
 
     out_paths: list[Path] = []
 
@@ -231,7 +218,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
                 "--workdir",
                 str(workdir),
                 "--throatradius",
-                str(throat_radius)
+                str(throat_radius_um)
             ],
             cwd=workdir
         )
@@ -246,15 +233,25 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
                 print("   ", line)
 
         # find curvature from .off
-        curv = mean_curvature_off(bubble_off, percentile=95.0)
+        maxK, meanK, maxKappa = mean_curvature_off(bubble_off)
 
-        percK = curv["curvature_percentile_inv_internal"]
-        radK = curv["curvature_radius_percentile_internal"]
-        maxK = curv["max_curvature_inv_internal"]
+        maxK_um = maxK/100
+        meanK_um = meanK/100
+        maxKappa_um = maxKappa/100
 
-        print(f"95th percentile curvature: {percK/100:.6f} 1/µm")
-        print(f"95th percentile curvature radius: {radK*100:.6f} µm")
-        print(f"Raw maximum curvature: {maxK/100:.6f} 1/µm")
+        print("\n===== Curvature stats =====")
+        print(f"Maximum curvature: {maxK:.4f} 1/µm")
+        print(f"Mean curvature: {meanK:.4f} 1/µm")
+        print(f"Max kappa: {maxKappa:.4f} 1/µm\n")
+
+        if (throat_radius_um-1) >= R_um:
+            curvature_radius_um = R_um
+            print(f"Spherical bubble, curvature radius {curvature_radius_um} µm.")
+        else:
+            curvature_radius_um = 1/(2*meanK_um)
+            print(f"Curvature radius in corner from max mean curvature: {1/(2*maxK_um):.6f} µm.")
+            print(f"Curvature radius in corner from mean mean curvature: {1/(2*meanK_um):.6f} µm.")
+            print(f"Curvature radius in corner from max kappa: {1/(maxKappa_um/100):.6f} µm.\n")
 
         bubble_length = z_length_off(bubble_off)
         print("bubble length", bubble_length)
@@ -263,7 +260,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         print("[CGAL] meshing ...")
         t0 = time.time()
         res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius)],
+            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um)],
             cwd=workdir
         )        
         print(f"    mesher done in {fmt_s(time.time() - t0)}")
@@ -306,11 +303,10 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
             "timestamp": datetime.now().isoformat(timespec="seconds"),
             "mesh_name": msh_name,
             "R_um": R_um,
-            "throat_xy_um": throat_radius,
-            "max_curvature": maxK,
-            "curvature_radius": radK,
-            "max_curvature_um": maxK/100,
-            "curvature_radius_um": radK*100,
+            "throat_xy_um": throat_radius_um,
+            "mean_curvature_um": meanK_um,
+            "max_curvature_um": maxK_um,
+            "curvature_radius_um": curvature_radius_um,
             "bubble_area_z0": bubble_area,
             "bubble_length": bubble_length,
             "bubble_length_um": bubble_length*100, # scaling since the measured file is in terms of 100µm scale.
@@ -325,18 +321,18 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
 
 if __name__ == "__main__":
-    RADII = [15, 30, 35]#[65, 63, 59, 57, 55, 53, 51, 49, 47, 45]
-    #RADII = [33, 30, 28, 26, 25, 23, 20]
-    mesh_quality = "pillfine25_quart"
+    RADII = [65, 63, 59, 57, 55, 53, 51, 49, 47, 45, 40, 35, 30, 25, 20, 15, 10, 8, 5]
+    #RADII = [34, 32, 30, 28, 26, 25, 23, 20, 16, 14, 10, 8, 6, 4]
+    mesh_quality = "pill2normal50_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
-    throat_radius = 50
+    throat_radius_um = 50
     if ("25" in mesh_quality):
-        throat_radius = 25
+        throat_radius_um = 25
     elif ("50" not in mesh_quality):    
-        raise ValueError(f"Invalid throat_radius '{throat_radius}'.")
+        raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
-    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, throat_radius, force=True)
+    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, throat_radius_um, force=True)
