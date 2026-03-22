@@ -267,17 +267,13 @@ public:
     Scalar currentDt() const { return currentDt_; }
 
     // network throat functions
-    bool initialInvasionState(const Element& element) const
-    { return false; }
+    bool initialInvasionState(const Element& element) const { return false; }
 
-    const std::vector<std::vector<int>>& rankedThroatsOfPore() const
-    { return rankedThroatsOfPore_; }
+    const std::vector<int>& rankedThroatsOfPore(std::size_t poreDofIdx) const { return rankedThroatsOfPore_[poreDofIdx]; }
 
-    const std::vector<std::vector<Scalar>>& rankedAlignOfPore() const
-    { return rankedAlignOfPore_; }
+    const std::vector<Scalar>& rankedAlignOfPore(std::size_t poreDofIdx) const { return rankedAlignOfPore_[poreDofIdx]; }
 
-    void setMaxBubbleRadiusInThroatCallback(std::function<Scalar(std::size_t)> cb)
-    { maxBubbleRadiusInThroat_ = std::move(cb); }
+    void setMaxBubbleRadiusInThroatCallback(std::function<Scalar(std::size_t)> cb) { maxBubbleRadiusInThroat_ = std::move(cb); }
 
     Scalar maxBubbleRadiusInThroat(std::size_t throatElementIdx) const
     {
@@ -303,21 +299,19 @@ public:
         removeBubbleVolume(eIdx, fromlocalDofIdx, volume);
         addBubbleVolume(eIdx, tolocalDofIdx, volume);
 
-        //const auto bubbleFlux = volume / currentDt_;
-
         if (eIdx >= bubbleMovedVolumeInThroat_.size())
             return;
 
-        // Sign convention: local SCV 0 -> 1 is positive
         const auto s0 = localDofIdxS0(eIdx);
         const auto s1 = localDofIdxS1(eIdx);
 
+        // Sign convention: S0 -> S1 is positive
         if (fromlocalDofIdx == s0 && tolocalDofIdx == s1)
             bubbleMovedVolumeInThroat_[eIdx] += volume;
         else if (fromlocalDofIdx == s1 && tolocalDofIdx == s0)
             bubbleMovedVolumeInThroat_[eIdx] -= volume;
         else
-            DUNE_THROW(Dune::InvalidStateException, "moveBubbleVolume: invalid throat-local dof mapping");
+            DUNE_THROW(Dune::InvalidStateException, "moveBubbleVolume: invalid local dof indices for throat");
     }
 
     Scalar bubbleVolumeInSCV(std::size_t eIdx, std::size_t localDofIdx) const
@@ -361,63 +355,166 @@ public:
         return bubbleMovedVolumeInThroat_[eIdx];
     }
 
+    std::size_t localDofIdxS0(std::size_t throatIdx) const { return localDofIdxS0S1OfThroat_[throatIdx][0]; }
+    std::size_t localDofIdxS1(std::size_t throatIdx) const { return localDofIdxS0S1OfThroat_[throatIdx][1]; }
+    std::size_t poreDofIdxS0(std::size_t throatIdx) const  { return poreDofIdxS0S1OfThroat_[throatIdx][0]; }
+    std::size_t poreDofIdxS1(std::size_t throatIdx) const { return poreDofIdxS0S1OfThroat_[throatIdx][1]; }
+    
+    bool isOutletThroat(std::size_t throatIdx) const { return isOutletThroat_[throatIdx]; }
+    bool isInletThroat(std::size_t throatIdx) const { return isInletThroat_[throatIdx]; }
+    
+    Scalar throatLength(std::size_t throatIdx) const { return throatLength_[throatIdx]; }
+    Scalar gAligned(std::size_t throatIdx) const { return gAligned_[throatIdx]; }
+    
+    const GlobalPosition& throatX0(std::size_t throatIdx) const { return throatX0_[throatIdx]; }
+    const GlobalPosition& throatDirUp(std::size_t throatIdx) const { return throatDirUp_[throatIdx]; }
+    const std::vector<std::size_t>& inletThroats() const { return inletThroats_; }
+
 private:
 
     // rank the alignment of the pore-throats associated with each pore body.
     // The alignment is determined from the gravity field.
     void buildThroatRanking_(const GridGeometry& gg)
     {
-        const auto numPores = gg.numDofs();
         const auto& gv = gg.gridView();
+        const auto numElems = gv.size(0);
+        const auto numPores = gg.numDofs();
+
+        // --- storage for throat orientation/connectivity ---
+        throatDirUp_.assign(numElems, GlobalPosition(0.0));
+        throatX0_.assign(numElems, GlobalPosition(0.0));
+        throatLength_.assign(numElems, 0.0);
+        gAligned_.assign(numElems, 0.0);
+
+        localDofIdxS0S1OfThroat_.assign(numElems, {0, 1});
+        poreDofIdxS0S1OfThroat_.assign(numElems, {0, 0});
+
+        isOutletThroat_.assign(numElems, false);
+        isInletThroat_.assign(numElems, false);
+        inletThroats_.clear();
 
         // temporary: per pore list of (score, eIdx)
         std::vector<std::vector<std::pair<Scalar, int>>> candidates(numPores);
 
         auto fvGeometry = localView(gg);
 
+        // ---------- first pass ----------
+        // Build:
+        // 1) throat orientation data
+        // 2) S0/S1 local+pore connectivity
+        // 3) ranking candidates for each pore
         for (const auto& element : elements(gv))
         {
-            const int eIdx = static_cast<int>(gg.elementMapper().index(element));
+            const auto eIdx = static_cast<int>(gg.elementMapper().index(element));
             fvGeometry.bind(element);
 
+            // ----- geometry/orientation of throat -----
+            const auto geom = element.geometry();
+            const auto c0 = geom.corner(0);
+            const auto c1 = geom.corner(1);
+
+            GlobalPosition t = c1 - c0;
+            const Scalar L = t.two_norm();
+            throatLength_[eIdx] = L;
+
+            if (L < 1e-16)
+            {
+                std::cout << "VERY short throat detected!\n";
+                continue;
+            }
+
+            GlobalPosition tHat = t;
+            tHat /= L;
+
+            const auto mid = (c0 + c1) * 0.5;
+            GlobalPosition buoy = this->spatialParams().gravity(mid);
+            buoy *= -1.0; // buoyancy opposite gravity
+
+            // orient tHat so it points "up"
+            if (buoy * tHat < 0.0)
+                tHat *= -1.0;
+
+            throatDirUp_[eIdx] = tHat;
+
+            const Scalar p0 = c0 * tHat;
+            const Scalar p1 = c1 * tHat;
+            throatX0_[eIdx] = (p0 <= p1) ? c0 : c1; // x0 = down end
+
+            gAligned_[eIdx] = buoy * tHat;
+
+            // ----- get the two SCVs and determine S0/S1 -----
             const SubControlVolume* scvPtr[2] = {nullptr, nullptr};
             int k = 0;
             for (const auto& scv : scvs(fvGeometry))
                 scvPtr[k++] = &scv;
             assert(k == 2);
 
-            const auto& scv0 = *scvPtr[0];
-            const auto& scv1 = *scvPtr[1];
+            const auto& scvA = *scvPtr[0];
+            const auto& scvB = *scvPtr[1];
 
-            const std::size_t pore0 = scv0.dofIndex();
-            const std::size_t pore1 = scv1.dofIndex();
+            bool first = true;
+            Scalar tMin = 0.0, tMax = 0.0;
+            std::size_t localS0 = 0, localS1 = 0;
+            std::size_t poreS0 = 0, poreS1 = 0;
 
-            const auto x0 = scv0.center();
-            const auto x1 = scv1.center();
+            for (const auto& scv : scvs(fvGeometry))
+            {
+                const Scalar tau = (scv.center() - throatX0_[eIdx]) * throatDirUp_[eIdx];
 
-            GlobalPosition d01 = x1; d01 -= x0;
-            GlobalPosition d10 = x0; d10 -= x1;
+                if (first)
+                {
+                    first = false;
+                    tMin = tMax = tau;
+                    localS0 = localS1 = scv.localDofIndex();
+                    poreS0  = poreS1  = scv.dofIndex();
+                }
+                else
+                {
+                    if (tau < tMin)
+                    {
+                        tMin = tau;
+                        localS0 = scv.localDofIndex();
+                        poreS0  = scv.dofIndex();
+                    }
+                    if (tau > tMax)
+                    {
+                        tMax = tau;
+                        localS1 = scv.localDofIndex();
+                        poreS1  = scv.dofIndex();
+                    }
+                }
+            }
 
-            const Scalar L01 = d01.two_norm();
-            const Scalar L10 = d10.two_norm();
-            if (L01 <= 0.0 || L10 <= 0.0)
-                continue;
+            localDofIdxS0S1OfThroat_[eIdx] = {localS0, localS1};
+            poreDofIdxS0S1OfThroat_[eIdx]  = {poreS0, poreS1};
 
-            d01 /= L01;
-            d10 /= L10;
+            // ----- ranking scores seen from each pore -----
+            const auto xS0 = (poreS0 == scvA.dofIndex()) ? scvA.center() : scvB.center();
+            const auto xS1 = (poreS1 == scvA.dofIndex()) ? scvA.center() : scvB.center();
 
-            // buoyancy = -g
-            GravityVector b0 = this->spatialParams().gravity(x0); b0 *= -1.0;
-            GravityVector b1 = this->spatialParams().gravity(x1); b1 *= -1.0;
+            GlobalPosition dS0 = xS1; dS0 -= xS0; // S0 -> S1
+            GlobalPosition dS1 = xS0; dS1 -= xS1; // S1 -> S0
 
-            const Scalar s0 = b0 * d01;
-            const Scalar s1 = b1 * d10;
+            const Scalar LS0 = dS0.two_norm();
+            const Scalar LS1 = dS1.two_norm();
 
-            candidates[pore0].push_back({s0, eIdx});
-            candidates[pore1].push_back({s1, eIdx});
+            if (LS0 > 0.0 && LS1 > 0.0)
+            {
+                dS0 /= LS0;
+                dS1 /= LS1;
+
+                GravityVector bS0 = this->spatialParams().gravity(xS0); bS0 *= -1.0;
+                GravityVector bS1 = this->spatialParams().gravity(xS1); bS1 *= -1.0;
+
+                const Scalar scoreS0 = bS0 * dS0; // from pore S0 into throat
+                const Scalar scoreS1 = bS1 * dS1; // from pore S1 into throat
+
+                candidates[poreS0].push_back({scoreS0, eIdx});
+                candidates[poreS1].push_back({scoreS1, eIdx});
+            }
         }
 
-        // store results
+        // ---------- build ranking ----------
         rankedThroatsOfPore_.assign(numPores, {});
         rankedAlignOfPore_.assign(numPores, {});
 
@@ -425,7 +522,8 @@ private:
         {
             auto& c = candidates[p];
 
-            std::sort(c.begin(), c.end(), [](const auto& a, const auto& b){ return a.first > b.first; });
+            std::sort(c.begin(), c.end(),
+                    [](const auto& a, const auto& b) { return a.first > b.first; });
 
             rankedThroatsOfPore_[p].reserve(c.size());
             rankedAlignOfPore_[p].reserve(c.size());
@@ -436,6 +534,37 @@ private:
                 rankedThroatsOfPore_[p].push_back(eIdx);
             }
         }
+
+        // ---------- inlet/outlet detection ----------
+        int outlets = 0;
+        for (const auto& element : elements(gv))
+        {
+            const auto throatIdx = gg.elementMapper().index(element);
+
+            const auto poreS0 = poreDofIdxS0S1OfThroat_[throatIdx][0];
+            const auto poreS1 = poreDofIdxS0S1OfThroat_[throatIdx][1];
+
+            if (gg.poreLabel(poreS1) == 6)
+            {
+                isOutletThroat_[throatIdx] = true;
+                ++outlets;
+            }
+            else if (gg.poreLabel(poreS0) == 4)
+            {
+                if (poreS0 < rankedThroatsOfPore_.size())
+                {
+                    const auto& ranked = rankedThroatsOfPore_[poreS0];
+                    if (!ranked.empty() && static_cast<std::size_t>(ranked.front()) == throatIdx)
+                    {
+                        inletThroats_.push_back(throatIdx);
+                        isInletThroat_[throatIdx] = true;
+                    }
+                }
+            }
+        }
+
+        std::cout << "[Problem] Inlet throats: " << inletThroats_.size()
+                << ", outlets: " << outlets << "\n";
     }
 
     bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
@@ -470,6 +599,15 @@ private:
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
     bool bubbleSource_, randomSource_;
     std::function<Scalar(std::size_t)> maxBubbleRadiusInThroat_;
+
+    std::vector<GlobalPosition> throatDirUp_;
+    std::vector<GlobalPosition> throatX0_;
+    std::vector<Scalar> throatLength_;
+    std::vector<Scalar> gAligned_;
+    std::vector<std::array<std::size_t, 2>> localDofIdxS0S1OfThroat_;
+    std::vector<std::array<std::size_t, 2>> poreDofIdxS0S1OfThroat_;
+    std::vector<std::size_t> inletThroats_;
+    std::vector<bool> isOutletThroat_, isInletThroat_;
 };
 } //end namespace Dumux
 

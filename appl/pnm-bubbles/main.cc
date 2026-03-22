@@ -197,22 +197,11 @@ int main(int argc, char** argv)
     using NewtonSolver = PoreNetwork::TwoPNewtonSolver<Assembler, LinearSolver>;
     NewtonSolver nonLinearSolver(assembler, linearSolver);
 
-    // --- Particle setup --------------------------------------------------
-    // Define the particle algorithm's GlobalPosition type
-    using GlobalPosition = Dune::FieldVector<double, GridView::dimensionworld>;
-
-    // Gravity callback (must match ParticleAlgorithm::GravityFunction)
-    auto gravityFun = [&](const GlobalPosition& x)
-    {
-        return problem->spatialParams().gravity(x);
-    };
-
+    // --- Particle setup ---
     // Construct particle algorithm (saving the pointer)
     auto particleAlgorithm =
-        std::make_shared<ParticleAlgorithm<GridGeometry, SpatialParams>>(
-            gridGeometry, spatialParams, gravityFun,
-            problem->rankedThroatsOfPore(),
-            problem->rankedAlignOfPore()
+        std::make_shared<ParticleAlgorithm<GridGeometry, SpatialParams, Problem>>(
+            gridGeometry, spatialParams, problem
         );
 
     particleAlgorithm->setInvadedCallback([&](std::size_t elementIdx) -> bool
@@ -221,31 +210,6 @@ int main(int argc, char** argv)
 
         const auto elem = gridGeometry->element(elementIdx);
         return inv.invaded(elem);
-    });
-
-    particleAlgorithm->setAddGasMassCallback([&](std::size_t elementIdx, std::size_t localDofIdx, double mGasKg)
-    {
-        problem->addGasMass(elementIdx, localDofIdx, mGasKg);
-    });
-
-    particleAlgorithm->setAddLiquidMassCallback([&](std::size_t elementIdx, std::size_t localDofIdx, double mLiqKg)
-    {
-        problem->addLiquidMass(elementIdx, localDofIdx, mLiqKg);
-    });
-
-    particleAlgorithm->setAddBubbleVolumeCallback( [&](std::size_t elementIdx, std::size_t localDofIdx, double volume)
-    { 
-        problem->addBubbleVolume(elementIdx, localDofIdx, volume); 
-    });
-
-    particleAlgorithm->setRemoveBubbleVolumeCallback( [&](std::size_t elementIdx, std::size_t localDofIdx, double volume)
-    { 
-        problem->removeBubbleVolume(elementIdx, localDofIdx, volume); } 
-    );
-    
-    particleAlgorithm->setMoveBubbleVolumeCallback([&](std::size_t elementIdx, std::size_t fromLocalDofIdx, std::size_t toLocalDofIdx, double volume)
-    {
-        problem->moveBubbleVolume(elementIdx, fromLocalDofIdx, toLocalDofIdx, volume);
     });
 
     problem->setMaxBubbleRadiusInThroatCallback(
@@ -308,8 +272,8 @@ int main(int argc, char** argv)
             elemVolVars.bind(element, fvGeometry, x);
             elemFluxVarsCache.bind(element, fvGeometry, elemVolVars);
 
-            const auto localS0 = particleAlgorithm->localDofIdxS0(throatIdx);
-            const auto localS1 = particleAlgorithm->localDofIdxS1(throatIdx);
+            const auto localS0 = problem->localDofIdxS0(throatIdx);
+            const auto localS1 = problem->localDofIdxS1(throatIdx);
 
             for (const auto& scvf : scvfs(fvGeometry))
             {
