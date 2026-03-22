@@ -418,6 +418,7 @@ private:
             {
                 moveBubbleVolume_(throatIdx, findLocalDofIdxS1_(throatIdx), findLocalDofIdxS0_(throatIdx), sphericalVolume_(pd.radius));
                 std::cout << "Moving bubble to new scv (S0) in throat "<< throatIdx << ".\n";
+                throw std::runtime_error("Just stopping the code conveniently here...");
             }
 
             // bubble is done moving when sNew < 1.0 and sNew > 0.0, because it then is stopping in the same throat it started.
@@ -739,22 +740,20 @@ private:
             const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
             const auto [pressureWettingS1, pressureNonS1] = getPorePressure_(poreS1);
 
-            const Scalar dpW = (pressureWettingS0 - hydrostaticPressure_) - pressureWettingS1; // this is not entirely correct as we need to correct for the hydrostatic pressure
+            const Scalar dpW = (pressureWettingS0 - hydrostaticPressure_) - pressureWettingS1;
 
             // model setup
             const Scalar gij = (0.5623 * A_t * A_t) / (16.0 * muL_ * L_t);
             const Scalar uW  = gij * dpW / A_t;
             const Scalar qW = getThroatWaterFlux_(throatIdx);
+            const Scalar avgVelW = uW / A_t;
             
-            std::cout << "[Throat " << throatIdx 
-                    << "] pS0 " << pressureWettingS0 
-                    << ", pS1 " << pressureWettingS1 
-                    << ", hydrostatic " << hydrostaticPressure_ 
-                    << ", potential delta: " << dpW 
-                    <<  ". Expected flux = " << gij * dpW << ", actual flux = " << qW << ".\n";
+            std::cout << "[Throat " << throatIdx  << "] pS0 " << pressureWettingS0 << ", pS1 " << pressureWettingS1 
+                    << ", hydrostatic " << hydrostaticPressure_ << ", dP: " << dpW  <<  ". Expected flux = " << gij * dpW << ", actual flux = " << qW << ".\n";
 
             const Scalar advModel = logistic_(phi, velPYMax, velPYMin, velPB, velPC);
             const Scalar uAdv = advModel * uW;
+
             uTot += uAdv;
         }
 

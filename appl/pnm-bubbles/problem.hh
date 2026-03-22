@@ -114,6 +114,7 @@ public:
         bubbleLiquidSource_.assign(numElements, {0.0, 0.0});
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
+        bubbleMovedVolumeInThroat_.assign(numElements, 0.0);
         
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
@@ -246,6 +247,8 @@ public:
             entry = {0.0, 0.0};
         for (auto& entry : bubbleLiquidSource_)
             entry = {0.0, 0.0};
+        for (auto& q : bubbleMovedVolumeInThroat_)
+            q = 0.0;
     }
 
     void addGasMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mGasKg)
@@ -261,6 +264,7 @@ public:
     }
 
     void setCurrentDt(Scalar dt) { currentDt_ = dt; }
+    Scalar currentDt() const { return currentDt_; }
 
     // network throat functions
     bool initialInvasionState(const Element& element) const
@@ -298,6 +302,22 @@ public:
     {
         removeBubbleVolume(eIdx, fromlocalDofIdx, volume);
         addBubbleVolume(eIdx, tolocalDofIdx, volume);
+
+        //const auto bubbleFlux = volume / currentDt_;
+
+        if (eIdx >= bubbleMovedVolumeInThroat_.size())
+            return;
+
+        // Sign convention: local SCV 0 -> 1 is positive
+        const auto s0 = localDofIdxS0(eIdx);
+        const auto s1 = localDofIdxS1(eIdx);
+
+        if (fromlocalDofIdx == s0 && tolocalDofIdx == s1)
+            bubbleMovedVolumeInThroat_[eIdx] += volume;
+        else if (fromlocalDofIdx == s1 && tolocalDofIdx == s0)
+            bubbleMovedVolumeInThroat_[eIdx] -= volume;
+        else
+            DUNE_THROW(Dune::InvalidStateException, "moveBubbleVolume: invalid throat-local dof mapping");
     }
 
     Scalar bubbleVolumeInSCV(std::size_t eIdx, std::size_t localDofIdx) const
@@ -332,6 +352,13 @@ public:
         }
 
         return bubbleVolume;
+    }
+
+    Scalar bubbleMovedVolumeInThroat(std::size_t eIdx) const
+    {
+        if (eIdx >= bubbleMovedVolumeInThroat_.size())
+            return 0.0;
+        return bubbleMovedVolumeInThroat_[eIdx];
     }
 
 private:
@@ -437,6 +464,7 @@ private:
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
+    mutable std::vector<Scalar> bubbleMovedVolumeInThroat_; // [m^3/s], signed in local throat orientation
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores

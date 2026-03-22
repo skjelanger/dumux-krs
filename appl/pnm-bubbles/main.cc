@@ -251,7 +251,6 @@ int main(int argc, char** argv)
     problem->setMaxBubbleRadiusInThroatCallback(
         [pa = particleAlgorithm](std::size_t throatIdx)
         {
-            std::cout << "ASUDNSAIDSADSADSADSADSADSADSAD\n";
             return pa->maxBubbleRadiusInThroat(throatIdx);
         }
     );
@@ -349,7 +348,11 @@ int main(int argc, char** argv)
     particleAlgorithm->setGetThroatWaterFluxCallback(
         [&](std::size_t throatIdx) -> double
         {
-            return throatWettingFlux.at(throatIdx);
+            const Scalar wettingFlux = throatWettingFlux.at(throatIdx);
+            // const Scalar bubbleFlux = problem->bubbleFluxInThroat(throatIdx);
+            // if (bubbleFlux > 1e-13)
+            //     std::cout << "Wetting flux: " << wettingFlux << ", bubbleFlux " << bubbleFlux << ".\n";
+            return wettingFlux;
         }
     );
 

@@ -42,86 +42,100 @@ public:
         using std::isfinite;
         assert(isfinite(transmissibility));
 
+        // default volume flow
         Scalar volumeFlow = transmissibility * deltaP;
 
-        static const bool enableGravity =
-            getParamFromGroup<bool>(problem.paramGroup(), "Problem.EnableGravity");
-        static const bool customBubbleFlux =
-            getParamFromGroup<bool>(problem.paramGroup(), "Problem.CustomBubbleFlux");
-
-        // CORECT THE ACTUAL VOLUME FLOW
-        // Scalar volumeFlow = transmissibility*deltaP + Q_bubble + bubbleCorrection
-
-        // FLUX EFFECTS
-        // When a bubble volume moves from one pore to another, we need to apply a Q_bubble correction to the flux.
-        // Simultaneously we need to adjust the pressure, so as not to invoke another flux.
+        // load bools for enabling detailed flow effects
+        static const bool enableGravity = getParamFromGroup<bool>(problem.paramGroup(), "Problem.EnableGravity");
+        static const bool bubbleTrackerFlux = getParamFromGroup<bool>(problem.paramGroup(), "Problem.BubbleTrackerFlux");
+        static const bool bubbleInThroatFlux = getParamFromGroup<bool>(problem.paramGroup(), "Problem.BubbleInThroatFlux");
 
         // GRAVITY EFFECTS
-        // As long as there is a gravity and a bubble in a throat,
-        // viscousBubblePressureCorrection (plot a)should be applied on the deltaP
+        // default implementation of gravity driven flux
+        if (enableGravity)
+        {
+            const Scalar rho = 0.5*insideVolVars.density(phaseIdx)
+                                + 0.5*outsideVolVars.density(phaseIdx);
+            const Scalar g = problem.spatialParams().gravity(scvf.center())
+                            * scvf.unitOuterNormal();
+
+            volumeFlow += transmissibility
+                        * fluxVarsCache.poreToPoreDistance()
+                        * rho * g;
+        }
+
+        // If there are no bubbles in the throat, we should return the default volumeFlow.
+        // we should also always return now for the non-wetting phase.
+        using FluidSystem = typename ElementVolumeVariables::VolumeVariables::FluidSystem;
+        constexpr int nPhaseIdx = FluidSystem::phase1Idx;
+
+        const std::size_t eIdx = problem.gridGeometry().elementMapper().index(element);
+        const Scalar Rbub = problem.maxBubbleRadiusInThroat(eIdx);
+        if (Rbub < 1e-6 || phaseIdx == nPhaseIdx)
+            return volumeFlow;
+
+        // FLUX EFFECTS
+        // When a bubble volume moves from one pore to another, we need to specify the required flux to fill the void left behind
+        // this should avoids the solver creating a large pressure spike in the pore to drive the flux we now specify.
+        if (bubbleTrackerFlux)
+        {
+            // flux orientation
+            const auto insideLocal  = fvGeometry.scv(scvf.insideScvIdx()).localDofIndex();
+            const auto outsideLocal = fvGeometry.scv(scvf.outsideScvIdx()).localDofIndex();
+            // const auto s0 = problem.localDofIdxS0(eIdx);
+            // const auto s1 = problem.localDofIdxS1(eIdx);
+
+            // bubble flux measurement
+            const Scalar movedVolume = problem.bubbleMovedVolumeInThroat(eIdx);
+            const Scalar bubbleFlux = movedVolume / problem.currentDt();
+            const Scalar liquidFlux = -bubbleFlux;
+
+            // bubble volume measurement
+            // const Scalar curBubbleVol = problem.bubbleVolumeInSCV(eIdx, insideLocal);
+            // const Scalar prevBubbleVol = problem.prevBubbleVolumeInSCV(eIdx, insideLocal);
+            // const Scalar liquidFlux = -(curBubbleVol - prevBubbleVol) / problem.currentDt();
+
+           if (std::abs(liquidFlux) > 1e-20)
+           {
+               // The stored sign is assumed to be local SCV 0 -> 1 positive.
+
+            //    if (insideLocal == s0 && outsideLocal == s1)
+            //     {
+            //         // face is S0 -> S1
+            //         volumeFlow += liquidFlux;
+            //     }
+            //     else if (insideLocal == s1 && outsideLocal == s0)
+            //     {
+            //         // face is S1 -> S0
+            //         volumeFlow -= liquidFlux;
+            //     }
+                std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " m^3/s.\n";
+           }
+        }
+
+        // GRAVITY EFFECTS
+        // As long as there is a gravity and a bubble in a throat, viscousBubblePressureCorrection (plot a)should be applied on the deltaP
+        if (bubbleInThroatFlux)
+        {
+            const Scalar A_throat = scvf.area();
+
+            if (!(A_throat > 0.0) || !(Rbub > 0.0))
+                throw std::runtime_error("Bubble radius or throat area is zero...!");
+
+            const Scalar Vbub  = (4.0/3.0) * M_PI * Rbub*Rbub*Rbub;
+            const Scalar rr = Rbub / std::sqrt(A_throat);
+            const Scalar Lbub = 3.248 - 3.567 * rr + 2.308 * rr * rr; //TODO: move parameters to params file.
+            const Scalar Vchan = A_throat * Lbub;
+            const Scalar phi = Vbub / Vchan;
+
+            // TODO: implement flux model (plot e)
+
+            //std::cout << "Biggest bubble in throat: " << Rbub << ".\n";
+            volumeFlow += 0.0;
+        }
 
         // TRANSMISSIBILITY
         // If there is a bubble in the throat, we need to adjust the transmissibility according to plot e.
-
-        if (!customBubbleFlux)
-        {
-            if (enableGravity)
-            {
-                const Scalar rho = 0.5*insideVolVars.density(phaseIdx)
-                                 + 0.5*outsideVolVars.density(phaseIdx);
-                const Scalar g = problem.spatialParams().gravity(scvf.center())
-                               * scvf.unitOuterNormal();
-
-                volumeFlow += transmissibility
-                            * fluxVarsCache.poreToPoreDistance()
-                            * rho * g;
-            }
-
-            return volumeFlow;
-        }
-
-        const Scalar A_throat = scvf.area();
-        const std::size_t throatIdx = problem.gridGeometry().elementMapper().index(element);
-        const Scalar r_b = problem.maxBubbleRadiusInThroat(throatIdx);
-        const Scalar Ab = M_PI * r_b*r_b;
-
-        if (!(A_throat > 0.0) || !(r_b > 0.0))
-            return volumeFlow;
-
-        const Scalar OGflow = volumeFlow;
-
-        const Scalar Vbub  = (4.0/3.0) * M_PI * r_b*r_b*r_b;
-        const Scalar Vchan = A_throat * (2.0 * r_b);
-        const Scalar phi   = Vbub / Vchan;
-
-        static const Scalar c3 = getParamFromGroup<Scalar>(problem.paramGroup(), "BubbleFlux.c3");
-        static const Scalar c5 = getParamFromGroup<Scalar>(problem.paramGroup(), "BubbleFlux.c5");
-
-        const Scalar hindrance = Scalar(1.0) + c3*phi*phi*phi + c5*phi*phi*phi*phi*phi;
-        const Scalar Q_G0 = volumeFlow * hindrance;
-
-        Scalar Q_P0 = 0.0;
-        if (enableGravity)
-        {
-            static const Scalar muw  = getParamFromGroup<Scalar>(problem.paramGroup(), "Component.LiquidViscosity");
-            static const Scalar mun  = getParamFromGroup<Scalar>(problem.paramGroup(), "Component.GasViscosity");
-            static const Scalar drho = getParamFromGroup<Scalar>(problem.paramGroup(), "Component.LiquidDensity")
-                                     - getParamFromGroup<Scalar>(problem.paramGroup(), "Component.GasDensity");
-            static const Scalar bVel = getParamFromGroup<Scalar>(problem.paramGroup(), "BubbleFlux.bVel");
-            static const Scalar aFlux= getParamFromGroup<Scalar>(problem.paramGroup(), "BubbleFlux.aFlux");
-
-            const Scalar gProj = problem.spatialParams().gravity(scvf.center()) * scvf.unitOuterNormal();
-            const Scalar factor = (muw + mun) / (2.0*muw + 3.0*mun);
-            const Scalar uHR = (2.0/3.0) * (r_b*r_b) * gProj * (drho/muw) * factor;
-            Q_P0 = aFlux * Ab * std::pow((1-phi), bVel) * uHR;
-        }
-
-        volumeFlow = Q_G0 + Q_P0;
-
-        std::cout << "Biggest bubble in throat: " << r_b
-                  << ", original flux: " << OGflow
-                  << ", new flow: " << volumeFlow << ".\n";
-
         return volumeFlow;
     }
 
