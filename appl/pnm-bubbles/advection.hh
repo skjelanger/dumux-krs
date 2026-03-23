@@ -19,6 +19,13 @@ public:
     using Scalar = ScalarT;
     using Transmissibility = typename Base::Transmissibility;
 
+    /*!
+     * \brief Returns the advective flux of a fluid phase
+     *        across the given sub-control volume face (corresponding to a pore throat).
+     * \note The flux is given in N*m, and can be converted
+     *       into a volume flux (m^3/s) or mass flux (kg/s) by applying an upwind scheme
+     *       for the mobility (1/viscosity) or the product of density and mobility, respectively.
+     */
     template<class Problem, class Element, class FVElementGeometry,
              class ElementVolumeVariables, class SubControlVolumeFace, class ElemFluxVarsCache>
     static Scalar flux(const Problem& problem,
@@ -71,7 +78,7 @@ public:
 
         const std::size_t eIdx = problem.gridGeometry().elementMapper().index(element);
         const Scalar Rbub = problem.maxBubbleRadiusInThroat(eIdx);
-        if (Rbub < 1e-6 || phaseIdx == nPhaseIdx)
+        if (phaseIdx == nPhaseIdx)
             return volumeFlow;
 
         // FLUX EFFECTS
@@ -82,34 +89,22 @@ public:
             // flux orientation
             const auto insideLocal  = fvGeometry.scv(scvf.insideScvIdx()).localDofIndex();
             const auto outsideLocal = fvGeometry.scv(scvf.outsideScvIdx()).localDofIndex();
-            // const auto s0 = problem.localDofIdxS0(eIdx);
-            // const auto s1 = problem.localDofIdxS1(eIdx);
+            const auto s0 = problem.localDofIdxS0(eIdx);
+            const auto s1 = problem.localDofIdxS1(eIdx);
 
             // bubble flux measurement
-            const Scalar movedVolume = problem.bubbleMovedVolumeInThroat(eIdx);
-            const Scalar bubbleFlux = movedVolume / problem.currentDt();
-            const Scalar liquidFlux = -bubbleFlux;
-
-            // bubble volume measurement
-            // const Scalar curBubbleVol = problem.bubbleVolumeInSCV(eIdx, insideLocal);
-            // const Scalar prevBubbleVol = problem.prevBubbleVolumeInSCV(eIdx, insideLocal);
-            // const Scalar liquidFlux = -(curBubbleVol - prevBubbleVol) / problem.currentDt();
+            const double bubbleFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
+            const auto muL = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
+            const double liquidFlux = -2*bubbleFlux * muL; // liquid flux [N*m]
 
            if (std::abs(liquidFlux) > 1e-20)
            {
                // The stored sign is assumed to be local SCV 0 -> 1 positive.
-
-            //    if (insideLocal == s0 && outsideLocal == s1)
-            //     {
-            //         // face is S0 -> S1
-            //         volumeFlow += liquidFlux;
-            //     }
-            //     else if (insideLocal == s1 && outsideLocal == s0)
-            //     {
-            //         // face is S1 -> S0
-            //         volumeFlow -= liquidFlux;
-            //     }
-                std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " m^3/s.\n";
+               if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1
+                    volumeFlow += liquidFlux;
+                else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0
+                    volumeFlow -= liquidFlux;
+                std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " m^3.\n";
            }
         }
 

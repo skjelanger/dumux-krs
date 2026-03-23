@@ -28,8 +28,8 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
 P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
-MESH_LIST = ["coarse50_quart", "normal25_quart", "pillnormal50_quart", "pillnormal25_quart"]
-RUN = "12"
+MESH_LIST = ["coarse50_quart", "normal25_quart", "pillfine50_quart", "pillfine25_quart"]
+RUN = "13"
 
 # ----------------------------------------
 # Physical parameters
@@ -80,8 +80,8 @@ FLUX_P_C    = 0.499112
 mesh_styles = {
     "coarse50_quart":      dict(color="C1"),
     "normal25_quart":      dict(color="C4"),
-    "pillnormal50_quart":  dict(color="C6"),
-    "pillnormal25_quart":  dict(color="C7"),
+    "pillfine50_quart":  dict(color="C6"),
+    "pillfine25_quart":  dict(color="C7"),
 }
 
 # linestyle per gravity
@@ -104,8 +104,8 @@ p_markers = {
 mesh_labels = {
     "coarse50_quart": f"coarse50",
     "normal25_quart": f"normal25",
-    "pillnormal50_quart": f"pillnormal50",
-    "pillnormal25_quart": f"pillnormal25",
+    "pillfine50_quart": f"pillfine50",
+    "pillfine25_quart": f"pillfine25",
 }
 
 MODEL_COLOR = "C2"

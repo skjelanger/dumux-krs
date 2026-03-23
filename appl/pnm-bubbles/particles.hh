@@ -61,8 +61,6 @@ class ParticleAlgorithm
     , bubbleCounter_(0)
     , multipleThroatJumpCounter_(0)
     {
-        alpha_ = getParam<Scalar>("Particles.Alpha", 0.85);
-        beta_  = getParam<Scalar>("Particles.Beta", 3.2);
         doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.20);
         muL_  = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
@@ -390,11 +388,11 @@ private:
             if (sInitial < 0.5 && sNew >= 0.5)
             {
                 problem_->moveBubbleVolume(throatIdx, problem_->localDofIdxS0(throatIdx), problem_->localDofIdxS1(throatIdx), sphericalVolume_(pd.radius));
-                std::cout << "Moving bubble to new scv (S1) in throat "<< throatIdx << ".\n";
+                std::cout << "Moving bubble to new scv (S1) in throat "<< throatIdx << ". Volume: " << sphericalVolume_(pd.radius) << ".\n";
             } else if (sInitial >= 0.5 && sNew < 0.5)
             {
                 problem_->moveBubbleVolume(throatIdx, problem_->localDofIdxS1(throatIdx), problem_->localDofIdxS0(throatIdx), sphericalVolume_(pd.radius));
-                std::cout << "Moving bubble to new scv (S0) in throat "<< throatIdx << ".\n";
+                std::cout << "Moving bubble to new scv (S0) in throat "<< throatIdx << ". Volume: " << sphericalVolume_(pd.radius) << ".\n";
                 throw std::runtime_error("Just stopping the code conveniently here...");
             }
 
@@ -715,15 +713,21 @@ private:
 
             // model setup
             const Scalar gij = (0.5623 * A_t * A_t) / (16.0 * muL_ * L_t);
-            const Scalar uW  = gij * dpW / A_t;
-            const Scalar qW = getThroatWaterFlux_(throatIdx);
-            const Scalar avgVelW = uW / A_t;
-            
+
+            const Scalar movedVolume = problem_->prevBubbleMovedVolumeInThroat(throatIdx);
+            const Scalar bubbleFlux = movedVolume / problem_->currentDt();
+            const Scalar pCorr = bubbleFlux / gij;
+
+            const Scalar uW  = gij * (dpW-pCorr) / A_t;
+
             std::cout << "[Throat " << throatIdx  << "] pS0 " << pressureWettingS0 << ", pS1 " << pressureWettingS1 
-                    << ", hydrostatic " << hydrostaticPressure_ << ", dP: " << dpW  <<  ". Expected flux = " << gij * dpW << ", actual flux = " << qW << ".\n";
+                    << ", hydrostatic " << hydrostaticPressure_ << ", dP: " << dpW  << ", PCorr: " << pCorr << ", total dP: " << dpW-pCorr << ".\n";
 
             const Scalar advModel = logistic_(phi, velPYMax, velPYMin, velPB, velPC);
             const Scalar uAdv = advModel * uW;
+
+            if (std::abs(uAdv) >= 0.5)
+                throw std::runtime_error("Too large advection velocity!");
 
             uTot += uAdv;
         }
@@ -763,7 +767,6 @@ private:
         data_.resize(poolSize);
     }
 
-
     std::size_t poreDofIdx_(std::size_t throatIdx, std::size_t localDofIdx) const
     {
         const auto s0 = problem_->localDofIdxS0(throatIdx);
@@ -786,7 +789,7 @@ private:
         particle.setPosition(x);
     }
 
-    Scalar throatRadius_(std::size_t throatIdx) const
+    Scalar throatRadius_(std::size_t throatIdx) const // TODO: REVIEW THIS FUNCTION
     {
         const auto& element = gridGeometry1D_->element(throatIdx);
 
@@ -807,23 +810,22 @@ private:
     Scalar sphericalVolume_(Scalar r) const { return (4.0/3.0) * M_PI * r*r*r; }
 
 private:
-    Scalar muL_, muG_, rhoL_, rhoG_;
     std::shared_ptr<const GG1D> gridGeometry1D_;
-    std::vector<ParticleData> data_;
     std::shared_ptr<Cloud> cloud_;
+    std::shared_ptr<const SpatialParams> spatialParams_;
+    std::shared_ptr<Problem> problem_;
+    std::vector<ParticleData> data_;
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
     ThroatWaterFluxCallback getThroatWaterFlux_;
-    bool doActivateParticlesAtInlet_ = true;
-    Scalar injectionProbability_;
-    Scalar alpha_, beta_;
-    std::shared_ptr<const SpatialParams> spatialParams_;
-    mutable std::mt19937 rndGen_;
-    bool randomSource_, singleInjection_;
-    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_;                   // q [kg/(m^3 s)]
-    int bubbleCounter_, multipleThroatJumpCounter_;
     PorePressureCallback getPorePressure_;
-    std::shared_ptr<Problem> problem_;
+    bool doActivateParticlesAtInlet_ = true;
+    bool randomSource_, singleInjection_;
+    Scalar injectionProbability_;
+    Scalar muL_, muG_, rhoL_, rhoG_;
+    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_;                   // q [kg/(m^3 s)]
+    mutable std::mt19937 rndGen_;
+    int bubbleCounter_, multipleThroatJumpCounter_;
 };
 
 } // end namespace Dumux

@@ -115,7 +115,8 @@ public:
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         bubbleMovedVolumeInThroat_.assign(numElements, 0.0);
-        
+        prevBubbleMovedVolumeInThroat_.assign(numElements, 0.0);
+
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x);
@@ -325,6 +326,7 @@ public:
     }
 
     void setPrevBubbleVolume() { prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; }
+    void setPrevBubbleMovedVolumeInThroat() { prevBubbleMovedVolumeInThroat_ = bubbleMovedVolumeInThroat_; }
 
     Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const
     {
@@ -353,6 +355,11 @@ public:
         if (eIdx >= bubbleMovedVolumeInThroat_.size())
             return 0.0;
         return bubbleMovedVolumeInThroat_[eIdx];
+    }
+
+    Scalar prevBubbleMovedVolumeInThroat(std::size_t eIdx) const
+    {
+        return prevBubbleMovedVolumeInThroat_[eIdx];
     }
 
     std::size_t localDofIdxS0(std::size_t throatIdx) const { return localDofIdxS0S1OfThroat_[throatIdx][0]; }
@@ -593,7 +600,7 @@ private:
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
-    mutable std::vector<Scalar> bubbleMovedVolumeInThroat_; // [m^3/s], signed in local throat orientation
+    mutable std::vector<Scalar> bubbleMovedVolumeInThroat_, prevBubbleMovedVolumeInThroat_; // [m^3] net moved bubble volume during current PDE step
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores

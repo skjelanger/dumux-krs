@@ -313,10 +313,11 @@ int main(int argc, char** argv)
         [&](std::size_t throatIdx) -> double
         {
             const Scalar wettingFlux = throatWettingFlux.at(throatIdx);
-            // const Scalar bubbleFlux = problem->bubbleFluxInThroat(throatIdx);
-            // if (bubbleFlux > 1e-13)
-            //     std::cout << "Wetting flux: " << wettingFlux << ", bubbleFlux " << bubbleFlux << ".\n";
-            return wettingFlux;
+            const Scalar movedVolume = problem->prevBubbleMovedVolumeInThroat(throatIdx);
+            const Scalar bubbleFlux = movedVolume / problem->currentDt();
+            if (std::abs(bubbleFlux) > 1e-13)
+                std::cout << "Wetting flux in throat " << throatIdx << ", flux " << wettingFlux << ", bubbleFlux " << bubbleFlux << ".\n" ;
+            return wettingFlux - bubbleFlux;
         }
     );
 
@@ -376,6 +377,9 @@ int main(int argc, char** argv)
             //timeLoopParticles->reportTimeStep();
         }
         timeLoopParticles->finalize();
+
+        // store the currently moved bubble volumes for the solver to utilize (and the next iteration of bubble movement)
+        problem->setPrevBubbleMovedVolumeInThroat();
 
         // solving the system
         nonLinearSolver.solve(x, *timeLoop);

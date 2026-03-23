@@ -65,6 +65,7 @@ mesh_styles = {
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
+fit = False
 
 # ----------------------------
 # Paths
@@ -153,7 +154,10 @@ def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[
 def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
     V_bub = radius_to_volume_um3(R_um)
     V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
-    return V_bub / V_throat
+
+    A_bub = np.pi * (R_um * 1e-6)**2
+    A_throat = (throat_xy_um*1e-6)**2
+    return (1-(V_bub / V_throat))
 
 def throat_water_velocity_from_radius_and_pressure(
     R_um: np.ndarray,
@@ -241,15 +245,9 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 # ----------------------------
 # Logistic model + fitting
 # ----------------------------
-def model_ratio_from_x(x, y_max, y_min, B, C):
-    """
-    4-parameter logistic:
-        y = y_min + (y_max - y_min) / (1 + exp(B * (x - C)))
-    High plateau at small x, low plateau at large x.
-    """
+def model_ratio_from_x(x, b):
     x = np.asarray(x, dtype=float)
-    z = B * (x - C)
-    return y_min + (y_max - y_min) / (1.0 + np.exp(z))
+    return x**b
 
 def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
     x_all = []
@@ -268,7 +266,7 @@ def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
             R, Vb = data
             x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
             u_w = throat_water_velocity_from_radius_and_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
-            y = Vb / u_w
+            y = np.abs(Vb / u_w)
 
             x_all.append(x)
             y_all.append(y)
@@ -281,35 +279,30 @@ def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
 def fit_dimensionless_global(MESH_LIST, p_list, G_fixed=0):
     x_all, y_all = collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed)
 
+    mask = (x_all > 0.0) & np.isfinite(x_all) & (y_all > 0.0) & np.isfinite(y_all)
+    x_all = x_all[mask]
+    y_all = y_all[mask]
+
     def residuals(p):
-        y_max, y_min, B, C = p
-        return model_ratio_from_x(x_all, y_max, y_min, B, C) - y_all
+        b = p[0]
+        return np.log(model_ratio_from_x(x_all, b)) - np.log(y_all)
 
-    p0 = np.array([
-        float(np.nanmax(y_all)),   # upper plateau
-        float(np.nanmin(y_all)),   # lower plateau
-        20.0,                      # sharper transition
-        0.45,                      # transition location
-    ], dtype=float)
-
-    lb = np.array([0.0, -10.0, 0.01, 0.0], dtype=float)
-    ub = np.array([50.0,  50.0, 100.0, 1.0], dtype=float)
+    p0 = np.array([1.0], dtype=float)
+    lb = np.array([-100.0], dtype=float)
+    ub = np.array([100.0], dtype=float)
 
     res = least_squares(residuals, p0, bounds=(lb, ub), method="trf")
 
-    y_max, y_min, B, C = res.x
-    rmse = float(np.sqrt(np.mean(res.fun**2)))
+    b = float(res.x[0])
+    rmse_log = float(np.sqrt(np.mean(res.fun**2)))
 
     print("===== Global dimensionless fit results =====")
     print(f"Fit datasets: meshes={MESH_LIST}, P={p_list}, G={G_fixed}")
-    print("Model: y = y_min + (y_max - y_min)/(1 + exp(B * (x - C)))")
-    print(f"y_max = {y_max:.6f}")
-    print(f"y_min = {y_min:.6f}")
-    print(f"B     = {B:.6f}")
-    print(f"C     = {C:.6f}")
-    print(f"RMSE  = {rmse:.6e}")
+    print("Model: U_b/u_w = x^b")
+    print(f"b        = {b:.6f}")
+    print(f"log-RMSE = {rmse_log:.6e}")
 
-    return y_max, y_min, B, C, rmse
+    return b, rmse_log
 
 # ----------------------------
 # Text box
@@ -342,12 +335,6 @@ def add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, p_list, G_fixe
         ),
     )
 
-# ----------------------------
-# Shared fit using all pressure data
-# ----------------------------
-y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit = fit_dimensionless_global(
-    MESH_LIST, P_LIST, G_FIXED
-)
 
 # ----------------------------
 # Plot
@@ -388,21 +375,30 @@ for mesh_q in MESH_LIST:
         plotted_p.add(P)
         plotted_meshes.append(mesh_q)
 
-x_curve = np.linspace(0.0, 0.8, 500)
-y_curve = model_ratio_from_x(x_curve, y_max_fit, y_min_fit, B_fit, C_fit)
 
-ax.plot(
-    x_curve,
-    y_curve,
-    **shared_fit_style,
-)
+if fit:
+    x_fit, y_fit = collect_dimensionless_fit_data(MESH_LIST, P_LIST, G_FIXED)
+    b_fit, rmse_fit = fit_dimensionless_global(MESH_LIST, P_LIST, G_FIXED)
+
+    x_curve = np.logspace(np.log10(np.min(x_fit)), np.log10(np.max(x_fit)), 500)
+    y_curve = model_ratio_from_x(x_curve, b_fit)
+
+    ax.plot(
+        x_curve,
+        y_curve,
+        **shared_fit_style,
+    )
+    add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, P_LIST, G_FIXED)
+
 
 ax.set_title( f"Dimensionless bubble velocity vs occupied volume fraction (run {RUN}, G=0)")
 ax.set_xlabel(r"Relative throat volume occupied $V_{bub}/V_{throat}$")
 ax.set_ylabel(r"Dimensionless velocity $U_b/u_w$")
 ax.grid(True)
 
-add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, P_LIST, G_FIXED)
+ax.set_xscale("log")
+ax.set_yscale("log")
+
 
 mesh_legend = [
     Line2D([0], [0],
@@ -427,8 +423,8 @@ leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
 ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 
-plt.ylim(2,12)
-plt.xlim(0,0.7)
+#plt.ylim(2,12)
+#plt.xlim(0,0.7)
 
 plt.tight_layout()
 plt.show()

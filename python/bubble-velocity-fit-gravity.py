@@ -28,14 +28,14 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G12"
+RUN = "G13"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 MESH_LIST = [
     "coarse50_quart", 
     "normal25_quart", 
-    "pillnormal50_quart", 
-    "pillnormal25_quart"
+    "pillfine50_quart", 
+    "pillfine25_quart"
     ]
 
 # throat cross section in micrometers
@@ -47,8 +47,8 @@ THROAT_XY_UM = 50.0
 mesh_labels = {
     "coarse50_quart": f"coarse50",
     "normal25_quart": f"normal25",
-    "pillnormal50_quart": f"pillnormal50",
-    "pillnormal25_quart": f"pillnormal25",
+    "pillfine50_quart": f"pillfine50",
+    "pillfine25_quart": f"pillfine25",
 }
 
 g_markers = {
@@ -61,8 +61,8 @@ g_markers = {
 mesh_styles = {
     "coarse50_quart":      dict(color="C1"),
     "normal25_quart":      dict(color="C4"),
-    "pillnormal50_quart":  dict(color="C6"),
-    "pillnormal25_quart":  dict(color="C7"),
+    "pillfine50_quart":  dict(color="C6"),
+    "pillfine25_quart":  dict(color="C7"),
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
@@ -82,7 +82,7 @@ mun = 2.253e-5
 drho = 983.19 - 1.156
 g0 = 9.81
 
-fit = False
+fit = True
 # ----------------------------
 # Helpers
 # ----------------------------
@@ -161,10 +161,10 @@ def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[
 
     return Vt
 
-def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
+def free_volume_fraction_from_R(R_um, bubble_length_lookup, throat_xy_um):
     V_bub = radius_to_volume_um3(R_um)
     V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
-    return V_bub / V_throat
+    return 1.0 - (V_bub / V_throat)
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
     """
@@ -238,7 +238,7 @@ def model_ratio_from_x(x, b):
     where x = V_bub / V_throat
     """
     x = np.asarray(x, dtype=float)
-    return (1.0 - x) ** b
+    return (x) ** b
 
 def collect_dimensionless_fit_data(MESH_LIST, g_list, P=0):
     x_all = []
@@ -255,7 +255,7 @@ def collect_dimensionless_fit_data(MESH_LIST, g_list, P=0):
                 continue
 
             R, Vb = data
-            x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
+            x = free_volume_fraction_from_R(R, bubble_length_lookup, throat_xy_um)
             U_HR = HR_velocity(R, G)
 
             y = Vb / U_HR
@@ -268,16 +268,18 @@ def collect_dimensionless_fit_data(MESH_LIST, g_list, P=0):
     return np.concatenate(x_all), np.concatenate(y_all)
 
 def fit_dimensionless_global(MESH_LIST, g_list, P=0):
-    """
-    Fit one shared b to:
-        U_b / U_HR = (1 - x)^b
-    using all data in g_list.
-    """
     x_all, y_all = collect_dimensionless_fit_data(MESH_LIST, g_list, P)
+
+    mask = (
+        np.isfinite(x_all) & np.isfinite(y_all) &
+        (x_all > 0.0) & (y_all > 0.0)
+    )
+    x_all = x_all[mask]
+    y_all = y_all[mask]
 
     def residuals(p):
         b = p[0]
-        return model_ratio_from_x(x_all, b) - y_all
+        return b*np.log(x_all) - np.log(y_all)
 
     p0 = np.array([1.0], dtype=float)
     lb = np.array([-100.0], dtype=float)
@@ -286,15 +288,17 @@ def fit_dimensionless_global(MESH_LIST, g_list, P=0):
     res = least_squares(residuals, p0, bounds=(lb, ub), method="trf")
 
     b = float(res.x[0])
-    rmse = float(np.sqrt(np.mean(res.fun**2)))
+
+    y_fit = model_ratio_from_x(x_all, b)
+    rmse_linear = float(np.sqrt(np.mean((y_fit - y_all)**2)))
+    rmse_log = float(np.sqrt(np.mean((np.log(y_fit) - np.log(y_all))**2)))
 
     print("===== Global dimensionless fit results =====")
-    print(f"Fit datasets: meshes={MESH_LIST}, G={g_list}, P={P}Pa")
-    print(f"Model: U_b / U_HR = (1 - x)^b")
     print(f"b = {b:.6f}")
-    print(f"RMSE = {rmse:.6e}")
+    print(f"linear RMSE = {rmse_linear:.6e}")
+    print(f"log RMSE    = {rmse_log:.6e}")
 
-    return b, rmse
+    return b, rmse_linear
 
 # ----------------------------
 # Text box
@@ -311,7 +315,7 @@ def add_fit_box(ax, b_fit, rmse_fit, g_list):
     ]
 
     ax.text(
-        0.4, 0.7,
+        0.25, 0.7,
         "\n".join(lines),
         transform=ax.transAxes,
         ha="left",
@@ -346,7 +350,7 @@ for mesh_q in MESH_LIST:
             continue
 
         R, Vb = data
-        x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)        
+        x = free_volume_fraction_from_R(R, bubble_length_lookup, throat_xy_um)        
         U_HR_data = HR_velocity(R, G)
         y = Vb / U_HR_data
 
@@ -367,8 +371,13 @@ for mesh_q in MESH_LIST:
 # Shared fit using all data
 # ----------------------------
 if fit:
-    b_fit, rmse_fit = fit_dimensionless_global( MESH_LIST, G_LIST, P_FIXED)
-    x_curve = np.linspace(0.0, 0.8, 500)
+    b_fit, rmse_fit = fit_dimensionless_global(MESH_LIST, G_LIST, P_FIXED)
+    x_all, y_all = collect_dimensionless_fit_data(MESH_LIST, G_LIST, P_FIXED)
+
+    x_min = np.min(x_all)
+    x_max = np.max(x_all)
+    x_curve = np.logspace(np.log10(x_min), np.log10(x_max), 500)
+
     y_curve = model_ratio_from_x(x_curve, b_fit)
 
     ax.plot(
@@ -384,11 +393,13 @@ if fit:
 ax.set_title(
     f"Dimensionless bubble velocity vs occupied volume fraction (run {RUN}, P=0)"
 )
-ax.set_xlabel(r"Relative throat volume occupied $V_{bub}/V_{throat}$")
+ax.set_xlabel(r"Free throat volume (1-$V_{bub}/V_{throat})$")
 ax.set_ylabel(r"Dimensionless velocity $U_b/U_{HR}$")
-ax.set_xlim(0, 1)
 ax.grid(True)
-
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.set_xlim(0.2, 1.2)
+ax.set_ylim(2e-4, 2e1)
 
 # ----------------------------
 # Legends
