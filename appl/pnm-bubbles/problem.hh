@@ -328,7 +328,7 @@ public:
     void setPrevBubbleVolume() { prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; }
     void setPrevBubbleMovedVolumeInThroat() { prevBubbleMovedVolumeInThroat_ = bubbleMovedVolumeInThroat_; }
 
-    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const
+    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const //TODO: can be removed?
     {
         Scalar bubbleVolume = 0.0;
 

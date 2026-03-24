@@ -53,7 +53,7 @@ public:
         radii.reserve(pa.cloud()->size(true));
 
         pa.cloud()->forEachActiveParticle([&](auto& p){
-            radii.push_back(pa.data()[p.id()].radius);
+            radii.push_back(pa.bubbleRadius(pa.data()[p.id()]));
         });
 
         writeRow_(time, radii);

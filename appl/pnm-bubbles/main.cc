@@ -309,18 +309,6 @@ int main(int argc, char** argv)
         }
     };
 
-    particleAlgorithm->setGetThroatWaterFluxCallback(
-        [&](std::size_t throatIdx) -> double
-        {
-            const Scalar wettingFlux = throatWettingFlux.at(throatIdx);
-            const Scalar movedVolume = problem->prevBubbleMovedVolumeInThroat(throatIdx);
-            const Scalar bubbleFlux = movedVolume / problem->currentDt();
-            if (std::abs(bubbleFlux) > 1e-13)
-                std::cout << "Wetting flux in throat " << throatIdx << ", flux " << wettingFlux << ", bubbleFlux " << bubbleFlux << ".\n" ;
-            return wettingFlux - bubbleFlux;
-        }
-    );
-
     particleAlgorithm->updateInletSourceDistribution();
 
     // create logger
@@ -343,7 +331,9 @@ int main(int argc, char** argv)
     // add radius as scalar point field
     using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm->cloud())>::Particle;
     particleWriter.addParticleData([&](const Particle& p) -> double {
-        return particleAlgorithm->data()[p.id()].radius; }, "bubbleRadius");
+        const auto& pd = particleAlgorithm->data()[p.id()];
+        return std::cbrt((3.0 * pd.volume) / (4.0 * M_PI));
+    }, "bubbleRadius");
 
     // time loop
     timeLoop->start(); do

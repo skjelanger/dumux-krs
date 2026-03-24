@@ -52,6 +52,11 @@ public:
         // default volume flow
         Scalar volumeFlow = transmissibility * deltaP;
 
+        // COMMENT:
+        // Transmissibility is at this stage evaluated as m^3. 
+        // The volume flux is thus at this stage m^3 * Pa, which is equivalent to N*m. 
+        // The docstring with units at the top is thus correct.
+
         // load bools for enabling detailed flow effects
         static const bool enableGravity = getParamFromGroup<bool>(problem.paramGroup(), "Problem.EnableGravity");
         static const bool bubbleTrackerFlux = getParamFromGroup<bool>(problem.paramGroup(), "Problem.BubbleTrackerFlux");
@@ -95,16 +100,16 @@ public:
             // bubble flux measurement
             const double bubbleFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
             const auto muL = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
-            const double liquidFlux = -2*bubbleFlux * muL; // liquid flux [N*m]
+            //const Scalar muL = 0.5*(insideVolVars.viscosity(phaseIdx) + outsideVolVars.viscosity(phaseIdx));
+            const double liquidFlux = -bubbleFlux * muL; // liquid flux [N*m]
 
            if (std::abs(liquidFlux) > 1e-20)
            {
-               // The stored sign is assumed to be local SCV 0 -> 1 positive.
                if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1
-                    volumeFlow += liquidFlux;
+                    volumeFlow += -liquidFlux;
                 else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0
-                    volumeFlow -= liquidFlux;
-                std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " m^3.\n";
+                    volumeFlow -= -liquidFlux;
+                std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " N*m.\n";
            }
         }
 
