@@ -37,6 +37,7 @@ public:
                        const ElemFluxVarsCache& elemFluxVarsCache)
     {
         const auto& fluxVarsCache = elemFluxVarsCache[scvf];
+        const std::size_t eIdx = problem.gridGeometry().elementMapper().index(element);
 
         const auto& insideScv = fvGeometry.scv(scvf.insideScvIdx());
         const auto& outsideScv = fvGeometry.scv(scvf.outsideScvIdx());
@@ -80,9 +81,6 @@ public:
         // we should also always return now for the non-wetting phase.
         using FluidSystem = typename ElementVolumeVariables::VolumeVariables::FluidSystem;
         constexpr int nPhaseIdx = FluidSystem::phase1Idx;
-
-        const std::size_t eIdx = problem.gridGeometry().elementMapper().index(element);
-        const Scalar Rbub = problem.maxBubbleRadiusInThroat(eIdx);
         if (phaseIdx == nPhaseIdx)
             return volumeFlow;
 
@@ -100,7 +98,6 @@ public:
             // bubble flux measurement
             const double bubbleFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
             const auto muL = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
-            //const Scalar muL = 0.5*(insideVolVars.viscosity(phaseIdx) + outsideVolVars.viscosity(phaseIdx));
             const double liquidFlux = -bubbleFlux * muL; // liquid flux [N*m]
 
            if (std::abs(liquidFlux) > 1e-20)
@@ -117,6 +114,7 @@ public:
         // As long as there is a gravity and a bubble in a throat, viscousBubblePressureCorrection (plot a)should be applied on the deltaP
         if (bubbleInThroatFlux)
         {
+            const Scalar Rbub = problem.maxBubbleRadiusInThroat(eIdx);
             const Scalar A_throat = scvf.area();
 
             if (!(A_throat > 0.0) || !(Rbub > 0.0))

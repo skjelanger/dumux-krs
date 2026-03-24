@@ -10,11 +10,11 @@ import gc
 RUN = "13"
 TYPE = "G"    
 
-#RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
-#mesh_quality = "normal25_quart"
+RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
+mesh_quality = "normal25_quart"
 
-RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-mesh_quality = "normal50_quart"
+#RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+#mesh_quality = "normal50_quart"
 
 #RADII = [34, 32, 30, 28, 26, 25, 23, 20, 16, 14]
 #mesh_quality = "pillfine25_quart"
@@ -26,7 +26,7 @@ GRAVITY = [1, 50, 100] # 1, 50, 100
 PRESSURE = [0] #-50, 50, 100
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = False
+convergeFlux = True
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):

@@ -662,7 +662,7 @@ private:
     // both reduced by bubble occupancy. Returns signed speed along problem_->throatDirUp.
     Scalar bubbleSpeedModel_(std::size_t throatIdx, Scalar r_b, Scalar V_b) const
     {
-        if (r_b <= 0.0)
+        if (r_b <= 0.0 || V_b <= 0.0)
             return 0.0;
 
         if (!getPorePressure_)
@@ -730,7 +730,7 @@ private:
         }
 
         std::cout << "[Velocity model] Bubble size: " << r_b
-                  << ", phi: " << phi
+                  << " m, phi: " << phi
                   << ", uAdv: " << uTot - uBuoy
                   << ", uBuoy: " << uBuoy
                   << ", uTot: " << uTot << ".\n";

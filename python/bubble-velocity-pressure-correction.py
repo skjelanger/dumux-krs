@@ -26,7 +26,7 @@ from matplotlib.lines import Line2D
 # Configuration
 # ----------------------------
 RUN = "G13"
-MESH_QUALITIES = ["fine50_quart", "fine25_quart", "pillfine25_quart", "pillfine50_quart"]
+MESH_QUALITIES = ["normal50_quart", "normal25_quart", "pillfine25_quart", "pillfine50_quart"]
 
 # Gravity strengths to plot
 G_list = [1, 50, 100]
@@ -38,8 +38,8 @@ P_REQUIRED = 0
 # Plot styles
 # ----------------------------
 mesh_styles = {
-    "fine50_quart": dict(color="C1"),
-    "fine25_quart": dict(color="C4"),
+    "normal50_quart": dict(color="C1"),
+    "normal25_quart": dict(color="C4"),
     "pillfine50_quart": dict(color="C6"),
     "pillfine25_quart": dict(color="C7"),
 }

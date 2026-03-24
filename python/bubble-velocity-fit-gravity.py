@@ -32,7 +32,7 @@ RUN = "G13"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 MESH_LIST = [
-    "coarse50_quart", 
+    "normal50_quart", 
     "normal25_quart", 
     "pillfine50_quart", 
     "pillfine25_quart"
@@ -45,7 +45,7 @@ THROAT_XY_UM = 50.0
 # Styles
 # ----------------------------
 mesh_labels = {
-    "coarse50_quart": f"coarse50",
+    "normal50_quart": f"normal50",
     "normal25_quart": f"normal25",
     "pillfine50_quart": f"pillfine50",
     "pillfine25_quart": f"pillfine25",
@@ -59,7 +59,7 @@ g_markers = {
 }
 
 mesh_styles = {
-    "coarse50_quart":      dict(color="C1"),
+    "normal50_quart":      dict(color="C1"),
     "normal25_quart":      dict(color="C4"),
     "pillfine50_quart":  dict(color="C6"),
     "pillfine25_quart":  dict(color="C7"),
