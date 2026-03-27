@@ -1,18 +1,3 @@
-# ============================================================
-# Fit ONE shared dimensionless logistic model to ALL datasets in P_LIST, for G = 0:
-#
-#   U_b / u_w = A / (1 + exp(-B * (x - C)))
-#
-# where
-#   x = V_bub / V_throat
-#   u_w is the analytical single-phase water velocity
-#
-# Then:
-#   - plot each dataset individually as scatter
-#   - fit one shared (A, B, C) using all P values in P_LIST
-#   - plot one continuous dimensionless fit for x in [0, 1]
-# ============================================================
-
 import csv
 from pathlib import Path
 
@@ -21,33 +6,50 @@ import matplotlib
 matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-from scipy.optimize import least_squares
+from scipy.optimize import curve_fit
+
+# ============================================================
+# Plot dimensionless bubble velocity using occupied
+# cross-sectional area fraction as normalization.
+#
+# x-axis:
+#   phi_A = A_bub / A_throat
+#
+# y-axis:
+#   U_b / u_w,max
+#
+# Shared fit:
+#   y = 0.5 + 0.5 / (1 + (x/x0)^k)
+#
+# with:
+#   y -> 1   as x -> 0
+#   y -> 0.5 as x -> infinity
+# ============================================================
 
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P13"
+RUN = "P14"
 G_FIXED = 0
-P_LIST = [-50, 50, 100]
+P_LIST = [-25, 50]
 MESH_LIST = [
-    "normal50_quart", 
-    "normal25_quart", 
-    "pillfine50_quart", 
-    "pillfine25_quart"
-    ]
+    "normal50_quart",
+    "normal25_quart",
+    "pillnormal50_quart",
+    "pillnormal25_quart",
+]
 
-# throat dimensions in micrometers
-THROAT_XY_UM = 50.0
 THROAT_Z_UM = 200.0
+muw = 4.656e-4  # liquid viscosity [Pa s]
 
 # ----------------------------
 # Styles
 # ----------------------------
 mesh_labels = {
-    "normal50_quart": f"normal50",
-    "normal25_quart": f"normal25",
-    "pillfine50_quart": f"pillfine50",
-    "pillfine25_quart": f"pillfine25",
+    "normal50_quart": "normal50",
+    "normal25_quart": "normal25",
+    "pillnormal50_quart": "pillnormal50",
+    "pillnormal25_quart": "pillnormal25",
 }
 
 p_markers = {
@@ -55,17 +57,15 @@ p_markers = {
     -50: "v",
     50: "<",
     100: ">",
+    -25: "D",
 }
 
 mesh_styles = {
-    "normal50_quart":      dict(color="C1"),
-    "normal25_quart":      dict(color="C4"),
-    "pillfine50_quart":  dict(color="C6"),
-    "pillfine25_quart":  dict(color="C7"),
+    "normal50_quart": dict(color="C1"),
+    "normal25_quart": dict(color="C4"),
+    "pillnormal50_quart": dict(color="C6"),
+    "pillnormal25_quart": dict(color="C7"),
 }
-
-shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
-fit = False
 
 # ----------------------------
 # Paths
@@ -75,30 +75,28 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 # ----------------------------
-# Physical parameters
-# ----------------------------
-muw = 4.656e-4 # liquid viscosity [Pa/s]
-
-# ----------------------------
 # Helpers
 # ----------------------------
-def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "25" in mesh_quality:
-        return 25.0
-    return 50.0
-
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
-def radius_to_volume_um3(R_um: np.ndarray) -> np.ndarray:
-    """Quarter-bubble volume in µm^3 from radius in µm."""
-    R_um = np.asarray(R_um, dtype=float)
-    return (1.0 / 3.0) * np.pi * R_um**3
+def throat_xy_um_for_mesh(mesh_quality: str) -> float:
+    if "25" in mesh_quality:
+        return 25.0
+    elif "50" in mesh_quality:
+        return 50.0
+    else:
+        raise RuntimeError("Throat radius not found.")
 
-def load_mesh_summary(mesh_quality: str) -> dict[int, float]:
+def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
     """
     Returns:
-        radius_um -> bubble_length_um
+        radius_um -> {
+            "bubble_length_um": ...,
+            "curvature_radius_um": ...,
+            "cross_section_area_um2": ...,
+            "bubble_area_um2": ...
+        }
     """
     summary_path = (
         MESH_BASE_DIR
@@ -109,85 +107,43 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, float]:
     if not summary_path.exists():
         raise FileNotFoundError(f"Mesh summary not found: {summary_path}")
 
-    bubble_lengths = {}
+    out = {}
 
     with open(summary_path, newline="") as f:
         reader = csv.DictReader(f)
         for row in reader:
             try:
-                r = int(float(row["R_um"]))
+                r_key = int(round(float(row["R_um"])))
             except Exception:
                 continue
 
-            L = None
-            for key in ("bubble_length_um", "bubble_length"):
-                if key in row and str(row[key]).strip() != "":
-                    try:
-                        L = float(row[key])
-                        break
-                    except Exception:
-                        pass
+            try:
+                L_um = float(row["bubble_length_um"])
+                Rc_um = float(row["curvature_radius_um"])
+                A_cross_um2 = float(row["cross_section_area_z0"]) * 1e12
+                A_bubble_um2 = float(row["bubble_area_z0"]) * 1e12 * 4
+            except Exception:
+                L_um = float(2 * r_key)
+                Rc_um = float(r_key)
+                A_cross_um2 = float(np.pi * r_key**2)
+                A_bubble_um2 = float(row["bubble_cross_section_area_m2"]) * 1e12 * 4
 
-            if L is None:
-                continue
+            out[r_key] = {
+                "bubble_length_um": L_um,
+                "curvature_radius_um": Rc_um,
+                "cross_section_area_um2": A_cross_um2,
+                "bubble_area_um2": A_bubble_um2,
+            }
 
-            bubble_lengths[r] = L
+    if not out:
+        raise RuntimeError(f"No valid mesh summary data found in: {summary_path}")
 
-    if not bubble_lengths:
-        raise RuntimeError(f"No valid bubble_length data found in: {summary_path}")
-
-    return bubble_lengths
-
-def throat_volume_um3_from_radius( R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
-    R_um = np.asarray(R_um, dtype=float)
-    Vt = np.full_like(R_um, np.nan, dtype=float)
-
-    for i, r in enumerate(R_um):
-        r_key = int(round(float(r)))
-        if r_key not in bubble_length_lookup:
-            raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
-        bubble_length_um = bubble_length_lookup[r_key]
-        Vt[i] = throat_xy_um * throat_xy_um * bubble_length_um
-
-    return Vt
-
-def relative_volume_occupied_from_R(R_um: np.ndarray, bubble_length_lookup: dict[int, float], throat_xy_um: float, ) -> np.ndarray:
-    V_bub = radius_to_volume_um3(R_um)
-    V_throat = throat_volume_um3_from_radius(R_um, bubble_length_lookup, throat_xy_um)
-
-    A_bub = np.pi * (R_um * 1e-6)**2
-    A_throat = (throat_xy_um*1e-6)**2
-    return (1-(V_bub / V_throat))
-
-def throat_water_velocity_from_radius_and_pressure(
-    R_um: np.ndarray,
-    P_pa: float,
-    bubble_length_lookup: dict[int, float],
-    throat_xy_um: float,
-    throat_z_um: float = 200.0,
-) -> np.ndarray:
-    """
-    Analytical single-phase water velocity in the throat.
-    """
-    R_um = np.asarray(R_um, dtype=float)
-
-    A_m2 = (throat_xy_um * 1e-6) ** 2
-    uw = np.full_like(R_um, np.nan, dtype=float)
-
-    for i, r in enumerate(R_um):
-        r_key = int(round(float(r)))
-        if r_key not in bubble_length_lookup:
-            raise KeyError(f"No bubble_length found in mesh summary for radius {r_key} µm")
-
-        uw[i] = -(0.5623 * A_m2 / (16.0 * muw * throat_z_um * 1e-6)) * P_pa 
-
-    return uw
+    return out
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
     """
     Returns:
-        R_um, Vb
-    Only loads rows with requested G and P.
+        R_um, Ub
     """
     csv_path = (
         DATA_DIR
@@ -198,7 +154,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     if not csv_path.exists():
         return None, csv_path
 
-    r, vb = [], []
+    r, ub = [], []
 
     with open(csv_path, newline="") as f:
         reader = csv.DictReader(f)
@@ -219,122 +175,123 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 
             try:
                 r_val = float(row["radius_um"])
+                ub_val = float(row["bubbleVelocity"])
             except Exception:
                 continue
 
-            try:
-                vb_val = float(row["bubbleVelocity"])
-            except Exception:
-                continue
-
-            if not np.isfinite(r_val) or not np.isfinite(vb_val):
+            if not np.isfinite(r_val) or not np.isfinite(ub_val):
                 continue
 
             r.append(r_val)
-            vb.append(vb_val)
+            ub.append(ub_val)
 
     if len(r) == 0:
         return None, csv_path
 
     order = np.argsort(r)
     R = np.asarray(r, dtype=float)[order]
-    Vb = np.asarray(vb, dtype=float)[order]
+    Ub = np.asarray(ub, dtype=float)[order]
 
-    return (R, Vb), csv_path
+    return (R, Ub), csv_path
 
-# ----------------------------
-# Logistic model + fitting
-# ----------------------------
-def model_ratio_from_x(x, b):
-    x = np.asarray(x, dtype=float)
-    return x**b
+def throat_radius_um_correction(throat_xy_um: float):
+    if throat_xy_um == 50:
+        rt_um = throat_xy_um + 1.0
+    elif throat_xy_um == 25:
+        rt_um = throat_xy_um + 1.0
+    else:
+        raise RuntimeError("Unsupported throat size")
+    return rt_um
 
-def collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed=0):
-    x_all = []
-    y_all = []
+def occupied_area_fraction_from_summary(
+    R_um: np.ndarray,
+    summary_lookup: dict[int, dict],
+    throat_xy_um: float
+) -> np.ndarray:
+    """
+    Returns:
+        phi_A = A_bub / A_throat
+    """
+    R_um = np.asarray(R_um, dtype=float)
+    phi_A = np.full_like(R_um, np.nan, dtype=float)
 
-    for mesh_q in MESH_LIST:
-        bubble_length_lookup = load_mesh_summary(mesh_q)
-        throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    rt_um = throat_radius_um_correction(throat_xy_um)
+    A_throat_um = (2 * rt_um) ** 2
 
-        for P in p_list:
-            data, csv_path = load_dataset(mesh_q, G_fixed, P)
-            if data is None:
-                print(f"Missing fit dataset: {mesh_q}_{G_fixed}G_{ptag(P)}Pa -> {csv_path}")
-                continue
+    for i, r in enumerate(R_um):
+        row = summary_lookup[int(round(float(r)))]
+        Ab = row["bubble_area_um2"]
+        phi_A[i] = Ab / A_throat_um
 
-            R, Vb = data
-            x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)
-            u_w = throat_water_velocity_from_radius_and_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
-            y = np.abs(Vb / u_w)
+    return phi_A
 
-            x_all.append(x)
-            y_all.append(y)
+def throat_water_velocity(
+    P_pa: float,
+    throat_xy_um: float,
+    throat_z_um: float = 200.0,
+    Ab_um: float = 0.0,
+) -> float:
+    throat_length = throat_z_um * 1e-6
 
-    if not x_all:
-        raise RuntimeError(f"No valid dimensionless fit data found for P_list={p_list}, G={G_fixed}.")
+    rt_m = throat_radius_um_correction(throat_xy_um) * 1e-6
 
-    return np.concatenate(x_all), np.concatenate(y_all)
+    At = (2 * rt_m) ** 2
+    Ab = Ab_um * (1e-6) ** 2
+    Aw = At - Ab
 
-def fit_dimensionless_global(MESH_LIST, p_list, G_fixed=0):
-    x_all, y_all = collect_dimensionless_fit_data(MESH_LIST, p_list, G_fixed)
+    gij = (0.5623 * At**2) / (16 * throat_length * muw)
 
-    mask = (x_all > 0.0) & np.isfinite(x_all) & (y_all > 0.0) & np.isfinite(y_all)
-    x_all = x_all[mask]
-    y_all = y_all[mask]
+    uw = -(gij / At) * P_pa
 
-    def residuals(p):
-        b = p[0]
-        return np.log(model_ratio_from_x(x_all, b)) - np.log(y_all)
+    MAX_VEL_RATIO = 2.096
+    return uw * MAX_VEL_RATIO
 
-    p0 = np.array([1.0], dtype=float)
-    lb = np.array([-100.0], dtype=float)
-    ub = np.array([100.0], dtype=float)
+def throat_water_velocity_ransohoffRadke(
+    P_pa: float,
+    throat_xy_um: float,
+    ra_um: float,
+    throat_z_um: float = 200.0,
+    theta_deg: float = 0.0,
+    f: float = 0.0,
+) -> float:
+    beta_corner = np.pi / 4.0
+    theta = np.deg2rad(theta_deg)
 
-    res = least_squares(residuals, p0, bounds=(lb, ub), method="trf")
+    throat_xy_m = throat_radius_um_correction(throat_xy_um) * 1e-6
+    throat_length = throat_z_um * 1e-6
+    A_throat = (2.0 * throat_xy_m) ** 2
+    rC = ra_um * 1e-6
 
-    b = float(res.x[0])
-    rmse_log = float(np.sqrt(np.mean(res.fun**2)))
+    Aw = (2 * rC) ** 2 - np.pi * rC**2
 
-    print("===== Global dimensionless fit results =====")
-    print(f"Fit datasets: meshes={MESH_LIST}, P={p_list}, G={G_fixed}")
-    print("Model: U_b/u_w = x^b")
-    print(f"b        = {b:.6f}")
-    print(f"log-RMSE = {rmse_log:.6e}")
+    alpha = beta_corner
+    sinAlpha = np.sin(alpha)
+    sinSum = np.sin(alpha + theta)
+    cosSum = np.cos(alpha + theta)
 
-    return b, rmse_log
+    phi1 = cosSum * cosSum + cosSum * sinSum * np.tan(alpha)
+    phi2 = 1.0 - theta / (np.pi / 2.0 - alpha)
+    phi3 = cosSum / np.cos(alpha)
+    B = (np.pi / 2.0 - alpha) * np.tan(alpha)
 
-# ----------------------------
-# Text box
-# ----------------------------
-def add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, p_list, G_fixed):
-    lines = [
-        r"$y = y_{\min} + \frac{y_{\max}-y_{\min}}{1+\exp(B(\phi-C))}$",
-        r"$y=\frac{U_b}{u_w},\quad \phi=\frac{V_{bub}}{V_{throat}}$",
-        "",
-        f"Shared fit to all meshes, P = {p_list}:",
-        f"  y_max  = {y_max_fit:.4g}",
-        f"  y_min  = {y_min_fit:.4g}",
-        f"  B      = {B_fit:.4g}",
-        f"  C      = {C_fit:.4g}",
-        f"  RMSE   = {rmse_fit:.3e}",
-    ]
-
-    ax.text(
-        0.10, 0.10,
-        "\n".join(lines),
-        transform=ax.transAxes,
-        ha="left",
-        va="bottom",
-        fontsize=8,
-        bbox=dict(
-            boxstyle="round,pad=0.35",
-            facecolor="white",
-            edgecolor="0.3",
-            alpha=0.85
-        ),
+    crevice_beta = (
+        12.0 * sinAlpha * sinAlpha * (1.0 - B) * (1.0 - B) * (phi1 - B * phi2) * (phi3 + f * B * phi2) ** 2
+        / ((1.0 - sinAlpha) * (1.0 - sinAlpha) * B * B * (phi1 - B * phi2) ** 3)
     )
 
+    g_geom = Aw * rC * rC / (throat_length * crevice_beta)
+    gij = g_geom / muw
+
+    return -(gij / A_throat) * P_pa
+
+# ----------------------------
+# Constrained logistic-like fit
+# ----------------------------
+def constrained_logistic(x, x0, k):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 1e-12)
+    xmin = 0.0
+    return xmin + (1.0-xmin) / (1.0 + (x_safe / x0) ** k)
 
 # ----------------------------
 # Plot
@@ -342,63 +299,126 @@ def add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, p_list, G_fixe
 fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_p = set()
-plotted_meshes = []
+plotted_meshes = set()
+
+x_fit_all = []
+y_fit_all = []
 
 for mesh_q in MESH_LIST:
-    bubble_length_lookup = load_mesh_summary(mesh_q)
+    summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
 
     for P in P_LIST:
         data, csv_path = load_dataset(mesh_q, G_FIXED, P)
 
         if data is None:
-            print(f"Missing plot dataset: {mesh_q}_{G_FIXED}G_{ptag(P)}Pa -> {csv_path}")
+            print(f"Missing dataset: {mesh_q}_{G_FIXED}G_{ptag(P)}Pa -> {csv_path}")
             continue
 
-        R, Vb = data
-        x = relative_volume_occupied_from_R(R, bubble_length_lookup, throat_xy_um)        
-        u_w = throat_water_velocity_from_radius_and_pressure(R, P, bubble_length_lookup, throat_xy_um, THROAT_Z_UM)
-        y = Vb / u_w
+        R_um, Ub = data
+
+        x = occupied_area_fraction_from_summary(R_um, summary_lookup, throat_xy_um)
+
+        ra_um = np.array([
+            summary_lookup[int(round(float(r)))]["curvature_radius_um"]
+            for r in R_um
+        ], dtype=float)
+
+        Ab_um2 = np.array([
+            summary_lookup[int(round(float(r)))]["bubble_area_um2"]
+            for r in R_um
+        ], dtype=float)
+
+        Uw = np.array([
+            throat_water_velocity(P, throat_xy_um, THROAT_Z_UM, Ab)
+            for Ab in Ab_um2
+        ], dtype=float)
+
+        # Uw = np.array([
+        #     throat_water_velocity_ransohoffRadke(P, throat_xy_um, ra, THROAT_Z_UM)
+        #     for ra in ra_um
+        # ], dtype=float)
+
+        y = Ub / Uw
+
+        mask = np.isfinite(x) & np.isfinite(y)
+        x_plot = x[mask]
+        y_plot = y[mask]
 
         ax.scatter(
-            x,
-            y,
+            x_plot,
+            y_plot,
             s=40,
             marker=p_markers.get(P, "o"),
             linestyle="None",
             edgecolors="k",
             linewidths=0.6,
             alpha=0.75,
-            **mesh_styles[f"{mesh_q}"],
+            **mesh_styles[mesh_q],
         )
 
+        x_fit_all.append(x_plot)
+        y_fit_all.append(y_plot)
+
         plotted_p.add(P)
-        plotted_meshes.append(mesh_q)
+        plotted_meshes.add(mesh_q)
 
+# ----------------------------
+# Shared fit over all datasets
+# ----------------------------
+if len(x_fit_all) == 0:
+    raise RuntimeError("No valid data available for fitting.")
 
-if fit:
-    x_fit, y_fit = collect_dimensionless_fit_data(MESH_LIST, P_LIST, G_FIXED)
-    b_fit, rmse_fit = fit_dimensionless_global(MESH_LIST, P_LIST, G_FIXED)
+x_fit_all = np.concatenate(x_fit_all)
+y_fit_all = np.concatenate(y_fit_all)
 
-    x_curve = np.logspace(np.log10(np.min(x_fit)), np.log10(np.max(x_fit)), 500)
-    y_curve = model_ratio_from_x(x_curve, b_fit)
+fit_mask = np.isfinite(x_fit_all) & np.isfinite(y_fit_all)
+x_fit_all = x_fit_all[fit_mask]
+y_fit_all = y_fit_all[fit_mask]
 
-    ax.plot(
-        x_curve,
-        y_curve,
-        **shared_fit_style,
-    )
-    add_fit_box(ax, y_max_fit, y_min_fit, B_fit, C_fit, rmse_fit, P_LIST, G_FIXED)
+# initial guess
+p0 = [0.3, 3.0]
 
+# bounds: x0 > 0, k > 0
+bounds = ([1e-6, 0.05], [10.0, 50.0])
 
-ax.set_title( f"Dimensionless bubble velocity vs occupied volume fraction (run {RUN}, G=0)")
-ax.set_xlabel(r"Relative throat volume occupied $V_{bub}/V_{throat}$")
-ax.set_ylabel(r"Dimensionless velocity $U_b/u_w$")
+popt, pcov = curve_fit(
+    constrained_logistic,
+    x_fit_all,
+    y_fit_all,
+    p0=p0,
+    bounds=bounds,
+    maxfev=20000,
+)
+
+x0_fit, k_fit = popt
+y_pred = constrained_logistic(x_fit_all, x0_fit, k_fit)
+rmse = np.sqrt(np.mean((y_fit_all - y_pred) ** 2))
+
+print("\n===== Shared constrained logistic fit =====")
+print("Model: y = 0.5 + 0.5 / (1 + (x/x0)^k)")
+print(f"x0 = {x0_fit:.6g}")
+print(f"k  = {k_fit:.6g}")
+print(f"RMSE = {rmse:.6e}")
+
+x_curve = np.linspace(0.0, max(1.05 * np.max(x_fit_all), 1.0), 500)
+y_curve = constrained_logistic(x_curve, x0_fit, k_fit)
+
+ax.plot(
+    x_curve,
+    y_curve,
+    color="C2",
+    linestyle="--",
+    linewidth=2.0,
+    label="Shared constrained fit",
+)
+
+ax.set_title(f"Dimensionless bubble velocity vs cross-sectional area (run {RUN}, G={G_FIXED})")
+ax.set_xlabel(r"Occupied area fraction $\phi_A = A_{bub}/A_{throat}$")
+ax.set_ylabel(r"Dimensionless velocity $U_b/u_{w,max}$")
 ax.grid(True)
-
-ax.set_xscale("log")
-ax.set_yscale("log")
-
+ax.set_ylim(0.3, 1.4)
+ax.set_xlim(0, 1.0)
 
 mesh_legend = [
     Line2D([0], [0],
@@ -419,12 +439,26 @@ p_legend = [
     for p in sorted(plotted_p)
 ]
 
+fit_text = "\n".join([
+    r"$y = 1/\left(1 + (\phi/\phi_0)^k\right)$",
+    f"$\phi_0 = {x0_fit:.4g}$",
+    f"$k = {k_fit:.4g}$",
+    f"RMSE = {rmse:.3e}",
+])
+
+ax.text(
+    0.04, 0.04,
+    fit_text,
+    transform=ax.transAxes,
+    ha="left",
+    va="bottom",
+    fontsize=9,
+    bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="0.3", alpha=0.9),
+)
+
 leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
 ax.legend(handles=p_legend, title="Pressure", loc="upper right")
-
-#plt.ylim(2,12)
-#plt.xlim(0,0.7)
 
 plt.tight_layout()
 plt.show()

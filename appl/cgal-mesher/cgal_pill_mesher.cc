@@ -82,9 +82,9 @@ int main(int argc, char** argv)
   const double height = 2.0; // Default 200 µm, then scaled inversely with the width scale to remain 200µm. 
 
   // Inner box is [0,width-1] and outer is [0,width]
-  const double eps = 1e-2 * (throat_radius/50.0);     // 1 µm or 0.5 µm depending on throat geometry, in internal units
-  const double width_outer = throat_radius/100.0; // µm -> internal units
-  const double width = width_outer - eps;
+  const double eps = 1e-2;     // 1 µm in internal units
+  const double width = throat_radius/100.0; // µm -> internal units
+  const double width_outer = width + eps;
 
   if (width <= 0.0) {
     std::cerr << "ERROR: width must be positive.\n";

@@ -1,5 +1,5 @@
 [Grid]
-File = ../../../appl/bubble-velocity/mesh/pillnormal25_quart/channel_r30_pillnormal25_quart.msh
+File = ../../../appl/bubble-velocity/mesh/pill2normal25_quart/channel_r30_pill2normal25_quart.msh
 
 [Problem]
 Name = bubble

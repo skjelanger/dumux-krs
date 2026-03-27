@@ -151,8 +151,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=40000),
         "pillcoarse50_quart": dict(Ntarget=80000), 
-        "pill2normal25_quart": dict(Ntarget=350000), # actual target is ~200k
-        "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~200k
+        "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~150k
+        "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
+        "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
         }
@@ -320,9 +321,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
 
 if __name__ == "__main__":
-    #RADII = [65, 63, 59, 57, 55, 53, 51, 49, 47, 45, 40, 35, 30, 26, 20, 15, 10, 8, 5] 
-    RADII = [33, 32, 30, 28, 26, 25, 23, 20, 16, 14, 10, 8, 6, 4]
-    mesh_quality = "pill2normal25_quart"
+    #RADII = [65, 62, 59, 56, 53, 51, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+    RADII = [33, 32, 30, 28, 26, 25, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+    mesh_quality = "pillnormal25_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
     throat_radius_um = 50

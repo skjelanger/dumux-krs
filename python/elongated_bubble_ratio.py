@@ -31,8 +31,8 @@ import matplotlib.pyplot as plt
 MESH_LIST = [
     "normal50_quart",
     "normal25_quart",
-    "pillfine50_quart",
-    "pillfine25_quart",
+    "pillnormal50_quart",
+    "pillnormal25_quart",
 ]
 
 mesh_labels = {
@@ -40,8 +40,8 @@ mesh_labels = {
     "normal25_quart": "normal25",
     "pillnormal50_quart": "pillnormal50",
     "pillnormal25_quart": "pillnormal25",
-    "pillfine50_quart": "pillfine50",
-    "pillfine25_quart": "pillfine25",
+    "pillnormal50_quart": "pillnormal50",
+    "pillnormal25_quart": "pillnormal25",
 }
 
 mesh_styles = {
@@ -49,8 +49,8 @@ mesh_styles = {
     "normal25_quart":      dict(color="C4", marker="o"),
     "pillnormal50_quart":  dict(color="C6", marker="o"),
     "pillnormal25_quart":  dict(color="C7", marker="o"),
-    "pillfine50_quart":  dict(color="C8", marker="d"),
-    "pillfine25_quart":  dict(color="C9", marker="d"),
+    "pillnormal50_quart":  dict(color="C8", marker="d"),
+    "pillnormal25_quart":  dict(color="C9", marker="d"),
 }
 
 
@@ -121,11 +121,9 @@ def throat_radius_um_for_mesh(mesh_quality: str) -> float:
     else:
         raise RuntimeError(f"No throat size encoded in mesh name: {mesh_quality}")
 
-
 def fit_min_radius_um_for_mesh(mesh_quality: str) -> float:
     throat_radius_um = throat_radius_um_for_mesh(mesh_quality)
     return throat_radius_um
-
 
 # ----------------------------
 # Collect all datasets
@@ -148,8 +146,8 @@ for mesh_quality in MESH_LIST:
     R_fit = R_norm[fit_mask]
     ratio_fit = ratio[fit_mask]
 
-    bubbleVolume = (1/3)*np.pi*(R_um*1e-6)**3 # quarter volume
-    throatVolume = (bubble_length_um*1e-6) * (throat_radius_um * 1e-6)**2
+    bubbleVolume = (4/3)*np.pi*(R_um*1e-6)**3 # quarter volume
+    throatVolume = (bubble_length_um*1e-6) * (2*throat_radius_um * 1e-6)**2
 
     occupiedVolume = bubbleVolume / throatVolume
     relativeLength = bubble_length_um / throat_radius_um
@@ -235,7 +233,7 @@ for d in all_data:
 
     ax.scatter(
         d["R_norm"],
-        d["occupied_volume"],
+        d["ratio"],
         s=45,
         alpha=0.45,
         label=label,
@@ -243,45 +241,41 @@ for d in all_data:
         marker=style.get("marker", "o"),
     )
 
-#     if np.any(d["fit_mask"]):
-#         ax.scatter(
-#             d["R_fit"],
-#             d["ratio_fit"],
-#             s=65,
-#             alpha=0.9,
-#             label=f"{label} fit",
-#             color=style.get("color", None),
-#             marker=style.get("marker", "o"),
-#             edgecolors="k",
-#         )
+    if np.any(d["fit_mask"]):
+        ax.scatter(
+            d["R_fit"],
+            d["ratio_fit"],
+            s=65,
+            alpha=0.9,
+            label=f"{label} fit",
+            color=style.get("color", None),
+            marker=style.get("marker", "o"),
+            edgecolors="k",
+        )
 
-# ax.plot(
-#     R_curve,
-#     ratio_curve,
-#     linewidth=1.7,
-#     linestyle="--",
-#     color="C2",
-#     label="Shared second-degree fit",
-# )
+ax.plot(
+    R_curve,
+    ratio_curve,
+    linewidth=1.7,
+    linestyle="--",
+    color="C2",
+    label="Shared second-degree fit",
+)
 
 ax.set_title("Normalized bubble geometry")
 ax.set_xlabel(r"Normalized radius $R/R_{throat}$")
 ax.set_ylabel(r"Occupied volume $V_{bubble} / V_{throat}$")
 ax.grid(True)
 ax.legend(fontsize=8)
-#ax.set_xlim(0.6, 1.4)
-#ax.set_yscale("log")
-#ax.set_ylim(1.8, 2.7)
+ax.set_xlim(0.6, 1.4)
+# ax.set_yscale("log")
+ax.set_ylim(1.8, 2.7)
 
 # ----------------------------
 # Text box with fit parameters
 # ----------------------------
 fit_text = "\n".join([
     r"$\frac{L}{R} = a + b\left(\frac{R}{R_{throat}}\right) + c\left(\frac{R}{R_{throat}}\right)^2$",
-    "",
-    "Shared fit",
-    r"25 µm meshes: $R > 25\,\mu$m",
-    r"50 µm meshes: $R > 50\,\mu$m",
     "",
     f"a = {a:.4g}",
     f"b = {b:.4g}",

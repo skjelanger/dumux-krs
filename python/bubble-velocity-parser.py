@@ -7,23 +7,23 @@ import datetime
 import gc
 
 # ----------------- user config -----------------
-RUN = "13"
+RUN = "14"
 TYPE = "G"    
 
-RADII = [24, 22, 20, 18, 16, 14, 10, 6, 4]
-mesh_quality = "normal25_quart"
+#RADII = [24, 22, 20, 18, 16, 14, 12, 10, 6, 4]
+#mesh_quality = "normal25_quart"
 
 #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
 #mesh_quality = "normal50_quart"
 
-#RADII = [34, 32, 30, 28, 26, 25, 23, 20, 16, 14]
-#mesh_quality = "pillfine25_quart"
+RADII = [33, 32, 30, 28, 26, 23, 20, 17, 14, 10, 8, 6, 4]
+mesh_quality = "pillnormal25_quart"
 
-#RADII = [63, 59, 57, 55, 53, 51, 49, 47, 45, 40, 35, 30, 25, 20, 15, 10]
-#mesh_quality = "pillfine50_quart"
+#RADII = [65, 62, 59, 56, 53, 51, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+#mesh_quality = "pillnormal50_quart"
 
-GRAVITY = [1, 50, 100] # 1, 50, 100
-PRESSURE = [0] #-50, 50, 100
+GRAVITY = [1, 50] # 1, 50
+PRESSURE = [0] # -25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
 convergeFlux = True
@@ -285,7 +285,11 @@ def main():
 
     for P in PRESSURE:
         pTag = f"n{abs(P)}" if P < 0 else f"{P}"
+
         for G in GRAVITY:
+            if (G == 0 and convergeFlux):
+                raise RuntimeError("Should never converge flux when gravity is zero.")
+
             OUT_CSV = OUT_DIR / f"result_{mesh_quality}_{G}G_{pTag}Pa.csv"
             rows = []
             for R in RADII:

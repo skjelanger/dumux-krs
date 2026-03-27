@@ -367,6 +367,13 @@ int main(int argc, char** argv)
 
     // compute bubble volume and area
     const double bubbleVolume = momentumProblem->bubbleVolumeMesh();
+    
+    // raise error if the bubble volume deviates too much from the expected value (just to guard against mistakes)
+    std::cout << "Numerical volume: " << bubbleVolume 
+              << ", analytical volume: " << momentumProblem->bubbleVolumeAnalytical()
+              << ". Ratio: " << bubbleVolume / momentumProblem->bubbleVolumeAnalytical() << ".\n";
+    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > 0.1*momentumProblem->bubbleVolumeAnalytical())
+        throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
 
     std::cout << "\n===== ITERATIVE COUPLING START =====\n";
 
@@ -414,15 +421,6 @@ int main(int argc, char** argv)
     // initializing values
     double buoyancyFinal = 0.0;
     double dragFinal = 0.0;
-
-    // raise error if the bubble volume deviates too much from the expected value (just to guard against mistakes)
-    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > momentumProblem->bubbleVolumeAnalytical())
-    {
-        std::cout << "Numerical volume: " << bubbleVolume 
-              << ", analytical volume: " << momentumProblem->bubbleVolumeAnalytical()
-              << ". Ratio: " << bubbleVolume / momentumProblem->bubbleVolumeAnalytical() << ".\n";
-        throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
-    }
 
     // check driving potential
     const double initialPressureGradient = momentumProblem->pressureGradient();

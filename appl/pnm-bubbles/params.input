@@ -46,17 +46,17 @@ SpinAxisY = 0.0
 OutletPressure = 1e5
 CapillaryPressure = 1000
 PressureGradient = 5000 # [Pa/m]
-OxygenFlux = 2.49e-4 # [kg/m²s]
+OxygenFlux = 2.49e-4 # [kg/m^2s]
 ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 LiquidDensity = 983.19 # kg/m³
-LiquidViscosity = 4.656e-4 # Pa/s
+LiquidViscosity = 4.656e-4 # Pa*s
 GasDensity = 1.156 # kg/m³
-GasViscosity = 2.253e-5 # Pa/s
-SurfaceTension = 0.0662 # N/m³
+GasViscosity = 2.253e-5 # Pa*s
+SurfaceTension = 0.0662 # N/m
 
 [Vtk]
 AddVelocity = 1
