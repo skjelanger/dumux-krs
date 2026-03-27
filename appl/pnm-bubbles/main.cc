@@ -354,7 +354,7 @@ int main(int argc, char** argv)
         updateThroatWettingFlux();
 
         // Move particles with substepping over the PDE step
-        const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles", 1e-5);
+        const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
         int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
         auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
 
@@ -384,7 +384,7 @@ int main(int argc, char** argv)
         timeLoop->advanceTimeStep();
 
         // set new dt as suggested by newton solver
-        const Scalar minDt = getParam<Scalar>("TimeLoop.minDt", 1e-3);
+        const Scalar minDt = getParam<Scalar>("TimeLoop.minDt");
         timeLoop->setTimeStepSize(std::min(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()), minDt));
 
         // report statistics of this time step

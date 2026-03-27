@@ -97,7 +97,7 @@ public:
 
             // bubble flux measurement
             const double bubbleFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
-            const auto muL = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s] TODO: REPALCE WITH FLUIDSYSTEM VISCOSITY
+            const auto muL = getParam<Scalar>("1.Component.LiquidDynamicViscosity");  // wetting liquid [Pa s] TODO: REPALCE WITH FLUIDSYSTEM VISCOSITY
             const double liquidFlux = -bubbleFlux * muL; // liquid flux [N*m]
 
            if (std::abs(liquidFlux) > 1e-20)
@@ -129,7 +129,7 @@ public:
             // TODO: implement flux model (plot e)
 
             //std::cout << "Biggest bubble in throat: " << Rbub << ".\n";
-            volumeFlow -= (deltaPCorrection * transmissibility); // THIS IS REAL! :D
+            volumeFlow -= 0.0; //(deltaPCorrection * transmissibility); // THIS IS REAL! :D
         }
 
         // TRANSMISSIBILITY

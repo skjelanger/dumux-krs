@@ -61,18 +61,18 @@ class ParticleAlgorithm
     , bubbleCounter_(0)
     , multipleThroatJumpCounter_(0)
     {
-        doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
-        injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.20);
-        muL_  = getParam<Scalar>("1.Component.LiquidDynamicViscosity", 4.656e-4);  // wetting liquid [Pa s]
-        muG_  = getParam<Scalar>("2.Component.GasDynamicViscosity", 2.253e-5);    // gas [Pa s]
-        rhoL_ = getParam<Scalar>("1.Component.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
-        rhoG_ = getParam<Scalar>("2.Component.GasDensity", 1.156);       // gas [kg/m^3]
-        reactionRatio_ = getParam<Scalar>("Component.ReactionRatio", 1.0); // [-]
+        doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet");
+        injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability");
+        muL_  = getParam<Scalar>("1.Component.LiquidDynamicViscosity");  // wetting liquid [Pa s]
+        muG_  = getParam<Scalar>("2.Component.GasDynamicViscosity");    // gas [Pa s]
+        rhoL_ = getParam<Scalar>("1.Component.LiquidDensity");    // wetting liquid [kg/m^3]
+        rhoG_ = getParam<Scalar>("2.Component.GasDensity");       // gas [kg/m^3]
+        reactionRatio_ = getParam<Scalar>("Component.ReactionRatio"); // [-]
 
-        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
-        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
-        randomSource_ = getParam<bool>("Particles.RandomSource", false);
-        singleInjection_ = getParam<bool>("Particles.SingleInjection", false);
+        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux"); // [kg/m²s]
+        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea"); // [m²]
+        randomSource_ = getParam<bool>("Particles.RandomSource");
+        singleInjection_ = getParam<bool>("Particles.SingleInjection");
 
         initializeData_();
     }
@@ -688,7 +688,7 @@ private:
         const Scalar phi = V_b / V_occ;
 
         // ---- buoyancy model contribution ----
-        static const Scalar bGravity = getParam<Scalar>("BubbleVelocityModel.BGravity", 6.41);
+        static const Scalar bGravity = getParam<Scalar>("BubbleVelocityModel.BGravity");
         const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
         const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
         const Scalar uBuoy = std::pow(1.0 - phi, bGravity) * uHR;
@@ -699,10 +699,10 @@ private:
         if (useAdvection_)
         {
             // ---- fitted parameters for model, pressure driven flow ----
-            static const Scalar velPYMax = getParam<Scalar>("BubbleVelocityModel.VelPYMax", 8.19);
-            static const Scalar velPYMin = getParam<Scalar>("BubbleVelocityModel.VelPYMin", 2.52);
-            static const Scalar velPB = getParam<Scalar>("BubbleVelocityModel.VelPB", 12.40);
-            static const Scalar velPC = getParam<Scalar>("BubbleVelocityModel.VelPC", 0.46);
+            static const Scalar velPYMax = getParam<Scalar>("BubbleVelocityModel.VelPYMax");
+            static const Scalar velPYMin = getParam<Scalar>("BubbleVelocityModel.VelPYMin");
+            static const Scalar velPB = getParam<Scalar>("BubbleVelocityModel.VelPB");
+            static const Scalar velPC = getParam<Scalar>("BubbleVelocityModel.VelPC");
             
             // We define dp as p_down - p_up, so that a higher pressure at the bottom pushes the water in the same direction as the buoyancy with a positive velocity.
             const auto poreS0 = poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)); // down end
@@ -763,7 +763,7 @@ private:
     void initializeData_()
     {
         // pool of inactive particles
-        const auto poolSize = getParam<std::size_t>("Particles.TotalParticles", 1000);
+        const auto poolSize = getParam<std::size_t>("Particles.TotalParticles");
         cloud_->resize(poolSize);
         data_.resize(poolSize);
     }
