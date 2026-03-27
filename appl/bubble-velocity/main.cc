@@ -599,6 +599,7 @@ int main(int argc, char** argv)
             << " bubbleVelocity=" << -wallVelocity
             << " conductance=" << conductance
             << " bubbleRadius=" << bubbleRadius
+            << " bubbleVolume=" << bubbleVolume
             << " gForce=" << gForce
             << " waterVelocity=" << avg_water_velocity
             << " waterFlux=" << flux

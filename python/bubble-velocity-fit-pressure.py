@@ -221,7 +221,10 @@ def occupied_area_fraction_from_summary(
     for i, r in enumerate(R_um):
         row = summary_lookup[int(round(float(r)))]
         Ab = row["bubble_area_um2"]
-        phi_A[i] = Ab / A_throat_um
+        Lb = row["bubble_length_um"]
+        Vt = A_throat_um * Lb
+        Vb = (4/3)*np.pi * r**3
+        phi_A[i] = (Vb / Vt) *(Lb/rt_um)
 
     return phi_A
 
@@ -417,8 +420,8 @@ ax.set_title(f"Dimensionless bubble velocity vs cross-sectional area (run {RUN},
 ax.set_xlabel(r"Occupied area fraction $\phi_A = A_{bub}/A_{throat}$")
 ax.set_ylabel(r"Dimensionless velocity $U_b/u_{w,max}$")
 ax.grid(True)
-ax.set_ylim(0.3, 1.4)
-ax.set_xlim(0, 1.0)
+# ax.set_ylim(0.3, 1.4)
+# ax.set_xlim(0, 1.0)
 
 mesh_legend = [
     Line2D([0], [0],

@@ -322,7 +322,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
 if __name__ == "__main__":
     #RADII = [65, 62, 59, 56, 53, 51, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-    RADII = [33, 32, 30, 28, 26, 25, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+    RADII = [40] #[33, 32, 30, 28, 26, 25, 23, 20, 17, 15, 14, 10, 8, 6, 4]
     mesh_quality = "pillnormal25_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.

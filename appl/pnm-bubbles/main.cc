@@ -335,6 +335,8 @@ int main(int argc, char** argv)
         return std::cbrt((3.0 * pd.volume) / (4.0 * M_PI));
     }, "bubbleRadius");
 
+    // TODO:SET TIMELOOP POIONTER TO PROBLEM
+
     // time loop
     timeLoop->start(); do
     {

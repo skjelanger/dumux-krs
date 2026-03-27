@@ -313,13 +313,17 @@ for ax in axs.flat:
     ax.set_xlim(0, 65)
     ax.grid(True)
 
-ax_a.set_ylim(-0.2, 0.2)
-ax_b.set_ylim(-1.0, 1.0)
-ax_c.set_ylim(-1.0, 1.0)
+# ax_a.set_ylim(-0.2, 0.2)
+# ax_b.set_ylim(-1.0, 1.0)
+# ax_c.set_ylim(-1.0, 1.0)
 
-ax_d.set_ylim(-4e-15, 4e-15)
-ax_e.set_ylim(-4e-9, 4e-9)
-ax_f.set_ylim(-4e-9, 4e-9)
+# ax_d.set_ylim(-4e-15, 4e-15)
+# ax_e.set_ylim(-4e-9, 4e-9)
+# ax_f.set_ylim(-4e-9, 4e-9)
+
+ax_a.set_yscale("log")
+ax_e.set_yscale("log")
+
 
 # ============================================================
 # Plot data

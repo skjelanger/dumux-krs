@@ -236,6 +236,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "case_time_s": case_elapsed,
         "wallVelocity": get_float("wallVelocity"),
         "bubbleVelocity": get_float("bubbleVelocity"),
+        "bubbleVolume": get_float("bubbleVolume"),
         "conductance": get_float("conductance"),
         "bubbleRadius": get_float("bubbleRadius"),
         "gForce": get_float("gForce"),
@@ -268,6 +269,7 @@ def main():
         "case_time_s",
         "wallVelocity",
         "bubbleVelocity",
+        "bubbleVolume"
         "conductance",
         "bubbleRadius",
         "gForce",

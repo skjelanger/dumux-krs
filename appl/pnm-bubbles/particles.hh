@@ -63,10 +63,10 @@ class ParticleAlgorithm
     {
         doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet", true);
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability", 0.20);
-        muL_  = getParam<Scalar>("Component.LiquidViscosity", 4.656e-4);  // wetting liquid [Pa s]
-        muG_  = getParam<Scalar>("Component.GasViscosity", 2.253e-5);    // gas [Pa s]
-        rhoL_ = getParam<Scalar>("Component.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
-        rhoG_ = getParam<Scalar>("Component.GasDensity", 1.156);       // gas [kg/m^3]
+        muL_  = getParam<Scalar>("1.Component.LiquidDynamicViscosity", 4.656e-4);  // wetting liquid [Pa s]
+        muG_  = getParam<Scalar>("2.Component.GasDynamicViscosity", 2.253e-5);    // gas [Pa s]
+        rhoL_ = getParam<Scalar>("1.Component.LiquidDensity", 983.19);    // wetting liquid [kg/m^3]
+        rhoG_ = getParam<Scalar>("2.Component.GasDensity", 1.156);       // gas [kg/m^3]
         reactionRatio_ = getParam<Scalar>("Component.ReactionRatio", 1.0); // [-]
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]

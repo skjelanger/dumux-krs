@@ -23,7 +23,9 @@
 #include <dumux/common/properties.hh>
 
 #include <dumux/material/components/simpleh2o.hh>
-#include <dumux/material/fluidsystems/h2oair.hh>
+#include <dumux/material/fluidsystems/2pimmiscible.hh>
+#include <dumux/material/fluidsystems/1pgas.hh>
+#include <dumux/material/fluidsystems/1pliquid.hh>
 #include <dumux/porenetwork/common/utilities.hh>
 
 #include "problem.hh"
@@ -52,7 +54,9 @@ template<class TypeTag>
 struct FluidSystem<TypeTag, TTag::DrainageProblem>
 {
     using Scalar = GetPropType<TypeTag, Properties::Scalar>;
-    using type = FluidSystems::H2OAir<Scalar, Components::SimpleH2O<Scalar>>;
+    using WettingPhase = FluidSystems::OnePLiquid<Scalar, Components::Constant<1, Scalar>>;
+    using NonwettingPhase = FluidSystems::OnePGas<Scalar, Components::Constant<2, Scalar>>;
+    using type = FluidSystems::TwoPImmiscible<Scalar, WettingPhase, NonwettingPhase>; //TODO: Check fluid system
 };
 
 // overwrite localresidual 

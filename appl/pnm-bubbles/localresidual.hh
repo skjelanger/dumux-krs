@@ -86,7 +86,7 @@ public:
         const auto eIdx = problem.gridGeometry().elementMapper().index(element);
         const auto localDofIdx = scv.localDofIndex();
         const Scalar curAvailVol = volume - problem.bubbleVolumeInSCV(eIdx, localDofIdx);
-        const Scalar prevAvailVol = volume - problem.prevubbleVolumeInSCV(eIdx, localDofIdx);
+        const Scalar prevAvailVol = volume - problem.prevBubbleVolumeInSCV(eIdx, localDofIdx);
 
         // multiply storage terms with volumes
         prevStorage *= prevAvailVol;

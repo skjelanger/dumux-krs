@@ -270,7 +270,7 @@ def model_ratio_from_x(x, b):
     where x = 1 - V_bub / V_throat
     """
     x = np.asarray(x, dtype=float)
-    return (x) ** b
+    return (x) ** (b)
 
 def collect_dimensionless_fit_data(MESH_LIST, g_list, P=0):
     x_all = []

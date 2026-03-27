@@ -52,11 +52,15 @@ BubbleSource = true
 
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
-LiquidDensity = 983.19 # kg/m³
-LiquidViscosity = 4.656e-4 # Pa*s
-GasDensity = 1.156 # kg/m³
-GasViscosity = 2.253e-5 # Pa*s
 SurfaceTension = 0.0662 # N/m
+
+[1.Component]
+LiquidDensity = 983.19 # kg/m³
+LiquidDynamicViscosity = 4.656e-4 # Pa*s
+
+[2.Component]
+GasDensity = 1.156 # kg/m³
+GasDynamicViscosity = 2.253e-5 # Pa*s
 
 [Vtk]
 AddVelocity = 1
