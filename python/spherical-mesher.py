@@ -3,8 +3,33 @@ from pathlib import Path
 import numpy as np
 import datetime
 import csv
+import meshio
+import pyvista as pv
 
-PI = 3.14159265358979
+def analyze_xy_plane_at_zmid(msh_path: Path):
+    m = meshio.read(str(msh_path))
+    pts = m.points
+
+    tets = m.cells_dict.get("tetra")
+    if tets is None or len(tets) == 0:
+        raise ValueError(f"No tetra cells found in {msh_path}")
+
+    n_cells = len(tets)
+    cells = np.hstack([
+        np.full((n_cells, 1), 4, dtype=np.int64),
+        tets.astype(np.int64)
+    ]).ravel()
+    celltypes = np.full(n_cells, pv.CellType.TETRA, dtype=np.uint8)
+
+    grid = pv.UnstructuredGrid(cells, celltypes, pts)
+
+    xmin, xmax, ymin, ymax, zmin, zmax = grid.bounds
+    z_mid = 0.5 * (zmin + zmax)
+
+    slc = grid.slice(normal=(0, 0, 1), origin=(0, 0, z_mid)).triangulate()
+    wetting_area = float(slc.area)
+
+    return wetting_area, z_mid
 
 def count_tetrahedra_msh2(mesh_path: Path) -> int | None:
     """
@@ -56,8 +81,7 @@ def write_mesh_summary(mesh_quality: str, mesh_dir: Path, summary_rows: list[dic
         "Rt_um",
         "R_um",
         "bubble_length_um",
-        "bubble_volume_m3",
-        "bubble_cross_section_area_m2",
+        "wetting_area_z0",
         "n_tetra",
     ]
 
@@ -142,8 +166,8 @@ def gmsh_all_radii(
             "-setnumber", "R", R_str,
             "-setnumber", "Ntarget", str(Ntarget),
             "-setnumber", "C", str(C),
-            "-setnumber", "Lx", str((THROAT_RADII_UM+1)*1e-6),
-            "-setnumber", "Ly", str((THROAT_RADII_UM+1)*1e-6),    
+            "-setnumber", "Lx", str((THROAT_RADII_UM)*1e-6),
+            "-setnumber", "Ly", str((THROAT_RADII_UM)*1e-6),    
         ]
 
         print("[mesh] running:", " ".join(cmd), "\n")
@@ -163,19 +187,8 @@ def gmsh_all_radii(
                 
         out_paths.append(msh_path)
 
-        # ----------------------------
-        # Analytical geometry summary for spherical bubble
-        # ----------------------------
-        R_m = R_um * 1e-6
-        bubble_length_um = 2.0 * R_um
-        bubble_volume_m3 = (4.0 / 3.0) * PI * R_m**3
-
-        # Midplane bubble cross-sectional area
-        # For quarter meshes: store the simulated-domain area only
-        full_cross_section_area_m2 = PI * R_m**2
-        bubble_cross_section_area_m2 = (
-            full_cross_section_area_m2 / 4.0 if quarterized else full_cross_section_area_m2
-        ) # TODO: REPLACE WITH ACTUAL MESHED AREA!
+        wetting_area_m2, z_mid = analyze_xy_plane_at_zmid(msh_path)
+        print(f"    wetting area at z_mid={z_mid:.6e}: {wetting_area_m2:.6e} m^2")
 
         n_tetra = count_tetrahedra_msh2(msh_path)
 
@@ -184,9 +197,8 @@ def gmsh_all_radii(
             "mesh_name": msh_path.name,
             "Rt_um": THROAT_RADII_UM,
             "R_um": R_um,
-            "bubble_length_um": bubble_length_um,
-            "bubble_volume_m3": bubble_volume_m3,
-            "bubble_cross_section_area_m2": bubble_cross_section_area_m2,
+            "bubble_length_um": 2*R_um,
+            "wetting_area_z0": wetting_area_m2,
             "n_tetra": n_tetra,
         })
 
@@ -199,8 +211,8 @@ def gmsh_all_radii(
 
 
 if __name__ == "__main__":
-    #RADII = [24, 22, 20, 18, 16, 14, 12, 10, 6, 4]
-    RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+    #RADII = [25, 24, 23, 21, 20, 18, 16, 14, 12, 10, 6, 4]
+    RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
     mesh_quality = "normal50_quart"
 
     if "25" in mesh_quality:
