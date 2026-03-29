@@ -8,25 +8,25 @@ import gc
 
 # ----------------- user config -----------------
 RUN = "14"
-TYPE = "G"    
+TYPE = "P"    
 
-#RADII = [24, 22, 20, 18, 16, 14, 12, 10, 6, 4]
+#RADII = [24, 22, 20, 18, 16, 14, 12, 10, 6, 4]#
 #mesh_quality = "normal25_quart"
 
 #RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
 #mesh_quality = "normal50_quart"
 
-RADII = [33, 32, 30, 28, 26, 23, 20, 17, 14, 10, 8, 6, 4]
-mesh_quality = "pillnormal25_quart"
+#RADII = [33, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+#mesh_quality = "pillokay25_quart"
 
-#RADII = [65, 62, 59, 56, 53, 51, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-#mesh_quality = "pillnormal50_quart"
+RADII = [49,47] #[65, 64, 61, 59, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+mesh_quality = "pillokay50_quart"
 
-GRAVITY = [1, 50] # 1, 50
-PRESSURE = [0] # -25, 50
+GRAVITY = [0] # 1, 50
+PRESSURE = [50] # -25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = True
+convergeFlux = False
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
@@ -269,7 +269,7 @@ def main():
         "case_time_s",
         "wallVelocity",
         "bubbleVelocity",
-        "bubbleVolume"
+        "bubbleVolume",
         "conductance",
         "bubbleRadius",
         "gForce",
