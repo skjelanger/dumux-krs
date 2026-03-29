@@ -77,12 +77,9 @@ def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
 
     # Slice the VOLUME by plane z=z0 to get cross-section polygons (triangles)
     slc = grid.slice(normal=(0, 0, 1), origin=(0, 0, float(z0))).triangulate()
-    total_area = float(slc.area)
-    xmin, xmax, ymin, ymax, _, _ = slc.bounds
+    wetting_area = float(slc.area)
 
-    # calculate the bubble area
-    bubble_area = (xmax-xmin) * (ymax-ymin) - total_area
-    return total_area, bubble_area
+    return wetting_area
 
 def fmt_s(seconds: float) -> str:
     return f"{seconds:.2f}s"
@@ -151,11 +148,15 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=40000),
         "pillcoarse50_quart": dict(Ntarget=80000), 
+        "pillugly25_quart": dict(Ntarget=350000), # actual target is ~150k
+        "pillugly50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
+        "pillokay25_quart": dict(Ntarget=900000), # actual target is ~300k
+        "pillokay50_quart": dict(Ntarget=900000), # actual target is ~300k
         }
 
     if mesh_quality not in MESH_PRESETS:
@@ -248,10 +249,10 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
             curvature_radius_um = R_um
             print(f"Spherical bubble, curvature radius {curvature_radius_um} µm.")
         else:
-            curvature_radius_um = 1/(2*meanK_um)
+            curvature_radius_um = 1/(meanK_um)
             print(f"Curvature radius in corner from max mean curvature: {1/(2*maxK_um):.6f} µm.")
             print(f"Curvature radius in corner from mean mean curvature: {1/(2*meanK_um):.6f} µm.")
-            print(f"Curvature radius in corner from max kappa: {1/(maxKappa_um/100):.6f} µm.\n")
+            print(f"Curvature radius in corner from max kappa: {1/(maxKappa_um):.6f} µm.\n")
 
         bubble_length = z_length_off(bubble_off)
         print("bubble length", bubble_length)
@@ -293,7 +294,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         out_paths.append(msh_path)
 
         # Analyze plane
-        total_area, bubble_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
+        wetting_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
         print(f"    cross-section area (Z=0): {total_area:.6e}")
         print(f"    bubble area (Z=0): {bubble_area:.6e}")
 
@@ -307,10 +308,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
             "mean_curvature_um": meanK_um,
             "max_curvature_um": maxK_um,
             "curvature_radius_um": curvature_radius_um,
-            "bubble_area_z0": bubble_area,
+            "wetting_area_z0": wetting_area,
             "bubble_length": bubble_length,
             "bubble_length_um": bubble_length*100, # scaling since the measured file is in terms of 100µm scale.
-            "cross_section_area_z0": total_area,
             "n_tetra": int(0 if tets is None else len(tets)),
         }
         append_summary_csv(summary_csv, row)
@@ -321,9 +321,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
 
 if __name__ == "__main__":
-    #RADII = [65, 62, 59, 56, 53, 51, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-    RADII = [40] #[33, 32, 30, 28, 26, 25, 23, 20, 17, 15, 14, 10, 8, 6, 4]
-    mesh_quality = "pillnormal25_quart"
+    RADII = [49, 47] # [65, 64, 61, 59, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+    #RADII = [27] # [33, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+    mesh_quality = "pillokay50_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
     throat_radius_um = 50
