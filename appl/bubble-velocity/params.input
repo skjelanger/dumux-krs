@@ -12,7 +12,7 @@ DrivingPressure = -100.0 # Pa, positive value drives water down
 PressureCorrection = 0.0 #-11.8676
 BubbleRadius = 30e-6
 VelocityWalls = true
-MaxBalancingIterations = 10
+MaxBalancingIterations = 6
 Epsilon = 1e-10
 
 [FreeFlow]
