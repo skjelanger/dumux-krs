@@ -35,17 +35,25 @@ MESH_LIST = [
     "normal50_quart", 
     "normal25_quart", 
     "pillnormal50_quart", 
-    "pillnormal25_quart"
+    "pillnormal25_quart",
+    "pillugly25_quart",
+    "pillugly50_quart",
+    "pillokay25_quart",
+    "pillokay50_quart",
     ]
 
 # ----------------------------
 # Styles
 # ----------------------------
 mesh_labels = {
-    "normal50_quart": f"normal50",
-    "normal25_quart": f"normal25",
-    "pillnormal50_quart": f"pillnormal50",
-    "pillnormal25_quart": f"pillnormal25",
+    "normal50_quart": "normal50",
+    "normal25_quart": "normal25",
+    "pillnormal50_quart": "pillnormal50",
+    "pillnormal25_quart": "pillnormal25",
+    "pillugly25_quart": "pillugly25",
+    "pillugly50_quart": "pillugly50",
+    "pillokay25_quart": "pillokay25",
+    "pillokay50_quart": "pillokay50",
 }
 
 g_markers = {
@@ -60,6 +68,10 @@ mesh_styles = {
     "normal25_quart":      dict(color="C4"),
     "pillnormal50_quart":  dict(color="C6"),
     "pillnormal25_quart":  dict(color="C7"),
+    "pillugly25_quart": dict(color="C8"),
+    "pillugly50_quart": dict(color="C9"),
+    "pillokay25_quart": dict(color="C5"),
+    "pillokay50_quart": dict(color="C3"),
 }
 
 shared_fit_style = dict(color="C2", alpha=0.95, lw=1.8, linestyle="--")
@@ -86,9 +98,21 @@ fit = True
 # Helpers
 # ----------------------------
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "25" in mesh_quality:
+    if "pillnormal25" in mesh_quality:
+        return 26.0
+    elif "pillnormal50" in mesh_quality:
+        return 51.0
+    elif "normal25" in mesh_quality:
+        return 26.0
+    elif "normal50" in mesh_quality:
+        return 51.0
+    elif "ugly25" in mesh_quality:
         return 25.0
-    elif "50" in mesh_quality:
+    elif "ugly50" in mesh_quality:
+        return 50.0
+    elif "okay25" in mesh_quality:
+        return 25.0
+    elif "okay50" in mesh_quality:
         return 50.0
     else:
         raise RuntimeError("Throat radius not found.")
@@ -96,14 +120,11 @@ def throat_xy_um_for_mesh(mesh_quality: str) -> float:
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
-def radius_to_volume_um3(R_um: np.ndarray) -> np.ndarray:
-    """Quarter-bubble volume in µm^3 from radius in µm."""
-    R_um = np.asarray(R_um, dtype=float)
-    return (1.0 / 3.0) * np.pi * R_um**3
-
-def HR_velocity(R_um: np.ndarray, G: float = 1.0) -> np.ndarray:
+def HR_velocity(Vb_um: np.ndarray, G: float = 1.0) -> np.ndarray:
     """Hadamard–Rybczynski terminal velocity [m/s] as function of R in µm."""
-    R_m = np.asarray(R_um, dtype=float) * 1e-6
+    Vb_um = np.asarray(Vb_um, dtype=float)
+    R_um = (Vb_um * (3/4) * (1/np.pi))**(1/3)
+    R_m =  R_um* 1e-6
     factor = (muw + mun) / (2.0 * muw + 3.0 * mun)
     return ((2.0 / 3.0) * R_m**2 * (g0 * G) * drho / muw) * factor
 
@@ -144,16 +165,9 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
 
     return out
 
-def throat_radius_um_correction(throat_xy_um: float):
-    if throat_xy_um == 50:
-        rt_um = (throat_xy_um+1.0) 
-    elif throat_xy_um == 25:
-        rt_um = (throat_xy_um+1.0)
-
-    return rt_um
-
-def occupied_area_fraction_from_summary(
+def occupied_vol_fraction_from_summary(
     R_um: np.ndarray,
+    Vb: np.ndarray,
     summary_lookup: dict[int, dict],
     throat_xy_um: float
 ) -> np.ndarray:
@@ -163,36 +177,17 @@ def occupied_area_fraction_from_summary(
     """
     R_um = np.asarray(R_um, dtype=float)
     phi_A = np.full_like(R_um, np.nan, dtype=float)
-    Rt = throat_radius_um_correction(throat_xy_um) # need to add +1 since we have an additional width for the wetting layer.
-    A_throat_um = (2*Rt)**2
+    A_throat_um = (2*throat_xy_um)**2
 
     for i, Rb in enumerate(R_um):
         row = summary_lookup[int(round(float(Rb)))]
         Lb_um = row["bubble_length_um"]
-        Rc = row["curvature_radius_um"]
+        V_bub_um = Vb[i] #(4/3) * np.pi * Rb**3
 
-        print(f"Radius {Rb} has curvature radius {Rc}, and length {Lb_um}")
-
-        # if Rb > throat_xy_um:
-        #     A_w_um = (2*Rc)**2 - (np.pi * Rc**2) + (4*(1.0*throat_xy_um))
-        #     A_bub_um = A_throat_um - A_w_um
-
-        # elif Rb <= throat_xy_um:
-        #     A_bub_um = np.pi * Rb**2
-        #     A_w_um = A_throat_um - A_bub_um
-
-        # Aratio = (A_bub_um) / (A_throat_um)
-
-
-        B = 2*Rb
-        D = (Lb_um - B) /(Lb_um + B)
+        print(f"Radius {Rb} has volume {Vb[i]}, and length {Lb_um}")
             
-        V_bub_um = (4/3) * np.pi * Rb**3
         V_throat_um = Lb_um * A_throat_um
-        V_w_um = V_throat_um - V_bub_um
-
         Vratio = V_bub_um / V_throat_um
-
 
         phi_A[i] = (1-Vratio) # Rb/(Rt) 
 
@@ -213,7 +208,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     if not csv_path.exists():
         return None, csv_path
 
-    r, vb = [], []
+    r, ub, vb = [], [], []
 
     with open(csv_path, newline="") as f:
         reader = csv.DictReader(f)
@@ -238,17 +233,24 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
                 continue
 
             try:
-                vb_val = float(row["bubbleVelocity"])
+                ub_val = float(row["bubbleVelocity"])
             except Exception:
                 try:
-                    vb_val = -float(row["wallVelocity"])
+                    ub_val = -float(row["wallVelocity"])
                 except Exception:
                     continue
 
-            if not np.isfinite(r_val) or not np.isfinite(vb_val):
+            try:
+                vb_val = float(row["bubbleVolume"])
+            except Exception:
+                print(f"could not find bubble volume for r: {r_val}")
+                vb_val = (4/3) * np.pi * (r_val**3)
+
+            if not np.isfinite(r_val) or not np.isfinite(ub_val):
                 continue
 
             r.append(r_val)
+            ub.append(ub_val)
             vb.append(vb_val)
 
     if len(r) == 0:
@@ -256,9 +258,10 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 
     order = np.argsort(r)
     R = np.asarray(r, dtype=float)[order]
+    Ub = np.asarray(ub, dtype=float)[order]
     Vb = np.asarray(vb, dtype=float)[order]
 
-    return (R, Vb), csv_path
+    return (R, Ub, Vb), csv_path
 
 # ----------------------------
 # Dimensionless model + fitting
@@ -286,11 +289,11 @@ def collect_dimensionless_fit_data(MESH_LIST, g_list, P=0):
                 print(f"Missing fit dataset: {mesh_q}_{G}G_{ptag(P)}Pa -> {csv_path}")
                 continue
 
-            R, Vb = data
-            x = occupied_area_fraction_from_summary(R, bubble_length_lookup, throat_xy_um)
-            U_HR = HR_velocity(R, G)
+            R, Ub, Vb = data
+            x = occupied_vol_fraction_from_summary(R, Vb, bubble_length_lookup, throat_xy_um)
+            U_HR = HR_velocity(Vb, G)
 
-            y = Vb / U_HR
+            y = Ub / U_HR
             x_all.append(x)
             y_all.append(y)
 
@@ -379,9 +382,9 @@ for mesh_q in MESH_LIST:
             print(f"Missing plot dataset: {mesh_q}_{G}G_{ptag(P_FIXED)}Pa -> {csv_path}")
             continue
 
-        R, Ub = data
-        x = occupied_area_fraction_from_summary(R, bubble_length_lookup, throat_xy_um)        
-        U_HR = HR_velocity(R, G)
+        R, Ub, Vb = data
+        x = occupied_vol_fraction_from_summary(R, Vb, bubble_length_lookup, throat_xy_um)        
+        U_HR = HR_velocity(Vb, G)
         y = Ub / U_HR
 
         ax.scatter(
