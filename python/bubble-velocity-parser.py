@@ -7,23 +7,23 @@ import datetime
 import gc
 
 # ----------------- user config -----------------
-RUN = "14"
+RUN = "15"
 TYPE = "P"    
 
-#RADII = [24, 22, 20, 18, 16, 14, 12, 10, 6, 4]#
+#RADII = [25, 24, 23, 22, 21, 20, 18, 16, 14, 12, 10, 6, 4]
 #mesh_quality = "normal25_quart"
 
-#RADII = [49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-#mesh_quality = "normal50_quart"
+RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+mesh_quality = "normal50_quart"
 
 #RADII = [33, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
 #mesh_quality = "pillokay25_quart"
 
-RADII = [49,47] #[65, 64, 61, 59, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-mesh_quality = "pillokay50_quart"
+#RADII = [49,47] #[65, 64, 61, 59, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+#mesh_quality = "pillokay50_quart"
 
 GRAVITY = [0] # 1, 50
-PRESSURE = [50] # -25, 50
+PRESSURE = [-25] # -25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
 convergeFlux = False

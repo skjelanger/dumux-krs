@@ -32,8 +32,8 @@ P_LIST = [-25, 50]
 MESH_LIST = [
     # "normal50_quart",
     # "normal25_quart",
-    "pillnormal50_quart",
-    "pillnormal25_quart",
+    # "pillnormal50_quart",
+    # "pillnormal25_quart",
     # "pillugly25_quart",
     # "pillugly50_quart",
     "pillokay25_quart",
@@ -305,11 +305,11 @@ for mesh_q in MESH_LIST:
         At = (2*throat_xy_um)**2
         Ab = At - Aw
         Rt = throat_xy_um
-        y = (Gsim / Gana) #* (1-((2*Rt)/200)) *(1 -((2*R_um) / Lb))  #* (A/At)
-
+        y = (Gsim / Gana)  * (((2*Rt)/200)) # *(1 -((2*R_um) / Lb))  #* (A/At)
         print(f"Mesh_q: {mesh_q}, P: {P}")
         print(f"x: {x}")
         print(f"y: {y}")
+        # print(f"Ra: {Ra}")
 
         ax.scatter(
             x,
@@ -404,7 +404,7 @@ ax.set_xlabel(r"Wetting area fraction $A_b/A_t$")
 ax.set_ylabel(r"Dimensionless conductance $g_{\mathrm{sim}}/g_{\mathrm{analytic}}$")
 ax.grid(True)
 # ax.set_xlim(0.0, 1.0)
-ax.set_ylim(0.1, 1.2)
+# ax.set_ylim(0.1, 1.2)
 
 mesh_legend = [
     Line2D([0], [0],

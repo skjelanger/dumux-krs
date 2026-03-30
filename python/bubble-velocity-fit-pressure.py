@@ -33,18 +33,19 @@ RUN = "P14"
 G_FIXED = 0
 P_LIST = [-25, 50]
 MESH_LIST = [
-    "normal50_quart",
-    "normal25_quart",
-    "pillnormal50_quart",
-    "pillnormal25_quart",
-    "pillugly25_quart",
-    "pillugly50_quart",
+    # "normal50_quart",
+    # "normal25_quart",
+    # "pillnormal50_quart",
+    # "pillnormal25_quart",
+    # "pillugly25_quart",
+    # "pillugly50_quart",
     "pillokay25_quart",
     "pillokay50_quart",
 ]
 
 THROAT_Z_UM = 200.0
 muw = 4.656e-4  # liquid viscosity [Pa s]
+MAX_VEL_RATIO = 2.096
 
 # ----------------------------
 # Styles
@@ -235,7 +236,6 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 
 def occupied_fraction_from_summary(
     R_um: np.ndarray,
-    Vb_um: np.ndarray,
     summary_lookup: dict[int, dict],
     throat_xy_um: float
 ) -> np.ndarray:
@@ -244,7 +244,6 @@ def occupied_fraction_from_summary(
         phi_A = A_bub / A_throat
     """
     R_um = np.asarray(R_um, dtype=float)
-    Vb_um = np.asarray(Vb_um, dtype=float)
     phi_A = np.full_like(R_um, np.nan, dtype=float)
 
     Rt = throat_xy_um
@@ -255,81 +254,59 @@ def occupied_fraction_from_summary(
         Aw = row["wetting_area_um2"]
         Lb = row["bubble_length_um"]
         Ab = At - Aw
-        Vt = At * Lb
-        Vb = Vb_um[i]
-        #Vb = (4/3)*np.pi * r**3
-        phi_A[i] = (Ab / At) #*(200/Lb)  #*(1-((r)/Lb)) #* (200/(Lb)) #*(Lb/(2*Rt))
+        phi_A[i] = (Ab / At) 
 
     return phi_A
+
+
+# fitted from conductance data
+X_CENTER = np.pi / 4.0
+FIT_PARAMS = {
+    25.0: {"y_min": 0.381158, "k": 22.659},
+    50.0: {"y_min": 0.187064, "k": 31.2344},
+}
+
+def logistic_normalized_fixed_center(x, y_min, k):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 1e-12)
+    xc = X_CENTER
+
+    h = x_safe**k / (x_safe**k + xc**k)
+    h1 = 1.0 / (1.0 + xc**k)
+    return 1.0 - (1.0 - y_min) * h / h1
+
+def fitted_conductance_ratio_from_Aw(throat_xy_um: float, Aw_um2: float) -> float:
+    At = (2.0 * throat_xy_um) ** 2
+    x = (At-Aw_um2) / At  # this is the variable used in the conductance fit: Ab/At
+
+    if throat_xy_um not in FIT_PARAMS:
+        raise RuntimeError(f"No fit parameters stored for throat radius {throat_xy_um}")
+
+    y_min = FIT_PARAMS[throat_xy_um]["y_min"]
+    k = FIT_PARAMS[throat_xy_um]["k"]
+
+    return float(logistic_normalized_fixed_center(x, y_min, k))
 
 def throat_water_velocity(
     P_pa: float,
     throat_xy_um: float,
     throat_z_um: float = 200.0,
-    Aw_um: float = 0.0,
+    Aw_um2: float = 0.0,
 ) -> float:
     throat_length = throat_z_um * 1e-6
-    Aw = Aw_um * 1e-6
     rt_m = throat_xy_um * 1e-6
-    At = (2 * rt_m) ** 2
-    gij = (0.5623 * At**2) / (16 * throat_length * muw)
+    At_m2 = (2.0 * rt_m) ** 2
 
-    uw = -(gij / At) * P_pa
+    # open-throat conductance
+    gij_open = (0.5623 * At_m2**2) / (16.0 * throat_length * muw)
 
-    MAX_VEL_RATIO = 2.096
+    # fitted reduction factor from conductance curve
+    ratio = fitted_conductance_ratio_from_Aw(throat_xy_um, Aw_um2)
+
+    gij_eff = gij_open * ratio
+
+    uw = -(gij_eff / At_m2) * P_pa
     return uw * MAX_VEL_RATIO
-
-def throat_water_velocity_ransohoffRadke(
-    P_pa: float,
-    throat_xy_um: float,
-    ra_um: float,
-    throat_z_um: float = 200.0,
-    theta_deg: float = 0.0,
-    f: float = 0.0,
-) -> float:
-    beta_corner = np.pi / 4.0
-    theta = np.deg2rad(theta_deg)
-
-    throat_xy_m = throat_xy_um * 1e-6
-    throat_length = throat_z_um * 1e-6
-    A_throat = (2.0 * throat_xy_m) ** 2
-    rC = ra_um * 1e-6
-
-    Aw = (2 * rC) ** 2 - np.pi * rC**2
-
-    alpha = beta_corner
-    sinAlpha = np.sin(alpha)
-    sinSum = np.sin(alpha + theta)
-    cosSum = np.cos(alpha + theta)
-
-    phi1 = cosSum * cosSum + cosSum * sinSum * np.tan(alpha)
-    phi2 = 1.0 - theta / (np.pi / 2.0 - alpha)
-    phi3 = cosSum / np.cos(alpha)
-    B = (np.pi / 2.0 - alpha) * np.tan(alpha)
-
-    crevice_beta = (
-        12.0 * sinAlpha * sinAlpha * (1.0 - B) * (1.0 - B) * (phi1 - B * phi2) * (phi3 + f * B * phi2) ** 2
-        / ((1.0 - sinAlpha) * (1.0 - sinAlpha) * B * B * (phi1 - B * phi2) ** 3)
-    )
-
-    g_geom = Aw * rC * rC / (throat_length * crevice_beta)
-    gij = g_geom / muw
-
-    return -(gij / A_throat) * P_pa
-
-# ----------------------------
-# Constrained logistic-like fit
-# ----------------------------
-def constrained_logistic(x, x0, k):
-    x = np.asarray(x, dtype=float)
-    x_safe = np.maximum(x, 1e-12)
-    xmin = 0.0
-    return xmin + (1.0-xmin) / (1.0 + (x_safe / x0) ** k)
-
-def stretched_exp(x, x0, k):
-    x = np.asarray(x, dtype=float)
-    x_safe = np.maximum(x, 0.0)
-    return np.exp(- (x_safe / x0)**k)
 
 # ----------------------------
 # Plot
@@ -345,6 +322,7 @@ y_fit_all = []
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    At = (2*throat_xy_um)**2
 
     for P in P_LIST:
         data, csv_path = load_dataset(mesh_q, G_FIXED, P)
@@ -354,10 +332,16 @@ for mesh_q in MESH_LIST:
             continue
 
         R_um, Ub, Vb, Uw = data
+        Uw = Uw * MAX_VEL_RATIO
 
-        x = occupied_fraction_from_summary(R_um, Vb, summary_lookup, throat_xy_um)
+        x = occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um)
 
-        ra_um = np.array([
+        Lb = np.array([
+            summary_lookup[int(round(float(r)))]["bubble_length_um"]
+            for r in R_um
+        ], dtype=float)
+
+        Ra = np.array([
             summary_lookup[int(round(float(r)))]["curvature_radius_um"]
             for r in R_um
         ], dtype=float)
@@ -367,32 +351,14 @@ for mesh_q in MESH_LIST:
             for r in R_um
         ], dtype=float)
 
-        Lb = np.array([
-            summary_lookup[int(round(float(r)))]["bubble_length_um"]
-            for r in R_um
-        ], dtype=float)
-
-        # calculate correct bubble area
-        At = (2*throat_xy_um)**2
-        Ab = At - Aw
-        Rt = throat_xy_um
-        Vt = At * Lb
-
         # Uw = np.array([
         #     throat_water_velocity(P, throat_xy_um, THROAT_Z_UM, aw)
         #     for aw in Aw
         # ], dtype=float)
 
-        # Uw = np.array([
-        #     throat_water_velocity_ransohoffRadke(P, throat_xy_um, ra, THROAT_Z_UM)
-        #     for ra in ra_um
-        # ], dtype=float)
-
-        # Scaling option 1
-        # y = (Ub / Uw) * ( 1-((ra_um / throat_xy_um)))
-
-        # Scaling option 2
-        y = (Ub / Uw) * (Aw / At) # equivalent to scaling with (1 - (Ab / At)
+        Rt = throat_xy_um
+        # TODO DETERMINE CORRECT WATER VELOCITY TO USE
+        y = (Ub / Uw ) #* (Aw / At) # equivalent to scaling with (1 - (Ab / At)
 
         ax.scatter(
             x,
@@ -415,99 +381,82 @@ for mesh_q in MESH_LIST:
 # ----------------------------
 # Shared fit over all datasets
 # ----------------------------
+def hill(x, x0, k):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 1e-12)
+    xmin = 1/MAX_VEL_RATIO
+    return xmin + (1.0-xmin) / (1.0 + (x_safe / x0) ** k)
+
+def logistic(x, x0, k):
+    x = np.asarray(x, dtype=float)
+    ymin = 1.0 / MAX_VEL_RATIO
+    ymax = 1.0
+    return ymin + (ymax - ymin) / (1.0 + np.exp(k * (x - x0)))
+
+def stretched_exp(x, x0, k):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 0.0)
+    return np.exp(- (x_safe / x0)**k)
+
 if len(x_fit_all) == 0:
     raise RuntimeError("No valid data available for fitting.")
 
 x_fit_all = np.concatenate(x_fit_all)
 y_fit_all = np.concatenate(y_fit_all)
 
+p0 = [0.55, 1.5]
+bounds = ([1e-6, 0.1], [10.0, 10.0])
 
-if False:
-    # initial guess
-    p0 = [0.3, 3.0]
+popt, pcov = curve_fit(
+    logistic,
+    x_fit_all,
+    y_fit_all,
+    p0=p0,
+    bounds=bounds,
+    maxfev=20000,
+)
 
-    # bounds: x0 > 0, k > 0
-    bounds = ([1e-6, 0.05], [10.0, 50.0])
+x0_fit, k_fit = popt
+y_pred = logistic(x_fit_all, x0_fit, k_fit)
+rmse = np.sqrt(np.mean((y_fit_all - y_pred) ** 2))
 
-    popt, pcov = curve_fit(
-        constrained_logistic,
-        x_fit_all,
-        y_fit_all,
-        p0=p0,
-        bounds=bounds,
-        maxfev=20000,
-    )
+print("\n===== Exponent fit =====")
+#print(r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+(\phi/\phi_0)^k)$") 
+print(r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+ \exp(k\cdot(\phi-\phi_0))$") 
+#print("Model: y = exp(-(x/x0)^k)")
+print(f"\phi_0 = {x0_fit:.6g}")
+print(f"k  = {k_fit:.6g}")
+print(f"RMSE = {rmse:.6e}")
 
-    x0_fit, k_fit = popt
-    y_pred = constrained_logistic(x_fit_all, x0_fit, k_fit)
-    rmse = np.sqrt(np.mean((y_fit_all - y_pred) ** 2))
+x_curve = np.linspace(0.0, max(1.05 * np.max(x_fit_all), 1.0), 500)
+y_curve = logistic(x_curve, x0_fit, k_fit)
 
-    print("\n===== Logistic fit =====")
-    print("Model: y = 1 / (1 + (x/x0)^k)")
-    print(f"x0 = {x0_fit:.6g}")
-    print(f"k  = {k_fit:.6g}")
-    print(f"RMSE = {rmse:.6e}")
-
-    x_curve = np.linspace(0.0, max(1.05 * np.max(x_fit_all), 1.0), 500)
-    y_curve = constrained_logistic(x_curve, x0_fit, k_fit)
-
-    fit_text = "\n".join([
-        r"$y = 1/\left(1 + (\phi/\phi_0)^k\right)$",
-        f"$\phi_0 = {x0_fit:.4g}$",
-        f"$k = {k_fit:.4g}$",
-        f"RMSE = {rmse:.3e}",
-    ])
-
-else:
-    p0 = [0.55, 1.5]
-    bounds = ([1e-6, 0.1], [10.0, 10.0])
-
-    popt, pcov = curve_fit(
-        stretched_exp,
-        x_fit_all,
-        y_fit_all,
-        p0=p0,
-        bounds=bounds,
-        maxfev=20000,
-    )
-
-    x0_fit, k_fit = popt
-    y_pred = stretched_exp(x_fit_all, x0_fit, k_fit)
-    rmse = np.sqrt(np.mean((y_fit_all - y_pred) ** 2))
-
-    print("\n===== Exponent fit =====")
-    print("Model: y = exp(-(x/x0)^k)")
-    print(f"x0 = {x0_fit:.6g}")
-    print(f"k  = {k_fit:.6g}")
-    print(f"RMSE = {rmse:.6e}")
-
-    x_curve = np.linspace(0.0, max(1.05 * np.max(x_fit_all), 1.0), 500)
-    y_curve = stretched_exp(x_curve, x0_fit, k_fit)
-
-    fit_text = "\n".join([
-        r"$y = \exp (-(x/x_0)^k)$",
-        f"$\phi_0 = {x0_fit:.4g}$",
-        f"$k = {k_fit:.4g}$",
-        f"RMSE = {rmse:.3e}",
-    ])
+fit_text = "\n".join([
+    #r"Model: y = $x_{min} + \frac{x_{max}-x_{min}}{1.0+(\phi/\phi_0)^k}$",
+    r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+ \exp(k\cdot(\phi-\phi_0))$"
+    #r"$y = \exp (-(x/x_0)^k)$",
+    f"$\phi_0 = {x0_fit:.4g}$",
+    f"$k = {k_fit:.4g}$",
+    f"RMSE = {rmse:.3e}",
+])
 
 
-# ax.plot(
-#     x_curve,
-#     y_curve,
-#     color="C2",
-#     linestyle="--",
-#     linewidth=2.0,
-#     label="Fit",
-# )
+ax.plot(
+    x_curve,
+    y_curve,
+    color="C2",
+    linestyle="--",
+    linewidth=2.0,
+    label="Fit",
+)
 
 ax.set_title(f"Dimensionless bubble velocity vs cross-sectional area (run {RUN}, G={G_FIXED})")
-ax.set_xlabel(r"Occupied fraction $\phi = V_{bub}/V_{throat} \cdot L_{throat}/W_{throat}$")
-ax.set_ylabel(r"Dimensionless velocity $U_{bub}/U_{w,max} \cdot A_{wet} / A_{throat}$")
+ax.set_xlabel(r"Occupied fraction $\phi = A_{bub}/A_{throat} $")
+ax.set_ylabel(r"Dimensionless velocity $U_{bub}/U_{w,max} $")
 ax.grid(True)
-ax.set_yscale("log")
-# ax.set_ylim(0.3, 1.4)
-# ax.set_xlim(0, 1.0)
+# ax.set_yscale("log")
+ax.set_ylim(0.4, 1.2)
+ax.set_xlim(0, 1.0)
 
 mesh_legend = [
     Line2D([0], [0],
@@ -527,8 +476,6 @@ p_legend = [
            label=f"{p} Pa")
     for p in sorted(plotted_p)
 ]
-
-
 
 ax.text(
     0.04, 0.04,

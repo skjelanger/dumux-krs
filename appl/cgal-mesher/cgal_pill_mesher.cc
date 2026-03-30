@@ -82,9 +82,9 @@ int main(int argc, char** argv)
   const double height = 2.0; // Default 200 µm, then scaled inversely with the width scale to remain 200µm. 
 
   // Inner box is [0,width-1] and outer is [0,width]
-  const double eps = 1e-2;     // 1 µm in internal units
+  //const double eps = 1e-2;     // 1 µm in internal units
   const double width = throat_radius/100.0; // µm -> internal units
-  const double width_outer = width + eps;
+  //const double width_outer = width + eps;
 
   if (width <= 0.0) {
     std::cerr << "ERROR: width must be positive.\n";
@@ -92,18 +92,18 @@ int main(int argc, char** argv)
   }
 
   // ---------- Volume estimate (rough) ----------
-  const double V_outer = width_outer * width_outer * height;
+  const double V_inner = width * width * height; // if reverting, then this should be outer width.
   const double V_bubble = (1.0/3.0) * 3.141592 * R*R*R;
 
   // Volume is outer_box - bubble.
   const double C = 0.032; // chosen by trial and error
-  const double h = std::cbrt((V_outer - V_bubble) / (C * static_cast<double>(target_tets)));
+  const double h = std::cbrt((V_inner - V_bubble) / (C * static_cast<double>(target_tets)));
 
   std::cout << "Pre-mesh estimate:\n";
   std::cout << "  target_tets   = " << target_tets << "\n";
   std::cout << "  R             = " << R << "\n";
   std::cout << "  width(inner)  = " << width << "\n";
-  std::cout << "  width(outer)  = " << width_outer << "\n";
+  //std::cout << "  width(outer)  = " << width_outer << "\n";
   std::cout << "  height        = " << height << "\n";
   std::cout << "  h_guess       = " << h << "\n";
 
@@ -130,36 +130,36 @@ int main(int argc, char** argv)
   }
 
   // ---------- Build inner and outer boxes ----------
-  Mesh inner_box = make_box(width,       height);
-  Mesh outer_box = make_box(width_outer, height);
+  Mesh inner_box = make_box(width, height);
+  //Mesh outer_box = make_box(width_outer, height);
 
   // ---------- Step 2: intersection(inner_box, bubble) ----------
-  Mesh solid; // = inner_box ∪ bubble
-  {
-    bool ok_intersection = PMP::corefine_and_compute_intersection(inner_box, bubble, solid);
-    if(!ok_intersection || CGAL::is_empty(solid)) {
-      std::cerr << "ERROR: corefine_and_compute_intersection(inner_box, bubble) failed\n";
-      return 2;
-    }
-    if(!CGAL::is_closed(solid)) {
-      std::cerr << "ERROR: intersection result is not closed\n";
-      return 2;
-    }
-    if(!CGAL::is_triangle_mesh(solid)) PMP::triangulate_faces(solid);
-    clean(solid);
+  // Mesh solid; // = inner_box ∪ bubble
+  // {
+  //   bool ok_intersection = PMP::corefine_and_compute_intersection(inner_box, bubble, solid);
+  //   if(!ok_intersection || CGAL::is_empty(solid)) {
+  //     std::cerr << "ERROR: corefine_and_compute_intersection(inner_box, bubble) failed\n";
+  //     return 2;
+  //   }
+  //   if(!CGAL::is_closed(solid)) {
+  //     std::cerr << "ERROR: intersection result is not closed\n";
+  //     return 2;
+  //   }
+  //   if(!CGAL::is_triangle_mesh(solid)) PMP::triangulate_faces(solid);
+  //   clean(solid);
 
-    std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
-    PMP::self_intersections(solid, std::back_inserter(inters));
-    if(!inters.empty()) {
-      std::cerr << "ERROR: intersection solid has " << inters.size() << " self-intersections\n";
-      return 3;
-    }
-  }
+  //   std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
+  //   PMP::self_intersections(solid, std::back_inserter(inters));
+  //   if(!inters.empty()) {
+  //     std::cerr << "ERROR: intersection solid has " << inters.size() << " self-intersections\n";
+  //     return 3;
+  //   }
+  // }
 
   // ---------- Step 3: fluid = outer_box - solid ----------
   Mesh fluid;
   {
-    bool ok_diff = PMP::corefine_and_compute_difference(outer_box, solid, fluid);
+    bool ok_diff = PMP::corefine_and_compute_difference(inner_box, bubble, fluid);
     if(!ok_diff || CGAL::is_empty(fluid)) {
       std::cerr << "ERROR: corefine_and_compute_difference(outer_box, solid) failed\n";
       return 4;
@@ -191,9 +191,9 @@ int main(int argc, char** argv)
     for (auto v : vertices_around_face(halfedge(f, fluid), fluid)) {
       const Point p = fluid.point(v);
       on_x0 &= on_plane(p.x(), 0.0,        tol);
-      on_x1 &= on_plane(p.x(), width_outer,tol);
+      on_x1 &= on_plane(p.x(), width,tol); // if reverting, then this should be outer width.
       on_y0 &= on_plane(p.y(), 0.0,        tol);
-      on_y1 &= on_plane(p.y(), width_outer,tol);
+      on_y1 &= on_plane(p.y(), width,tol); // if reverting, then this should be outer width.
       on_z0 &= on_plane(p.z(), -height/2,  tol);
       on_z1 &= on_plane(p.z(),  height/2,  tol);
     }
@@ -234,8 +234,8 @@ int main(int argc, char** argv)
     }
   }
 
-  PMP::isotropic_remeshing( bubble_faces, 0.5*h, fluid,
-    params::number_of_iterations(3)
+  PMP::isotropic_remeshing( bubble_faces, 0.8*h, fluid,
+    params::number_of_iterations(2)
           .protect_constraints(true)
           .edge_is_constrained_map(ecm)
   );
@@ -268,15 +268,20 @@ int main(int argc, char** argv)
 
   Criteria criteria(
     CGAL::parameters::edge_size = 0.4*h,
-    CGAL::parameters::facet_angle = 30,
+    CGAL::parameters::facet_angle = 18,
     CGAL::parameters::facet_size = 0.4*h,
-    CGAL::parameters::facet_distance = 1e-4,
-    CGAL::parameters::cell_radius_edge_ratio = 2.0,
+    CGAL::parameters::facet_distance = 1e-3,
+    CGAL::parameters::cell_radius_edge_ratio = 3.5,
     CGAL::parameters::cell_size = 0.8*h
   );
 
   std::cout << "Making mesh ...\n";
   C3t3 c3t3 = CGAL::make_mesh_3<C3t3>(domain, criteria, CGAL::parameters::features());
+
+  // optional quality improvement
+  // CGAL::perturb_mesh_3(c3t3, domain, CGAL::parameters::time_limit = 10);
+  // CGAL::exude_mesh_3(c3t3, CGAL::parameters::time_limit = 10, CGAL::parameters::sliver_bound = 10);
+
   auto& tr = c3t3.triangulation();
 
   // ---- scale mesh before export ----

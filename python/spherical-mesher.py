@@ -211,9 +211,9 @@ def gmsh_all_radii(
 
 
 if __name__ == "__main__":
-    #RADII = [25, 24, 23, 21, 20, 18, 16, 14, 12, 10, 6, 4]
-    RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-    mesh_quality = "normal50_quart"
+    RADII = [25, 24, 23, 22, 21, 20, 18, 16, 14, 12, 10, 6, 4]
+    #RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+    mesh_quality = "normal25_quart"
 
     if "25" in mesh_quality:
         THROAT_RADII_UM = 25
