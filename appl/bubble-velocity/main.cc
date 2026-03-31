@@ -432,11 +432,11 @@ int main(int argc, char** argv)
     double avg_water_velocity = 0.0;
 
     // solver settings
-    const int maxIter = getParam<int>("Problem.MaxBalancingIterations", 10);
+    const int maxIter = getParam<int>("Problem.MaxBalancingIterations");
     int iterations = 0;
 
-    const double tractionTol = 1e-15;
-    const double fluxTol = 1e-16;
+    const double tractionTol = 1e-16;
+    const double fluxTol = 1e-17;
     const double fdWallAbs = 1e-6;
     const double fdPressAbs = 1e-3;
 
@@ -582,15 +582,13 @@ int main(int argc, char** argv)
     double throatArea = momentumProblem->domainArea();
     if (momentumProblem->isQuarterized())
         throatArea *= 4.0;   // restore full width
-    const double throatLength = momentumProblem->domainLengthZ();
-    const double poiseuilleConductance = (0.5623 * throatArea * throatArea)/(16*getParam<double>("Component.LiquidDynamicViscosity")*throatLength);
 
     std::cout << "Inlet area: " << throatArea << " m^2.\n"
             << "Water flux: " << flux << " m^3/s.\n"
             << "Average inlet water velocity: " << avg_water_velocity << " m/s\n"
             << "Calculated conductance: " << conductance << ".\n" 
-            << "Analytical conductance: " << poiseuilleConductance << ".\n"
-            << "Conductance delta: " << std::abs(std::abs(poiseuilleConductance)-std::abs(conductance)) << ".\n\n";
+            << "Analytical conductance: " << momentumProblem->poiseuilleConductance() << ".\n"
+            << "Conductance difference: " << std::abs(std::abs(momentumProblem->poiseuilleConductance())-std::abs(conductance)) << ".\n\n";
 
     std::cout << std::scientific << std::setprecision(5); // increase precision for the logs being read by the python code
 

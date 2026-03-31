@@ -63,14 +63,14 @@ public:
     DFGChannelTestProblem(std::shared_ptr<const GridGeometry> gridGeometry, std::shared_ptr<CouplingManager> couplingManager)
     : ParentType(gridGeometry, couplingManager, ParentType::isMomentumProblem() ? "Momentum" : "Mass")
     {
-        liquidDensity_ = getParam<Scalar>("Component.LiquidDensity", 983.15);
-        gasDensity_ = getParam<Scalar>("Component.GasDensity", 1.156);
-        viscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity", 4.656e-4);
+        liquidDensity_ = getParam<Scalar>("Component.LiquidDensity");
+        gasDensity_ = getParam<Scalar>("Component.GasDensity");
+        liquidViscosity_ = getParam<Scalar>("Component.LiquidDynamicViscosity");
         gForce_ = getParam<Scalar>("Problem.gForce");
         bubbleRadius_ = getParam<Scalar>("Problem.BubbleRadius");
-        surfaceTension_ = getParam<Scalar>("Component.SurfaceTension", 0.0662);
-        drivingPressure_ = getParam<Scalar>("Problem.DrivingPressure", 0.0);
-        pressureCorrection_ = getParam<Scalar>("Problem.PressureCorrection", 0.0);
+        surfaceTension_ = getParam<Scalar>("Component.SurfaceTension");
+        drivingPressure_ = getParam<Scalar>("Problem.DrivingPressure");
+        pressureCorrection_ = getParam<Scalar>("Problem.PressureCorrection");
         eps_ = getParam<Scalar>("Problem.Epsilon", 1e-9);
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         quarterized_ = getParam<bool>("Problem.EnableQuarterization");
@@ -88,20 +88,24 @@ public:
         bubbleVolumeMesh_ = computeBubbleVolumeMesh_();
         bubbleAreaMesh_ = computeBubbleAreaMesh_();
         domainVolume_ = computeDomainVolume_();
+        meshVolume_ = computeMeshVolume_();
 
-        std::cout << "\nDomain volume: " << domainVolume_ << " m^3.\n"
+        std::cout << "\n[Volume checks]\nDomain volume: " << domainVolume_ << " m^3.\n"
                   << "Analytical bubble volume: " << bubbleVolumeAnalytical_ << " m^3.\n"
                   << "Mesh bubble volume: " << bubbleVolumeMesh_ << " m^3.\n"
+                  << "Mesh (liquid) volume: " << meshVolume_ << " m^3.\n"
+                  << "  bubble volume deviation: " << std::abs(bubbleVolumeAnalytical_ - bubbleVolumeMesh_)<< " m^3.\n"
+                  << "  mesh volume deviation: " << std::abs((domainVolume_-bubbleVolumeMesh_) - meshVolume_)<< " m^3.\n"
                   << "Analytical bubble area: " << bubbleAreaAnalytical_ << " m^2.\n"
-                  << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n";
+                  << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n\n";
                 
-        const auto waterMass = (domainVolume_ - bubbleVolumeMesh_) * liquidDensity_;
+        const auto waterMass = meshVolume_ * liquidDensity_;
         const auto bubbleBuoyancy = (liquidDensity_ - gasDensity_) * bubbleVolumeMesh_ * gForce_ * 9.81;
-        hydrostaticPressure_ = (waterMass * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])); // - bubbleBuoyancy/(bubbleAreaMesh_/2);
-        //hydrostaticPressure_ = liquidDensity_ * domainSize_[2] * 9.81 * gForce_;
+        hydrostaticPressure_ = (waterMass * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])); //OR liquidDensity_ * domainSize_[2] * 9.81 * gForce_;
         pressureGradient_ = hydrostaticPressure_ - drivingPressure_ + pressureCorrection_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
 
+        // geometry center points
         cx = domainSize_[0];
         cy = domainSize_[1];
         cz = domainSize_[2] * 0.5;
@@ -111,23 +115,33 @@ public:
             cy *= 0.5;
         }
 
-        bubblePressure_ = 2*surfaceTension_ / bubbleRadius_;
-        hadamardVelocity_ = (1.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(viscosity_);
-
-        // originally, we set the hadamardVelocity_ as the initial wallVelociy, but we can use our own model.
-        // this might give a faster convergence towards the correct result.
-        const auto bubbleCrossSectionalArea = 3.141592 * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
+        // geometry factors
         const auto throatArea = domainSize_[0] * domainSize_[1];
-        const auto modelVelocity = 0.86 * std::pow(1-(bubbleCrossSectionalArea/throatArea), 3.26) * hadamardVelocity_;
-        wallVelocity_ = modelVelocity;
+        const auto bubbleCrossArea = M_PI * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
+
+        // hadamard rybzynski velocity
+        hadamardVelocity_ = (2.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(liquidViscosity_);
+
+        // poiseuille throat conductance
+        poiseuilleConductance_ = (0.5623 * throatArea * throatArea)/(16*liquidViscosity_*domainSize_[2]);
+        const auto maximumWaterVelocity = -poiseuilleConductance_ * pressureGradient_ / throatArea;
+
+        // Set our own model velocity as the initial wall velocity. The HR relation could also be used.
+
+        const auto gravityVelocity = std::pow(1-(bubbleVolumeMesh_/domainVolume_), 5.899) * hadamardVelocity_;
+        const auto pressureVelocity = std::exp(-std::pow(bubbleCrossArea/(throatArea*0.7852), 4.769)) * maximumWaterVelocity;
+
+        std::cout << "[Velocity checks]\nGravity velocity: " << gravityVelocity << " m/s, pressure velocity:" << pressureVelocity << " m/s.\n"
+                  << "Initial wall velocity guess (model): " << gravityVelocity + pressureVelocity << " m/s.\n"
+                  << "Hadamard-Rybzinski value: " << hadamardVelocity_ << " m/s.\n";
+        wallVelocity_ = gravityVelocity + pressureVelocity;
 
         std::cout << "\n[Problem setup]\n";
         std::cout << "Epsilon: " << eps_ << ".\n";
         std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
             << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
             << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
-        std::cout << "Delta P: " << pressureGradient_  << ". gForce "<< gForce_ << ". bubblePressure: " << bubblePressure_ << ".\n";
-        std::cout << "Bubble velocity at walls: " << wallVelocity_ << ".\n";
+        std::cout << "Driving pressure: " << drivingPressure_ << " Pa, potential" << pressureGradient_  << " Pa. gForce "<< gForce_ << ".\n";
     }
 
     /*!
@@ -300,7 +314,7 @@ public:
     Scalar effectiveViscosity(const Element&,
                               const FVElementGeometry&,
                               const ScvOrScvf&) const
-    { return viscosity_; }
+    { return liquidViscosity_; }
 
     Scalar throatArea() const
     {
@@ -318,6 +332,7 @@ public:
 
     Scalar wallVelocity() const { return wallVelocity_; }
     Scalar hadamardVelocity() const { return hadamardVelocity_; }
+    Scalar poiseuilleConductance() const { return poiseuilleConductance_; }
     Scalar liquidDensity() const { return liquidDensity_; }
     Scalar gasDensity() const { return gasDensity_; }
     Scalar bubbleRadius() const { return bubbleRadius_; }
@@ -433,12 +448,13 @@ private:
     }
 
     Scalar eps_;
-    Scalar liquidDensity_, viscosity_, surfaceTension_;
+    Scalar liquidDensity_, liquidViscosity_, surfaceTension_;
     Scalar gForce_, pressureGradient_, drivingPressure_, hydrostaticPressure_, pressureCorrection_;
     Scalar cx, cy, cz;
-    Scalar bubblePressure_, bubbleRadius_, gasDensity_;
-    Scalar bubbleVolumeMesh_, bubbleAreaMesh_, bubbleVolumeAnalytical_, bubbleAreaAnalytical_, domainVolume_;
+    Scalar bubbleRadius_, gasDensity_;
+    Scalar bubbleVolumeMesh_, bubbleAreaMesh_, bubbleVolumeAnalytical_, bubbleAreaAnalytical_, domainVolume_, meshVolume_;
     Scalar wallVelocity_, hadamardVelocity_ ;
+    Scalar poiseuilleConductance_;
     bool velocityWalls_, quarterized_;
     std::array<Scalar, dimWorld> domainSize_;
     Dune::FieldVector<Scalar, dimWorld> gravity_;
