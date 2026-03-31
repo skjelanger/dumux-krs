@@ -218,6 +218,11 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
             if not np.isfinite(r_val) or not np.isfinite(ub_val):
                 continue
 
+            rcode = int(row["returncode"])
+            if rcode != 0:
+                print(f"rcode: {rcode}, type: {type(rcode)}")
+                continue
+
             r.append(r_val)
             ub.append(ub_val)
             vb.append(vb_val)
