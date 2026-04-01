@@ -137,7 +137,8 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
     mesh_name = f"channel_r{R}_{mesh_quality}.msh"
     mesh_path = (MESH_DIR / mesh_name).resolve()
     if not mesh_path.exists():
-        raise FileNotFoundError(f"Mesh not found: {mesh_path}")
+        print(f"  [R={R} um] Mesh not found! Path: {mesh_path}.")
+        return None
 
     appliedPressureCorrection = 0.0
     if (applyPressureCorrection):
