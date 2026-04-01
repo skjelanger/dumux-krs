@@ -429,6 +429,7 @@ int main(int argc, char** argv)
     double pressureGradient = momentumProblem->pressureGradient();
     double newPressureGradient = pressureGradient;
     double flux = 0.0;
+    double traction = 0.0;
     double avg_water_velocity = 0.0;
 
     // solver settings
@@ -442,6 +443,7 @@ int main(int argc, char** argv)
 
     Jacobian2 J;
 
+    bool converged = false;
     for (int it = 0; it < maxIter; ++it)
     {
         std::cout << "\n===== ITERATION " << (it+1) << " =====\n";
@@ -451,7 +453,7 @@ int main(int argc, char** argv)
         // 1) Evaluate residuals at current iterate
         auto [F0, drag, buoyancy, avgWaterVelocity] = solveAndEvaluate(wallVelocity, pressureGradient, /*timeTag=*/it+1, true);
 
-        const double traction = F0.traction;
+        traction = F0.traction;
         flux = F0.flux;
         avg_water_velocity = avgWaterVelocity;
 
@@ -463,6 +465,7 @@ int main(int argc, char** argv)
 
         if (tractionOk && fluxOk)
         {
+            converged = true;
             if (convergeFlux)
                 std::cout << "Converged traction and flux!\n";
             else
@@ -558,12 +561,21 @@ int main(int argc, char** argv)
         momentumProblem->setWallVelocity(wallVelocity);
         momentumProblem->setPressureGradient(pressureGradient);
     }
-
+    
     pressureGradient = momentumProblem->pressureGradient();
     const auto initialPressureCorrection = momentumProblem->pressureCorrection();
     const auto appliedPressureCorrection = pressureGradient - initialPressureGradient;
-
-    std::cout << "\n===== SUMMARY =====\n"
+    
+    if (!converged)
+    {
+        std::cout << "\n===== SUMMARY =====\n"
+                << "Failed to converge in " << iterations << " iterations.\n"
+                << "Final traction: " << traction << "\n"
+                << "Final flux: " << flux << "\n";
+        return 2;
+    }
+    else if (converged){
+        std::cout << "\n===== SUMMARY =====\n"
             << "Solved in " << iterations << " iterations.\n"
             << "Bubble radius : " << bubbleRadius << " m.\n"
             << "Gravity: " << gForce << "G.\n"
@@ -574,6 +586,7 @@ int main(int argc, char** argv)
             << "Drag = " << dragFinal << ", buoyancy = " << buoyancyFinal << "\n"
             << "Wall velocity: " << wallVelocity << " m/s\n"
             << "Hadamard velocity: " << momentumProblem->hadamardVelocity() << " m/s\n";
+    }
 
     // numerically obtained conductance
     const double conductance = flux / std::max(std::abs(drivingPressure), 1e-9);
