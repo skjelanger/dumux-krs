@@ -25,7 +25,7 @@ from matplotlib.lines import Line2D
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G14"
+RUN = "G15"
 MESH_QUALITIES = ["normal50_quart", 
                 "normal25_quart", 
                 "pillnormal25_quart", 
@@ -72,21 +72,9 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 # Helper
 # ----------------------------
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pillnormal25" in mesh_quality:
-        return 26.0
-    elif "pillnormal50" in mesh_quality:
-        return 51.0
-    elif "normal25" in mesh_quality:
-        return 26.0
-    elif "normal50" in mesh_quality:
-        return 51.0
-    elif "ugly25" in mesh_quality:
+    if "25" in mesh_quality:
         return 25.0
-    elif "ugly50" in mesh_quality:
-        return 50.0
-    elif "okay25" in mesh_quality:
-        return 25.0
-    elif "okay50" in mesh_quality:
+    elif "50" in mesh_quality:
         return 50.0
     else:
         raise RuntimeError(f"Throat radius not found for mesh '{mesh_quality}'")

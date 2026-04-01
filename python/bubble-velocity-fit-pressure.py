@@ -305,8 +305,7 @@ def throat_water_velocity(
     # open-throat conductance
     gij_open = (0.5623 * At_m2**2) / (16.0 * throat_length * muw)
 
-    # fitted reduction factor from conductance curve
-    ratio = fitted_conductance_ratio_from_Aw(throat_xy_um, Aw_um2)
+    ratio = 1.0 #fitted_conductance_ratio_from_Aw(throat_xy_um, Aw_um2)
 
     gij_eff = gij_open * ratio
 
@@ -413,7 +412,7 @@ p0 = [0.55, 1.5]
 bounds = ([1e-6, 0.1], [10.0, 10.0])
 
 popt, pcov = curve_fit(
-    logistic,
+    stretched_exp,
     x_fit_all,
     y_fit_all,
     p0=p0,
@@ -422,24 +421,24 @@ popt, pcov = curve_fit(
 )
 
 x0_fit, k_fit = popt
-y_pred = logistic(x_fit_all, x0_fit, k_fit)
+y_pred = stretched_exp(x_fit_all, x0_fit, k_fit)
 rmse = np.sqrt(np.mean((y_fit_all - y_pred) ** 2))
 
 print("\n===== Exponent fit =====")
 #print(r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+(\phi/\phi_0)^k)$") 
-print(r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+ \exp(k\cdot(\phi-\phi_0))$") 
-#print("Model: y = exp(-(x/x0)^k)")
+#print(r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+ \exp(k\cdot(\phi-\phi_0))$") 
+print("Model: y = exp(-(x/x0)^k)")
 print(f"\phi_0 = {x0_fit:.6g}")
 print(f"k  = {k_fit:.6g}")
 print(f"RMSE = {rmse:.6e}")
 
 x_curve = np.linspace(0.0, max(1.05 * np.max(x_fit_all), 1.0), 500)
-y_curve = logistic(x_curve, x0_fit, k_fit)
+y_curve = stretched_exp(x_curve, x0_fit, k_fit)
 
 fit_text = "\n".join([
     #r"Model: y = $x_{min} + \frac{x_{max}-x_{min}}{1.0+(\phi/\phi_0)^k}$",
-    r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+ \exp(k\cdot(\phi-\phi_0))$"
-    #r"$y = \exp (-(x/x_0)^k)$",
+    #r"Model: y = $y_{min} + (y_{max}-y_{min}) /(1.0+ \exp(k\cdot(\phi-\phi_0))$"
+    r"$y = \exp (-(x/x_0)^k)$",
     f"$\phi_0 = {x0_fit:.4g}$",
     f"$k = {k_fit:.4g}$",
     f"RMSE = {rmse:.3e}",
@@ -460,7 +459,7 @@ ax.set_xlabel(r"Occupied fraction $\phi = A_{bub}/A_{throat} $")
 ax.set_ylabel(r"Dimensionless velocity $U_{bub}/U_{w,max} $")
 ax.grid(True)
 # ax.set_yscale("log")
-ax.set_ylim(0.4, 1.2)
+# ax.set_ylim(0.4, 1.2)
 ax.set_xlim(0, 1.0)
 
 mesh_legend = [

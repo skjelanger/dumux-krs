@@ -29,10 +29,10 @@ RUN = "P14"
 G_FIXED = 0
 P_LIST = [-25, 50]
 MESH_LIST = [
-    # "normal50_quart",
-    # "normal25_quart",
-    # "pillnormal50_quart",
-    # "pillnormal25_quart",
+    "normal50_quart",
+    "normal25_quart",
+    "pillnormal50_quart",
+    "pillnormal25_quart",
     "pillugly25_quart",
     "pillugly50_quart",
     "pillokay25_quart",
@@ -312,7 +312,7 @@ for mesh_q in MESH_LIST:
         At = (2*Rt)**2
         Wt = 2.0 * Rt
         Ab = At - Aw
-        y = (Qw / Qa) * (Aw / At) #* (Lb/Wt)
+        y = (Qw / Qa) #* (Aw / At) #* (Lb/Wt)
         #y = (Qw / Qa)* ( (Lb - 2*R_um)/(Lb))
 
         print(f"Mesh_q: {mesh_q}, P: {P}")

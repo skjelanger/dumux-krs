@@ -28,7 +28,7 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G14"
+RUN = "G15"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 MESH_LIST = [
@@ -98,21 +98,9 @@ fit = True
 # Helpers
 # ----------------------------
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pillnormal25" in mesh_quality:
-        return 26.0
-    elif "pillnormal50" in mesh_quality:
-        return 51.0
-    elif "normal25" in mesh_quality:
-        return 26.0
-    elif "normal50" in mesh_quality:
-        return 51.0
-    elif "ugly25" in mesh_quality:
+    if "25" in mesh_quality:
         return 25.0
-    elif "ugly50" in mesh_quality:
-        return 50.0
-    elif "okay25" in mesh_quality:
-        return 25.0
-    elif "okay50" in mesh_quality:
+    elif "50" in mesh_quality:
         return 50.0
     else:
         raise RuntimeError("Throat radius not found.")
@@ -241,7 +229,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
                     continue
 
             try:
-                vb_val = float(row["bubbleVolume"])
+                vb_val = float(row["bubbleVolume"]) * 4 * (1e6)**3 # scale to µm and full volume
             except Exception:
                 print(f"could not find bubble volume for r: {r_val}")
                 vb_val = (4/3) * np.pi * (r_val**3)
@@ -461,7 +449,7 @@ leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
 ax.add_artist(leg1)
 ax.legend(handles=g_legend, title="Gravity", loc="upper right")
 
-plt.ylim(1e-3,1e1)
-plt.xlim(0.3,1)
+# plt.ylim(1e-3,1e1)
+# plt.xlim(0.3,1)
 plt.tight_layout()
 plt.show()

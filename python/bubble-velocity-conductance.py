@@ -215,6 +215,11 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
             if not np.isfinite(r_val) or not np.isfinite(g_val):
                 continue
 
+            rcode = int(row["returncode"])
+            if rcode != 0:
+                print(f"rcode: {rcode}, type: {type(rcode)}")
+                continue
+
             r.append(r_val)
             g.append(abs(g_val))
             v.append(vb_val)
@@ -305,7 +310,9 @@ for mesh_q in MESH_LIST:
         At = (2*throat_xy_um)**2
         Ab = At - Aw
         Rt = throat_xy_um
-        y = (Gsim / Gana)  * (((2*Rt)/200)) # *(1 -((2*R_um) / Lb))  #* (A/At)
+        c = np.pi/4
+        y = (Gsim / Gana) * ((R_um) / c) #* ((R_um)/Lb) # * ((Rt*2)/Lb)  # * ((Lb/(200)) ) ##* (R_um/Ra) # * ((2*R_um)/Lb) * (((2*Rt)/200)) # *(1 -((2*R_um) / Lb))  #* (A/At)
+
         print(f"Mesh_q: {mesh_q}, P: {P}")
         print(f"x: {x}")
         print(f"y: {y}")
@@ -323,6 +330,7 @@ for mesh_q in MESH_LIST:
             **mesh_styles[mesh_q],
         )
 
+
         key = float(throat_xy_um)
         fit_groups.setdefault(key, {"x": [], "y": []})
         fit_groups[key]["x"].append(np.asarray(x, dtype=float))
@@ -330,6 +338,8 @@ for mesh_q in MESH_LIST:
 
         plotted_p.add(P)
         plotted_meshes.add(mesh_q)
+
+    ax.axvline(x=c, linestyle=":", linewidth=0.8, color="k")
 
 # ----------------------------
 # Fit and plot one logistic curve per throat radius
@@ -405,6 +415,7 @@ ax.set_ylabel(r"Dimensionless conductance $g_{\mathrm{sim}}/g_{\mathrm{analytic}
 ax.grid(True)
 # ax.set_xlim(0.0, 1.0)
 # ax.set_ylim(0.1, 1.2)
+ax.set_yscale("log")
 
 mesh_legend = [
     Line2D([0], [0],

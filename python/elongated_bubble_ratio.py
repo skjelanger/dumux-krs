@@ -33,6 +33,10 @@ MESH_LIST = [
     "normal25_quart",
     "pillnormal50_quart",
     "pillnormal25_quart",
+    "pillugly25_quart",
+    "pillugly50_quart",
+    "pillokay25_quart",
+    "pillokay50_quart",
 ]
 
 mesh_labels = {
@@ -40,17 +44,21 @@ mesh_labels = {
     "normal25_quart": "normal25",
     "pillnormal50_quart": "pillnormal50",
     "pillnormal25_quart": "pillnormal25",
-    "pillnormal50_quart": "pillnormal50",
-    "pillnormal25_quart": "pillnormal25",
+    "pillugly25_quart": "pillugly25",
+    "pillugly50_quart": "pillugly50",
+    "pillokay25_quart": "pillokay25",
+    "pillokay50_quart": "pillokay50",
 }
 
 mesh_styles = {
-    "normal50_quart":      dict(color="C1", marker="o"),
-    "normal25_quart":      dict(color="C4", marker="o"),
-    "pillnormal50_quart":  dict(color="C6", marker="o"),
-    "pillnormal25_quart":  dict(color="C7", marker="o"),
-    "pillnormal50_quart":  dict(color="C8", marker="d"),
-    "pillnormal25_quart":  dict(color="C9", marker="d"),
+    "normal50_quart": dict(color="C1"),
+    "normal25_quart": dict(color="C4"),
+    "pillnormal50_quart": dict(color="C6"),
+    "pillnormal25_quart": dict(color="C7"),
+    "pillugly25_quart": dict(color="C8"),
+    "pillugly50_quart": dict(color="C9"),
+    "pillokay25_quart": dict(color="C5"),
+    "pillokay50_quart": dict(color="C3"),
 }
 
 
@@ -247,7 +255,7 @@ for d in all_data:
             d["ratio_fit"],
             s=65,
             alpha=0.9,
-            label=f"{label} fit",
+            label= None, #f"{label} fit",
             color=style.get("color", None),
             marker=style.get("marker", "o"),
             edgecolors="k",
