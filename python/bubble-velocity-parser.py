@@ -8,26 +8,26 @@ import gc
 
 # ----------------- user config -----------------
 RUN = "15"
-TYPE = "P"    
+TYPE = "PG"    
 
-#RADII = [25, 24, 23, 22, 21, 20, 18, 16, 14, 12, 10, 6, 4]
-#mesh_quality = "normal25_quart"
+# RADII = [25, 24, 23, 22, 21, 20, 18, 16, 14, 12, 10, 6, 4]
+# mesh_quality = "normal25_quart"
 
-RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+RADII = [3] #[50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3] # add 48
 mesh_quality = "normal50_quart"
 
-#RADII = [33, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
-#mesh_quality = "pillokay25_quart"
+# RADII = [33, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+# mesh_quality = "pillokay25_quart"
 
-#RADII = [49,47] #[65, 64, 61, 59, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-#mesh_quality = "pillokay50_quart"
+# RADII = [64, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+# mesh_quality = "pillokay50_quart"
 
-GRAVITY = [0] # 1, 50
-PRESSURE = [-25] # -25, 50
+GRAVITY = [1, 50] # 1, 50
+PRESSURE = [50] # -25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
 convergeFlux = False
-applyPressureCorrection = False
+applyPressureCorrection = True
 
 if (applyPressureCorrection and convergeFlux):
     print(f"WARNING: Applied pressure correction {appliedPressureCorrection}, while converging flux!")
@@ -141,8 +141,12 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
 
     appliedPressureCorrection = 0.0
     if (applyPressureCorrection):
-        appliedPressureCorrection = get_pressure_correction(mesh_quality, G, R)
-        print(f"Applying pressure correction {appliedPressureCorrection} Pa")
+        try:
+            appliedPressureCorrection = get_pressure_correction(mesh_quality, G, R)
+            print(f"Applying pressure correction {appliedPressureCorrection} Pa")
+        except:
+            print(f"  [R={R} um] Failed to retrieve pressure correction.")
+            return None
 
     overrides = [
         "-Grid.File", str(mesh_path),
@@ -301,7 +305,13 @@ def main():
 
                 gc.collect()
                 time.sleep(3)
-                rows.append(run_case(R, G, P, name))
+                result = run_case(R, G, P, name)
+                if result == None:
+                    print(f"  [R={R} um] run cancelled.")
+                elif result["returncode"] == 0:
+                    rows.append(result)
+                else:
+                    print(f"  [R={R} um] skipping CSV write because solver failed with returncode={result['returncode']}")
 
                 # ---- progress / ETA ----
                 done += 1
