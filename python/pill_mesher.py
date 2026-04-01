@@ -295,8 +295,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
         # Analyze plane
         wetting_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
-        print(f"    cross-section area (Z=0): {total_area:.6e}")
-        print(f"    bubble area (Z=0): {bubble_area:.6e}")
+        print(f"    cross-section area (Z=0): {wetting_area:.6e}")
 
         print(f"[Done] {msh_name} completed in {fmt_s(time.time() - t00)}")
 
@@ -321,9 +320,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
 
 if __name__ == "__main__":
-    RADII = [49, 47] # [65, 64, 61, 59, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-    #RADII = [27] # [33, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
-    mesh_quality = "pillokay50_quart"
+    # RADII = [66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+    RADII = [34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+    mesh_quality = "pillokay25_quart"
 
     # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
     throat_radius_um = 50
