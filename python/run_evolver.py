@@ -25,6 +25,8 @@ def main():
     base25_fe  = workdir / "bubble25.fe"
     base25_short_fe  = workdir / "bubble25_short.fe"
     base25_xshort_fe  = workdir / "bubble25_xshort.fe"
+    base10_fe  = workdir / "bubble10.fe"
+    base10_short_fe  = workdir / "bubble10_short.fe"
     state_fe = workdir / "_state.fe"
 
     export_off_script = fe_scripts / "off.cmd"
@@ -116,7 +118,12 @@ quit 0
 
     # loop
     throat_radius = args.throatradius
-    if throat_radius == 25:
+    if throat_radius == 10:
+        if Rad >= 10:
+            load_file = base10_fe
+        else:
+            load_file = base10_short_fe
+    elif throat_radius == 25:
         if Rad > 25:
             load_file = base25_fe
         elif Rad > 12:
