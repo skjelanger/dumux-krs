@@ -25,15 +25,15 @@ constraint 4 nonnegative formula:  y + 0.5*width
 
 // Back cap (z = -1.0)
 vertices
-1  -vtx  -vtx  -1.0  constraint 1 2 3 4
-2   vtx  -vtx  -1.0  constraint 1 2 3 4
-3   vtx   vtx  -1.0  constraint 1 2 3 4
-4  -vtx   vtx  -1.0  constraint 1 2 3 4
+1  -vtx  -vtx  -0.8  constraint 1 2 3 4
+2   vtx  -vtx  -0.8  constraint 1 2 3 4
+3   vtx   vtx  -0.8  constraint 1 2 3 4
+4  -vtx   vtx  -0.8  constraint 1 2 3 4
 
-5  -vtx  -vtx   1.0  constraint 1 2 3 4
-6   vtx  -vtx   1.0  constraint 1 2 3 4
-7   vtx   vtx   1.0  constraint 1 2 3 4
-8  -vtx   vtx   1.0  constraint 1 2 3 4
+5  -vtx  -vtx   0.8  constraint 1 2 3 4
+6   vtx  -vtx   0.8  constraint 1 2 3 4
+7   vtx   vtx   0.8  constraint 1 2 3 4
+8  -vtx   vtx   0.8  constraint 1 2 3 4
 
 // -------------------- EDGES --------------------
 
