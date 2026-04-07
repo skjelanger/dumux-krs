@@ -148,13 +148,11 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=40000),
         "pillcoarse50_quart": dict(Ntarget=80000), 
-        "pillugly25_quart": dict(Ntarget=350000), # actual target is ~150k
-        "pillugly50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
-        "pillokay10_quart": dict(Ntarget=500000), # actual target is ~200k
+        "pillokay10_quart": dict(Ntarget=600000), # actual target is ~200k
         "pillokay25_quart": dict(Ntarget=900000), # actual target is ~300k
         "pillokay50_quart": dict(Ntarget=900000), # actual target is ~300k
         }
@@ -320,18 +318,18 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
 
 if __name__ == "__main__":
-    # RADII = [66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
-    #RADII = [34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
-    RADII = [15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     mesh_quality = "pillokay10_quart"
-
-    # scaling of throat radius relative to 50µm. Length is automaticall scaled inversely, so that it is always 200µm.
-    throat_radius_um = 50
+    # scaling of throat radius. Length is automaticall scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
+        RADII = [15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-    elif ("50" not in mesh_quality):    
+        RADII = [34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+    elif ("50" in mesh_quality):  
+        throat_radius_um = 50
+        RADII = [49]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+    else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 
     SCRIPT_DIR = Path(__file__).resolve().parent
