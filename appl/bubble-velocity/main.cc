@@ -416,7 +416,7 @@ int main(int argc, char** argv)
     double wallVelocity = momentumProblem->wallVelocity();
     double newWallVelocity = wallVelocity;
     const double gForce = getParam<double>("Problem.gForce");
-    std::cout << "Initial wall velocity (Hadamard-Rybczynski): " << wallVelocity << "\n";
+    std::cout << "Initial wall velocity: " << wallVelocity << "\n";
 
     // initializing values
     double buoyancyFinal = 0.0;
@@ -436,9 +436,9 @@ int main(int argc, char** argv)
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations");
     int iterations = 0;
 
-    const double tractionTol = 1e-16;
-    const double fluxTol = 1e-17;
-    const double fdWallAbs = 1e-6;
+    const double tractionTol = 1e-15;
+    const double fluxTol = 1e-16;
+    const double fdWallAbs = 1e-5;
     const double fdPressAbs = 1e-3;
 
     Jacobian2 J;
@@ -448,7 +448,7 @@ int main(int argc, char** argv)
     {
         std::cout << "\n===== ITERATION " << (it+1) << " =====\n";
         iterations += 1;
-        const bool rebuildJacobian = (it % 2 == 0);
+        const bool rebuildJacobian = (it % 2 == 0) || (it > 4);
 
         // 1) Evaluate residuals at current iterate
         auto [F0, drag, buoyancy, avgWaterVelocity] = solveAndEvaluate(wallVelocity, pressureGradient, /*timeTag=*/it+1, true);
@@ -475,9 +475,8 @@ int main(int argc, char** argv)
 
         std::cout << "Not yet converged. Traction: " << traction << " flux: " << flux << ".\n";
 
-        // Special case: if you do not want to couple flux when driving pressure is fixed,
         // only solve the scalar wallVelocity update.
-        if (!convergeFlux)
+        if (fluxOk)
         {
             const double dv = safePerturbation(wallVelocity, fdWallAbs);
 
@@ -491,7 +490,7 @@ int main(int argc, char** argv)
             const double deltaV = -traction / dTdV;
             newWallVelocity = wallVelocity + deltaV;
 
-            std::cout << "Scalar coupled-mode fallback:\n"
+            std::cout << "Converging velocity:\n"
                       << "  dT/dV = " << dTdV << "\n"
                       << "  deltaV = " << deltaV << "\n"
                       << "  new wall velocity = " << newWallVelocity << "\n";
@@ -596,12 +595,11 @@ int main(int argc, char** argv)
     if (momentumProblem->isQuarterized())
         throatArea *= 4.0;   // restore full width
 
-    std::cout << "Inlet area: " << throatArea << " m^2.\n"
-            << "Water flux: " << flux << " m^3/s.\n"
+    std::cout << "Inlet area (full): " << throatArea << " m^2.\n"
+            << "Water flux (full): " << flux << " m^3/s.\n"
             << "Average inlet water velocity: " << avg_water_velocity << " m/s\n"
             << "Calculated conductance: " << conductance << ".\n" 
-            << "Analytical conductance: " << momentumProblem->poiseuilleConductance() << ".\n"
-            << "Conductance difference: " << std::abs(std::abs(momentumProblem->poiseuilleConductance())-std::abs(conductance)) << ".\n\n";
+            << "Analytical conductance: " << momentumProblem->poiseuilleConductance() << ".\n\n";
 
     std::cout << std::scientific << std::setprecision(5); // increase precision for the logs being read by the python code
 

@@ -95,7 +95,6 @@ public:
                   << "Mesh bubble volume: " << bubbleVolumeMesh_ << " m^3.\n"
                   << "Mesh (liquid) volume: " << meshVolume_ << " m^3.\n"
                   << "  bubble volume deviation: " << std::abs(bubbleVolumeAnalytical_ - bubbleVolumeMesh_)<< " m^3.\n"
-                  << "  mesh volume deviation: " << std::abs((domainVolume_-bubbleVolumeMesh_) - meshVolume_)<< " m^3.\n"
                   << "Analytical bubble area: " << bubbleAreaAnalytical_ << " m^2.\n"
                   << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n\n";
                 
@@ -124,17 +123,17 @@ public:
 
         // poiseuille throat conductance
         poiseuilleConductance_ = (0.5623 * throatArea * throatArea)/(16*liquidViscosity_*domainSize_[2]);
-        const auto maximumWaterVelocity = -poiseuilleConductance_ * pressureGradient_ / throatArea;
+        const auto waterVelocity = -poiseuilleConductance_ * (pressureGradient_ - hydrostaticPressure_) / throatArea;
 
         // Set our own model velocity as the initial wall velocity. The HR relation could also be used.
-
         const auto gravityVelocity = std::pow(1-(bubbleVolumeMesh_/domainVolume_), 5.899) * hadamardVelocity_;
-        const auto pressureVelocity = std::exp(-std::pow(bubbleCrossArea/(throatArea*0.7852), 4.769)) * maximumWaterVelocity;
+        const auto pressureVelocity = std::exp(-std::pow(bubbleCrossArea/(throatArea*0.7852), 4.769)) * waterVelocity;
 
         std::cout << "[Velocity checks]\nGravity velocity: " << gravityVelocity << " m/s, pressure velocity:" << pressureVelocity << " m/s.\n"
-                  << "Initial wall velocity guess (model): " << gravityVelocity + pressureVelocity << " m/s.\n"
-                  << "Hadamard-Rybzinski value: " << hadamardVelocity_ << " m/s.\n";
-        wallVelocity_ = gravityVelocity + pressureVelocity;
+                  << "Model velocity: " << gravityVelocity + pressureVelocity << " m/s.\n"
+                  << "Hadamard-Rybzinski value: " << hadamardVelocity_ << " m/s.\n"
+                  << "Water velocity: " << waterVelocity << " m/s.\n";
+        wallVelocity_ = hadamardVelocity_ + waterVelocity; //gravityVelocity + pressureVelocity;
 
         std::cout << "\n[Problem setup]\n";
         std::cout << "Epsilon: " << eps_ << ".\n";
