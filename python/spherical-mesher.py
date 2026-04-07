@@ -104,18 +104,17 @@ def gmsh_all_radii(
     Returns list of .msh Paths.
     """
     MESH_PRESETS = {
-        # quarterized gmsh
-        "coarse_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
-        "coarse25_quart": dict(kind="quart", Ntarget=40000,  C=2.2),
-        "coarse50_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
+        # quarterized mesh
+        "coarse10_quart": dict(kind="quart", Ntarget=40000,  C=2.2),
+        "coarse25_quart": dict(kind="quart", Ntarget=50000,  C=2.2),
+        "coarse50_quart": dict(kind="quart", Ntarget=60000,  C=2.2),
+        "normal10_quart": dict(kind="quart", Ntarget=130000, C=2.2), # actual target ~150.000
         "normal25_quart": dict(kind="quart", Ntarget=130000, C=2.2), # actual target ~150.000
         "normal50_quart": dict(kind="quart", Ntarget=130000, C=2.2), # actual target ~150.000
-        "fine_quart":   dict(kind="quart", Ntarget=400000, C=0.8),
 
-        # full domain gmsh
+        # full domain mesh
         "coarse": dict(kind="full", Ntarget=100000, C=3.75),
         "normal": dict(kind="full", Ntarget=300000, C=3.75),
-        "fine":   dict(kind="full", Ntarget=400000, C=3.75),
     }
 
     if mesh_quality not in MESH_PRESETS:
@@ -211,14 +210,18 @@ def gmsh_all_radii(
 
 
 if __name__ == "__main__":
-    RADII = [25, 24, 23, 22, 21, 20, 18, 16, 14, 12, 10, 6, 4]
-    #RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-    mesh_quality = "normal25_quart"
+    mesh_quality = "coarse10_quart"
 
-    if "25" in mesh_quality:
+    if "10" in mesh_quality:
+        THROAT_RADII_UM = 10
+        RADII = [10, 9, 8, 7, 6, 5, 4, 3, 2]
+    elif "25" in mesh_quality:
         THROAT_RADII_UM = 25
+        RADII = [25, 24, 23, 22, 20, 19, 17, 14, 12, 10, 6, 4]
     elif "50" in mesh_quality:
         THROAT_RADII_UM = 50
+        RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh"/mesh_quality).resolve()   
