@@ -5,7 +5,7 @@
 // -------------------- PARAMETERS --------------------
 
 parameter width = 0.2
-parameter tens = 2.0
+parameter tens = 1.0
 parameter vtx = 0.1
 
 // Equivalent spherical radius
