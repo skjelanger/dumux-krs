@@ -476,7 +476,7 @@ int main(int argc, char** argv)
         std::cout << "Not yet converged. Traction: " << traction << " flux: " << flux << ".\n";
 
         // only solve the scalar wallVelocity update.
-        if (fluxOk)
+        if (!convergeFlux)
         {
             const double dv = safePerturbation(wallVelocity, fdWallAbs);
 
