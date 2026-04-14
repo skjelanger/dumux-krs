@@ -58,10 +58,11 @@ public:
         // The volume flux is thus at this stage m^3 * Pa, which is equivalent to N*m. 
         // The docstring with units at the top is thus correct.
 
-        // load bools for enabling detailed flow effects
+        // bools for enabling detailed flow effects
         static const bool enableGravity = getParamFromGroup<bool>(problem.paramGroup(), "Problem.EnableGravity");
         static const bool bubbleTrackerFlux = getParamFromGroup<bool>(problem.paramGroup(), "Problem.BubbleTrackerFlux");
         static const bool bubbleInThroatFlux = getParamFromGroup<bool>(problem.paramGroup(), "Problem.BubbleInThroatFlux");
+        static const bool bubbleViscousPressureCorrection = getParamFromGroup<bool>(problem.paramGroup(), "Problem.BubbleViscousPressureCorrection");
 
         // GRAVITY EFFECTS
         // default implementation of gravity driven flux
@@ -97,7 +98,7 @@ public:
 
             // bubble flux measurement
             const double bubbleFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
-            const auto muL = getParam<Scalar>("1.Component.LiquidDynamicViscosity");  // wetting liquid [Pa s] TODO: REPALCE WITH FLUIDSYSTEM VISCOSITY
+            const auto muL = insideVolVars.viscosity(phaseIdx); // wetting liquid viscosity [Pa s]
             const double liquidFlux = -bubbleFlux * muL; // liquid flux [N*m]
 
            if (std::abs(liquidFlux) > 1e-20)
@@ -112,28 +113,41 @@ public:
 
         // GRAVITY EFFECTS
         // As long as there is a gravity and a bubble in a throat, viscousBubblePressureCorrection (plot a)should be applied on the deltaP
-        if (bubbleInThroatFlux)
+        if (bubbleViscousPressureCorrection)
         {
             const Scalar Rbub = problem.maxBubbleRadiusInThroat(eIdx);
             const Scalar A_throat = scvf.area();
 
-            if (!(A_throat > 0.0) || !(Rbub > 0.0))
-                throw std::runtime_error("Bubble radius or throat area is zero...!");
+            if (Rbub == 0.0)
+                volumeFlow += 0.0;
+            else if (!(A_throat > 0.0) || !(Rbub > 0.0))
+            {
+                std::cout << "A_throat: " << A_throat << ", Rbub: " << Rbub << ".\n";
+                throw std::runtime_error("Bubble radius or throat area is invalid!");
+            }
+            else 
+            {
+                const Scalar Vbub  = (4.0/3.0) * M_PI * Rbub*Rbub*Rbub;
+                const Scalar rr = Rbub / std::sqrt(A_throat);
+                const Scalar Lbub = 3.248 - 3.567 * rr + 2.308 * rr * rr; //TODO: move parameters to params file.
+                const Scalar Vchan = A_throat * Lbub;
+                const Scalar phi = Vbub / Vchan;
 
-            const Scalar Vbub  = (4.0/3.0) * M_PI * Rbub*Rbub*Rbub;
-            const Scalar rr = Rbub / std::sqrt(A_throat);
-            const Scalar Lbub = 3.248 - 3.567 * rr + 2.308 * rr * rr; //TODO: move parameters to params file.
-            const Scalar Vchan = A_throat * Lbub;
-            const Scalar phi = Vbub / Vchan;
+                // TODO: implement 
 
-            // TODO: implement flux model (plot e)
-
-            //std::cout << "Biggest bubble in throat: " << Rbub << ".\n";
-            volumeFlow -= 0.0; //(deltaPCorrection * transmissibility); // THIS IS REAL! :D
+                //std::cout << "Biggest bubble in throat: " << Rbub << ".\n";
+                volumeFlow -= 0.0; //(deltaPCorrection * transmissibility); // THIS IS REAL! :D
+            }
         }
 
         // TRANSMISSIBILITY
         // If there is a bubble in the throat, we need to adjust the transmissibility according to plot e.
+        if (bubbleInThroatFlux)
+        {
+            // TODO: implement 
+            volumeFlow -= 0.0;
+        }
+
         return volumeFlow;
     }
 

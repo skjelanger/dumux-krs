@@ -145,6 +145,7 @@ int main(int argc, char** argv)
     using Scalar = GetPropType<TypeTag, Properties::Scalar>;
     const auto tEnd = getParam<Scalar>("TimeLoop.TEnd");
     const auto maxDt = getParam<Scalar>("TimeLoop.MaxTimeStepSize");
+    const auto minDt = getParam<Scalar>("TimeLoop.minDt");
     auto dt = getParam<Scalar>("TimeLoop.DtInitial");
 
     // check if we are about to restart a previously interrupted simulation
@@ -384,8 +385,8 @@ int main(int argc, char** argv)
         timeLoop->advanceTimeStep();
 
         // set new dt as suggested by newton solver
-        const Scalar minDt = getParam<Scalar>("TimeLoop.minDt");
-        timeLoop->setTimeStepSize(std::min(nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize()), minDt));
+        const Scalar suggestedDt = nonLinearSolver.suggestTimeStepSize(timeLoop->timeStepSize());
+        timeLoop->setTimeStepSize(std::min(maxDt, std::max(suggestedDt, minDt)));
 
         // report statistics of this time step
         std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true)

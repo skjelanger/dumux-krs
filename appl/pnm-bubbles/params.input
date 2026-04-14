@@ -1,7 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
 TEnd = 0.01 # [s]
-minDt = 1e-4
+minDt = 1e-6
+MaxTimeStepSize = 1e-4
 
 # Geometry 3x3
 # Pore inscribed radii ~100-150µm
@@ -39,6 +40,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = true
 BubbleTrackerFlux = true
 BubbleInThroatFlux = false
+BubbleViscousPressureCorrection = false
 RPM = 500
 gForce = 0
 SpinAxisX = -0.06
