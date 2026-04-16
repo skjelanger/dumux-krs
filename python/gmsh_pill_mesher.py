@@ -193,30 +193,39 @@ def run_evolver_for_radius(
     ]
     return run_checked(cmd, cwd=workdir)
 
-def make_quarter_bubble_stl(
-    in_stl_path: Path,
+def transform_evolver_stl_to_gmsh_stl(
+    raw_stl_path: Path,
     out_stl_path: Path,
     *,
     scale_to_m: float = EVOLVER_UNIT_TO_M,
 ):
-    surf = (
-        pv.read(str(in_stl_path))
-        .extract_surface(algorithm="dataset_surface")
-        .triangulate()
-        .clean()
-    )
+    """
+    Read the STL written by Surface Evolver and convert it to:
+      - meters
 
-    pts = np.array(surf.points, dtype=float, copy=True)
+    Assumption:
+      raw Evolver STL uses x,y in the quarter cross-section already,
+      and z is centered around 0.
+    """
+    mesh = meshio.read(str(raw_stl_path))
+
+    triangles = []
+    for block in mesh.cells:
+        if block.type == "triangle":
+            triangles.append(block.data)
+
+    if not triangles:
+        raise RuntimeError(f"No triangle cells found in STL: {raw_stl_path}")
+
+    tri = np.vstack(triangles)
+    pts = np.array(mesh.points, dtype=float, copy=True)
+
+    # Scale from Evolver units to meters
     pts *= scale_to_m
-    surf.points = pts
 
-    # Keep only x >= 0
-    surf = surf.clip(normal=(1, 0, 0), origin=(0, 0, 0), invert=False)
-    # Keep only y >= 0
-    surf = surf.clip(normal=(0, 1, 0), origin=(0, 0, 0), invert=False)
+    out_mesh = meshio.Mesh(points=pts, cells=[("triangle", tri)])
+    meshio.write(str(out_stl_path), out_mesh, file_format="stl")
 
-    surf = surf.triangulate().clean()
-    surf.save(str(out_stl_path))
 
 def gmsh_all_radii_from_evolver(
     radii_um: list[int],
@@ -230,16 +239,16 @@ def gmsh_all_radii_from_evolver(
     Run Evolver -> bubble.stl -> transformed STL -> Gmsh volume mesh.
     """
     MESH_PRESETS = {
-        "pill2okay10_quart": dict(Ntarget=200000, C=2.2),
-        "pill2okay25_quart": dict(Ntarget=300000, C=2.2),
-        "pill2okay50_quart": dict(Ntarget=300000, C=2.2),
+        "pill2okay10": dict(Ntarget=150000, C=2.2),
+        "pill2okay25": dict(Ntarget=175000, C=2.2),
+        "pill2okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
 
-        "pill2normal25_quart": dict(Ntarget=150000, C=2.2),
-        "pill2normal50_quart": dict(Ntarget=150000, C=2.2),
+        "pill2normal25": dict(Ntarget=150000, C=2.2),
+        "pill2normal50": dict(Ntarget=150000, C=2.2),
 
-        "pill2coarse10_quart": dict(Ntarget=40000, C=2.2),
-        "pill2coarse25_quart": dict(Ntarget=50000, C=2.2),
-        "pill2coarse50_quart": dict(Ntarget=60000, C=2.2),
+        "pill2coarse10": dict(Ntarget=40000, C=2.2),
+        "pill2coarse25": dict(Ntarget=50000, C=2.2),
+        "pill2coarse50": dict(Ntarget=60000, C=2.2),
     }
 
     if mesh_quality not in MESH_PRESETS:
@@ -269,8 +278,9 @@ def gmsh_all_radii_from_evolver(
     Ntarget = preset["Ntarget"]
     C = preset["C"]
 
-    Lx_m = (throat_radius_um + 0.01)* 1e-6
-    Ly_m = (throat_radius_um + 0.01) * 1e-6
+    delta = 0.01 * throat_radius_um
+    Lx_m = (throat_radius_um + delta)* 1e-6
+    Ly_m = (throat_radius_um + delta) * 1e-6
     Lz_m = LZ_UM * 1e-6
 
     out_paths: list[Path] = []
@@ -328,7 +338,7 @@ def gmsh_all_radii_from_evolver(
         # ----------------------------------------------------
         print("[STL] transforming to Gmsh coordinates ...")
         t0 = time.time()
-        make_quarter_bubble_stl(
+        transform_evolver_stl_to_gmsh_stl(
             raw_copy_path,
             gmsh_stl_path,
             scale_to_m=EVOLVER_UNIT_TO_M,
@@ -428,17 +438,17 @@ def gmsh_all_radii_from_evolver(
 # ============================================================
 
 if __name__ == "__main__":
-    mesh_quality = "pill2okay50_quart"
+    mesh_quality = "pill2okay10"
 
     if ("10" in mesh_quality):
         throat_radius_um = 10
-        RADII = [25]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+        RADII = [14, 13, 12, 10, 8, 5, 3]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [40, 38, 36, 35]#[34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+        RADII = [35, 33, 30, 28, 25, 20, 15, 10]#[34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
-        RADII = [55]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+        RADII = [70, 65, 60, 55, 50, 45, 40, 30, 20]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
     else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 

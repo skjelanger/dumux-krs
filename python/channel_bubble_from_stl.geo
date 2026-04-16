@@ -36,15 +36,15 @@ x = C * Vguess / Ntarget;
 h = Exp(Log(x) / 3.0);
 
 // Outer quarter box, created manually so we do not rely on OCC booleans
-Point(20001) = {0,  0,  Lz/2,  h};
-Point(20002) = {Lx, 0,  Lz/2,  h};
+Point(20001) = {-Lx,  -Ly,  Lz/2,  h};
+Point(20002) = {Lx, -Ly,  Lz/2,  h};
 Point(20003) = {Lx, Ly, Lz/2,  h};
-Point(20004) = {0,  Ly, Lz/2,  h};
+Point(20004) = {-Lx,  Ly, Lz/2,  h};
 
-Point(20005) = {0,  0,  -Lz/2, h};
-Point(20006) = {Lx, 0,  -Lz/2, h};
+Point(20005) = {-Lx,  -Ly,  -Lz/2, h};
+Point(20006) = {Lx, -Ly,  -Lz/2, h};
 Point(20007) = {Lx, Ly, -Lz/2, h};
-Point(20008) = {0,  Ly, -Lz/2, h};
+Point(20008) = {-Ly,  Ly, -Lz/2, h};
 
 // Bottom z=0
 Line(20101) = {20001, 20002};
