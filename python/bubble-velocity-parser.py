@@ -5,25 +5,29 @@ import csv
 import time
 import datetime
 import gc
+import os
 
 # ----------------- user config -----------------
 RUN = "16"
-TYPE = "G"    
+TYPE = "P"    
 
-# RADII = [25, 24, 23, 22, 21, 20, 18, 16, 14, 12, 10, 6, 4]
-# mesh_quality = "normal25_quart"
+# RADII = [10, 9, 8, 7, 6, 5, 4, 3, 2]
+# mesh_quality = "coarse10_quart"
 
-# RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3] # add 48
-# mesh_quality = "normal50_quart"
+# RADII = [25, 24, 23, 22, 20, 19, 17, 14, 12, 10, 6, 4]
+# mesh_quality = "coarse25_quart"
 
-RADII = [15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
-mesh_quality = "pillokay10_quart"
+# RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
+# mesh_quality = "coarse50_quart"
 
-# RADII = [34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
-# mesh_quality = "pillokay25_quart"
+# RADII = [14, 13, 12, 11, 10]#, 8, 5, 3] #[15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+# mesh_quality = "pill4okay10"
 
-# RADII = [66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]  
-# mesh_quality = "pillokay50_quart"
+# RADII = [35, 33, 30, 28, 25 ]# , 20, 15, 10] #[34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+# mesh_quality = "pill4okay25"
+
+RADII = [70, 65, 60, 55, 50]#, 45, 40, 30, 20] #[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]  
+mesh_quality = "pill4okay50"
 
 GRAVITY = [0] # 1, 50
 PRESSURE = [50] # -25, 50
@@ -162,6 +166,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Problem.DrivingPressure", str(P),
         "-Problem.PressureCorrection", str(appliedPressureCorrection),
         "-Problem.Epsilon", "1e-9",
+        "-Problem.MaxBalancingIterations", "8",
     ]
 
     cmd = []
@@ -301,41 +306,51 @@ def main():
                 raise RuntimeError("Should never converge flux when gravity is zero.")
 
             OUT_CSV = OUT_DIR / f"result_{mesh_quality}_{G}G_{pTag}Pa.csv"
-            rows = []
-            for R in RADII:
-                print(f"\n=== Running: {R} um, {G} G, {P} Pa, {mesh_quality}. ===")
-                t1 = time.perf_counter()
-                name = f"bubblevelocity_{mesh_quality}_r{R:02d}_{G}G_{pTag}Pa"
 
-                gc.collect()
-                time.sleep(3)
-                result = run_case(R, G, P, name)
-                if result == None:
-                    print(f"  [R={R} um] run cancelled.")
-                elif result["returncode"] == 0:
-                    rows.append(result)
-                else:
-                    print(f"  [R={R} um] skipping CSV write because solver failed with returncode={result['returncode']}")
+            # Open once per (G,P) and append per radius
+            OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
+            file_exists = OUT_CSV.exists()
+            file_empty = (not file_exists) or (OUT_CSV.stat().st_size == 0)
 
-                # ---- progress / ETA ----
-                done += 1
-                elapsed_s = time.perf_counter() - t1
-                eta_s = elapsed_s * (N_total-done)
-                print(f"Estimated remaining time: {fmt_hms(eta_s)}\n")
-    
-            with OUT_CSV.open("w", newline="") as f:
+            with OUT_CSV.open("a", newline="") as f:
                 writer = csv.DictWriter(f, fieldnames=CLEAN_FIELDS)
-                writer.writeheader()
-                for row in rows:
-                    writer.writerow({k: row.get(k) for k in CLEAN_FIELDS})
 
-            print(f"CSV written to: {OUT_CSV}")
+                if file_empty:
+                    writer.writeheader()
+                    f.flush()
+                    os.fsync(f.fileno())
 
+                for R in RADII:
+                    print(f"\n=== Running: {R} um, {G} G, {P} Pa, {mesh_quality}. ===")
+                    t1 = time.perf_counter()
+                    name = f"bubblevelocity_{mesh_quality}_r{R:02d}_{G}G_{pTag}Pa"
+
+                    gc.collect()
+                    time.sleep(3)
+
+                    result = run_case(R, G, P, name)
+
+                    if result is None:
+                        print(f"  [R={R} um] run cancelled.")
+                    elif result["returncode"] == 0:
+                        writer.writerow({k: result.get(k) for k in CLEAN_FIELDS})
+                        f.flush()
+                        os.fsync(f.fileno())
+                        print(f"  [R={R} um] appended row to {OUT_CSV.name}")
+                    else:
+                        print(f"  [R={R} um] NOT writing row (returncode={result['returncode']}).")
+
+                    # ---- progress / ETA ----
+                    done += 1
+                    elapsed_s = time.perf_counter() - t1
+                    eta_s = elapsed_s * (N_total - done)
+                    print(f"Estimated remaining time: {fmt_hms(eta_s)}\n")
+
+            print(f"CSV updated: {OUT_CSV}")
 
     elapsed = time.perf_counter() - t0
     print(f"\nDone. Total sweep time: {elapsed:.2f} s")
     print(f"Logs in: {OUT_DIR}/")
-    print(f"CSV written to: {OUT_CSV}")
 
 if __name__ == "__main__":
     main()

@@ -10,6 +10,8 @@ import meshio
 import numpy as np
 import pyvista as pv
 
+from vtkmodules.vtkCommonCore import vtkObject
+vtkObject.GlobalWarningDisplayOff()
 
 # ============================================================
 # Configuration
@@ -20,7 +22,6 @@ import pyvista as pv
 EVOLVER_UNIT_TO_M = 100e-6
 
 LZ_UM = 200.0
-
 
 # ============================================================
 # Helpers
@@ -64,6 +65,32 @@ def analyze_xy_plane_at_z(msh_path: Path, z_value: float):
 
     return area
 
+def mean_curvature_off(off_path: str):
+    mesh = pv.read(str(off_path))
+    surf = mesh.extract_surface().triangulate().clean()
+
+    k1 = surf.curvature(curv_type="maximum")
+    k2 = surf.curvature(curv_type="minimum")
+    H = 0.5 * (k1 + k2)
+
+    absH = np.abs(np.asarray(H, dtype=float))
+    absH = absH[np.isfinite(absH) & (absH > 1e-12)]
+    if absH.size == 0:
+        raise ValueError(f"No positive finite curvature values found in {stl_path}")
+
+    maxKappa = float(np.nanmax(np.abs(k1)))
+    maxK = float(np.nanmax(absH))
+    meanK = float(np.nanmean(absH))
+
+    return maxK, meanK, maxKappa
+
+    return {
+        "kmax_mid_1pm": kmax_mid,
+        "H_mid_1pm": H_mid,
+        "Rc_from_kmax_um": Rc_from_kmax_um,
+        "Rc_from_H_um": Rc_from_H_um,
+        "z_length_um": zlen * 1e6,
+    }
 
 def count_tetrahedra_msh2(mesh_path: Path) -> int | None:
     """
@@ -125,6 +152,10 @@ def write_mesh_summary(mesh_quality: str, mesh_dir: Path, summary_rows: list[dic
         "Rt_um",
         "R_um",
         "bubble_length_um",
+        "mean_curvature_um",
+        "max_curvature_um",
+        "max_kappa_um",
+        "curvature_radius_um",
         "wetting_area_zmid",
         "n_tetra",
     ]
@@ -239,9 +270,21 @@ def gmsh_all_radii_from_evolver(
     Run Evolver -> bubble.stl -> transformed STL -> Gmsh volume mesh.
     """
     MESH_PRESETS = {
+        "pill1okay10": dict(Ntarget=150000, C=2.2),
+        "pill1okay25": dict(Ntarget=175000, C=2.2),
+        "pill1okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
+
         "pill2okay10": dict(Ntarget=150000, C=2.2),
         "pill2okay25": dict(Ntarget=175000, C=2.2),
         "pill2okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
+
+        "pill3okay10": dict(Ntarget=150000, C=2.2),
+        "pill3okay25": dict(Ntarget=175000, C=2.2),
+        "pill3okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
+
+        "pill4okay10": dict(Ntarget=150000, C=2.2),
+        "pill4okay25": dict(Ntarget=175000, C=2.2),
+        "pill4okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
 
         "pill2normal25": dict(Ntarget=150000, C=2.2),
         "pill2normal50": dict(Ntarget=150000, C=2.2),
@@ -278,7 +321,16 @@ def gmsh_all_radii_from_evolver(
     Ntarget = preset["Ntarget"]
     C = preset["C"]
 
-    delta = 0.01 * throat_radius_um
+
+    if "pill1okay" in mesh_quality:
+        delta = 0.1 * throat_radius_um
+    elif "pill2okay" in mesh_quality:
+        delta = 0.01 * throat_radius_um
+    elif "pill3okay" in mesh_quality:
+        delta = 0.001 * throat_radius_um 
+    elif "pill4okay" in mesh_quality:
+        delta = 0.0001 * throat_radius_um 
+
     Lx_m = (throat_radius_um + delta)* 1e-6
     Ly_m = (throat_radius_um + delta) * 1e-6
     Lz_m = LZ_UM * 1e-6
@@ -287,6 +339,7 @@ def gmsh_all_radii_from_evolver(
     summary_rows: list[dict] = []
 
     raw_bubble_stl = workdir / "bubble.stl"
+    bubble_off = workdir / "bubble.off"
 
     for R_um in radii_um:
         msh_name = f"channel_r{R_um}_{mesh_quality}.msh"
@@ -354,6 +407,28 @@ def gmsh_all_radii_from_evolver(
             f"z=[{b[4]:.6e}, {b[5]:.6e}]"
         )
 
+        print("[STL] estimating curvature radius ...")
+        t0 = time.time()
+        maxK, meanK, maxKappa = mean_curvature_off(bubble_off)
+
+        maxK_um = maxK/100
+        meanK_um = meanK/100
+        maxKappa_um = maxKappa/100
+
+        print("\n===== Curvature stats =====")
+        print(f"Maximum curvature: {maxK:.4f} 1/µm")
+        print(f"Mean curvature: {meanK:.4f} 1/µm")
+        print(f"Max kappa: {maxKappa:.4f} 1/µm\n")
+
+        if (throat_radius_um-1) >= R_um:
+            curvature_radius_um = R_um
+            print(f"Spherical bubble, curvature radius {curvature_radius_um} µm.")
+        else:
+            curvature_radius_um = 1/(meanK_um)
+            print(f"Curvature radius in corner from max mean curvature: {1/(2*maxK_um):.6f} µm.")
+            print(f"Curvature radius in corner from mean mean curvature: {1/(2*meanK_um):.6f} µm.")
+            print(f"Curvature radius in corner from max kappa: {1/(maxKappa_um):.6f} µm.\n")
+
         # ----------------------------------------------------
         # 3) Write temporary .geo with substituted STL path
         # ----------------------------------------------------
@@ -396,14 +471,29 @@ def gmsh_all_radii_from_evolver(
 
         # Gmsh sanity check
         print("[Gmsh] checking mesh ...")
-        subprocess.run([gmsh, str(msh_path), "-check"], cwd=str(mesh_dir))
+        chk = subprocess.run(
+            [gmsh, str(msh_path), "-check"],
+            cwd=str(mesh_dir),
+            capture_output=True,
+            text=True,
+        )
+
+        print(chk.stdout)
+        print(chk.stderr)
+
+        if chk.returncode != 0:
+            raise RuntimeError(
+                f"Gmsh check failed for {msh_path.name}\n"
+                f"STDOUT:\n{chk.stdout}\n"
+                f"STDERR:\n{chk.stderr}"
+            )
 
         # ----------------------------------------------------
         # 5) Diagnostics
         # ----------------------------------------------------
         out_paths.append(msh_path)
 
-        z_mid = 0.5 * Lz_m
+        z_mid = 0.0
         wetting_area_zmid = analyze_xy_plane_at_z(msh_path, z_mid)
         print(f"    wetting area at z_mid={z_mid:.6e}: {wetting_area_zmid:.6e} m^2")
 
@@ -421,6 +511,9 @@ def gmsh_all_radii_from_evolver(
             "Rt_um": throat_radius_um,
             "R_um": R_um,
             "bubble_length_um": bubble_length_um,
+            "mean_curvature_um": meanK_um,
+            "max_curvature_um": maxK_um,
+            "curvature_radius_um": curvature_radius_um,
             "wetting_area_zmid": wetting_area_zmid,
             "n_tetra": n_tetra,
         })
@@ -438,17 +531,17 @@ def gmsh_all_radii_from_evolver(
 # ============================================================
 
 if __name__ == "__main__":
-    mesh_quality = "pill2okay10"
+    mesh_quality = "pill4okay10"
 
     if ("10" in mesh_quality):
         throat_radius_um = 10
-        RADII = [14, 13, 12, 10, 8, 5, 3]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+        RADII = [14, 13, 12, 11, 10, 8, 5, 3]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
         RADII = [35, 33, 30, 28, 25, 20, 15, 10]#[34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
-        RADII = [70, 65, 60, 55, 50, 45, 40, 30, 20]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+        RADII = [70, 65, 60, 55, 50, 45, 40, 30, 10]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
     else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 

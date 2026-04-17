@@ -39,9 +39,9 @@ MESH_LIST = [
     # "pillokay10_quart",
     # "pillokay25_quart",
     # "pillokay50_quart",
-    "pill2okay10",
-    "pill2okay25",
-    "pill2okay50",
+    # "pill2okay10",
+    # "pill2okay25",
+    # "pill2okay50",
     "pill3okay10",
     "pill3okay25",
     "pill3okay50",
@@ -323,10 +323,13 @@ def occupied_fraction_from_summary(
 
     for i, r in enumerate(R_um):
         row = summary_lookup[int(round(float(r)))]
+        Ra = row["curvature_radius_um"]
         Aw = row["wetting_area_um2"]
         Lb = row["bubble_length_um"]
         Ab = At - Aw
-        phi_A[i] = r / Rt #(Ab / At) #  #*(Lb/(2*Rt)) #
+        Vb = (4/3) * np.pi * r**3
+        Vt = At * Lb
+        phi_A[i] = Vb/Vt  #(Ab / At) # r / Rt #  #*(Lb/(2*Rt)) #
 
     return phi_A
 
@@ -454,13 +457,13 @@ def collapse_score(scatter_data, x_min=1.2, nbins=6, min_points_per_bin=3, max_r
     if not ratios:
         return False, np.inf, []
 
-    # worst_ratio = max(ratios)
-    # ok = worst_ratio <= max_ratio
-    # return ok, worst_ratio, bin_info
+    worst_ratio = max(ratios)
+    ok = worst_ratio <= max_ratio
+    return ok, worst_ratio, bin_info
 
-    median_ratio = float(np.median(ratios))
-    ok = median_ratio <= max_ratio
-    return ok, median_ratio, bin_info
+    # median_ratio = float(np.median(ratios))
+    # ok = median_ratio <= max_ratio
+    # return ok, median_ratio, bin_info
 
 last_status_len = 0
 
@@ -491,35 +494,54 @@ def place_figure(fig, x=50, y=50, w=900, h=700):
         except Exception:
             pass
             
-powers = range(-3, 3)
+from itertools import combinations, product
+from fractions import Fraction
 
-all_combos = product(powers, repeat=9)
-
-filtered_combos = [
-    combo for combo in all_combos
-    if sum(c == 0 for c in combo) >= 5
-    and (
-        combo[0] + combo[1] + combo[2] + combo[8]
-        + 2*(combo[3] + combo[4] + combo[5])
-        + 3*(combo[6] + combo[7]) == 0
-    )
+powers = [
+    Fraction(-3, 1), Fraction(-2, 1), Fraction(-1, 1),
+    Fraction(-2, 3), Fraction(-1, 2), Fraction(-1, 3),
+    Fraction(0, 1),
+    Fraction(1, 3), Fraction(1, 2), Fraction(2, 3),
+    Fraction(1, 1), Fraction(2, 1), Fraction(3, 1),
 ]
+
+nonzero = [p for p in powers if p != 0]
+
+# 10 positions
+weights = [1, 1, 1, 2, 2, 2, 3, 3, 1, 1]
+
+filtered_combos = []
+
+# case 0: all zero
+filtered_combos.append((Fraction(0, 1),) * 10)
+
+# cases with 2, 3nonzero entries
+for k in (2, 3):
+    for idxs in combinations(range(10), k):
+        w = [weights[i] for i in idxs]
+
+        for vals in product(nonzero, repeat=k):
+            if sum(wi * vi for wi, vi in zip(w, vals)) == 0:
+                combo = [Fraction(0, 1)] * 10
+                for i, v in zip(idxs, vals):
+                    combo[i] = v
+                filtered_combos.append(tuple(combo))
 
 total_combos = len(filtered_combos)
 
-for i, (c1, c2, c3, c4, c5, c6, c7, c8, c9) in enumerate(filtered_combos, start=1):
+for i, (c1, c2, c3, c4, c5, c6, c7, c8, c9, c10) in enumerate(filtered_combos, start=1):
     scatter_data = []
     plotted_p = set()
     plotted_meshes = set()
 
-    exponents = (c1, c2, c3, c4, c5, c6, c7, c8, c9)
+    exponents = (c1, c2, c3, c4, c5, c6, c7, c8, c9, c10)
     n_zero = sum(c == 0 for c in exponents)
 
     pct = 100.0 * i / total_combos
     combo_str = (
         f"[{i}/{total_combos}] {pct:8.4f}%  "
         f"n0={n_zero}  "
-        f"Lb^{c1} Ra^{c2} Rt^{c3} At^{c4} Ab^{c5} Aw^{c6} Vb^{c7} Vw^{c8} (200)^{c9} "
+        f"Lb^{c1} Ra^{c2} Rt^{c3} At^{c4} Ab^{c5} Aw^{c6} Vb^{c7} Vw^{c8} (200)^{c9} Wt^{c10} "
     )
 
     update_status(combo_str)
@@ -585,6 +607,7 @@ for i, (c1, c2, c3, c4, c5, c6, c7, c8, c9) in enumerate(filtered_combos, start=
                 * (Vb**c7)
                 * (Vw**c8)
                 * (200**c9)
+                * (Wt**c10)
             )      
 
             plotted_p.add(P)
@@ -599,10 +622,10 @@ for i, (c1, c2, c3, c4, c5, c6, c7, c8, c9) in enumerate(filtered_combos, start=
         
     ok, worst_ratio, bin_info = collapse_score(
         scatter_data,
-        x_min=1.1,
+        x_min=0.6,
         nbins=3,
         min_points_per_bin=2,
-        max_ratio=2.5,
+        max_ratio=1.125,
     )
 
     if not ok:
@@ -610,12 +633,12 @@ for i, (c1, c2, c3, c4, c5, c6, c7, c8, c9) in enumerate(filtered_combos, start=
         continue
 
     update_status(f"{combo_str}  KEEP: ratio = {worst_ratio:.3f}, zeroes: {n_zero}", keep=True)
-
+    
     #continue
     fig, ax = plt.subplots(figsize=(7, 5))
     place_figure(fig, x=80, y=80, w=1000, h=700)
 
-    ax.set_xlabel(r"Relative bubble radius $\phi_r = R_{bub}/R_{throat}$")
+    ax.set_xlabel(r"Relative bubble radius $\phi_r = A_{bub}/A_{throat}$")
     ax.set_ylabel(r"Relative throat conductance $\left(C_w/C_a \right)$")
     ax.grid(True)
     # ax.set_yscale("log")
@@ -631,7 +654,8 @@ for i, (c1, c2, c3, c4, c5, c6, c7, c8, c9) in enumerate(filtered_combos, start=
             rf" A_w^{{{c6}}}"
             rf" V_b^{{{c7}}}"
             rf" V_t^{{{c8}}}"
-            rf"200^{c9}$"
+            rf"200^{c9}"
+            rf"W_t^{c10}$"
         )
     ax.set_title(label)
 
