@@ -67,9 +67,9 @@ static Mesh make_box(double w, double h)
 
 int main(int argc, char** argv)
 {
-  if (argc < 6) {
+  if (argc < 5) {
     std::cerr << "Usage: " << argv[0]
-              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius> <wetting_film_thickness>\n";
+              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius>\n";
     return 1;
   }
 
@@ -77,7 +77,6 @@ int main(int argc, char** argv)
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   const std::string off_path = argv[3];
   const double throat_radius = std::stod(argv[4]);
-  const double wetting_film = std::stod(argv[5]);
 
   // ---------- Geometry parameters ----------
   const double height = 2.0; // Default 200 µm, then scaled inversely with the width scale to remain 200µm. 
@@ -268,12 +267,12 @@ int main(int argc, char** argv)
   using Criteria = CGAL::Mesh_criteria_3<Tr>;
 
   Criteria criteria(
-    CGAL::parameters::edge_size = 0.4*h,
-    CGAL::parameters::facet_angle = 18,
+    CGAL::parameters::edge_size = 0.5*h,
+    CGAL::parameters::facet_angle = 10,
     CGAL::parameters::facet_size = 0.4*h,
-    CGAL::parameters::facet_distance = 1e-3,
-    CGAL::parameters::cell_radius_edge_ratio = 3.5,
-    CGAL::parameters::cell_size = 0.8*h
+    CGAL::parameters::facet_distance = 1e-4, // 10 nm
+    CGAL::parameters::cell_radius_edge_ratio = 4.0,
+    CGAL::parameters::cell_size = 0.4*h
   );
 
   std::cout << "Making mesh ...\n";
