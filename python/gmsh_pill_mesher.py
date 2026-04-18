@@ -286,12 +286,16 @@ def gmsh_all_radii_from_evolver(
         "pill4okay25": dict(Ntarget=175000, C=2.2),
         "pill4okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
 
+        "pill4okay10_quart": dict(Ntarget=150000, C=2.2),
+        "pill4okay25_quart": dict(Ntarget=175000, C=2.2),
+        "pill4okay50_quart": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
+
         "pill2normal25": dict(Ntarget=150000, C=2.2),
         "pill2normal50": dict(Ntarget=150000, C=2.2),
 
-        "pill2coarse10": dict(Ntarget=40000, C=2.2),
-        "pill2coarse25": dict(Ntarget=50000, C=2.2),
-        "pill2coarse50": dict(Ntarget=60000, C=2.2),
+        "pill4fine10": dict(Ntarget=300000, C=2.2),
+        "pill4fine25": dict(Ntarget=350000, C=2.2),
+        "pill4fine50": dict(Ntarget=400000, C=2.2), # giving approx 250-300k elements
     }
 
     if mesh_quality not in MESH_PRESETS:
@@ -328,7 +332,7 @@ def gmsh_all_radii_from_evolver(
         delta = 0.01 * throat_radius_um
     elif "pill3okay" in mesh_quality:
         delta = 0.001 * throat_radius_um 
-    elif "pill4okay" in mesh_quality:
+    elif "pill4okay" in mesh_quality or "pill4fine" in mesh_quality:
         delta = 0.0001 * throat_radius_um 
 
     Lx_m = (throat_radius_um + delta)* 1e-6
@@ -531,7 +535,7 @@ def gmsh_all_radii_from_evolver(
 # ============================================================
 
 if __name__ == "__main__":
-    mesh_quality = "pill4okay10"
+    mesh_quality = "pill4fine50"
 
     if ("10" in mesh_quality):
         throat_radius_um = 10
