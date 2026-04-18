@@ -8,6 +8,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rad", type=float, required=True, help="Bubble radius (same units as FE)")
     parser.add_argument("--throatradius", type=float, required=True, help="Throat radius.")
+    parser.add_argument("--delta", type=float, required=True, help="Wetting thickness (relative).")
     parser.add_argument("--refine-iters", type=int, default=10)
     parser.add_argument("--tolVerr", type=float, default=1e-6)
     parser.add_argument("--tolE", type=float, default=1e-3)
@@ -29,6 +30,10 @@ def main():
     base10_fe  =        evolverdir / "bubble10.fe"
     base10_short_fe  =  evolverdir / "bubble10_short.fe"
     state_fe = workdir / "_state.fe"
+
+    base50_0w01_fe  =        evolverdir / "bubble50_0w01.fe"
+    base50_short_0w01_fe  =  evolverdir / "bubble50_short_0w01.fe"
+    base50_xshort_0w01_fe  = evolverdir / "bubble50_xshort_0w01.fe"
 
     export_off_script = fe_scripts / "off.cmd"
     export_stl_script = fe_scripts / "stl.cmd"
@@ -119,6 +124,7 @@ quit 0
 
     # loop
     throat_radius = args.throatradius
+    delta = args.delta
     if throat_radius == 10:
         if Rad >= 10:
             load_file = base10_fe
@@ -133,14 +139,22 @@ quit 0
             load_file = base25_xshort_fe
     elif throat_radius == 50:
         if Rad > 50:
-            load_file = base50_fe
+            if delta == 0.01:
+                load_file = base50_0w01_fe
+            elif delta == 0.0:
+                load_file = base50_fe
         elif Rad > 24:
-            load_file = base50_short_fe
+            if delta == 0.01:
+                load_file = base50_short_0w01_fe
+            else:
+                load_file = base50_short_fe
         else:
-
-            load_file = base50_xshort_fe
+            if delta == 0.01:
+                load_file = base50_xshort_0w01_fe
+            else:
+                load_file = base50_xshort_fe
     else:
-        raise ValueError(f"Unsupported throat radius: {throat_radius}")
+        raise ValueError(f"Unsupported throat radius: {throat_radius}, delta: {delta}.")
 
     print(f"Using FE file: {load_file}")
     prev_E = None

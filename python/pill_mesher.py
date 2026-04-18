@@ -152,7 +152,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pill2normal10_quart": dict(Ntarget=350000), # actual target is ~200k
         "pill2normal25_quart": dict(Ntarget=350000), # actual target is ~300k
-        "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~300k
+        "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~100-200k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillokay10_quart": dict(Ntarget=600000), # actual target is ~200k
@@ -165,13 +165,13 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
 
     if "pill1" in mesh_quality:
-        delta = 0.1 * throat_radius_um
+        delta = 0.1
     elif "pill2" in mesh_quality:
-        delta = 0.01 * throat_radius_um
+        delta = 0.01
     elif "pill3" in mesh_quality:
-        delta = 0.001 * throat_radius_um 
+        delta = 0.001
     elif "pill4" in mesh_quality:
-        delta = 0.0001 * throat_radius_um 
+        delta = 0.0001 
     else:
         delta= 0.0
 
@@ -226,13 +226,10 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
             [
                 "python3",
                 str(run_evolver_py),
-                "--rad",
-                str(R_um/100),
-                "--workdir",
-                str(workdir),
-                "--throatradius",
-                str(throat_radius_um),
-                str(delta)
+                "--rad", str(R_um/100),
+                "--workdir", str(workdir),
+                "--throatradius", str(throat_radius_um),
+                "--delta", str(delta)
             ],
             cwd=workdir
         )
@@ -332,7 +329,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2normal25_quart"
+    mesh_quality = "pill2normal50_quart"
     # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
@@ -342,7 +339,7 @@ if __name__ == "__main__":
         RADII = [40, 38, 36, 34, 32, 30, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
-        RADII = [47]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+        RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
     else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 

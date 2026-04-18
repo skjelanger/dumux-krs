@@ -67,9 +67,9 @@ static Mesh make_box(double w, double h)
 
 int main(int argc, char** argv)
 {
-  if (argc < 5) {
+  if (argc < 6) {
     std::cerr << "Usage: " << argv[0]
-              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius>\n";
+              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius> <wetting_film_thickness>\n";
     return 1;
   }
 
@@ -77,6 +77,7 @@ int main(int argc, char** argv)
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   const std::string off_path = argv[3];
   const double throat_radius = std::stod(argv[4]);
+  const double wetting_film = std::stod(argv[5]);
 
   // ---------- Geometry parameters ----------
   const double height = 2.0; // Default 200 µm, then scaled inversely with the width scale to remain 200µm. 
@@ -180,81 +181,81 @@ int main(int argc, char** argv)
   }
 
   // remesh the bubble surface (must be done to avoid some weird faces in the middle)
-  auto on_plane = [&](double v, double a, double tol) {
-    return std::abs(v - a) <= tol;
-  };
+  // auto on_plane = [&](double v, double a, double tol) {
+  //   return std::abs(v - a) <= tol;
+  // };
 
-  auto face_is_on_wall = [&](Mesh::Face_index f) {
-    const double tol = 1e-3;     // Tolerance
-    bool on_x0=true, on_x1=true, on_y0=true, on_y1=true, on_z0=true, on_z1=true;
+  // auto face_is_on_wall = [&](Mesh::Face_index f) {
+  //   const double tol = 1e-3;     // Tolerance
+  //   bool on_x0=true, on_x1=true, on_y0=true, on_y1=true, on_z0=true, on_z1=true;
 
-    for (auto v : vertices_around_face(halfedge(f, fluid), fluid)) {
-      const Point p = fluid.point(v);
-      on_x0 &= on_plane(p.x(), 0.0,        tol);
-      on_x1 &= on_plane(p.x(), width,tol); // if reverting, then this should be outer width.
-      on_y0 &= on_plane(p.y(), 0.0,        tol);
-      on_y1 &= on_plane(p.y(), width,tol); // if reverting, then this should be outer width.
-      on_z0 &= on_plane(p.z(), -height/2,  tol);
-      on_z1 &= on_plane(p.z(),  height/2,  tol);
-    }
+  //   for (auto v : vertices_around_face(halfedge(f, fluid), fluid)) {
+  //     const Point p = fluid.point(v);
+  //     on_x0 &= on_plane(p.x(), 0.0,        tol);
+  //     on_x1 &= on_plane(p.x(), width,tol); // if reverting, then this should be outer width.
+  //     on_y0 &= on_plane(p.y(), 0.0,        tol);
+  //     on_y1 &= on_plane(p.y(), width,tol); // if reverting, then this should be outer width.
+  //     on_z0 &= on_plane(p.z(), -height/2,  tol);
+  //     on_z1 &= on_plane(p.z(),  height/2,  tol);
+  //   }
 
-    return (on_x0 || on_x1 || on_y0 || on_y1 || on_z0 || on_z1);
-  };
+  //   return (on_x0 || on_x1 || on_y0 || on_y1 || on_z0 || on_z1);
+  // };
 
-  std::vector<Mesh::Face_index> bubble_faces;
-  bubble_faces.reserve(num_faces(fluid));
+  // std::vector<Mesh::Face_index> bubble_faces;
+  // bubble_faces.reserve(num_faces(fluid));
 
-  for (auto f : faces(fluid)) {
-    if (!face_is_on_wall(f))
-      bubble_faces.push_back(f);
-  }
+  // for (auto f : faces(fluid)) {
+  //   if (!face_is_on_wall(f))
+  //     bubble_faces.push_back(f);
+  // }
 
-  // Make a face set for O(1) membership tests
-  std::unordered_set<Mesh::Face_index> bubble_set;
-  bubble_set.reserve(bubble_faces.size()*2);
-  for (auto f : bubble_faces) bubble_set.insert(f);
+  // // Make a face set for O(1) membership tests
+  // std::unordered_set<Mesh::Face_index> bubble_set;
+  // bubble_set.reserve(bubble_faces.size()*2);
+  // for (auto f : bubble_faces) bubble_set.insert(f);
 
-  // Add a boolean edge property for constraints
-  auto ecm = fluid.add_property_map<Mesh::Edge_index, bool>("e:is_constrained", false).first;
+  // // Add a boolean edge property for constraints
+  // auto ecm = fluid.add_property_map<Mesh::Edge_index, bool>("e:is_constrained", false).first;
 
-  for (auto e : edges(fluid)) {
-    auto h = halfedge(e, fluid);
-    auto f1 = face(h, fluid);
-    auto f2 = face(opposite(h, fluid), fluid);
+  // for (auto e : edges(fluid)) {
+  //   auto h = halfedge(e, fluid);
+  //   auto f1 = face(h, fluid);
+  //   auto f2 = face(opposite(h, fluid), fluid);
 
-    // ignore border edges (shouldn’t happen if closed, but be safe)
-    if (f1 == Mesh::null_face() || f2 == Mesh::null_face()) continue;
+  //   // ignore border edges (shouldn’t happen if closed, but be safe)
+  //   if (f1 == Mesh::null_face() || f2 == Mesh::null_face()) continue;
 
-    const bool b1 = bubble_set.count(f1) != 0;
-    const bool b2 = bubble_set.count(f2) != 0;
+  //   const bool b1 = bubble_set.count(f1) != 0;
+  //   const bool b2 = bubble_set.count(f2) != 0;
 
-    // seam edge = exactly one side bubble, one side wall
-    if (b1 != b2) {
-      ecm[e] = true;
-    }
-  }
+  //   // seam edge = exactly one side bubble, one side wall
+  //   if (b1 != b2) {
+  //     ecm[e] = true;
+  //   }
+  // }
 
-  PMP::isotropic_remeshing( bubble_faces, 0.8*h, fluid,
-    params::number_of_iterations(2)
-          .protect_constraints(true)
-          .edge_is_constrained_map(ecm)
-  );
+  // PMP::isotropic_remeshing( bubble_faces, 0.8*h, fluid,
+  //   params::number_of_iterations(2)
+  //         .protect_constraints(true)
+  //         .edge_is_constrained_map(ecm)
+  // );
 
-  // cleanup the mesh and check orientation and intersections.
-  clean(fluid);
+  // // cleanup the mesh and check orientation and intersections.
+  // clean(fluid);
 
-  std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
-  PMP::self_intersections(fluid, std::back_inserter(inters));
-  if(!inters.empty()) {
-    std::cerr << "ERROR: fluid has " << inters.size()
-              << " self-intersections AFTER remesh\n";
-    return 99;
-  }
+  // std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
+  // PMP::self_intersections(fluid, std::back_inserter(inters));
+  // if(!inters.empty()) {
+  //   std::cerr << "ERROR: fluid has " << inters.size()
+  //             << " self-intersections AFTER remesh\n";
+  //   return 99;
+  // }
 
-  if(!PMP::does_bound_a_volume(fluid)) {
-    std::cerr << "ERROR: fluid does NOT bound a volume\n";
-    return 11;
-  }
+  // if(!PMP::does_bound_a_volume(fluid)) {
+  //   std::cerr << "ERROR: fluid does NOT bound a volume\n";
+  //   return 11;
+  // }
   
   // ---------- Meshing ----------
   using Domain   = CGAL::Polyhedral_mesh_domain_with_features_3<K, Mesh>;
