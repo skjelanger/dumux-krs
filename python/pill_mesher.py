@@ -151,8 +151,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
         "pill2normal10_quart": dict(Ntarget=350000), # actual target is ~200k
-        "pill2normal25_quart": dict(Ntarget=350000), # actual target is ~300k
-        "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~100-200k
+        "pill2normal25_quart": dict(Ntarget=90000), # actual target is ~300k
+        "pill2normal50_quart": dict(Ntarget=200000), # actual elements is 230-300k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillokay10_quart": dict(Ntarget=600000), # actual target is ~200k
@@ -271,7 +271,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         print("[CGAL] meshing ...")
         t0 = time.time()
         res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um), str(delta)],
+            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um)],
             cwd=workdir
         )        
         print(f"    mesher done in {fmt_s(time.time() - t0)}")
@@ -329,14 +329,14 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2normal50_quart"
+    mesh_quality = "pill2normal25_quart"
     # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
         RADII = [25]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [40, 38, 36, 34, 32, 30, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6]
+        RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
         RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 

@@ -1,0 +1,83 @@
+// bubble_in_duct25.fe
+// Non-wetting bubble in a rectangular duct (25µm)^2
+// Units are arbitrary but consistent (e.g. microns)
+
+// -------------------- PARAMETERS --------------------
+
+parameter width = 0.5 * (1.0 - 0.01)
+parameter tens = 1.0
+parameter vtx = width * 0.5
+
+// Equivalent spherical radius
+parameter Rad = 0.20
+
+// -------------------- CONSTRAINTS --------------------
+
+// x walls
+constraint 1 nonnegative formula:  0.5*width - x
+constraint 2 nonnegative formula:  x + 0.5*width
+
+// y walls
+constraint 3 nonnegative formula:  0.5*width - y
+constraint 4 nonnegative formula:  y + 0.5*width
+
+// -------------------- VERTICES --------------------
+
+// Back cap (z = -1.0)
+vertices
+1  -vtx  -vtx  -0.9  constraint 1 2 3 4
+2   vtx  -vtx  -0.9  constraint 1 2 3 4
+3   vtx   vtx  -0.9  constraint 1 2 3 4
+4  -vtx   vtx  -0.9  constraint 1 2 3 4
+
+5  -vtx  -vtx   0.9  constraint 1 2 3 4
+6   vtx  -vtx   0.9  constraint 1 2 3 4
+7   vtx   vtx   0.9  constraint 1 2 3 4
+8  -vtx   vtx   0.9  constraint 1 2 3 4
+
+// -------------------- EDGES --------------------
+
+edges
+1   1 2
+2   2 3
+3   3 4
+4   4 1
+
+5   5 6
+6   6 7
+7   7 8
+8   8 5
+
+9   1 5
+10  2 6
+11  3 7
+12  4 8
+
+// -------------------- FACES --------------------
+
+faces
+1   1 10 -5 -9    tension tens constraint 1 2 3 4
+2   2 11 -6 -10   tension tens constraint 1 2 3 4
+3   3 12 -7 -11   tension tens constraint 1 2 3 4
+4   4  9 -8 -12   tension tens constraint 1 2 3 4
+5  -4 -3 -2 -1    tension tens constraint 1 2 3 4
+6   5  6  7  8    tension tens constraint 1 2 3 4
+
+// -------------------- BODY --------------------
+
+bodies
+1  1 2 3 4 5 6 volume 1.0 density 0
+
+// -------------------- INITIALIZATION --------------------
+
+read
+{
+  Vtarget := (4.0/3.0)*pi*Rad^3;
+  set body[1] target Vtarget;
+  recalc;
+}
+
+gogo_initial :={ g 10; r; g 10; r; g 10; r; g 10; r; u; V; }
+gogo_ref :=   { g 50; r; u; V;  g 100;}
+gogo_go :=   { g 50; u; V ; g 100;}
+gogo_final :={ g 100; recalc; }

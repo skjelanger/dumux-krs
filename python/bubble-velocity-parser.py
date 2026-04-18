@@ -20,14 +20,14 @@ TYPE = "P"
 # RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
 # mesh_quality = "coarse50_quart"
 
-RADII = [14, 13, 12, 11, 10, 8, 5, 3] #[15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
-mesh_quality = "pill4fine10"
+# RADII = [14, 13, 12, 11, 10, 8, 5, 3] #[15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+# mesh_quality = "pill4fine10"
 
-# RADII = [35, 33, 30, 28, 25, 20, 15, 10] #[34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
-# mesh_quality = "pill4fine25"
+RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
+mesh_quality = "pill2normal25_quart"
 
-# RADII = [70, 65, 60, 55, 50, 45, 40, 30, 20] #[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]  
-# mesh_quality = "pill4fine50"
+# RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+# mesh_quality = "pill2normal50_quart"
 
 GRAVITY = [0] # 1, 50
 PRESSURE = [50] # -25, 50
@@ -165,7 +165,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Problem.gForce", str(G),
         "-Problem.DrivingPressure", str(P),
         "-Problem.PressureCorrection", str(appliedPressureCorrection),
-        "-Problem.Epsilon", "1e-9",
+        "-Problem.Epsilon", "2e-8",
         "-Problem.MaxBalancingIterations", "8",
     ]
 
