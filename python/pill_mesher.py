@@ -150,6 +150,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillcoarse50_quart": dict(Ntarget=80000), 
         "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~150k
         "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
+        "pill2normal10_quart": dict(Ntarget=350000), # actual target is ~200k
+        "pill2normal25_quart": dict(Ntarget=350000), # actual target is ~300k
+        "pill2normal50_quart": dict(Ntarget=350000), # actual target is ~300k
         "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
         "pillokay10_quart": dict(Ntarget=600000), # actual target is ~200k
@@ -161,7 +164,18 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
 
-    print(f"Throat width set to {throat_radius_um} µm.")
+    if "pill1" in mesh_quality:
+        delta = 0.1 * throat_radius_um
+    elif "pill2" in mesh_quality:
+        delta = 0.01 * throat_radius_um
+    elif "pill3" in mesh_quality:
+        delta = 0.001 * throat_radius_um 
+    elif "pill4" in mesh_quality:
+        delta = 0.0001 * throat_radius_um 
+    else:
+        delta= 0.0
+
+    print(f"Throat width set to {throat_radius_um} µm, wetting film thickness {delta}.")
 
     script_dir = Path(__file__).resolve().parent
     workdir = (script_dir).resolve()
@@ -217,7 +231,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
                 "--workdir",
                 str(workdir),
                 "--throatradius",
-                str(throat_radius_um)
+                str(throat_radius_um),
+                str(delta)
             ],
             cwd=workdir
         )
@@ -259,7 +274,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         print("[CGAL] meshing ...")
         t0 = time.time()
         res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um)],
+            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um), str(delta)],
             cwd=workdir
         )        
         print(f"    mesher done in {fmt_s(time.time() - t0)}")
@@ -316,19 +331,18 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     print(f"\nGenerated/verified {len(out_paths)} meshes for {mesh_quality}.")
     return out_paths
 
-
 if __name__ == "__main__":
-    mesh_quality = "pillokay10_quart"
-    # scaling of throat radius. Length is automaticall scaled inversely, so that it is always 200µm.
+    mesh_quality = "pill2normal25_quart"
+    # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
-        RADII = [15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+        RADII = [25]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+        RADII = [40, 38, 36, 34, 32, 30, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
-        RADII = [49]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+        RADII = [47]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
     else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 

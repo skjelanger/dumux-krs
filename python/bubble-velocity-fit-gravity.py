@@ -28,7 +28,7 @@ from scipy.optimize import least_squares
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G15"
+RUN = "G16"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 MESH_LIST = [
@@ -38,6 +38,7 @@ MESH_LIST = [
     "pillnormal25_quart",
     "pillugly25_quart",
     "pillugly50_quart",
+    "pillokay10_quart",
     "pillokay25_quart",
     "pillokay50_quart",
     ]
@@ -52,6 +53,7 @@ mesh_labels = {
     "pillnormal25_quart": "pillnormal25",
     "pillugly25_quart": "pillugly25",
     "pillugly50_quart": "pillugly50",
+    "pillokay10_quart": "pillokay10",
     "pillokay25_quart": "pillokay25",
     "pillokay50_quart": "pillokay50",
 }
@@ -70,6 +72,7 @@ mesh_styles = {
     "pillnormal25_quart":  dict(color="C7"),
     "pillugly25_quart": dict(color="C8"),
     "pillugly50_quart": dict(color="C9"),
+    "pillokay10_quart": dict(color="C7"),
     "pillokay25_quart": dict(color="C5"),
     "pillokay50_quart": dict(color="C3"),
 }
@@ -98,7 +101,9 @@ fit = True
 # Helpers
 # ----------------------------
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "25" in mesh_quality:
+    if "10" in mesh_quality:
+        return 10.0
+    elif "25" in mesh_quality:
         return 25.0
     elif "50" in mesh_quality:
         return 50.0

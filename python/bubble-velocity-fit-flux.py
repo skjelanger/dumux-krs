@@ -25,16 +25,16 @@ from matplotlib.lines import Line2D
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "P14"
+RUN = "P16"
 G_FIXED = 0
 P_LIST = [-25, 50]
 MESH_LIST = [
-    "normal50_quart",
-    "normal25_quart",
-    "pillnormal50_quart",
-    "pillnormal25_quart",
-    "pillugly25_quart",
-    "pillugly50_quart",
+    "coarse10_quart",
+    "coarse25_quart",
+    "coarse50_quart",
+    # "pillnormal50_quart",
+    # "pillnormal25_quart",
+    "pillokay10_quart",
     "pillokay25_quart",
     "pillokay50_quart",
 ]
@@ -46,12 +46,12 @@ muw = 4.656e-4  # liquid viscosity [Pa s]
 # Styles
 # ----------------------------
 mesh_labels = {
-    "normal50_quart": "normal50",
-    "normal25_quart": "normal25",
+    "coarse10_quart": "coarse10",
+    "coarse25_quart": "coarse25",
+    "coarse50_quart": "coarse50",
     "pillnormal50_quart": "pillnormal50",
     "pillnormal25_quart": "pillnormal25",
-    "pillugly25_quart": "pillugly25",
-    "pillugly50_quart": "pillugly50",
+    "pillokay10_quart": "pillokay10",
     "pillokay25_quart": "pillokay25",
     "pillokay50_quart": "pillokay50",
 }
@@ -65,12 +65,12 @@ p_markers = {
 }
 
 mesh_styles = {
-    "normal50_quart": dict(color="C1"),
-    "normal25_quart": dict(color="C4"),
+    "coarse10_quart": dict(color="C0"),
+    "coarse25_quart": dict(color="C1"),
+    "coarse50_quart": dict(color="C2"),
     "pillnormal50_quart": dict(color="C6"),
     "pillnormal25_quart": dict(color="C7"),
-    "pillugly25_quart": dict(color="C8"),
-    "pillugly50_quart": dict(color="C9"),
+    "pillokay10_quart": dict(color="C8"),
     "pillokay25_quart": dict(color="C5"),
     "pillokay50_quart": dict(color="C3"),
 }
@@ -93,17 +93,11 @@ def throat_xy_um_for_mesh(mesh_quality: str) -> float:
         return 26.0
     elif "pillnormal50" in mesh_quality:
         return 51.0
-    elif "normal25" in mesh_quality:
-        return 26.0
-    elif "normal50" in mesh_quality:
-        return 51.0
-    elif "ugly25" in mesh_quality:
+    elif "10" in mesh_quality:
+        return 10.0
+    elif "25" in mesh_quality:
         return 25.0
-    elif "ugly50" in mesh_quality:
-        return 50.0
-    elif "okay25" in mesh_quality:
-        return 25.0
-    elif "okay50" in mesh_quality:
+    elif "50" in mesh_quality:
         return 50.0
     else:
         raise RuntimeError("Throat radius not found.")
@@ -140,9 +134,10 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
             try:
                 L_um = float(row["bubble_length_um"])
                 Rc_um = float(row["curvature_radius_um"])
+                print(f"Throat radius: {throat_xy_um}, bubble radius: {r_key}, curvature: {Rc_um}.")
 
             except Exception:
-                L_um = float(2 * r_key)
+                L_um = float(2*r_key)
                 Rc_um = float(r_key)
 
             try:
@@ -166,11 +161,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     Returns:
         R_um, Ub
     """
-    csv_path = (
-        DATA_DIR
-        / f"run{RUN}_{mesh_quality}"
-        / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv"
-    ).resolve()
+    csv_path = (DATA_DIR / f"run{RUN}_{mesh_quality}" / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv" ).resolve()
 
     if not csv_path.exists():
         return None, csv_path
@@ -247,7 +238,7 @@ def occupied_fraction_from_summary(
         Aw = row["wetting_area_um2"]
         Lb = row["bubble_length_um"]
         Ab = At - Aw
-        phi_A[i] = (Ab / At) 
+        phi_A[i] =  (Ab / At) #  r/Rt #   #*(Lb/(2*Rt)) #
 
     return phi_A
 
@@ -264,11 +255,46 @@ def throat_water_flux(
 
     # Patzek and Silin transmissibility
     gij = (0.5623 * At_m**2) / (16*throat_length * muw)
-    
-    # average flux
-    Qa = -gij * P_pa
 
-    return Qa
+    return -gij * P_pa
+
+def throat_water_flux_ransohoffRadke(
+    P_pa: float,
+    aw_um: float,
+    ra_um: float,
+    throat_xy_um: float,
+    throat_z_um: float = 200.0,
+    theta_deg: float = 0.0,
+    f: float = 0.0,
+) -> float:
+    beta_corner = np.pi / 4.0
+    theta = np.deg2rad(theta_deg)
+    rC = ra_um * 1e-6
+    throat_xy_m = throat_xy_um * 1e-6
+    throat_length = throat_z_um * 1e-6
+
+    A_throat = (2.0 * throat_xy_m) ** 2
+    Aw = aw_um * (1e-6)**2
+
+    alpha = beta_corner
+    sinAlpha = np.sin(alpha)
+    sinSum = np.sin(alpha + theta)
+    cosSum = np.cos(alpha + theta)
+
+    phi1 = cosSum * cosSum + cosSum * sinSum * np.tan(alpha)
+    phi2 = 1.0 - theta / (np.pi / 2.0 - alpha)
+    phi3 = cosSum / np.cos(alpha)
+    B = (np.pi / 2.0 - alpha) * np.tan(alpha)
+
+    crevice_beta = (
+        12.0 * sinAlpha * sinAlpha * (1.0 - B) * (1.0 - B) * (phi1 - B * phi2) * (phi3 + f * B * phi2) ** 2
+        / ((1.0 - sinAlpha) * (1.0 - sinAlpha) * B * B * (phi1 - B * phi2) ** 3)
+    )
+
+    gij = Aw * rC * rC / (throat_length * crevice_beta * muw)
+
+    return -(gij * P_pa)
+
 
 # ----------------------------
 # Plot
@@ -293,9 +319,14 @@ for mesh_q in MESH_LIST:
         R_um, Ub, Vb, Qw = data
 
         x = occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um)
-
+        
         Aw = np.array([
             summary_lookup[int(round(float(r)))]["wetting_area_um2"]
+            for r in R_um
+        ], dtype=float)
+
+        Ra = np.array([
+            summary_lookup[int(round(float(r)))]["curvature_radius_um"]
             for r in R_um
         ], dtype=float)
 
@@ -309,16 +340,20 @@ for mesh_q in MESH_LIST:
             for aw in Aw
         ], dtype=float)
 
+        Qr = np.array([
+            throat_water_flux_ransohoffRadke(P, aw_um, ra_um, Rt, THROAT_Z_UM )
+            for aw_um, ra_um in zip(Aw, Ra)
+        ])
+
         At = (2*Rt)**2
         Wt = 2.0 * Rt
         Ab = At - Aw
-        y = (Qw / Qa) #* (Aw / At) #* (Lb/Wt)
+        y = (Qw/Qr ) #* (Lb / 200)#* (Wt/Lb) #* (Ra/R_um) #* (Aw/At)#* ((Wt)/Lb) #* (1-((Lb - 2*R_um)/Wt))
         #y = (Qw / Qa)* ( (Lb - 2*R_um)/(Lb))
 
         print(f"Mesh_q: {mesh_q}, P: {P}")
         print(f"x: {x}")
         print(f"y: {y}")
-
 
         ax.scatter(
             x,
@@ -335,14 +370,15 @@ for mesh_q in MESH_LIST:
         plotted_p.add(P)
         plotted_meshes.add(mesh_q)
 
-ax.set_title(f"Dimensionless water flux vs cross-sectional area (run {RUN}, G={G_FIXED})")
-ax.set_xlabel(r"Occupied area fraction $\phi_A = A_{bub}/A_{throat}$")
-ax.set_ylabel(r"Dimensionless flux $\left(Q_w/Q_a \cdot A_w / A_t \right)$")
+ax.set_title(f"Water flux vs bubble area (run {RUN}, G={G_FIXED})")
+ax.set_xlabel(r"Occupied bubble area $\phi_A = A_{bub}/A_{throat}$")
+ax.set_ylabel(r"Dimensionless flux $\left(Q_w/Q_a \right)$")
 ax.grid(True)
 
 #ax.set_xscale("log")
-ax.set_yscale("log")
-# ax.set_ylim(0, 1.3)
+#ax.set_yscale("log")
+ax.set_xlim(0,1)
+# ax.set_ylim(0.1, 1.3)
 
 mesh_legend = [
     Line2D([0], [0],
@@ -363,7 +399,7 @@ p_legend = [
     for p in sorted(plotted_p)
 ]
 
-leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="upper left")
+leg1 = ax.legend(handles=mesh_legend, title="Mesh / model", loc="lower left")
 ax.add_artist(leg1)
 ax.legend(handles=p_legend, title="Pressure", loc="upper right")
 

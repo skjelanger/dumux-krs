@@ -16,17 +16,18 @@ def main():
     args = parser.parse_args()
 
     workdir = Path(args.workdir).resolve()
+    evolverdir = (workdir / "evolver_files").resolve()
     evolver = Path.home() / "opt/evolver-2.70/src/evolver"
     fe_scripts = Path.home() / "opt/evolver-2.70/fe"
 
-    base50_fe  = workdir / "bubble50.fe"
-    base50_short_fe  = workdir / "bubble50_short.fe"
-    base50_xshort_fe  = workdir / "bubble50_xshort.fe"
-    base25_fe  = workdir / "bubble25.fe"
-    base25_short_fe  = workdir / "bubble25_short.fe"
-    base25_xshort_fe  = workdir / "bubble25_xshort.fe"
-    base10_fe  = workdir / "bubble10.fe"
-    base10_short_fe  = workdir / "bubble10_short.fe"
+    base50_fe  =        evolverdir / "bubble50.fe"
+    base50_short_fe  =  evolverdir / "bubble50_short.fe"
+    base50_xshort_fe  = evolverdir / "bubble50_xshort.fe"
+    base25_fe  =        evolverdir / "bubble25.fe"
+    base25_short_fe  =  evolverdir / "bubble25_short.fe"
+    base25_xshort_fe  = evolverdir / "bubble25_xshort.fe"
+    base10_fe  =        evolverdir / "bubble10.fe"
+    base10_short_fe  =  evolverdir / "bubble10_short.fe"
     state_fe = workdir / "_state.fe"
 
     export_off_script = fe_scripts / "off.cmd"
@@ -136,6 +137,7 @@ quit 0
         elif Rad > 24:
             load_file = base50_short_fe
         else:
+
             load_file = base50_xshort_fe
     else:
         raise ValueError(f"Unsupported throat radius: {throat_radius}")

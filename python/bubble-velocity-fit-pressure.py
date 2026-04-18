@@ -39,6 +39,7 @@ MESH_LIST = [
     # "pillnormal25_quart",
     # "pillugly25_quart",
     # "pillugly50_quart",
+    "pillokay10_quart",
     "pillokay25_quart",
     "pillokay50_quart",
 ]
@@ -57,6 +58,7 @@ mesh_labels = {
     "pillnormal25_quart": "pillnormal25",
     "pillugly25_quart": "pillugly25",
     "pillugly50_quart": "pillugly50",
+    "pillokay10_quart": "pillokay10",
     "pillokay25_quart": "pillokay25",
     "pillokay50_quart": "pillokay50",
 }
@@ -70,12 +72,13 @@ p_markers = {
 }
 
 mesh_styles = {
-    "normal50_quart": dict(color="C1"),
-    "normal25_quart": dict(color="C4"),
-    "pillnormal50_quart": dict(color="C6"),
-    "pillnormal25_quart": dict(color="C7"),
+    "normal50_quart":      dict(color="C1"),
+    "normal25_quart":      dict(color="C4"),
+    "pillnormal50_quart":  dict(color="C6"),
+    "pillnormal25_quart":  dict(color="C7"),
     "pillugly25_quart": dict(color="C8"),
     "pillugly50_quart": dict(color="C9"),
+    "pillokay10_quart": dict(color="C7"),
     "pillokay25_quart": dict(color="C5"),
     "pillokay50_quart": dict(color="C3"),
 }
@@ -94,21 +97,11 @@ def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pillnormal25" in mesh_quality:
-        return 26.0
-    elif "pillnormal50" in mesh_quality:
-        return 51.0
-    elif "normal25" in mesh_quality:
-        return 26.0
-    elif "normal50" in mesh_quality: #TODO: CHANGE TO EXCACT 50 FOR NEXT ITERATION
-        return 51.0
-    elif "ugly25" in mesh_quality:
+    if "10" in mesh_quality:
+        return 10.0
+    elif "25" in mesh_quality:
         return 25.0
-    elif "ugly50" in mesh_quality:
-        return 50.0
-    elif "okay25" in mesh_quality:
-        return 25.0
-    elif "okay50" in mesh_quality:
+    elif "50" in mesh_quality:
         return 50.0
     else:
         raise RuntimeError("Throat radius not found.")
