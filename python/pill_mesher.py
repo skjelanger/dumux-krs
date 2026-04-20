@@ -134,48 +134,31 @@ def convert_mesh_medit_to_msh2_meshio(
     out = meshio.Mesh(
         points=mesh.points,
         cells=new_cells,
-        point_data=mesh.point_data if mesh.point_data else None,
-        field_data=mesh.field_data if mesh.field_data else None,
     )
     meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
 
 
 def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, throat_radius_um: int, *, force: bool = False):
     MESH_PRESETS = {
-        "pillcoarse": dict(Ntarget=40000),
-        "pillnormal": dict(Ntarget=200000),
-        "pillfine":   dict(Ntarget=400000),
-        "pillcoarse_quart": dict(Ntarget=80000),
         "pillcoarse25_quart": dict(Ntarget=40000),
         "pillcoarse50_quart": dict(Ntarget=80000), 
-        "pillnormal25_quart": dict(Ntarget=350000), # actual target is ~150k
-        "pillnormal50_quart": dict(Ntarget=350000), # actual target is ~150k
-        "pill2normal10_quart": dict(Ntarget=350000), # actual target is ~200k
-        "pill2normal25_quart": dict(Ntarget=90000), # actual target is ~300k
-        "pill2normal50_quart": dict(Ntarget=200000), # actual elements is 230-300k
-        "pillfine25_quart": dict(Ntarget=1000000), # actual target is ~350k
-        "pillfine50_quart": dict(Ntarget=1000000), # actual target is ~350k
-        "pillokay10_quart": dict(Ntarget=600000), # actual target is ~200k
-        "pillokay25_quart": dict(Ntarget=900000), # actual target is ~300k
-        "pillokay50_quart": dict(Ntarget=900000), # actual target is ~300k
+        "pillnormal25_quart": dict(Ntarget=60000), # actual target is ~150k
+        "pillnormal50_quart": dict(Ntarget=120000), # actual target is ~150k
+        "pill2normal10_quart": dict(Ntarget=40000), # actual elements is 130-330k
+        "pill2normal25_quart": dict(Ntarget=60000), # actual elements is 130-330k
+        "pill2normal50_quart": dict(Ntarget=120000), # actual elements is 250-330k
         }
 
     if mesh_quality not in MESH_PRESETS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
     Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
 
-    if "pill1" in mesh_quality:
-        delta = 0.1
-    elif "pill2" in mesh_quality:
+    if "pill2" in mesh_quality:
         delta = 0.01
-    elif "pill3" in mesh_quality:
-        delta = 0.001
-    elif "pill4" in mesh_quality:
-        delta = 0.0001 
     else:
-        delta= 0.0
+        delta = 0.0
 
-    print(f"Throat width set to {throat_radius_um} µm, wetting film thickness {delta}.")
+    print(f"Throat width set to {throat_radius_um} µm, delta {delta}.")
 
     script_dir = Path(__file__).resolve().parent
     workdir = (script_dir).resolve()
@@ -329,17 +312,17 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2normal25_quart"
+    mesh_quality = "pill2normal10_quart"
     # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
-        RADII = [25]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+        RADII = [16, 15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
+        RADII = [44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
-        RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+        RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
     else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 

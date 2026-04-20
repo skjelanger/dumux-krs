@@ -214,6 +214,7 @@ def run_evolver_for_radius(
     workdir: Path,
     R_um: int,
     throat_radius_um: int,
+    delta: float,
 ):
     cmd = [
         "python3",
@@ -221,6 +222,7 @@ def run_evolver_for_radius(
         "--rad", str(R_um / 100.0),
         "--throatradius", str(throat_radius_um),
         "--workdir", str(workdir),
+        "--delta", str(delta),
     ]
     return run_checked(cmd, cwd=workdir)
 
@@ -270,10 +272,6 @@ def gmsh_all_radii_from_evolver(
     Run Evolver -> bubble.stl -> transformed STL -> Gmsh volume mesh.
     """
     MESH_PRESETS = {
-        "pill1okay10": dict(Ntarget=150000, C=2.2),
-        "pill1okay25": dict(Ntarget=175000, C=2.2),
-        "pill1okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
-
         "pill2okay10": dict(Ntarget=150000, C=2.2),
         "pill2okay25": dict(Ntarget=175000, C=2.2),
         "pill2okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
@@ -286,16 +284,22 @@ def gmsh_all_radii_from_evolver(
         "pill4okay25": dict(Ntarget=175000, C=2.2),
         "pill4okay50": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
 
-        "pill4okay10_quart": dict(Ntarget=150000, C=2.2),
-        "pill4okay25_quart": dict(Ntarget=175000, C=2.2),
-        "pill4okay50_quart": dict(Ntarget=200000, C=2.2), # giving approx 250-300k elements
+        # fine meshes
+        "pill0normal10": dict(Ntarget=200000, C=2.2),
+        "pill0normal25": dict(Ntarget=300000, C=2.2),
+        "pill0normal50": dict(Ntarget=400000, C=2.2), # giving approx 250-300k elements
 
-        "pill2normal25": dict(Ntarget=150000, C=2.2),
-        "pill2normal50": dict(Ntarget=150000, C=2.2),
+        "pill2normal10": dict(Ntarget=200000, C=2.2),
+        "pill2normal25": dict(Ntarget=300000, C=2.2),
+        "pill2normal50": dict(Ntarget=400000, C=2.2), # giving approx 250-300k elements
 
-        "pill4fine10": dict(Ntarget=300000, C=2.2),
-        "pill4fine25": dict(Ntarget=350000, C=2.2),
-        "pill4fine50": dict(Ntarget=400000, C=2.2), # giving approx 250-300k elements
+        "pill3normal10": dict(Ntarget=200000, C=2.2),
+        "pill3normal25": dict(Ntarget=300000, C=2.2),
+        "pill3normal50": dict(Ntarget=400000, C=2.2), # giving approx 250-300k elements
+
+        "pill4normal10": dict(Ntarget=250000, C=2.2),
+        "pill4normal25": dict(Ntarget=300000, C=2.2),
+        "pill4normal50": dict(Ntarget=400000, C=2.2), # giving approx 500-570k elements
     }
 
     if mesh_quality not in MESH_PRESETS:
@@ -325,18 +329,19 @@ def gmsh_all_radii_from_evolver(
     Ntarget = preset["Ntarget"]
     C = preset["C"]
 
+    if "pill0" in mesh_quality:
+        delta = 0.0
+    elif "pill1" in mesh_quality:
+        delta = 0.1
+    elif "pill2" in mesh_quality:
+        delta = 0.01
+    elif "pill3" in mesh_quality:
+        delta = 0.001 
+    elif "pill4" in mesh_quality:
+        delta = 0.0001
 
-    if "pill1okay" in mesh_quality:
-        delta = 0.1 * throat_radius_um
-    elif "pill2okay" in mesh_quality:
-        delta = 0.01 * throat_radius_um
-    elif "pill3okay" in mesh_quality:
-        delta = 0.001 * throat_radius_um 
-    elif "pill4okay" in mesh_quality or "pill4fine" in mesh_quality:
-        delta = 0.0001 * throat_radius_um 
-
-    Lx_m = (throat_radius_um + delta)* 1e-6
-    Ly_m = (throat_radius_um + delta) * 1e-6
+    Lx_m = throat_radius_um * 1e-6
+    Ly_m = throat_radius_um * 1e-6
     Lz_m = LZ_UM * 1e-6
 
     out_paths: list[Path] = []
@@ -375,6 +380,7 @@ def gmsh_all_radii_from_evolver(
             workdir=workdir,
             R_um=R_um,
             throat_radius_um=throat_radius_um,
+            delta=delta,
         )
         print(f"    evolver done in {fmt_s(time.time() - t0)}")
 
@@ -535,17 +541,17 @@ def gmsh_all_radii_from_evolver(
 # ============================================================
 
 if __name__ == "__main__":
-    mesh_quality = "pill4fine50"
+    mesh_quality = "pill0normal50"
 
     if ("10" in mesh_quality):
         throat_radius_um = 10
-        RADII = [14, 13, 12, 11, 10, 8, 5, 3]#[16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
+        RADII = [25, 23, 21, 20, 19, 18, 17, 16, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [35, 33, 30, 28, 25, 20, 15, 10]#[34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 14, 10, 8, 6, 4]
+        RADII = [40, 38, 37, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 13, 10, 8, 6]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
-        RADII = [70, 65, 60, 55, 50, 45, 40, 30, 10]#[66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10] 
+        RADII = [70, 67, 65, 63, 61, 59, 57, 55, 53, 51, 50, 49, 48, 45, 42, 38, 33, 27, 20, 15, 10] 
     else:  
         raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
 
