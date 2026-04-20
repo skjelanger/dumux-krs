@@ -268,9 +268,9 @@ int main(int argc, char** argv)
 
   Criteria criteria(
     CGAL::parameters::edge_size = 0.5*h,
-    CGAL::parameters::facet_angle = 10,
+    CGAL::parameters::facet_angle = 12,
     CGAL::parameters::facet_size = 0.4*h,
-    CGAL::parameters::facet_distance = 1e-4, // 10 nm
+    CGAL::parameters::facet_distance = 2e-4, // 20 nm
     CGAL::parameters::cell_radius_edge_ratio = 4.0,
     CGAL::parameters::cell_size = 0.4*h
   );
