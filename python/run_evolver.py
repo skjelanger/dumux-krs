@@ -58,18 +58,18 @@ def main():
 
     state_fe = workdir / "_state.fe"
 
-    export_off_script = fe_scripts / "off.cmd"
-    export_stl_script = fe_scripts / "stl.cmd"
-    out_off = workdir / "bubble.off"
-    out_stl = workdir / "bubble.stl"
-    out_vtk = workdir / "bubble.vtk"
-
     Rad = args.rad
     throat_radius = args.throatradius
     refine_iters = args.refine_iters
     tolVerr = args.tolVerr
     tolE = args.tolE
     max_iters = args.max_iters
+
+    export_off_script = fe_scripts / "off.cmd"
+    export_stl_script = fe_scripts / "stl.cmd"
+    out_off = workdir / "bubble.off"
+    out_stl = workdir / "bubble.stl"
+    out_vtk = workdir / f"bubble{int(throat_radius)}_r{int(Rad*100)}.vtk"
 
     ENERGY_RE = re.compile(r"ENERGY\s+([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
     VOL_RE    = re.compile(r"VOL\s+([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
