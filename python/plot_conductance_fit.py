@@ -45,9 +45,9 @@ N_FIT = 1.99407631
 
 # Fitted curvature-radius power law:
 # Ra/Rt = RINF_RA + A_RA / x^N_RA
-RINF_RA = 0.505168
-A_RA = 0.492938
-N_RA = 3.51735
+RINF_RA = 0.500117 #0.505168
+A_RA = 0.471059 #0.492938
+N_RA = 3.51753 #3.51735
 
 mesh_labels = {
     "pill2normal25_quart": "25µm",
@@ -252,13 +252,13 @@ for mesh_q in MESH_LIST:
         x = 0.5 * Lb / Rt
 
         # Original conductance
-        y_raw = np.abs(C / Ca)
+        y_raw = np.abs(C / Ca) #* (Ra/(0.5*Lb))**3
 
         # Model conductance from fitted rational tail and curvature fit
         xrange = np.linspace(XC_FIT, 2.2, 200)
         Ra_from_fit = ra_over_rt_power_law(xrange) * Rt
         Lb_from_model = 2.0 * xrange * Rt
-        CCa_from_fit = rational_tail(xrange) / (Ra_from_fit/(0.5*Lb_from_model)) ** 3
+        CCa_from_fit = rational_tail(xrange) / ((Ra_from_fit/(0.5*Lb_from_model)) ** 3)
 
         y_model_raw = CCa_from_fit
         
