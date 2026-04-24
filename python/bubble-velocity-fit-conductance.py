@@ -214,19 +214,16 @@ def fit_stretched_exp_tail(x, xc, lam, n):
     z = np.maximum(x - xc, 0.0)
     return np.exp(-((z / lam) ** n))
 
-
 def fit_curved_power_tail(x, xc, n, q):
     x = np.asarray(x, dtype=float)
     x_safe = np.maximum(x, 1e-12)
     z = np.maximum(x_safe / xc - 1.0, 0.0)
     return np.exp(-n * np.log1p(z) ** q)
 
-
 def fit_rational_tail(x, xc, A, n):
     x = np.asarray(x, dtype=float)
     z = np.maximum(x / xc - 1.0, 0.0)
     return 1.0 / (1.0 + A * z) ** n
-
 
 def make_log_fit_func(func):
     def wrapped(x, *params):
