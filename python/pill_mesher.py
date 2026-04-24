@@ -33,32 +33,6 @@ def z_length_off(off_path: str):
     xmin, xmax, ymin, ymax, zmin, zmax = surf.bounds
     return abs(zmax-zmin)
 
-def mean_curvature_off(off_path: str, percentile: float = 95.0):
-    mesh = pv.read(str(off_path))
-
-    # Make sure we have clean triangulated PolyData
-    surf = mesh.extract_surface().triangulate().clean()
-
-    k1 = surf.curvature(curv_type="maximum")
-    k2 = surf.curvature(curv_type="minimum")
-    H = 0.5 * (k1 + k2)
-
-    # Guard against NaN/inf from curvature evaluation
-    absH = np.abs(np.asarray(H, dtype=float))
-    absH = absH[np.isfinite(absH) & (absH > 1e-12)]
-    if absH.size == 0:
-        raise ValueError(f"No positive finite curvature values found in {off_path}")
-
-    # Get max and mean curvature
-    maxKappa = float(np.max(k1))
-
-    maxK = float(np.max(absH))
-    minK = float(np.min(absH))
-    meanK = float(np.mean(absH))
-
-    print(f"\n H, max: {maxK}, min: {minK}, mean: {meanK}\n")
-    return maxK, meanK, maxKappa
-
 def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
     m = meshio.read(str(msh_path))
     pts = m.points
@@ -226,26 +200,10 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
             if line.strip().startswith("iter") or "Converged" in line:
                 print("   ", line)
 
-        # find curvature from .off
-        maxK, meanK, maxKappa = mean_curvature_off(bubble_off)
-
-        maxK_um = maxK/100
-        meanK_um = meanK/100
-        maxKappa_um = maxKappa/100
-
-        print("\n===== Curvature stats =====")
-        print(f"Maximum curvature: {maxK:.4f} 1/µm")
-        print(f"Mean curvature: {meanK:.4f} 1/µm")
-        print(f"Max kappa: {maxKappa:.4f} 1/µm\n")
-
-        if (throat_radius_um-1) >= R_um:
+        effective_throat_radius_um = throat_radius_um * (1.0 - delta)
+        curvature_radius_um = 0
+        if R_um <= effective_throat_radius_um:
             curvature_radius_um = R_um
-            print(f"Spherical bubble, curvature radius {curvature_radius_um} µm.")
-        else:
-            curvature_radius_um = 1/(meanK_um)
-            print(f"Curvature radius in corner from max mean curvature: {1/(2*maxK_um):.6f} µm.")
-            print(f"Curvature radius in corner from mean mean curvature: {1/(2*meanK_um):.6f} µm.")
-            print(f"Curvature radius in corner from max kappa: {1/(maxKappa_um):.6f} µm.\n")
 
         bubble_length = z_length_off(bubble_off)
         print("bubble length", bubble_length)
@@ -290,6 +248,19 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         wetting_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
         print(f"    cross-section area (Z=0): {wetting_area:.6e}")
 
+        if curvature_radius_um == 0:
+            throat_radius_m = throat_radius_um * 1e-6
+            film_thickness_m = delta * throat_radius_m
+            thin_film_area = 2 * throat_radius_m * film_thickness_m - film_thickness_m**2
+            effective_wetting_area = wetting_area - thin_film_area
+            curvature_radius_m = np.sqrt(effective_wetting_area / (1 - (np.pi/4)))
+            curvature_radius_um = curvature_radius_m * 1e6            
+            meanK_um = 1/curvature_radius_um
+            maxK_um = meanK_um
+            print(f"Curvature radius in corner area: {curvature_radius_um} µm.")
+
+            # A_{corner} = R_c^2 \left(1 - \frac{\pi}{4}\right
+
         print(f"[Done] {msh_name} completed in {fmt_s(time.time() - t00)}")
 
         row = {
@@ -312,14 +283,14 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2normal10_quart"
+    mesh_quality = "pill2normal50_quart"
     # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
         RADII = [16, 15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
+        RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
         RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
