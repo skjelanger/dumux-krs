@@ -6,6 +6,7 @@ import matplotlib
 matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from scipy.optimize import curve_fit
 
 # ============================================================
 # Plot dimensionless bubble velocity using occupied
@@ -32,23 +33,25 @@ MESH_LIST = [
     # "coarse10_quart",
     # "coarse25_quart",
     # "coarse50_quart",
-    "pillnormal25_quart",
-    "pillnormal50_quart",
-    "pillokay10_quart",
-    "pillokay25_quart",
-    "pillokay50_quart",
+    # "pillnormal25_quart",
+    # "pillnormal50_quart",
+    "pill2normal25_quart",
+    "pill2normal50_quart",
+    # "pillokay10_quart",
+    # "pillokay25_quart",
+    # "pillokay50_quart",
     # "pill1okay10",
     # "pill1okay25",
     # "pill1okay50",
-    "pill2okay10",
-    "pill2okay25",
-    "pill2okay50",
-    "pill3okay10",
-    "pill3okay25",
-    "pill3okay50",
-    "pill4okay10",
-    "pill4okay25",
-    "pill4okay50",
+    # "pill2okay10",
+    # "pill2okay25",
+    # "pill2okay50",
+    # "pill3okay10",
+    # "pill3okay25",
+    # "pill3okay50",
+    # "pill4okay10",
+    # "pill4okay25",
+    # "pill4okay50",
 ]
 
 THROAT_Z_UM = 200.0
@@ -57,56 +60,63 @@ muw = 4.656e-4  # liquid viscosity [Pa s]
 # ----------------------------
 # Styles
 # ----------------------------
-mesh_labels = {
-    "coarse10_quart": "coarse10",
-    "coarse25_quart": "coarse25",
-    "coarse50_quart": "coarse50",
-    "pillnormal25_quart": "pillnormal25",
-    "pillnormal50_quart": "pillnormal50",
-    "pillokay10_quart": "pillokay10",
-    "pillokay25_quart": "pillokay25",
-    "pillokay50_quart": "pillokay50",
-    "pill1okay10": "pill1okay10",
-    "pill1okay25": "pill1okay25",
-    "pill1okay50": "pill1okay50",
-    "pill2okay10": "pill2okay10",
-    "pill2okay25": "pill2okay25",
-    "pill2okay50": "pill2okay50",
-    "pill3okay10": "pill3okay10",
-    "pill3okay25": "pill3okay25",
-    "pill3okay50": "pill3okay50",
-    "pill4okay10": "pill4okay10",
-    "pill4okay25": "pill4okay25",
-    "pill4okay50": "pill4okay50",
-}
-
 # mesh_labels = {
 #     "coarse10_quart": "coarse10",
 #     "coarse25_quart": "coarse25",
 #     "coarse50_quart": "coarse50",
-#     "pillnormal25_quart": "25µm",
-#     "pillnormal50_quart": "50µm",
-#     "pillokay10_quart": "10µm",
-#     "pillokay25_quart": "25µm",
-#     "pillokay50_quart": "50µm",
-#     "pill2okay10": "10µm",
-#     "pill2okay25": "25µm",
-#     "pill2okay50": "50µm",
-#     "pill3okay10": "10µm",
-#     "pill3okay25": "25µm",
-#     "pill3okay50": "50µm",
+#     "pillnormal25_quart": "pillnormal25_quart",
+#     "pillnormal50_quart": "pillnormal50_quart",
+#     "pill2normal25_quart": "pill2normal25_quart",
+#     "pill2normal50_quart": "pill2normal50_quart",
+#     "pillokay10_quart": "pillokay10",
+#     "pillokay25_quart": "pillokay25",
+#     "pillokay50_quart": "pillokay50",
+#     "pill1okay10": "pill1okay10",
+#     "pill1okay25": "pill1okay25",
+#     "pill1okay50": "pill1okay50",
+#     "pill2okay10": "pill2okay10",
+#     "pill2okay25": "pill2okay25",
+#     "pill2okay50": "pill2okay50",
+#     "pill3okay10": "pill3okay10",
+#     "pill3okay25": "pill3okay25",
+#     "pill3okay50": "pill3okay50",
+#     "pill4okay10": "pill4okay10",
+#     "pill4okay25": "pill4okay25",
+#     "pill4okay50": "pill4okay50",
 # }
+
+mesh_labels = {
+    "coarse10_quart": "coarse10",
+    "coarse25_quart": "coarse25",
+    "coarse50_quart": "coarse50",
+    "pill2normal25_quart": "25µm",
+    "pill2normal50_quart": "50µm",
+    "pillokay10_quart": "10µm",
+    "pillokay25_quart": "25µm",
+    "pillokay50_quart": "50µm",
+    "pill2okay10": "10µm",
+    "pill2okay25": "25µm",
+    "pill2okay50": "50µm",
+    "pill3okay10": "10µm",
+    "pill3okay25": "25µm",
+    "pill3okay50": "50µm",
+    "pill4okay10": "10µm",
+    "pill4okay25": "25µm",
+    "pill4okay50": "50µm",
+}
 
 
 wa_labels  = {
     "coarse10_quart": "coarse10",
     "coarse25_quart": "coarse25",
     "coarse50_quart": "coarse50",
-    "pillnormal25_quart": "0.0",
-    "pillnormal50_quart": "0.0",
-    "pillokay10_quart": "0.0",
-    "pillokay25_quart": "0.0",
-    "pillokay50_quart": "0.0",
+    "pillnormal25_quart": "0.0Rt",
+    "pillnormal50_quart": "0.0Rt",
+    "pill2normal25_quart": "0.01Rt",
+    "pill2normal50_quart": "0.01Rt",
+    "pillokay10_quart": "0.0 Rt",
+    "pillokay25_quart": "0.0 Rt",
+    "pillokay50_quart": "0.0 Rt",
     "pill1okay10": "0.1 Rt",
     "pill1okay25": "0.1 Rt",
     "pill1okay50": "0.1 Rt",
@@ -130,8 +140,10 @@ p_markers = {
 }
 
 mesh_q_markers = {
-    "pillnormal25_quart": "o",
-    "pillnormal50_quart": "o",
+    "pillnormal25_quart": "x",
+    "pillnormal50_quart": "x",
+    "pill2normal25_quart": "o",
+    "pill2normal50_quart": "o",
     "pillokay10_quart": "d",
     "pillokay25_quart": "d",
     "pillokay50_quart": "d",
@@ -155,6 +167,8 @@ mesh_styles = {
     "coarse50_quart": dict(color="C2"),
     "pillnormal25_quart": dict(color="C1"),
     "pillnormal50_quart": dict(color="C2"),
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal50_quart": dict(color="C2"),
     "pillokay10_quart": dict(color="C0"),
     "pillokay25_quart": dict(color="C1"),
     "pillokay50_quart": dict(color="C2"),
@@ -186,7 +200,11 @@ def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill1okay10" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality:
+        return 25.0
+    elif "pill2normal50_quart" in mesh_quality:
+        return 50.0
+    elif "pill1okay10" in mesh_quality:
         return 10.0*1.1 
     elif "pill1okay25" in mesh_quality:
         return 25.0*1.1
@@ -194,9 +212,9 @@ def throat_xy_um_for_mesh(mesh_quality: str) -> float:
         return 50.0*1.1
     elif "pill2okay10" in mesh_quality:
         return 10.0*1.01   # samer as 10 + 0.01*10 
-    elif "pill2okay25" in mesh_quality:
+    elif "pill2okay25" in mesh_quality or "pill2normal25" in mesh_quality:
         return 25.0*1.01
-    elif "pill2okay50" in mesh_quality:
+    elif "pill2okay50" in mesh_quality or "pill2normal50" in mesh_quality:
         return 50.0*1.01
     elif "pill3okay10" in mesh_quality:
         return 10.0*1.001
@@ -251,8 +269,6 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
             try:
                 L_um = float(row["bubble_length_um"])
                 Rc_um = float(row["curvature_radius_um"])
-                if (Rc_um) <= 0.6*r_key:
-                    Rc_um *= 2.0
                 #print(f"Found RC {Rc_um} naturally for {r_key}, mesh: {mesh_quality}.")
             except Exception:
                 L_um = float(2*r_key)
@@ -365,7 +381,7 @@ def occupied_fraction_from_summary(
         Ab = At - Aw
         Vb = (4/3) * np.pi * r**3
         Vt = At * Lb
-        phi_A[i] = r/Rt#Vb/Vt # Ra / Rt #(Ab / At) #  #  #*(Lb/(2*Rt)) #
+        phi_A[i] = ((Lb*0.5)/Rt) #Vb/Vt # Ra / Rt #(Ab / At) #  #  #*(Lb/(2*Rt)) #
 
     return phi_A
 
@@ -378,15 +394,12 @@ def throat_conductance(
     throat_length = throat_length_um * 1e-6
     throat_xy_m = throat_xy_um * 1e-6
 
-    At_m = (2*(throat_xy_m))**2
+    At = (2*(throat_xy_m))**2
 
     # Patzek and Silin transmissibility
-    gij = (0.5623 * At_m**2) / (16*throat_length * muw)
+    gij = (0.5623 * At**2) / (16*throat_length * muw)
 
-    # average flux
-    Ca = gij
-
-    return Ca
+    return gij
 
 def throat_conductance_ransohoffRadke(
     P: float,
@@ -433,6 +446,8 @@ fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_p = set()
 plotted_meshes = set()
+all_x = []
+all_y = []
 
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
@@ -474,17 +489,16 @@ for mesh_q in MESH_LIST:
             for aw_um, ra_um, lb_um in zip(Aw, Ra, Lb)
         ], dtype=float)
 
-
         Wt = 2.0 * Rt
         At = (2*Rt)**2
         Ab = At - Aw
 
         Vb = (4/3) * np.pi * R_um**3
         Vt = At * Lb
+        Vw = Vt - Vb
         
         # THIS IS THE GOOD ONE y = abs(C/Ca) / (((Ra**2)/At) * (Wt/(0.5*Lb))**2 )
         #y = abs(C/Ca) * (((Ra**2)/At) * (Wt/(0.5*Lb))**2 )
-
         # other simple ones:
         #y = abs(C/Ca) * (200/Lb) * (Aw)/(Ra**2) * (Wt/Lb) 
         #y = abs(C/Ca) / (Ra**2 /(At)) 
@@ -498,8 +512,17 @@ for mesh_q in MESH_LIST:
         #y = abs(C/Ca) * (Lb**2/200**2)  
         #y = abs(C/Ca) * (Ra/Rt)
 
-        # THIS IS THE ACTUALK GOOD ONE!!!!
-        y = abs(C/Ca) * (Rt/200)**(2/3)
+        # THIS IS THE ACTUALK GOOD ONE for Rb/Rt x axis!!!!
+        y = abs(C/Ca) #* (Rt/200)**(2/3)
+
+        # THIS IS THE ACTUALK GOOD ONE for 0.5*Lb/Rt x axis!!!!
+        y = abs(C/Ca) #* (Lb/200)**(1/3)
+        #y = abs(C/Ca) * ((0.5*Lb)/200)**(1/3)
+        y = abs(C/Ca) #* (Rt/200)**(1/3)
+        y = abs(C/Ca) #* (Rt/(200**(1/3) * Lb**(2/3)))
+
+        print("C: ", C, ". Ca: ", Ca)
+        y = abs(C/Ca) * (Ra/(0.5*Lb))**(3)
 
         # capillary number for reference
         sigma = 0.0662  # N/m
@@ -508,16 +531,15 @@ for mesh_q in MESH_LIST:
         Umean = Qmean / At_m          # m/s
 
         capN = abs(muw * Umean / sigma)
-        print(f"Mesh: {mesh_q}, P: {P} Pa, Qmean: {Qmean} m^3/s, Umean: {Umean} m/s")
-        print(f"CapN: {capN}")
+        print(f"Mesh: {mesh_q}, P: {P} Pa, CapN: {capN}")
 
-        if ("pill3okay" in mesh_q):
-            print(f"hline for mesh {mesh_q}, Cr[-1]: {Cr[-1]}, Ra[-1]: {Ra[-1]}, Lb[-1]: {Lb[-1]}, R_um[-1]: {R_um[-1]}")
-            #gij = Aw * rC * rC / (throat_length * crevice_beta * muw)
-            #yval =  C[-1]/Cr[-1] * ((Ab[-1])/(At)) # alternatively, use * ((np.pi*Ra[-1]**2)/(At)) 
-            yval = (1.2098*Rt / Lb[-1])**2 # LHS IS SCALING TOWARDS THIS
-            yval = 0.08 * (200/(Rt))**(2/3)
-            #ax.axhline(y = yval, linestyle='--', **mesh_styles[mesh_q])
+        # Convergence line
+        # yval = 0.08 * (200/(Rt))**(2/3)
+        # yval = (Rt / 200) ** (1/3)
+        # ax.axhline(y = yval, linestyle='--', **mesh_styles[mesh_q])
+
+        all_x.extend(x.tolist())
+        all_y.extend(y.tolist())
 
         ax.scatter(
             x,
@@ -532,44 +554,138 @@ for mesh_q in MESH_LIST:
             **mesh_styles[mesh_q],
         )
 
-        # ax.scatter(
+        # def plateau1_then_cubic_tail(x, xc):
+        #     x = np.asarray(x, dtype=float)
+        #     x_safe = np.maximum(x, 1e-12)
+        #     return np.where(x_safe <= xc, 1.0, (xc / x_safe)**3)
+
+        # def plateau1_then_power_tail(x, xc, n):
+        #     x = np.asarray(x, dtype=float)
+        #     x_safe = np.maximum(x, 1e-12)
+        #     return np.where(x_safe <= xc, 1.0, (xc / x_safe)**n)
+
+        # def smooth_cubic(x, xc):
+        #     x = np.asarray(x, dtype=float)
+        #     return 1.0 / (1.0 + (x / xc)**3)
+
+        # popt, pcov = curve_fit(
+        #     plateau1_then_power_tail,
         #     x,
-        #      Ab/(Rt**2), #*  ((200 - Lb)/200)
-        #     s=60,
-        #     marker="o",
-        #     linestyle="None",
-        #     edgecolors="k",
-        #     linewidths=1.2,
-        #     alpha=0.95,
-        #     **mesh_styles[mesh_q],
+        #     y,
+        #     p0=(0.9, 3.0),                 # initial guess: xc~0.9, exponent~3
+        #     bounds=([0.1, 0.5], [5.0, 10.0])
         # )
 
-        # yval = (200/(Rt)) * (Aw/At)   #((Lb[-1])/Rt)
+        # xc_fit, n_fit = popt
+        # print(f"Mesh q: {mesh_q}, Fit xc = {xc_fit:.5g}, n = {n_fit:.5g}")
 
-        # ax.scatter(
-        #     x,
-        #     yval,
-        #     s=60,
-        #     marker="o",
-        #     linestyle="None",
-        #     edgecolors="k",
-        #     linewidths=1.2,
-        #     alpha=0.95,
+        # xfit = np.linspace(np.min(x), np.max(x), 500)
+        # yfit = plateau1_then_power_tail(xfit, xc_fit, n_fit)
+
+        # ax.plot(
+        #     xfit, yfit,
         #     **mesh_styles[mesh_q],
+        #     lw=1.5,
+        #     linestyle="--",
+        #     label=fr"Fit: $f(x)=1$ for $xl \leq {xc_fit:.2f}$, $( {xc_fit:.2f}/x)^3$ for $x > {xc_fit:.2f}$"
+        # )
+
+        # def fit_func(x, xc, n):
+        #     return np.where(x <= xc, 1.0, (xc / x)**n)
+
+        # fit = fit_func(x, 0.91555, 3.5385)
+        # ax.plot(
+        #     x,
+        #     fit / (Ra/(0.5*Lb))**3,
+        #     linestyle="--",
+        #     color=mesh_styles[mesh_q]["color"],
+        #     alpha=0.5,
         # )
 
         plotted_p.add(P)
         plotted_meshes.add(mesh_q)
 
 ax.set_title(f"Dimensionless conductance vs cross-sectional area (run {RUN}, G={G_FIXED})")
-ax.set_xlabel(r"Relative bubble radius $\phi_r = R_{bub}/R_{throat}$")
-ax.set_ylabel(r"Relative throat conductance $\left(C_w/C_a \right)$")
+ax.set_xlabel(r"Relative bubble length $\phi_r = (0.5 \cdot L_{bub})/R_{throat}$")
+ax.set_ylabel(r"Relative throat conductance $\left(C_w/C_a \right) (R_c / (0.5 \cdot L_b))$")
 ax.grid(True)
 
 #ax.set_xscale("log")
-# ax.set_yscale("log")
-# ax.set_xlim(0,1)
-# ax.set_ylim(0, 1.3)
+ax.set_yscale("log")
+# ax.set_xlim(0, 3.5)
+# ax.set_ylim(0, 1.2)
+
+def plateau1_then_cubic_tail(x, xc):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 1e-12)
+    return np.where(x_safe <= xc, 1.0, (xc / x_safe)**3)
+
+def fixed_cubic(x, xc):
+    x = np.asarray(x, dtype=float)
+    return np.where(x <= xc, 1.0, (xc / x)**3)
+
+all_x = np.asarray(all_x, dtype=float)
+all_y = np.asarray(all_y, dtype=float)
+
+# mask for fitting
+mask = np.isfinite(all_x) & np.isfinite(all_y) & (all_x > 1.0)
+
+# -------------------- CURVED POWER TAIL FIT --------------------
+def curved_power_tail(x, xc, n, q):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 1e-12)
+
+    z = np.maximum(x_safe / xc - 1.0, 0.0)
+
+    return np.exp(-n * np.log1p(z)**q)
+
+popt, pcov = curve_fit(
+    curved_power_tail,
+    all_x[mask],
+    all_y[mask],
+    p0=(0.90, 3.0, 1.4),          # xc, n, q
+    bounds=([0.7, 0.5, 0.5], [1.2, 12.0, 3.0])
+)
+
+xc_fit, n_fit, q_fit = popt
+
+print(f"Global fit: xc = {xc_fit:.5g}, n = {n_fit:.5g}, q = {q_fit:.5g}")
+
+xfit = np.linspace(np.min(all_x), np.max(all_x), 500)
+yfit = curved_power_tail(xfit, xc_fit, n_fit, q_fit)
+
+
+# ------------- Fixed sharp tail for comparison -------------
+# def sharp_decay_tail(x, xc, lam, n):
+#     x = np.asarray(x, dtype=float)
+#     z = np.maximum(x - xc, 0.0)
+#     return np.exp(-(z / lam)**n)
+
+# popt, pcov = curve_fit(
+#     sharp_decay_tail,
+#     all_x[mask],
+#     all_y[mask],
+#     p0=(0.90, 0.25, 2.0),          # xc, lam, n
+#     bounds=([0.7, 0.02, 1.0], [1.2, 2.0, 8.0])
+# )
+
+# xc_fit, lam_fit, n_fit = popt
+# print(f"xc={xc_fit:.4g}, lambda={lam_fit:.4g}, n={n_fit:.4g}")
+
+# xfit = np.linspace(np.min(all_x), np.max(all_x), 500)
+# yfit = sharp_decay_tail(xfit, xc_fit, lam_fit, n_fit)
+
+
+# xfit = np.linspace(np.min(all_x), np.max(all_x), 500)
+xc=0.91
+# yfit = fixed_cubic(xfit, xc)
+
+ax.plot(
+    xfit, yfit,
+    color="k", linestyle="--",
+    lw=1.8,
+    label=fr"Fit$"
+)
 
 # mesh_legend = [
 #     Line2D([0], [0],
@@ -613,7 +729,7 @@ mesh_legend_raw = [
 ]
 mesh_legend = unique_by_label(mesh_legend_raw)
 
-leg1 = ax.legend(handles=mesh_legend, title="Throat radius", loc="upper left")
+leg1 = ax.legend(handles=mesh_legend, title="Throat radius", loc="lower left")
 ax.add_artist(leg1)
 
 mq_legend_raw = [
@@ -628,6 +744,27 @@ mq_legend_raw = [
 mq_legend = unique_by_label(mq_legend_raw)
 
 ax.legend(handles=mq_legend, title="Wetting area", loc="upper right")
+
+
+fit_text = (
+    r"$f(x)=1,\; x\leq x_c$" "\n"
+    r"$f(x)=\left(x_c/x\right)^3,\; x>x_c$" "\n"
+    fr"$x_c = {xc}$"
+)
+
+ax.text(
+    0.7, 0.65,
+    fit_text,
+    transform=ax.transAxes,
+    fontsize=11,
+    verticalalignment="top",
+    bbox=dict(
+        boxstyle="round",
+        facecolor="white",
+        edgecolor="black",
+        alpha=0.9
+    )
+)
 
 plt.tight_layout()
 plt.show()
