@@ -69,7 +69,7 @@ def main():
     export_stl_script = fe_scripts / "stl.cmd"
     out_off = workdir / "bubble.off"
     out_stl = workdir / "bubble.stl"
-    out_vtk = workdir / f"bubble{int(throat_radius)}_r{int(Rad*100)}.vtk"
+    out_vtk = workdir / f"bubble_vtks/bubble{int(throat_radius)}_r{int(Rad*100)}.vtk"
 
     ENERGY_RE = re.compile(r"ENERGY\s+([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
     VOL_RE    = re.compile(r"VOL\s+([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
