@@ -9,21 +9,27 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
 # ============================================================
-# Plot original conductance data Cw/Ca
-# and compare with transformed fitted function.
+# Plot original conductance data |Cw/Ca|
+# and compare with fitted scaled function transformed back to
+# original y-axis.
 #
-# Uses:
-#   scaled conductance fit:
-#       f(x) = [1 + A max(x/xc - 1, 0)]^(-n)
+# Fitted scaled variable:
 #
-#   curvature-radius fit:
-#       Ra/Rt = Rinf + AR / x^nR
-#
-#   back-transform:
-#       Cw/Ca = f(x) * (x / (Ra/Rt))^3
+#   f(x) = |C/Ca| * (Ra / ell)^2 * (Rt / Lt)^(1/3)
 #
 # where:
-#       x = 0.5 Lb / Rt
+#
+#   x   = ell / Rt = 0.5 Lb / Rt
+#   ell = 0.5 Lb
+#   Lt  = 200 µm
+#
+# Therefore the original conductance is recovered as:
+#
+#   |C/Ca| = f(x) / [ (Ra/ell)^2 * (Rt/Lt)^(1/3) ]
+#
+# Since Ra/ell = (Ra/Rt) / x:
+#
+#   |C/Ca| = f(x) / [ ((Ra/Rt)/x)^2 * (Rt/Lt)^(1/3) ]
 # ============================================================
 
 RUN = "P16"
@@ -37,17 +43,30 @@ MESH_LIST = [
 
 THROAT_Z_UM = 200.0
 muw = 4.656e-4
+EPS = 1e-30
 
-# Fitted rational-tail parameters from scaled conductance fit
-XC_FIT = 0.96862941
-A_FIT = 7.59908803
-N_FIT = 1.99407631
 
+# ============================================================
+# Rational tail offset fit parameters
+#
+# f(x) = y0 + [1 + A * max(x/xc - 1, 0)]^(-n)
+#
+# These parameters define the scaled conductance fit.
+# ============================================================
+
+YC = 4.07318497e-04,   # asymptotic offset (x → ∞)
+XC = 9.32297368e-01,   # transition location (~ onset of constriction)
+AC  = 7.37542697e+00,   # tail strength
+NC  = 2.26524963e+00,   # decay exponent
+
+# ============================================================
 # Fitted curvature-radius power law:
-# Ra/Rt = RINF_RA + A_RA / x^N_RA
-RINF_RA = 0.500117 #0.505168
-A_RA = 0.471059 #0.492938
-N_RA = 3.51753 #3.51735
+# Ra/Rt = Rinf + A_R / x^n_R
+# ============================================================
+
+RINF_RA = 0.500117
+A_RA = 0.471059
+N_RA = 3.51753
 
 mesh_labels = {
     "pill2normal25_quart": "25µm",
@@ -145,23 +164,22 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
             try:
                 gf = float(row.get("gForce", G))
                 dpf = float(row.get("drivingPressure", P))
+
                 if abs(gf - G) > 1e-9 or abs(dpf - P) > 1e-9:
                     continue
-            except Exception:
-                continue
 
-            try:
                 r_val = float(row["radius_um"])
                 ub_val = float(row["bubbleVelocity"])
                 c_val = float(row["conductance"])
                 qw_val = float(row["waterFlux"])
+
+                try:
+                    vb_val = float(row["bubbleVolume"]) * (1e6) ** 3
+                except Exception:
+                    vb_val = (4.0 / 3.0) * np.pi * r_val**3
+
             except Exception:
                 continue
-
-            try:
-                vb_val = float(row["bubbleVolume"]) * (1e6) ** 3
-            except Exception:
-                vb_val = (4.0 / 3.0) * np.pi * r_val**3
 
             if not np.isfinite(r_val) or not np.isfinite(ub_val) or not np.isfinite(c_val):
                 continue
@@ -189,22 +207,54 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 def throat_conductance(P_pa, Aw_um, throat_xy_um, throat_length_um):
     throat_length = throat_length_um * 1e-6
     throat_xy_m = throat_xy_um * 1e-6
+
+    # Keep this consistent with the fit that produced C/Ca.
+    # If your fit used the full throat area, use this:
     At = (2.0 * throat_xy_m) ** 2
+
+    # If your fit used film-corrected area instead, replace with:
+    # delta_m = throat_xy_m * 0.01
+    # At = (2.0 * throat_xy_m) ** 2 - (2.0 * throat_xy_m * delta_m - delta_m**2)
 
     gij = (0.5623 * At**2) / (16.0 * throat_length * muw)
     return gij
 
-
-def rational_tail(x, xc=XC_FIT, A=A_FIT, n=N_FIT):
+def rational_tail_offset(x, xc=XC, A=AC, n=NC, y0=YC):
     x = np.asarray(x, dtype=float)
     z = np.maximum(x / xc - 1.0, 0.0)
-    return 1.0 / (1.0 + A * z) ** n
+    return y0 + 1.0 / (1.0 + A * z) ** n
 
 
 def ra_over_rt_power_law(x):
     x = np.asarray(x, dtype=float)
     x_safe = np.maximum(x, 1e-12)
     return RINF_RA + A_RA / x_safe**N_RA
+
+
+def raw_conductance_model_from_scaled_fit(x, Rt_um):
+    """
+    Back-transform fitted scaled function to original |C/Ca|.
+
+    scaled fit:
+        f(x) = |C/Ca| * (Ra/ell)^3 * (Rt/Lt)^(1/3)
+
+    hence:
+        |C/Ca| = f(x) / [ (Ra/ell)^2 * (Rt/Lt)^(1/3) ]
+
+    with:
+        Ra/ell = (Ra/Rt) / x
+    """
+    x = np.asarray(x, dtype=float)
+
+    f_scaled = rational_tail_offset(x)
+    ra_rt = ra_over_rt_power_law(x)
+
+    shape_factor = (ra_rt / np.maximum(x, EPS)) ** 3
+    throat_factor = (Rt_um / THROAT_Z_UM) ** (1.0 / 3.0)
+
+    y_raw = f_scaled / np.maximum(shape_factor * throat_factor, EPS)
+
+    return y_raw
 
 
 # ============================================================
@@ -245,23 +295,13 @@ for mesh_q in MESH_LIST:
         ], dtype=float)
 
         Ca = np.array([
-            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=200)
+            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=THROAT_Z_UM,)
             for aw in Aw
         ], dtype=float)
 
         x = 0.5 * Lb / Rt
+        y_raw = np.abs(C / Ca)
 
-        # Original conductance
-        y_raw = np.abs(C / Ca) #* (Ra/(0.5*Lb))**3
-
-        # Model conductance from fitted rational tail and curvature fit
-        xrange = np.linspace(XC_FIT, 2.2, 200)
-        Ra_from_fit = ra_over_rt_power_law(xrange) * Rt
-        Lb_from_model = 2.0 * xrange * Rt
-        CCa_from_fit = rational_tail(xrange) / ((Ra_from_fit/(0.5*Lb_from_model)) ** 3)
-
-        y_model_raw = CCa_from_fit
-        
         ax.scatter(
             x,
             y_raw,
@@ -273,24 +313,43 @@ for mesh_q in MESH_LIST:
             **mesh_styles[mesh_q],
         )
 
+        # Plot model transformed back to original conductance scale.
+        x_model = np.linspace(XC, float(np.max(x)),1500)
+        y_model_raw = raw_conductance_model_from_scaled_fit(x_model, Rt)
+
+        valid_model = (
+            np.isfinite(x_model)
+            & np.isfinite(y_model_raw)
+            & (y_model_raw > 0.0)
+        )
+
         ax.plot(
-            xrange,
-            y_model_raw,
+            x_model[valid_model],
+            y_model_raw[valid_model],
             linestyle="--",
-            linewidth=2.0,
+            linewidth=2.2,
             color=mesh_styles[mesh_q]["color"],
         )
 
         plotted_meshes.add(mesh_q)
 
+
 # ============================================================
 # Formatting
 # ============================================================
 
-ax.set_title(f"Original conductance with transformed fitted model (run {RUN}, G={G_FIXED})")
+ax.set_title(
+    f"Original conductance with transformed rational-tail-offset fit "
+    f"(run {RUN}, G={G_FIXED})"
+)
+
+ax.set_xlim(0,2.5)
+ax.set_ylim(0.2, 1.2)
 ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
 ax.set_ylabel(r"Original relative conductance $\left|C_w/C_a\right|$ [-]")
 ax.grid(True)
+
+# Uncomment if you want log-scale y:
 # ax.set_yscale("log")
 
 legend_handles = [
@@ -311,8 +370,8 @@ fit_handle = Line2D(
     [0], [0],
     color="k",
     linestyle="--",
-    linewidth=2.0,
-    label="Transformed fitted model",
+    linewidth=2.2,
+    label="Back-transformed fitted model",
 )
 
 ax.legend(
@@ -321,24 +380,23 @@ ax.legend(
 )
 
 fit_text = (
-    r"Scaled conductance fit:" "\n"
-    r"$f(x)=\left[1+A\max(x/x_c-1,0)\right]^{-n}$" "\n"
-    rf"$x_c={XC_FIT:.4f}$, $A={A_FIT:.4f}$, $n={N_FIT:.4f}$" "\n"
-    r"" "\n"
-    r"Curvature fit:" "\n"
-    r"$R_a/R_t=R_\infty+A_Rx^{-n_R}$" "\n"
-    rf"$R_\infty={RINF_RA:.4f}$, $A_R={A_RA:.4f}$, $n_R={N_RA:.4f}$" "\n"
-    r"" "\n"
-    r"Back-transform:" "\n"
-    r"$C_w/C_a=f(x)\left(\frac{x}{R_a/R_t}\right)^3$"
+    r"$f(x)=y_0+\left[1+A\max(x/x_c-1,0)\right]^{-n}$" "\n"
+    rf"$y_0={4.07318497e-04:.4g}$, "
+    rf"$x_c={9.32297368e-01:.4g}$" "\n"
+    rf"$A={7.37542697e+00:.4g}$, "
+    rf"$n={2.26524963e+00:.4g}$" "\n"
+    "\n"
+    r"Scale" "\n"
+    r"$f(x)=|C/C_a|\left(R_a/(0.5L_b)\right)^3"
+    r"\left(R_t/L_t\right)^{1/3}$" "\n"
 )
 
 ax.text(
     0.04,
-    0.96,
+    0.5,
     fit_text,
     transform=ax.transAxes,
-    fontsize=9.2,
+    fontsize=9.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
@@ -356,10 +414,10 @@ ca_text = (
 
 ax.text(
     0.04,
-    0.23,
+    0.20,
     ca_text,
     transform=ax.transAxes,
-    fontsize=9.2,
+    fontsize=9.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(

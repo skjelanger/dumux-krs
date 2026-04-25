@@ -27,6 +27,8 @@ MESH_LIST = [
 
 THROAT_Z_UM = 200.0
 muw = 4.656e-4
+drho = 983.13 - 1.147
+sigma = 0.0662
 
 mesh_labels = {
     "pill2normal25_quart": "25µm",
@@ -79,6 +81,7 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
                 r_key = int(round(float(row["R_um"])))
                 L_um = float(row["bubble_length_um"])
                 Rc_um = float(row["curvature_radius_um"])
+                #print(f"loaded curvature radius {Rc_um} for bubble {r_key}")
             except Exception:
                 continue
 
@@ -182,7 +185,8 @@ def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
 def throat_conductance(P_pa, Aw_um, throat_xy_um, throat_length_um):
     throat_length = throat_length_um * 1e-6
     throat_xy_m = throat_xy_um * 1e-6
-    At = (2.0 * throat_xy_m) ** 2
+    delta_m = throat_xy_m * 0.01
+    At = (2.0 * throat_xy_m) ** 2 #- (2 * throat_xy_m * delta_m - delta_m**2)
 
     gij = (0.5623 * At**2) / (16.0 * throat_length * muw)
     return gij
@@ -225,6 +229,67 @@ def fit_rational_tail(x, xc, A, n):
     z = np.maximum(x / xc - 1.0, 0.0)
     return 1.0 / (1.0 + A * z) ** n
 
+def fit_linear(x, A, B):
+    return A + B * np.asarray(x, dtype=float)
+
+def fit_quadratic(x, A, B, C):
+    x = np.asarray(x, dtype=float)
+    return A + B*x + C*x**2
+
+def fit_power_law(x, A, n):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    return A * x**n
+
+def fit_exponential(x, A, B):
+    x = np.asarray(x, dtype=float)
+    return A * np.exp(B*x)
+
+def fit_exp_offset(x, A, B, C):
+    x = np.asarray(x, dtype=float)
+    return A + B * np.exp(C*x)
+
+def fit_inverse(x, A, B):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    return A + B/x
+
+def fit_inverse_power(x, A, B, n):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    return A + B/(x**n)
+
+def fit_logarithm(x, A, B):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    return A + B*np.log(x)
+
+def fit_hyperbola_shifted(x, A, B, C):
+    x = np.asarray(x, dtype=float)
+    return A + B/(x + C)
+
+def fit_u_shape(x, ymin, A, xc, n):
+    x = np.asarray(x, dtype=float)
+    return ymin + A*np.abs(x - xc)**n
+
+def fit_exp_tail_amp(x, y0, A, xc, lam, n):
+    x = np.asarray(x, dtype=float)
+    z = np.maximum(x - xc, 0.0)
+    lam = np.maximum(lam, 1e-12)
+    return y0 + A * np.exp(-((z / lam) ** n))
+
+def fit_rational_tail_offset(x, y0, xc, A, n):
+    x = np.asarray(x, dtype=float)
+    z = np.maximum(x / xc - 1.0, 0.0)
+    return y0 + 1.0 / (1.0 + A * z) ** n
+
+def fit_logistic_decay(x, ymin, ymax, xc, w):
+    x = np.asarray(x, dtype=float)
+    w = np.maximum(w, 1e-12)
+    return ymin + (ymax - ymin) / (1.0 + np.exp((x - xc) / w))
+
+def fit_broken_power_offset(x, y0, xc, A, n):
+    x = np.asarray(x, dtype=float)
+    z = np.maximum(x / xc - 1.0, 0.0)
+    return y0 + A * (1.0 + z) ** (-n)
+
+
 def make_log_fit_func(func):
     def wrapped(x, *params):
         y = func(x, *params)
@@ -232,30 +297,69 @@ def make_log_fit_func(func):
         return np.log(y_safe)
     return wrapped
 
-
 def format_fit_equation(name, popt):
+    if name == "linear":
+        A, B = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}x$"
+
+    if name == "quadratic":
+        A, B, C = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}x+{C:.4g}x^2$"
+
+    if name == "power law":
+        A, n = popt
+        return rf"$f(x)={A:.4g}x^{{{n:.4g}}}$"
+
+    if name == "exponential":
+        A, B = popt
+        return rf"$f(x)={A:.4g}\exp({B:.4g}x)$"
+
+    if name == "exponential offset":
+        A, B, C = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}\exp({C:.4g}x)$"
+
+    if name == "inverse":
+        A, B = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}/x$"
+
+    if name == "inverse power":
+        A, B, n = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}/x^{{{n:.4g}}}$"
+
+    if name == "logarithm":
+        A, B = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}\log(x)$"
+
+    if name == "hyperbola shifted":
+        A, B, C = popt
+        return rf"$f(x)={A:.4g}+{B:.4g}/(x+{C:.4g})$"
+
+    if name == "u-shape":
+        ymin, A, xc, n = popt
+        return rf"$f(x)={ymin:.4g}+{A:.4g}|x-{xc:.4g}|^{{{n:.4g}}}$"
+
     if name == "stretched exponential":
         xc, lam, n = popt
         return (
-            r"$f(x)=\exp\left[-\left(\frac{x-x_c}{\lambda}\right)^n\right]$"
+            r"$f(x)=\exp[-((x-x_c)/\lambda)^n]$"
             "\n"
-            rf"$x_c={xc:.4f}$, $\lambda={lam:.4f}$, $n={n:.4f}$"
+            rf"$x_c={xc:.4g}$, $\lambda={lam:.4g}$, $n={n:.4g}$"
         )
 
     if name == "curved power":
         xc, n, q = popt
         return (
-            r"$f(x)=\exp\left[-n\log\left(1+\max(x/x_c-1,0)\right)^q\right]$"
+            r"$f(x)=\exp[-n\log(1+\max(x/x_c-1,0))^q]$"
             "\n"
-            rf"$x_c={xc:.4f}$, $n={n:.4f}$, $q={q:.4f}$"
+            rf"$x_c={xc:.4g}$, $n={n:.4g}$, $q={q:.4g}$"
         )
 
     if name == "rational tail":
         xc, A, n = popt
         return (
-            r"$f(x)=\left[1+A\max(x/x_c-1,0)\right]^{-n}$"
+            r"$f(x)=[1+A\max(x/x_c-1,0)]^{-n}$"
             "\n"
-            rf"$x_c={xc:.4f}$, $A={A:.4f}$, $n={n:.4f}$"
+            rf"$x_c={xc:.4g}$, $A={A:.4g}$, $n={n:.4g}$"
         )
 
     return f"{name}\nparams = {np.array2string(popt, precision=4)}"
@@ -307,24 +411,26 @@ for mesh_q in MESH_LIST:
             for aw in Aw
         ], dtype=float)
 
-        y = np.abs(C / Ca) * (Ra / (0.5 * Lb)) ** 3
+        #y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(3) 
 
-        sigma = 0.0662
-        At_m = (2.0 * Rt * 1e-6) ** 2
-        Qmean = Ca[0] * P
-        Umean = Qmean / At_m
-        capN = abs(muw * Umean / sigma)
+        d = Rt * 0.01
+    
+        y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(3) * (Rt/200)**(1/3)
 
-        print(f"Mesh: {mesh_q}, P: {P} Pa, CapN: {capN:.6g}")
+        #y = np.abs(C / Ca) * (Ra / (0.5*Lb))**3 * (d / Ra)**(1/3)   # FARILY GOOD
 
-        mask_plot = np.isfinite(x) & np.isfinite(y) & (x > 0.0) & (y > 0.0)
+        #y = np.abs(C) / np.abs(((Ra*1e-6)**4)/(muw * 200 *1e-6) ) * ((d*1e-6)**3 * Ra * 1e-6 / muw) #* (Ra/(0.5*Lb))**3
+        #     gij = (0.5623 * At**2) / (16.0 * throat_length * muw)
+        #I’d assume corner flow conductivity scales as R_c^4 / mu
+        # and film flow as filmthickness^3 R_c / mu
+        # sorry (1-2R_c)
 
-        all_x.extend(x[mask_plot].tolist())
-        all_y.extend(y[mask_plot].tolist())
+        all_x.extend(x.tolist())
+        all_y.extend(y.tolist())
 
         ax.scatter(
-            x[mask_plot],
-            y[mask_plot],
+            x,
+            y,
             s=60,
             marker=mesh_q_markers.get(mesh_q, "o"),
             linestyle="None",
@@ -342,7 +448,7 @@ all_y = np.asarray(all_y, dtype=float)
 fit_mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x > 0.9)
+    & (all_x > 1.01)
     & (all_y > 0.0)
 )
 
@@ -358,6 +464,66 @@ if len(x_data) < 4:
 # ============================================================
 
 fit_specs = [
+    {
+        "name": "linear",
+        "func": fit_linear,
+        "p0": (1.0, -1.0),
+        "bounds": ([-1e6, -1e6], [1e6, 1e6]),
+    },
+    {
+        "name": "quadratic",
+        "func": fit_quadratic,
+        "p0": (1.0, -1.0, 0.0),
+        "bounds": ([-1e6, -1e6, -1e6], [1e6, 1e6, 1e6]),
+    },
+    {
+        "name": "power law",
+        "func": fit_power_law,
+        "p0": (1.0, -1.0),
+        "bounds": ([1e-12, -20.0], [1e6, 20.0]),
+    },
+    {
+        "name": "exponential",
+        "func": fit_exponential,
+        "p0": (1.0, -1.0),
+        "bounds": ([1e-12, -50.0], [1e6, 50.0]),
+    },
+    {
+        "name": "exponential offset",
+        "func": fit_exp_offset,
+        "p0": (0.0, 1.0, -1.0),
+        "bounds": ([-1e6, -1e6, -50.0], [1e6, 1e6, 50.0]),
+    },
+    {
+        "name": "inverse",
+        "func": fit_inverse,
+        "p0": (0.0, 1.0),
+        "bounds": ([-1e6, -1e6], [1e6, 1e6]),
+    },
+    {
+        "name": "inverse power",
+        "func": fit_inverse_power,
+        "p0": (0.0, 1.0, 1.0),
+        "bounds": ([-1e6, -1e6, 0.1], [1e6, 1e6, 20.0]),
+    },
+    {
+        "name": "logarithm",
+        "func": fit_logarithm,
+        "p0": (1.0, -1.0),
+        "bounds": ([-1e6, -1e6], [1e6, 1e6]),
+    },
+    {
+        "name": "hyperbola shifted",
+        "func": fit_hyperbola_shifted,
+        "p0": (0.0, 1.0, 1.0),
+        "bounds": ([-1e6, -1e6, -0.8], [1e6, 1e6, 20.0]),
+    },
+    {
+        "name": "u-shape",
+        "func": fit_u_shape,
+        "p0": (0.1, 1.0, 1.3, 2.0),
+        "bounds": ([1e-12, 0.0, 0.0, 0.2], [1e6, 1e6, 10.0, 10.0]),
+    },
     {
         "name": "stretched exponential",
         "func": fit_stretched_exp_tail,
@@ -376,12 +542,30 @@ fit_specs = [
         "p0": (0.9, 2.0, 2.0),
         "bounds": ([0.2, 0.0, 0.2], [2.0, 50.0, 30.0]),
     },
+    {
+        "name": "rational tail offset",
+        "func": fit_rational_tail_offset,
+        "p0": (0.01, 1.0, 2.0, 2.0),
+        "bounds": ([1e-12, 0.2, 0.0, 0.2], [1e6, 3.0, 100.0, 50.0]),
+    },
+    {
+        "name": "logistic decay",
+        "func": fit_logistic_decay,
+        "p0": (0.01, 1.0, 1.2, 0.2),
+        "bounds": ([1e-12, 1e-12, 0.2, 1e-3], [1e6, 1e6, 3.0, 5.0]),
+    },
+    {
+        "name": "broken power offset",
+        "func": fit_broken_power_offset,
+        "p0": (0.01, 1.0, 1.0, 2.0),
+        "bounds": ([1e-12, 0.2, 1e-12, 0.1], [1e6, 3.0, 1e6, 50.0]),
+    },
 ]
 
 results = []
 
-print("\nLog-space fit results")
-print("=" * 110)
+#print("\nLog-space fit results")
+#print("=" * 110)
 
 for spec in fit_specs:
     try:
@@ -417,9 +601,8 @@ if not results:
 results = sorted(results, key=lambda d: d["rmse_log"])
 best = results[0]
 
-print("=" * 110)
-print(f"Best fit: {best['name']}    log-RMSE = {best['rmse_log']:.6g}")
-print("=" * 110)
+print("=====================")
+print(f"Best fit: {best['name']}    log-RMSE = {best['rmse_log']:.6g}, params: {best['popt']}")
 
 # ============================================================
 # Plot only the best fit
@@ -444,9 +627,10 @@ ax.plot(
 
 ax.set_title(f"Dimensionless conductance log-space best fit (run {RUN}, G={G_FIXED})")
 ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
-ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(R_c/(0.5\, L_b)\right)^3$ [-]" )
+ax.set_ylabel( r"$\left(C_w/C_a\right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
+# ax.set_xscale("log")
 
 
 def unique_by_label(handles):
