@@ -22,17 +22,26 @@ from scipy.optimize import curve_fit
 
 MESH_LIST = [
     "pill2normal25_quart",
+    "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "25 µm",
-    "pill2normal50_quart": "50 µm",
+    "pill2normal25_quart": "25µm",
+    "pill2normal40_quart": "40µm",
+    "pill2normal50_quart": "50µm",
+}
+
+mesh_q_markers = {
+    "pill2normal25_quart": "o",
+    "pill2normal40_quart": "o",
+    "pill2normal50_quart": "o",
 }
 
 mesh_styles = {
     "pill2normal25_quart": dict(color="C1", marker="o"),
-    "pill2normal50_quart": dict(color="C2", marker="o"),
+    "pill2normal40_quart": dict(color="C2", marker="o"),
+    "pill2normal50_quart": dict(color="C0", marker="o"),
 }
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -41,9 +50,11 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 def throat_xy_um_for_mesh(mesh_quality: str, delta=0.01) -> float:
     if "pill2normal25_quart" in mesh_quality:
-        return 25.0 * (1.0 - delta)
+        return 25.0 #* (1.0 - delta)
+    elif "pill2normal40_quart" in mesh_quality:
+        return 40.0 #* (1.0 - delta)
     elif "pill2normal50_quart" in mesh_quality:
-        return 50.0 * (1.0 - delta)
+        return 50.0 #* (1.0 - delta)
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -180,7 +191,7 @@ all_y = np.asarray(all_y, dtype=float)
 mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x > 0.0)
+    & (all_x >= 0.99)
     & (all_y > 0.0)
 )
 
@@ -310,8 +321,8 @@ else:
     )
 
 ax.text(
-    0.97,
-    0.97,
+    0.9,
+    0.3,
     fit_text,
     transform=ax.transAxes,
     fontsize=10.5,
