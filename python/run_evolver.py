@@ -42,6 +42,11 @@ def main():
     base25_0w0001_fe  =        evolverdir / "bubble25_0w0001.fe"
     base25_short_0w0001_fe  =  evolverdir / "bubble25_short_0w0001.fe"
     base25_xshort_0w0001_fe  = evolverdir / "bubble25_xshort_0w0001.fe"
+
+
+    base40_0w01_fe  =        evolverdir / "bubble40_0w01.fe"
+    base40_short_0w01_fe  =  evolverdir / "bubble40_short_0w01.fe"
+    base40_xshort_0w01_fe  = evolverdir / "bubble40_xshort_0w01.fe"
     
     base50_fe  =        evolverdir / "bubble50.fe"
     base50_short_fe  =  evolverdir / "bubble50_short.fe"
@@ -204,6 +209,23 @@ quit 0
                 load_file = base25_xshort_0w0001_fe
             elif delta == 0.0:
                 load_file = base25_xshort_fe
+            else:
+                raise ValueError(f"Unsupported delta: {delta}")
+
+    elif throat_radius == 40:
+        if Rad > 0.40:
+            if delta == 0.01:
+                load_file = base40_0w01_fe
+            else:
+                raise ValueError(f"Unsupported delta: {delta}")
+        elif Rad > 0.20:
+            if delta == 0.01:
+                load_file = base40_short_0w01_fe
+            else:
+                raise ValueError(f"Unsupported delta: {delta}")
+        else:
+            if delta == 0.01:
+                load_file = base40_xshort_0w01_fe
             else:
                 raise ValueError(f"Unsupported delta: {delta}")
 
