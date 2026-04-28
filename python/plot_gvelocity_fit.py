@@ -307,7 +307,7 @@ def rmse_log(y_true, y_pred):
 # Plot
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
 all_y_data = []

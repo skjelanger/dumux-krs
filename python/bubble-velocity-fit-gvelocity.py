@@ -43,7 +43,7 @@ sigma = 0.0662
 
 X_MIN_FIT = 0.0
 MAXFEV = 50000
-X_CUT = (np.pi / 6.0)
+X_CUT = (np.pi / 6.0) * (1-0.01)**3
 
 # ============================================================
 # Search powers
@@ -701,7 +701,7 @@ count = 0
 
 print(f"Testing {total} velocity scalings...")
 print("Form: y_scaled = |Ub/Uw| * (Ra/(0.5Lb))^n * (Rt/200)^m")
-print(f"Split point: x_cut = 1 - pi/6 = {X_CUT:.8f}")
+print(f"Split point: x_cut = pi/6 (1-0.01)^3 = {X_CUT:.8f}")
 
 for n_frac, m_frac in product(N_POWERS, M_POWERS):
     count += 1
@@ -795,7 +795,7 @@ print(f"High pars : {best_high['popt']}")
 # Plot best split case
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 for drow in best_case["per_row_plot"]:
     mesh_q = drow["mesh_q"]
@@ -822,7 +822,7 @@ ax.axvline(
     color="k",
     linestyle=":",
     linewidth=1.5,
-    label=rf"$x_c=1-\pi/6={X_CUT:.3f}$",
+    label=rf"$x_c=\pi/6 (1-0.01)**3={X_CUT:.3f}$",
 )
 
 # low fit
@@ -838,7 +838,7 @@ valid_low = np.isfinite(yfit_low) & (yfit_low > 0.0)
 ax.plot(
     xfit_low[valid_low],
     yfit_low[valid_low],
-    color="k",
+    color="C3",
     linestyle="-.",
     linewidth=2.2,
     label=f"Low fit: {best_low['name']}",
@@ -857,18 +857,18 @@ valid_high = np.isfinite(yfit_high) & (yfit_high > 0.0)
 ax.plot(
     xfit_high[valid_high],
     yfit_high[valid_high],
-    color="k",
+    color="C3",
     linestyle="--",
     linewidth=2.2,
     label=f"High fit: {best_high['name']}",
 )
 
-ax.set_title(f"Split scaled bubble velocity fit, run {RUN}, P={P_FIXED}")
-ax.set_xlabel(r"$x = V_b/V_t$ [-]")
-ax.set_ylabel(r"Scaled velocity $U_b/U_{HR}$ [-]")
+ax.set_title(f"Bubble velocity fit, run {RUN}, P={P_FIXED}")
+ax.set_xlabel(r"Relative volume $x = V_b/V_t$ [-]")
+ax.set_ylabel(r"Relative velocity $U_b/U_{HR}$ [-]")
 ax.grid(True)
 ax.set_yscale("log")
-ax.set_ylim(8e-4,1)
+ax.set_ylim(2e-4,1)
 ax.set_xlim(0.0,0.8)
 # ax.set_xscale("log")
 
@@ -902,18 +902,18 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=\pi/6={X_CUT:.3f}$",
+        label=rf"$x_c=\pi/6 (1-0.01)^3$",
     ),
     Line2D(
         [0], [0],
-        color="k",
+        color="C3",
         linestyle="-.",
         linewidth=2.2,
         label=f"Low fit",
     ),
     Line2D(
         [0], [0],
-        color="k",
+        color="C3",
         linestyle="--",
         linewidth=2.2,
         label=f"High fit",

@@ -41,6 +41,8 @@ MAXFEV = 50000
 
 N_SHAPE = 1
 M_RT = 1/3
+X_CUT = (np.pi / 6.0) * (1-0.01)**3
+
 if N_SHAPE ==1:
     YC = 0.03962326  
     XC = 0.90548011 
@@ -526,7 +528,7 @@ def format_fit_equation(name, popt):
 
     if name == "inverse power":
         y0, A, n = popt
-        return rf"$f(x)={y0:.4g}+{A:.4g}/x^{{{n:.4g}}}$"
+        return rf"$f(x)={y0:.4g}+{A:.4g}\,x^{{{-n:.4g}}}$"
 
     if name == "stretched exponential":
         xc, lam, n = popt
@@ -714,8 +716,6 @@ def scaling_label(n_frac, m_frac):
 #   upper branch: x > 1 - pi/6
 # ============================================================
 
-X_CUT = (np.pi / 6.0)
-
 def frac_str(v):
     if isinstance(v, Fraction):
         return str(v)
@@ -879,7 +879,7 @@ print(f"High pars : {best_high['popt']}")
 # Plot best split case
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 for drow in best_case["per_row_plot"]:
     mesh_q = drow["mesh_q"]
@@ -906,7 +906,7 @@ ax.axvline(
     color="k",
     linestyle=":",
     linewidth=1.5,
-    label=rf"$x_c=1-\pi/6={X_CUT:.3f}$",
+    label=rf"$x_c=\pi/6 (1-0.01)^3={X_CUT:.3f}$",
 )
 
 # low fit
@@ -922,7 +922,7 @@ valid_low = np.isfinite(yfit_low) & (yfit_low > 0.0)
 ax.plot(
     xfit_low[valid_low],
     yfit_low[valid_low],
-    color="k",
+    color="C3",
     linestyle="-.",
     linewidth=2.2,
     label=f"Low fit: {best_low['name']}",
@@ -941,15 +941,15 @@ valid_high = np.isfinite(yfit_high) & (yfit_high > 0.0)
 ax.plot(
     xfit_high[valid_high],
     yfit_high[valid_high],
-    color="k",
+    color="C3",
     linestyle="--",
     linewidth=2.2,
     label=f"High fit: {best_high['name']}",
 )
 
-ax.set_title(f"Scaled bubble velocity fit, run {RUN}, G={G_FIXED}")
-ax.set_xlabel(r"$x = V_b/V_t$ [-]")
-ax.set_ylabel(r"Scaled velocity $U_b/U_w$ [-]")
+ax.set_title(f"Bubble velocity fit, run {RUN}, G={G_FIXED}")
+ax.set_xlabel(r"$Relative volume x = V_b/V_t$ [-]")
+ax.set_ylabel(r"Relative velocity $U_b/U_w$ [-]")
 ax.grid(True)
 ax.set_xlim(0.0,0.8)
 ax.set_ylim(1.0,2.4)
@@ -986,21 +986,21 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=1-\pi/6={X_CUT:.3f}$",
+        label=rf"$x_c=\pi/6 (1-0.01)^3$",
     ),
     Line2D(
         [0], [0],
-        color="k",
+        color="C3",
         linestyle="-.",
         linewidth=2.2,
-        label=f"Low fit: {best_low['name']}",
+        label=f"Low fit",
     ),
     Line2D(
         [0], [0],
-        color="k",
+        color="C3",
         linestyle="--",
         linewidth=2.2,
-        label=f"High fit: {best_high['name']}",
+        label=f"High fit",
     ),
 ]
 
@@ -1054,9 +1054,7 @@ ax.text(
 )
 
 uw_text = (
-    r"$\bar{u}_w=Q_w/A_t$" "\n"
-    r"$A_t=(2R_t)^2$" "\n"
-    r"$x=1-V_b/V_t$"
+    r"$U_w=Q_w/A_t$"
 )
 
 ax.text(

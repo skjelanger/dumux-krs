@@ -251,10 +251,14 @@ def ra_over_rt_power_law(x):
     x_safe = np.maximum(x, 1e-12)
     return RINF_RA + A_RA / x_safe**N_RA
 
-def Lb_over_rt_power_law(x, Rt):
-    x = np.asarray(x, dtype=float)
-    x_safe = np.maximum(x, 1e-12)
-    return A_BL * (x_safe / Rt)**N_BL + B_BL
+def bubble_length_from_radius(R_um, R_THROAT_UM):
+    """
+    Empirical fitted relation:
+    """
+    Rb = np.asarray(R_um, dtype=float)
+    Rt = R_THROAT_UM
+    RbRt = (Rb/Rt)
+    return (2*(1.737358 - 2.98129545 * RbRt + 2.24492379 * RbRt**2)*Rt)
 
 def raw_conductance_model_from_scaled_fit(x, Rt_um):
     """
@@ -367,7 +371,6 @@ for mesh_q in MESH_LIST:
         )
 
         plotted_meshes.add(mesh_q)
-
 
 # ============================================================
 # Formatting

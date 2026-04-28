@@ -72,15 +72,6 @@ HIGH_EXPDEC_A = 11.83092998
 HIGH_EXPDEC_LAM = 0.12571382
 
 # ============================================================
-# Fitted curvature-radius power law:
-# Ra/Rt = Rinf + A_R / x^n_R
-# ============================================================
-
-RINF_RA = 0.4997
-A_RA = 0.4716
-N_RA = 3.5159
-
-# ============================================================
 # Fitted bubble-length
 # 0.5 Lb/Rt = A_BL * (R/Rt)^N_BL + B_BL
 # ============================================================
@@ -94,8 +85,8 @@ B_BL = 0.4676
 N_SHAPE = 1
 M_RT = 1/3
 if N_SHAPE ==1:
-    YC = 0.03962326  
-    XC = 0.90548011 
+    YC =  0.03962326
+    XC = 0.90548011
     AC = 19.86058567  
     NC = 0.91623542
 elif N_SHAPE==2:
@@ -108,7 +99,6 @@ elif N_SHAPE ==3:
     XC = 9.26874250e-01 
     AC = 6.70110461e+00 
     NC = 2.35967299e+00
-
 
 mesh_labels = {
     "pill2normal25_quart": "25µm",
@@ -288,7 +278,7 @@ def rational_tail_offset(x, xc=XC, A=AC, n=NC, y0=YC):
 def ra_over_rt_power_law(x):
     x = np.asarray(x, dtype=float)
     x_safe = np.maximum(x, 1e-12)
-    return RINF_RA + A_RA / x_safe**N_RA
+    return 0.4997 + 0.4716 * x_safe**(-3.516)
 
 def throat_conductance_model(x_len, throat_xy_um):
     """
@@ -326,7 +316,8 @@ def throat_conductance_model(x_len, throat_xy_um):
 def bubble_length_model(Rb, Rt):
     Rb = np.asarray(Rb, dtype=float)
     Rt = np.asarray(Rt, dtype=float)
-    return (A_BL * (Rb / Rt)**N_BL + B_BL) * Rt
+    RbRt = Rb/Rt
+    return (1.737 - 2.981 * RbRt + 2.245 * RbRt**2) * Rt
 
 # ============================================================
 # Fitted functions
@@ -376,7 +367,7 @@ def model_velocity(x):
 # Plot
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
 

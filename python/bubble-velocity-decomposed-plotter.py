@@ -45,7 +45,7 @@ g0 = 9.81
 
 # geometry (CAN BE OVERWRITTEN LATER FOR EACH MESH)
 THROAT_Z_UM = 200.0
-PVEL_X_CUT = np.pi/6
+VEL_XCUT = (np.pi/6) * (1-0.01)**3
 
 # ----------------------------------------
 # Fitted model parameters
@@ -239,19 +239,22 @@ def combine_curves_on_rG(rG, yG, rP, yP):
 # ============================================================
 
 def bubble_length_from_radius(R_um, R_THROAT_UM):
-    """
-    Empirical fitted relation:
-        0.5L/Rt = 0.4676 + 0.5289*(R/Rt)^3.0853
-    """
     Rb = np.asarray(R_um, dtype=float)
-    Rt = R_THROAT_UM
-    RbRt = (Rb/Rt)
-    return (2*(1.737358 - 2.98129545 * RbRt + 2.24492379 * RbRt**2)*Rt)
+    Rt = float(R_THROAT_UM)
+    x = Rb / Rt
+
+    # fitted pill/elongated branch: returns full Lb
+    Lb_fit = 2.0 * (1.737358 - 2.98129545 * x + 2.24492379 * x**2) * Rt
+
+    # small spherical branch: Lb = diameter = 2R
+    Lb_sphere = 2.0 * Rb
+
+    return np.where(Rb < Rt, Lb_sphere, Lb_fit)
 
 def ra_over_rt_model(x_len):
     x_len = np.asarray(x_len, dtype=float)
     x_safe = np.maximum(x_len, 1e-12)
-    return 0.4997 + 0.4716 / x_safe**3.5159
+    return 0.4997 + 0.4716 * x_safe**(-3.5159)
 
 def phi_from_radius(R_um, A_THROAT_M2):
     """
@@ -298,10 +301,10 @@ def bubble_velocity_model_gravity(R_um, G, A_THROAT_M2):
     phi = phi_from_radius(R_um, A_THROAT_M2)
     UHR = HR_velocity(R_um, G)
 
-    f_low = -0.01998625 + 0.98784035 * np.exp(-6.61521274 * phi)
-    f_high = 7.25478542e-05 + 14.2086324 * np.exp(-13.4976685 * phi)
+    f_low = -0.02532848 + 0.97602012  * np.exp(-6.38506915 * phi)
+    f_high = 5.48822266e-05 + 1.22786413e+01 * np.exp(-1.32600595e+01 * phi)
 
-    f = np.where(phi < PVEL_X_CUT, f_low, f_high)
+    f = np.where(phi < VEL_XCUT, f_low, f_high)
     return f * UHR
 
 def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2):
@@ -309,10 +312,10 @@ def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2):
     phi = phi_from_radius(R_um, A_THROAT_M2)
 
     # pressure-velocity ratio fit: Ub/Uw
-    ratio_low = 2.0822749 + 0.01840208 * phi - 3.0660655 * phi**2
-    ratio_high = 1.06900209 + 11.83092998 * np.exp(-phi / 0.12571382)
-
-    ratio = np.where(phi < PVEL_X_CUT, ratio_low, ratio_high)
+    ratio_low = 2.08129702 + 0.03470364 * phi - 3.10338531 * phi**2
+    ratio_high = 1.05397374 + 0.01376867 * phi**(-4.14778095)
+  
+    ratio = np.where(phi < VEL_XCUT, ratio_low, ratio_high)
 
     # conductance model uses x_len = 0.5Lb/Rt, not phi
     Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
@@ -332,7 +335,6 @@ def wetting_flux_model_pressure(R_um, P, A_THROAT_M2):
 
     return throat_conductance_model(x_len, A_THROAT_M2) * float(P)
 
-
 def throat_conductance(A_THROAT_M2):
     return -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 
@@ -344,20 +346,20 @@ def throat_conductance_model(x_len, A_THROAT_M2):
     COND_A  = 19.86058567  
     COND_N  = 0.91623542
 
-    z = np.maximum(x_len / COND_XC - 1.0, 0.0)
-    f_scaled = COND_Y0 + 1.0 / (1.0 + COND_A * z) ** COND_N
+    z = (x_len / COND_XC )- 1.0
+    f_scaled = COND_Y0 + ((1.0 + COND_A * z) ** (-COND_N))
 
     Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
     ra_rt = ra_over_rt_model(x_len)
 
-    shape_factor = ra_rt / np.maximum(x_len, 1e-12)
+    shape_factor = ra_rt / x_len
     throat_factor = (Rt_um / THROAT_Z_UM) ** (1.0 / 3.0)
 
     ratio_fit = f_scaled / (shape_factor * throat_factor)
 
     Cw = throat_conductance(A_THROAT_M2)
 
-    return Cw * np.where(x_len < 0.95, 1.0, ratio_fit)
+    return Cw * np.where(x_len < 0.96, 1.0, ratio_fit)
 
 
 # ============================================================

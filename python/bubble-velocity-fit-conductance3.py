@@ -827,7 +827,7 @@ print(f"Fit pars : {best['popt']}")
 # Plot best case
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 for drow in best_case["per_row_plot"]:
     mesh_q = drow["mesh_q"]
