@@ -324,7 +324,8 @@ mesh_legend = [
     Line2D([0], [0],
            color=mesh_styles.get(mesh, {}).get("color", "C0"),
            lw=2,
-           label=mesh)
+           label=mesh_labels.get(mesh, mesh)
+           )
     for mesh in MESH_LIST if mesh in plotted_meshes
 ]
 
