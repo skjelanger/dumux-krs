@@ -22,9 +22,12 @@ P_LIST = [50]
 
 MESH_LIST = [
     "pill2normal25_quart",
+    "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
+N_FIT = 1
+FIT_XMIN = 0.95
 THROAT_Z_UM = 200.0
 muw = 4.656e-4
 drho = 983.13 - 1.147
@@ -32,17 +35,20 @@ sigma = 0.0662
 
 mesh_labels = {
     "pill2normal25_quart": "25µm",
+    "pill2normal40_quart": "40µm",
     "pill2normal50_quart": "50µm",
 }
 
 mesh_q_markers = {
     "pill2normal25_quart": "o",
+    "pill2normal40_quart": "o",
     "pill2normal50_quart": "o",
 }
 
 mesh_styles = {
     "pill2normal25_quart": dict(color="C1"),
-    "pill2normal50_quart": dict(color="C2"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
 }
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -57,6 +63,8 @@ def ptag(P: int) -> str:
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
     if "pill2normal25_quart" in mesh_quality:
         return 25.0
+    elif "pill2normal40_quart" in mesh_quality:
+        return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
     else:
@@ -289,6 +297,16 @@ def fit_broken_power_offset(x, y0, xc, A, n):
     z = np.maximum(x / xc - 1.0, 0.0)
     return y0 + A * (1.0 + z) ** (-n)
 
+def fit_smooth_broken_power(x, A, xc, p, q, s):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    s = np.maximum(s, 1e-12)
+    return A * x**p * (1.0 + (x / xc)**s)**((q - p) / s)
+
+def fit_smooth_3_to_half(x, A, xc, s):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    p = 3.0
+    q = 0.5
+    return A * x**p * (1.0 + (x / xc)**s)**((q - p) / s)
 
 def make_log_fit_func(func):
     def wrapped(x, *params):
@@ -300,67 +318,106 @@ def make_log_fit_func(func):
 def format_fit_equation(name, popt):
     if name == "linear":
         A, B = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}x$"
+        return rf"$f(x)={A:.3g}+{B:.3g}x$"
 
     if name == "quadratic":
         A, B, C = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}x+{C:.4g}x^2$"
+        return rf"$f(x)={A:.3g}+{B:.3g}x+{C:.3g}x^2$"
 
     if name == "power law":
         A, n = popt
-        return rf"$f(x)={A:.4g}x^{{{n:.4g}}}$"
+        return rf"$f(x)={A:.3g}x^{{{n:.3g}}}$"
 
     if name == "exponential":
         A, B = popt
-        return rf"$f(x)={A:.4g}\exp({B:.4g}x)$"
+        return rf"$f(x)={A:.3g}\exp({B:.3g}x)$"
 
     if name == "exponential offset":
         A, B, C = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}\exp({C:.4g}x)$"
+        return rf"$f(x)={A:.3g}+{B:.3g}\exp({C:.3g}x)$"
 
     if name == "inverse":
         A, B = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}/x$"
+        return rf"$f(x)={A:.3g}+{B:.3g}/x$"
 
     if name == "inverse power":
         A, B, n = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}/x^{{{n:.4g}}}$"
+        return rf"$f(x)={A:.3g}+{B:.3g}/x^{{{n:.3g}}}$"
 
     if name == "logarithm":
         A, B = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}\log(x)$"
+        return rf"$f(x)={A:.3g}+{B:.3g}\log(x)$"
 
     if name == "hyperbola shifted":
         A, B, C = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}/(x+{C:.4g})$"
+        return rf"$f(x)={A:.3g}+{B:.3g}/(x+{C:.3g})$"
 
     if name == "u-shape":
         ymin, A, xc, n = popt
-        return rf"$f(x)={ymin:.4g}+{A:.4g}|x-{xc:.4g}|^{{{n:.4g}}}$"
+        return rf"$f(x)={ymin:.3g}+{A:.3g}|x-{xc:.3g}|^{{{n:.3g}}}$"
 
     if name == "stretched exponential":
         xc, lam, n = popt
         return (
             r"$f(x)=\exp[-((x-x_c)/\lambda)^n]$"
             "\n"
-            rf"$x_c={xc:.4g}$, $\lambda={lam:.4g}$, $n={n:.4g}$"
+            rf"$x_c={xc:.3g}$, $\lambda={lam:.3g}$, $n={n:.3g}$"
         )
 
     if name == "curved power":
         xc, n, q = popt
         return (
-            r"$f(x)=\exp[-n\log(1+\max(x/x_c-1,0))^q]$"
+            r"$f(x)=\exp[-n\log(1+(x/x_c-1))^q]$"
             "\n"
-            rf"$x_c={xc:.4g}$, $n={n:.4g}$, $q={q:.4g}$"
+            rf"$x_c={xc:.3g}$, $n={n:.3g}$, $q={q:.3g}$"
         )
 
     if name == "rational tail":
         xc, A, n = popt
         return (
-            r"$f(x)=[1+A\max(x/x_c-1,0)]^{-n}$"
+            r"$f(x)=[1+A(x/x_c-1)]^{-n}$"
             "\n"
-            rf"$x_c={xc:.4g}$, $A={A:.4g}$, $n={n:.4g}$"
+            rf"$x_c={xc:.3g}$, $A={A:.3g}$, $n={n:.3g}$"
         )
+
+    if name == "rational tail offset":
+        y0, xc, A, n = popt
+        return (
+            r"$f(x)=y_0+[1+A(x/x_c-1)]^{-n}$"
+            "\n"
+            rf"$y_0={y0:.3g}$, $x_c={xc:.3g}$, "
+            rf"$A={A:.3g}$, $n={n:.3g}$"
+        )
+
+    if name == "logistic decay":
+        ymin, ymax, xc, w = popt
+        return (
+            r"$f(x)=y_{\min}+\frac{y_{\max}-y_{\min}}{1+\exp((x-x_c)/w)}$"
+            "\n"
+            rf"$y_{{\min}}={ymin:.3g}$, $y_{{\max}}={ymax:.3g}$"
+            "\n"
+            rf"$x_c={xc:.3g}$, $w={w:.3g}$"
+        )
+
+    if name == "smooth broken power":
+        A, xc, p, q, s = popt
+        return (
+            r"$f(x)=Ax^p(1+(x/x_c)^s)^{(q-p)/s}$"
+            "\n"
+            rf"$A={A:.4g}$, $x_c={xc:.4g}$"
+            "\n"
+            rf"$p={p:.4g}$, $q={q:.4g}$, $s={s:.4g}$"
+        )
+
+    if name == "broken power offset":
+        y0, xc, A, n = popt
+        return (
+            r"$f(x)=y_0+A(1+(x/x_c-1))^{-n}$"
+            "\n"
+            rf"$y_0={y0:.3g}$, $x_c={xc:.3g}$, "
+            rf"$A={A:.3g}$, $n={n:.3g}$"
+        )
+        
 
     return f"{name}\nparams = {np.array2string(popt, precision=4)}"
 
@@ -374,6 +431,7 @@ fig, ax = plt.subplots(figsize=(8, 5.5))
 plotted_meshes = set()
 all_x = []
 all_y = []
+export_rows = []
 
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
@@ -414,8 +472,9 @@ for mesh_q in MESH_LIST:
         #y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(3) 
 
         d = Rt * 0.01
-    
-        y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(3) * (Rt/200)**(1/3)
+        At = (2.0 * Rt)**2
+        Uw = Qw / At  # superficial water velocity
+        y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(1) * (Rt/200)**(1/3) #* (Rt/200)**(1/3)
 
         #y = np.abs(C / Ca) * (Ra / (0.5*Lb))**3 * (d / Ra)**(1/3)   # FARILY GOOD
 
@@ -441,6 +500,27 @@ for mesh_q in MESH_LIST:
         )
 
         plotted_meshes.add(mesh_q)
+        
+        for i in range(len(R_um)):
+            export_rows.append({
+                "mesh_quality": mesh_q,
+                "throat_radius_um": Rt,
+                "throat_area_um2": At,
+                "throat_length_um": 200,
+                "bubble_radius_um": R_um[i],
+                "bubble_velocity": Ub[i],
+                "bubbe_volume_um3": Vb[i],
+                "wetting_flux_m3s": Qw[i],
+                "throat_conductance": C[i],
+                "water_velocity_avg_ms": Uw[i],
+                "film_thickness_um": d,
+                "xvalues": x[i],
+                "yvalues": y[i],
+                "throat_conductance_analytical": Ca[i],
+                "bubble_length_um": Lb[i],
+                "curvature_radius_um": Ra[i],
+                "wetting_area_um2": Aw[i],
+            })
 
 all_x = np.asarray(all_x, dtype=float)
 all_y = np.asarray(all_y, dtype=float)
@@ -448,7 +528,7 @@ all_y = np.asarray(all_y, dtype=float)
 fit_mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x > 1.01)
+    & (all_x > FIT_XMIN)
     & (all_y > 0.0)
 )
 
@@ -560,6 +640,20 @@ fit_specs = [
         "p0": (0.01, 1.0, 1.0, 2.0),
         "bounds": ([1e-12, 0.2, 1e-12, 0.1], [1e6, 3.0, 1e6, 50.0]),
     },
+    {
+        "name": "smooth broken power",
+        "func": fit_smooth_broken_power,
+        "p0": (10.0, 1.0, 3.0, 0.5, 4.0),
+        "bounds": ([1e-12, 0.2, 1.0, -2.0, 0.2],
+                [1e8,   3.0, 6.0, 2.0, 50.0]),
+    },
+    {
+        "name": "smooth 3->1/2",
+        "func": fit_smooth_3_to_half,
+        "p0": (10.0, 1.0, 4.0),
+        "bounds": ([1e-12, 0.2, 0.2],
+                [1e8,   3.0, 50.0]),
+    },
 ]
 
 results = []
@@ -627,7 +721,10 @@ ax.plot(
 
 ax.set_title(f"Dimensionless conductance log-space best fit (run {RUN}, G={G_FIXED})")
 ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
-ax.set_ylabel( r"$\left(C_w/C_a\right)$ [-]" )
+if N_FIT == 3:
+    ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(Ra / (0.5\, Lb)^3\right) \cdot \left((Rt/200)^{1/3} \right)$ [-]" )
+elif N_FIT == 1:
+    ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(Ra / 0.5\, Lb\right) \cdot \left((Rt/200)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
 # ax.set_xscale("log")
@@ -672,13 +769,13 @@ ax.legend(
 
 fit_text = (
     f"{best['name']} fit\n"
-    f"log-RMSE = {best['rmse_log']:.4g}\n"
+    f"log-RMSE = {best['rmse_log']:.3g}\n"
     + format_fit_equation(best["name"], best["popt"])
 )
 
 ax.text(
     0.04,
-    0.4,
+    0.35,
     fit_text,
     transform=ax.transAxes,
     fontsize=9.5,
@@ -699,7 +796,7 @@ ca_text = (
 
 ax.text(
     0.04,
-    0.22,
+    0.15,
     ca_text,
     transform=ax.transAxes,
     fontsize=9.5,
@@ -712,6 +809,36 @@ ax.text(
         alpha=0.85,
     ),
 )
+
+out_path = SCRIPT_DIR / "export.csv"
+
+with open(out_path, "w", newline="") as f:
+    writer = csv.DictWriter(
+        f,
+        fieldnames=[
+                "mesh_quality",
+                "throat_radius_um",
+                "throat_area_um2",
+                "throat_length_um",
+                "bubble_radius_um",
+                "bubble_velocity",
+                "bubbe_volume_um3",
+                "wetting_flux_m3s",
+                "throat_conductance",
+                "water_velocity_avg_ms",
+                "film_thickness_um",
+                "xvalues",
+                "yvalues",
+                "throat_conductance_analytical",
+                "bubble_length_um",
+                "curvature_radius_um",
+                "wetting_area_um2",
+        ]
+    )
+    writer.writeheader()
+    writer.writerows(export_rows)
+
+print(f"Exported data to: {out_path}")
 
 plt.tight_layout()
 plt.show()

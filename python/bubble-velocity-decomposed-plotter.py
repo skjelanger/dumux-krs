@@ -26,10 +26,14 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 # Choose what you want to sweep
 # ----------------------------------------
-G_list = [0, 1, 100, 200]                 # for runG_* (P fixed to 0)
-P_list = [-100, -50, 0, 50, 100]          # for runP_* (G fixed to 0)
-MESH_LIST = ["coarse50_quart", "normal25_quart", "pillfine50_quart", "pillfine25_quart"]
-RUN = "13"
+G_list = [0, 50]                 # for runG_* (P fixed to 0)
+P_list = [0, 50]          # for runP_* (G fixed to 0)
+MESH_LIST = [
+    "pill2normal25_quart",
+    "pill2normal40_quart",
+    "pill2normal50_quart",
+]
+RUN = "16"
 
 # ----------------------------------------
 # Physical parameters
@@ -40,9 +44,8 @@ drho = 983.19 - 1.156
 g0 = 9.81
 
 # geometry (CAN BE OVERWRITTEN LATER FOR EACH MESH)
-THROAT_XY_UM = 50.0
 THROAT_Z_UM = 200.0
-A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
+PVEL_X_CUT = np.pi/6
 
 # ----------------------------------------
 # Fitted model parameters
@@ -82,12 +85,16 @@ mesh_styles = {
     "normal25_quart":      dict(color="C4"),
     "pillfine50_quart":  dict(color="C6"),
     "pillfine25_quart":  dict(color="C7"),
-}
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    }
 
 # linestyle per gravity
 g_linestyles = {
     0:   "-",
     1:   ":",
+    50: "-.",
     100: "--",
     200: "-.",
 }
@@ -97,7 +104,7 @@ p_markers = {
     -100: "v",
     -50:  "s",
     0:  "+",
-     50:  "o",
+    50:  "o",
     100: "D",
 }
 
@@ -106,17 +113,30 @@ mesh_labels = {
     "normal25_quart": f"normal25",
     "pillfine50_quart": f"pillfine50",
     "pillfine25_quart": f"pillfine25",
+    "pill2normal25_quart": "25µm",
+    "pill2normal40_quart": "40µm",
+    "pill2normal50_quart": "50µm",
 }
 
-MODEL_COLOR = "C2"
-MODEL_ALPHA = 0.6
-MODEL_LW = 1.5
+MODEL_COLOR = "C3"
+MODEL_ALPHA = 0.9
+MODEL_LW = 1.6
 
-SUPERPOSITION_COLOR = "C0"
+SUPERPOSITION_COLOR = "C4"
 SUPERPOSITION_ALPHA = 0.9
 
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
+
+def throat_xy_um_for_mesh(mesh_quality: str) -> float:
+    if "pill2normal25_quart" in mesh_quality:
+        return 25.0
+    elif "pill2normal40_quart" in mesh_quality:
+        return 40.0
+    elif "pill2normal50_quart" in mesh_quality:
+        return 50.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 # ----------------------------
 # CSV loading
@@ -221,26 +241,28 @@ def combine_curves_on_rG(rG, yG, rP, yP):
 def bubble_length_from_radius(R_um, R_THROAT_UM):
     """
     Empirical fitted relation:
-        L/R = 3.852 - 4.611*(R/Rt) + 2.757*(R/Rt)^2
-    so
-        L = (...) * R
+        0.5L/Rt = 0.4676 + 0.5289*(R/Rt)^3.0853
     """
-    R_um = np.asarray(R_um, dtype=float)
-    rr = R_um / R_THROAT_UM
-    return (3.131783 - 3.398290 * rr + 2.239250 * rr**2) * R_um
+    Rb = np.asarray(R_um, dtype=float)
+    Rt = R_THROAT_UM
+    return (2*(0.4676 + 0.5289*(Rb/Rt)**3.0853)*Rt)
 
-def phi_from_radius(R_um, R_THROAT_M2):
+def ra_over_rt_model(x_len):
+    x_len = np.asarray(x_len, dtype=float)
+    x_safe = np.maximum(x_len, 1e-12)
+    return 0.4997 + 0.4716 / x_safe**3.5159
+
+def phi_from_radius(R_um, A_THROAT_M2):
     """
     phi = V_b / V_t
     with
-        V_b = (1/3) * pi * R^3      (quarter bubble)
-        V_t = R_t^2 * L_b
-    all in micrometers
+        V_b = (4/3) * pi * R^3
+        V_t = A_t * L_b
     """
-    R = np.asarray(R_um, dtype=float) * 1e-6
-    L = bubble_length_from_radius(R_um, R_THROAT_M2/1e-6) * 1e-6
-    V_bub = (1.0 / 3.0) * np.pi * R**3
-    V_throat = R_THROAT_M2**2 * L
+    Rb = np.asarray(R_um, dtype=float) * 1e-6
+    Lb_m = bubble_length_from_radius(R_um, (np.sqrt(A_THROAT_M2)*0.5/1e-6)) * 1e-6
+    V_bub = (4.0 / 3.0) * np.pi * Rb**3
+    V_throat = A_THROAT_M2* Lb_m
     return V_bub / V_throat
 
 def HR_velocity(R_um, G):
@@ -272,18 +294,70 @@ def logistic(phi, y_max, y_min, B, C):
     return y_min + (y_max - y_min) / (1.0 + np.exp(z))
 
 def bubble_velocity_model_gravity(R_um, G, A_THROAT_M2):
-    phi = phi_from_radius(R_um, np.sqrt(A_THROAT_M2))
-    return HR_velocity(R_um, G) * (1.0 - phi)**B_GRAVITY
+    phi = phi_from_radius(R_um, A_THROAT_M2)
+    UHR = HR_velocity(R_um, G)
+
+    f_low = -0.01998625 + 0.98784035 * np.exp(-6.61521274 * phi)
+    f_high = 7.25478542e-05 + 14.2086324 * np.exp(-13.4976685 * phi)
+
+    f = np.where(phi < PVEL_X_CUT, f_low, f_high)
+    return f * UHR
 
 def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2):
-    phi = phi_from_radius(R_um, np.sqrt(A_THROAT_M2))
-    ratio = logistic(phi, VEL_P_YMAX, VEL_P_YMIN, VEL_P_B, VEL_P_C)
-    return ratio * average_inlet_water_velocity(P, A_THROAT_M2)
+    R_um = np.asarray(R_um, dtype=float)
+    phi = phi_from_radius(R_um, A_THROAT_M2)
+
+    # pressure-velocity ratio fit: Ub/Uw
+    ratio_low = 2.0822749 + 0.01840208 * phi - 3.0660655 * phi**2
+    ratio_high = 1.06900209 + 11.83092998 * np.exp(-phi / 0.12571382)
+
+    ratio = np.where(phi < PVEL_X_CUT, ratio_low, ratio_high)
+
+    # conductance model uses x_len = 0.5Lb/Rt, not phi
+    Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
+    Lb_um = bubble_length_from_radius(R_um, Rt_um)
+    x_len = 0.5 * Lb_um / Rt_um
+
+    Uw = throat_conductance_model(x_len, A_THROAT_M2) * float(P) / A_THROAT_M2
+
+    return ratio * Uw
 
 def wetting_flux_model_pressure(R_um, P, A_THROAT_M2):
-    phi = phi_from_radius(R_um, np.sqrt(A_THROAT_M2))
-    ratio = logistic(phi, FLUX_P_YMAX, FLUX_P_YMIN, FLUX_P_B, FLUX_P_C)
-    return ratio * analytical_wetting_flux(P, A_THROAT_M2)
+    R_um = np.asarray(R_um, dtype=float)
+
+    Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
+    Lb_um = bubble_length_from_radius(R_um, Rt_um)
+    x_len = 0.5 * Lb_um / Rt_um
+
+    return throat_conductance_model(x_len, A_THROAT_M2) * float(P)
+
+
+def throat_conductance(A_THROAT_M2):
+    return -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
+
+def throat_conductance_model(x_len, A_THROAT_M2):
+    x_len = np.asarray(x_len, dtype=float)
+
+    COND_Y0 = 0.03962326
+    COND_XC = 0.90548011
+    COND_A  = 19.86058567
+    COND_N  = 0.91623542
+
+    z = np.maximum(x_len / COND_XC - 1.0, 0.0)
+    f_scaled = COND_Y0 + 1.0 / (1.0 + COND_A * z) ** COND_N
+
+    Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
+    ra_rt = ra_over_rt_model(x_len)
+
+    shape_factor = ra_rt / np.maximum(x_len, 1e-12)
+    throat_factor = (Rt_um / THROAT_Z_UM) ** (1.0 / 3.0)
+
+    ratio_fit = f_scaled / (shape_factor * throat_factor)
+
+    Cw = throat_conductance(A_THROAT_M2)
+
+    return Cw * np.where(x_len < 0.95, 1.0, ratio_fit)
+
 
 # ============================================================
 # Figure + axes: 2 rows x 3 cols
@@ -310,7 +384,7 @@ for ax in axs[1, :]:
 
 # Limits / grids
 for ax in axs.flat:
-    ax.set_xlim(0, 65)
+    ax.set_xlim(0, 70)
     ax.grid(True)
 
 # ax_a.set_ylim(-0.2, 0.2)
@@ -322,7 +396,7 @@ for ax in axs.flat:
 # ax_f.set_ylim(-4e-9, 4e-9)
 
 ax_a.set_yscale("log")
-ax_e.set_yscale("log")
+# ax_e.set_yscale("log")
 
 
 # ============================================================
@@ -331,22 +405,15 @@ ax_e.set_yscale("log")
 plotted_meshes = set()
 plotted_g = set()
 plotted_p = set()
-r_model = np.linspace(1.0, 65.0, 600)
+r_model = np.linspace(1.0, 70.0, 600)
 
 for mesh_q in MESH_LIST:
     if mesh_q not in mesh_styles:
         print("ERROR - Could not find mesh style:", mesh_q)
         continue
 
-    # geometry
-    THROAT_XY_UM = 50.0
-    if ("25" in mesh_q):
-        THROAT_XY_UM = 25.0
-    elif ("50" not in mesh_q):
-        raise RuntimeError(f"Throat radius not found in mesh quality {mesh_q}.")
-        
-    # analytical average inlet velocity / flux constants
-    A_THROAT_M2 = (THROAT_XY_UM * 1e-6) * (THROAT_XY_UM * 1e-6)
+    throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    A_THROAT_M2 = (2 * throat_xy_um * 1e-6) **2
     Gij = analyticalGij(A_THROAT_M2)
 
     # ---- (a,d) runG: sweep G at P=0 ----

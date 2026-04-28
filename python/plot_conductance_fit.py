@@ -38,6 +38,7 @@ P_LIST = [50]
 
 MESH_LIST = [
     "pill2normal25_quart",
+    "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
@@ -45,6 +46,9 @@ THROAT_Z_UM = 200.0
 muw = 4.656e-4
 EPS = 1e-30
 
+# shape
+N_SHAPE = 1
+M_RT = 1/3
 
 # ============================================================
 # Rational tail offset fit parameters
@@ -54,33 +58,57 @@ EPS = 1e-30
 # These parameters define the scaled conductance fit.
 # ============================================================
 
-YC = 4.07318497e-04,   # asymptotic offset (x → ∞)
-XC = 9.32297368e-01,   # transition location (~ onset of constriction)
-AC  = 7.37542697e+00,   # tail strength
-NC  = 2.26524963e+00,   # decay exponent
+if N_SHAPE ==1:
+    YC = 0.03962326  
+    XC = 0.90548011 
+    AC = 19.86058567  
+    NC = 0.91623542
+elif N_SHAPE==2:
+    YC = 4.70585180e-03 
+    XC = 9.09830278e-01 
+    AC = 8.48786504e+00 
+    NC = 1.62155082e+00
+elif N_SHAPE ==3:
+    YC = 6.76057957e-04 
+    XC = 9.26874250e-01 
+    AC = 6.70110461e+00 
+    NC = 2.35967299e+00
+
 
 # ============================================================
 # Fitted curvature-radius power law:
 # Ra/Rt = Rinf + A_R / x^n_R
 # ============================================================
 
-RINF_RA = 0.500117
-A_RA = 0.471059
-N_RA = 3.51753
+RINF_RA = 0.4997
+A_RA = 0.4716
+N_RA = 3.5159
+
+# ============================================================
+# Fitted bubble-length
+# 0.5 Lb/Rt = A_BL * (R/Rt)^N_BL + B_BL
+# ============================================================
+
+A_BL = 0.5289
+N_BL = 3.0853
+B_BL = 0.4676
 
 mesh_labels = {
     "pill2normal25_quart": "25µm",
+    "pill2normal40_quart": "40µm",
     "pill2normal50_quart": "50µm",
 }
 
 mesh_q_markers = {
     "pill2normal25_quart": "o",
+    "pill2normal40_quart": "o",
     "pill2normal50_quart": "o",
 }
 
 mesh_styles = {
     "pill2normal25_quart": dict(color="C1"),
-    "pill2normal50_quart": dict(color="C2"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
 }
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -95,6 +123,8 @@ def ptag(P: int) -> str:
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
     if "pill2normal25_quart" in mesh_quality:
         return 25.0
+    elif "pill2normal40_quart" in mesh_quality:
+        return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
     else:
@@ -207,15 +237,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
 def throat_conductance(P_pa, Aw_um, throat_xy_um, throat_length_um):
     throat_length = throat_length_um * 1e-6
     throat_xy_m = throat_xy_um * 1e-6
-
-    # Keep this consistent with the fit that produced C/Ca.
-    # If your fit used the full throat area, use this:
     At = (2.0 * throat_xy_m) ** 2
-
-    # If your fit used film-corrected area instead, replace with:
-    # delta_m = throat_xy_m * 0.01
-    # At = (2.0 * throat_xy_m) ** 2 - (2.0 * throat_xy_m * delta_m - delta_m**2)
-
     gij = (0.5623 * At**2) / (16.0 * throat_length * muw)
     return gij
 
@@ -230,6 +252,10 @@ def ra_over_rt_power_law(x):
     x_safe = np.maximum(x, 1e-12)
     return RINF_RA + A_RA / x_safe**N_RA
 
+def Lb_over_rt_power_law(x, Rt):
+    x = np.asarray(x, dtype=float)
+    x_safe = np.maximum(x, 1e-12)
+    return A_BL * (x_safe / Rt)**N_BL + B_BL
 
 def raw_conductance_model_from_scaled_fit(x, Rt_um):
     """
@@ -249,8 +275,8 @@ def raw_conductance_model_from_scaled_fit(x, Rt_um):
     f_scaled = rational_tail_offset(x)
     ra_rt = ra_over_rt_power_law(x)
 
-    shape_factor = (ra_rt / np.maximum(x, EPS)) ** 3
-    throat_factor = (Rt_um / THROAT_Z_UM) ** (1.0 / 3.0)
+    shape_factor = (ra_rt / x) ** N_SHAPE
+    throat_factor = (Rt_um / THROAT_Z_UM) ** M_RT
 
     y_raw = f_scaled / np.maximum(shape_factor * throat_factor, EPS)
 
@@ -381,14 +407,11 @@ ax.legend(
 
 fit_text = (
     r"$f(x)=y_0+\left[1+A\max(x/x_c-1,0)\right]^{-n}$" "\n"
-    rf"$y_0={4.07318497e-04:.4g}$, "
-    rf"$x_c={9.32297368e-01:.4g}$" "\n"
-    rf"$A={7.37542697e+00:.4g}$, "
-    rf"$n={2.26524963e+00:.4g}$" "\n"
-    "\n"
+    rf"$y_0={YC:.4g}$, $x_c={XC:.4g}$" "\n"
+    rf"$A={AC:.4g}$, $n={NC:.4g}$" "\n\n"
     r"Scale" "\n"
-    r"$f(x)=|C/C_a|\left(R_a/(0.5L_b)\right)^3"
-    r"\left(R_t/L_t\right)^{1/3}$" "\n"
+    rf"$f(x)=|C/C_a|\left(R_a/(0.5L_b)\right)^{{{N_SHAPE:g}}}"
+    rf"\left(R_t/L_t\right)^{{{M_RT:.4g}}}$"
 )
 
 ax.text(

@@ -25,38 +25,34 @@ from matplotlib.lines import Line2D
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G15"
-MESH_QUALITIES = ["normal50_quart", 
-                "normal25_quart", 
-                "pillnormal25_quart", 
-                "pillnormal50_quart",
-                "pillokay25_quart", 
-                "pillokay50_quart"
-                ]
+RUN = "G16"
+P_FIXED = 0
+G_LIST = [50]
 
-# Gravity strengths to plot
-G_list = [1, 50, 100]
-
-# This script is ONLY for P = 0 datasets
-P_REQUIRED = 0
+MESH_LIST = [
+    "pill2normal25_quart",
+    "pill2normal40_quart",
+    "pill2normal50_quart",
+]
 
 # ----------------------------
 # Plot styles
 # ----------------------------
+mesh_labels = {
+    "pill2normal25_quart": "25µm",
+    "pill2normal40_quart": "40µm",
+    "pill2normal50_quart": "50µm",
+}
+
 mesh_styles = {
-    "normal50_quart": dict(color="C1"),
-    "normal25_quart": dict(color="C4"),
-    "pillnormal50_quart": dict(color="C6"),
-    "pillnormal25_quart": dict(color="C7"),
-    "pillugly25_quart": dict(color="C8"),
-    "pillugly50_quart": dict(color="C9"),
-    "pillokay25_quart": dict(color="C5"),
-    "pillokay50_quart": dict(color="C3"),
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
 }
 
 g_linestyles = {
     1:   ":",
-    50:  "-",
+    50:  "-.",
     100: "--",
     200: "-.",
 }
@@ -72,12 +68,14 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 # Helper
 # ----------------------------
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "25" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality:
         return 25.0
-    elif "50" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality:
+        return 40.0
+    elif "pill2normal50_quart" in mesh_quality:
         return 50.0
     else:
-        raise RuntimeError(f"Throat radius not found for mesh '{mesh_quality}'")
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
     """
@@ -199,7 +197,7 @@ def load_pressure_dataset(mesh_quality: str, G: int):
 
     return (R, Pcorr, Vb), csv_path
 
-def wetting_fraction_from_summary(
+def occupied_area(
     R_um: np.ndarray,
     summary_lookup: dict[int, dict],
     throat_xy_um: float
@@ -217,7 +215,9 @@ def wetting_fraction_from_summary(
         row = summary_lookup[int(round(float(r)))]
         Aw = row["wetting_area_um2"]
         Lb = row["bubble_length_um"]
-        phi[i] = (At-Aw) / At
+        Vb = (4/3) * np.pi * r**3
+        Vt = Aw * Lb
+        phi[i] = (Vb/Vt)
 
     return phi
 
@@ -230,12 +230,12 @@ plotted_g = set()
 plotted_meshes = set()
 export_rows = []
 
-for mesh_quality in MESH_QUALITIES:
+for mesh_quality in MESH_LIST:
     base_style = mesh_styles.get(mesh_quality, dict(color="C0"))
     summary_lookup = load_mesh_summary(mesh_quality)
     throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
 
-    for G in G_list:
+    for G in G_LIST:
         data, csv_path = load_pressure_dataset(mesh_quality, G)
 
         if data is None:
@@ -244,7 +244,7 @@ for mesh_quality in MESH_QUALITIES:
 
         R, Pcorr, Vb = data
 
-        x = wetting_fraction_from_summary(R, summary_lookup, throat_xy_um)
+        x = occupied_area(R, summary_lookup, throat_xy_um)
 
         Aw = np.array([
             summary_lookup[int(round(float(r)))]["wetting_area_um2"]
@@ -309,9 +309,9 @@ print(f"\nExported combined dataset to:\n{export_path}")
 # ----------------------------
 # Labels / layout
 # ----------------------------
-mesh_label_str = ", ".join(MESH_QUALITIES)
+mesh_label_str = ", ".join(MESH_LIST)
 ax.set_title(f"Pressure correction vs bubble radius (run {RUN}, P=0)")
-ax.set_xlabel(r"Occupied volume fraction $\phi = A_b/A_t$")
+ax.set_xlabel(r"Occupied volume fraction $\phi = V_b/V_t$")
 ax.set_ylabel(r"Pressure correction $ P / \rho g L $")
 
 ax.set_xlim(left=0)
@@ -325,7 +325,7 @@ mesh_legend = [
            color=mesh_styles.get(mesh, {}).get("color", "C0"),
            lw=2,
            label=mesh)
-    for mesh in MESH_QUALITIES if mesh in plotted_meshes
+    for mesh in MESH_LIST if mesh in plotted_meshes
 ]
 
 g_legend = [

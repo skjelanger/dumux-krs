@@ -25,7 +25,7 @@ MESH_LIST = [
 THROAT_Z_UM = 200.0
 muw = 4.656e-4
 
-X_MIN_FIT = 1.0
+X_MIN_FIT = 0.0
 MAXFEV = 50000
 
 # ============================================================
@@ -313,6 +313,21 @@ def fit_broken_power_offset(x, y0, xc, A, n):
     z = np.maximum(x / xc - 1.0, 0.0)
     return y0 + A * (1.0 + z) ** (-n)
 
+def fit_asinh_turnon(x, y0, A, B):
+    x = np.asarray(x, dtype=float)
+    z = np.maximum(x - 1.0, 0.0)
+    return y0 + A * np.arcsinh(B * z)
+
+def fit_smooth_3_to_half(x, A, xc, s):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    p = 3.0
+    q = 0.5
+    return A * x**p * (1.0 + (x / xc)**s)**((q - p) / s)
+
+def fit_smooth_broken_power(x, A, xc, p, q, s):
+    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
+    s = np.maximum(s, 1e-12)
+    return A * x**p * (1.0 + (x / xc)**s)**((q - p) / s)
 
 def make_log_fit_func(func):
     def wrapped(x, *params):
@@ -362,10 +377,18 @@ def format_fit_equation(name, popt):
         ymin, A, xc, n = popt
         return rf"$f(x)={ymin:.4g}+{A:.4g}|x-{xc:.4g}|^{{{n:.4g}}}$"
 
+    if name == "asinh turnon":
+        y0, A, B = popt
+        return (
+            r"$f(x)=y_0+A\sinh^{-1}(B(x-1)_+)$"
+            "\n"
+            rf"$y_0={y0:.4g}$, $A={A:.4g}$, $B={B:.4g}$"
+        )
+        
     if name == "stretched exponential":
         xc, lam, n = popt
         return (
-            r"$f(x)=\exp[-((x-x_c)/\lambda)^n]$"
+            r"$f(x)=\exp[-((x-x_c)_+/\lambda)^n]$"
             "\n"
             rf"$x_c={xc:.4g}$, $\lambda={lam:.4g}$, $n={n:.4g}$"
         )
@@ -373,7 +396,7 @@ def format_fit_equation(name, popt):
     if name == "curved power":
         xc, n, q = popt
         return (
-            r"$f(x)=\exp[-n\log(1+\max(x/x_c-1,0))^q]$"
+            r"$f(x)=\exp[-n\log(1+(x/x_c-1)_+)^q]$"
             "\n"
             rf"$x_c={xc:.4g}$, $n={n:.4g}$, $q={q:.4g}$"
         )
@@ -381,11 +404,49 @@ def format_fit_equation(name, popt):
     if name == "rational tail":
         xc, A, n = popt
         return (
-            r"$f(x)=[1+A\max(x/x_c-1,0)]^{-n}$"
+            r"$f(x)=[1+A(x/x_c-1)_+]^{-n}$"
             "\n"
             rf"$x_c={xc:.4g}$, $A={A:.4g}$, $n={n:.4g}$"
         )
 
+    if name == "rational tail offset":
+        y0, xc, A, n = popt
+        return (
+            r"$f(x)=y_0+[1+A(x/x_c-1)_+]^{-n}$"
+            "\n"
+            rf"$y_0={y0:.4g}$, $x_c={xc:.4g}$, "
+            rf"$A={A:.4g}$, $n={n:.4g}$"
+        )
+
+    if name == "logistic decay":
+        ymin, ymax, xc, w = popt
+        return (
+            r"$f(x)=y_{\min}+\frac{y_{\max}-y_{\min}}{1+\exp((x-x_c)/w)}$"
+            "\n"
+            rf"$y_{{\min}}={ymin:.4g}$, $y_{{\max}}={ymax:.4g}$"
+            "\n"
+            rf"$x_c={xc:.4g}$, $w={w:.4g}$"
+        )
+
+    if name == "broken power offset":
+        y0, xc, A, n = popt
+        return (
+            r"$f(x)=y_0+A(1+(x/x_c-1)_+)^{-n}$"
+            "\n"
+            rf"$y_0={y0:.4g}$, $x_c={xc:.4g}$, "
+            rf"$A={A:.4g}$, $n={n:.4g}$"
+        )
+
+    if name == "smooth broken power":
+        A, xc, p, q, s = popt
+        return (
+            r"$f(x)=Ax^p(1+(x/x_c)^s)^{(q-p)/s}$"
+            "\n"
+            rf"$A={A:.4g}$, $x_c={xc:.4g}$"
+            "\n"
+            rf"$p={p:.4g}$, $q={q:.4g}$, $s={s:.4g}$"
+        )
+        
     return f"{name}\nparams = {np.array2string(popt, precision=4)}"
 
 fit_specs = [
@@ -485,6 +546,26 @@ fit_specs = [
         "p0": (0.01, 1.0, 1.0, 2.0),
         "bounds": ([1e-12, 0.2, 1e-12, 0.1], [1e6, 3.0, 1e6, 50.0]),
     },
+    {
+        "name": "asinh turnon",
+        "func": fit_asinh_turnon,
+        "p0": (1.0, 1000.0, 10.0),
+        "bounds": ([1e-12, 1e-12, 1e-12], [1e6, 1e6, 1e6]),
+    },
+    {
+        "name": "smooth broken power",
+        "func": fit_smooth_broken_power,
+        "p0": (10.0, 1.0, 3.0, 0.5, 4.0),
+        "bounds": ([1e-12, 0.2, 1.0, -2.0, 0.2],
+                [1e8,   3.0, 6.0, 2.0, 50.0]),
+    },
+    {
+        "name": "smooth 3->1/2",
+        "func": fit_smooth_3_to_half,
+        "p0": (10.0, 1.0, 4.0),
+        "bounds": ([1e-12, 0.2, 0.2],
+                [1e8,   3.0, 50.0]),
+    },
 ]
 
 
@@ -495,7 +576,7 @@ def fit_best_function(x_data, y_data):
     mask = (
         np.isfinite(x_data)
         & np.isfinite(y_data)
-        & (x_data >= 1.0)
+        & (x_data > X_MIN_FIT)
         & (y_data > 0.0)
     )
 
@@ -787,7 +868,7 @@ ax.plot(
 
 ax.set_title(f"Best scaled conductance fit, run {RUN}, G={G_FIXED}")
 ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
-ax.set_ylabel(r"Scaled conductance [-]")
+ax.set_ylabel(r"Scaled conductance - $|C/C_a|(R_c/(0.5 L_b))^{best_case['n_frac']}(R_t/200)^{best_case['m_frac']}$ [-]")
 ax.grid(True)
 ax.set_yscale("log")
 # ax.set_xscale("log")
@@ -830,7 +911,7 @@ ax.legend(
 )
 
 fit_text = (
-    f"Best scaling:\n"
+    f"Scaling:\n"
     rf"$|C/C_a|(R_a/(0.5L_b))^n(R_t/200)^m$" "\n"
     rf"$n={best_case['n_frac']}$, $m={best_case['m_frac']}$"
     "\n\n"
@@ -841,7 +922,7 @@ fit_text = (
 
 ax.text(
     0.04,
-    0.96,
+    0.5,
     fit_text,
     transform=ax.transAxes,
     fontsize=9.0,
@@ -857,7 +938,6 @@ ax.text(
 
 ca_text = (
     r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$" "\n"
-    r"$A_t=(2R_t)^2-(2R_t\delta-\delta^2)$" "\n"
     r"$\delta=0.01R_t,\quad L_t=200\,\mu$m"
 )
 
