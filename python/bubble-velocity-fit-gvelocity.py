@@ -479,8 +479,7 @@ def format_fit_equation(name, popt):
 
     return f"{name}\nparams = {np.array2string(popt, precision=4)}"
 
-
-def fit_best_function(x_data, y_data):
+def fit_best_function(x_data, y_data, branch_name=""):
     x_data = np.asarray(x_data, dtype=float)
     y_data = np.asarray(y_data, dtype=float)
 
@@ -495,10 +494,16 @@ def fit_best_function(x_data, y_data):
     y_data = y_data[mask]
 
     if len(x_data) < 4:
+        print(f"\n{branch_name}: not enough valid points for fitting.")
         return None
 
     log_y_data = np.log(y_data)
     results = []
+
+    print("\n" + "=" * 100)
+    print(f"Fit quality for {branch_name}")
+    print(f"Number of points: {len(x_data)}")
+    print("=" * 100)
 
     for spec in fit_specs:
         try:
@@ -523,13 +528,29 @@ def fit_best_function(x_data, y_data):
                 "rmse_log": err_log,
             })
 
-        except Exception:
-            pass
+            print(
+                f"{spec['name']:24s} "
+                f"log-RMSE = {err_log:.8g}    "
+                f"params = {np.array2string(popt, precision=8)}"
+            )
+
+        except Exception as e:
+            print(f"{spec['name']:24s} FAILED: {e}")
 
     if not results:
         return None
 
-    return sorted(results, key=lambda d: d["rmse_log"])[0]
+    best = sorted(results, key=lambda d: d["rmse_log"])[0]
+
+    print("-" * 100)
+    print(
+        f"BEST {branch_name}: {best['name']}    "
+        f"log-RMSE = {best['rmse_log']:.8g}    "
+        f"params = {np.array2string(best['popt'], precision=8)}"
+    )
+
+    return best
+
 
 
 # ============================================================
@@ -691,8 +712,17 @@ for n_frac, m_frac in product(N_POWERS, M_POWERS):
         m_frac,
     )
 
-    best_low = fit_best_function(x_low, y_low) if len(x_low) >= 4 else None
-    best_high = fit_best_function(x_high, y_high) if len(x_high) >= 4 else None
+    best_low = fit_best_function(
+        x_low,
+        y_low,
+        branch_name=f"LOW branch, n={n_frac}, m={m_frac}",
+    ) if len(x_low) >= 4 else None
+
+    best_high = fit_best_function(
+        x_high,
+        y_high,
+        branch_name=f"HIGH branch, n={n_frac}, m={m_frac}",
+    ) if len(x_high) >= 4 else None
 
     if best_low is None or best_high is None:
         continue
