@@ -254,7 +254,10 @@ def bubble_length_from_radius(R_um, R_THROAT_UM):
 def ra_over_rt_model(x_len):
     x_len = np.asarray(x_len, dtype=float)
     x_safe = np.maximum(x_len, 1e-12)
-    return 0.4997 + 0.4716 * x_safe**(-3.5159)
+
+    Ra_fit = 0.4997 + 0.4716 * x_safe**(-3.5159)
+    Ra_sphere = x_len
+    return np.where(x_len < 1.0, Ra_sphere, Ra_fit)
 
 def phi_from_radius(R_um, A_THROAT_M2):
     """
