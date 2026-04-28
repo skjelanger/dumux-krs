@@ -10,8 +10,14 @@ from matplotlib.lines import Line2D
 from scipy.optimize import curve_fit
 
 # ============================================================
-# Plot curvature radius Ra versus bubble length Lb
-# Shared power-law fit across all meshes
+# Compare several fits for curvature radius:
+#
+#   y = Ra/Rt
+#
+# versus either:
+#   x = R/Rt
+# or
+#   x = 0.5 Lb/Rt
 # ============================================================
 
 MESH_LIST = [
@@ -20,16 +26,14 @@ MESH_LIST = [
     "pill2normal50_quart",
 ]
 
+X_MIN_FIT = 0.99
+MAXFEV = 50000
+EPS = 1e-12
+
 mesh_labels = {
     "pill2normal25_quart": "25µm",
     "pill2normal40_quart": "40µm",
     "pill2normal50_quart": "50µm",
-}
-
-mesh_q_markers = {
-    "pill2normal25_quart": "o",
-    "pill2normal40_quart": "o",
-    "pill2normal50_quart": "o",
 }
 
 mesh_styles = {
@@ -44,11 +48,11 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 def throat_xy_um_for_mesh(mesh_quality: str, delta=0.00) -> float:
     if "pill2normal25_quart" in mesh_quality:
-        return 25.0 #* (1.0 - delta)
+        return 25.0
     elif "pill2normal40_quart" in mesh_quality:
-        return 40.0 #* (1.0 - delta)
+        return 40.0
     elif "pill2normal50_quart" in mesh_quality:
-        return 50.0 #* (1.0 - delta)
+        return 50.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -82,6 +86,7 @@ def load_mesh_summary(mesh_quality: str):
                 np.isfinite(R_um)
                 and np.isfinite(Lb_um)
                 and np.isfinite(Ra_um)
+                and R_um > 0.0
                 and Lb_um > 0.0
                 and Ra_um > 0.0
             ):
@@ -94,7 +99,7 @@ def load_mesh_summary(mesh_quality: str):
     if len(Lb_list) == 0:
         raise RuntimeError(f"No valid data found in: {summary_path}")
 
-    order = np.argsort(Lb_list)
+    order = np.argsort(R_list)
 
     return (
         np.asarray(R_list, dtype=float)[order],
@@ -103,29 +108,227 @@ def load_mesh_summary(mesh_quality: str):
     )
 
 
-def fit_power_law(x, R_inf, A, n):
+# ============================================================
+# Candidate fit functions
+# ============================================================
+
+def fit_constant(x, A):
+    x = np.asarray(x, dtype=float)
+    return A + 0.0 * x
+
+
+def fit_linear(x, A, B):
+    x = np.asarray(x, dtype=float)
+    return A + B * x
+
+
+def fit_quadratic(x, A, B, C):
+    x = np.asarray(x, dtype=float)
+    return A + B * x + C * x**2
+
+
+def fit_power_law_offset(x, R_inf, A, n):
     """
-    Ra/Rt = R_inf + A / x^n
+    y = R_inf + A / x^n
+    """
+    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    return R_inf + A / x**n
 
-    where:
-        x = 0.5 Lb / Rt
 
-    As x -> infinity:
-        Ra/Rt -> R_inf
+def fit_power_law_growing(x, A, n, B):
+    """
+    y = A x^n + B
+    """
+    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    return A * x**n + B
+
+
+def fit_exponential_decay(x, y0, A, lam):
+    """
+    y = y0 + A exp(-x/lam)
     """
     x = np.asarray(x, dtype=float)
-    x_safe = np.maximum(x, 1e-12)
-    return R_inf + A / x_safe**n
+    lam = max(float(lam), EPS)
+    return y0 + A * np.exp(-x / lam)
+
+
+def fit_exponential_offset(x, A, B, C):
+    """
+    y = A + B exp(C x)
+    """
+    x = np.asarray(x, dtype=float)
+    return A + B * np.exp(C * x)
+
+
+def fit_logarithm(x, A, B):
+    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    return A + B * np.log(x)
+
+
+def fit_inverse(x, A, B):
+    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    return A + B / x
+
+
+def fit_inverse_power(x, y0, A, n):
+    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    return y0 + A / x**n
+
+
+fit_specs = [
+    {
+        "name": "constant",
+        "func": fit_constant,
+        "p0": (0.5,),
+        "bounds": ([0.0], [10.0]),
+    },
+    {
+        "name": "linear",
+        "func": fit_linear,
+        "p0": (0.5, 0.0),
+        "bounds": ([-10.0, -10.0], [10.0, 10.0]),
+    },
+    {
+        "name": "quadratic",
+        "func": fit_quadratic,
+        "p0": (0.5, 0.0, 0.0),
+        "bounds": ([-10.0, -10.0, -10.0], [10.0, 10.0, 10.0]),
+    },
+    {
+        "name": "offset inverse power",
+        "func": fit_power_law_offset,
+        "p0": (0.5, 0.5, 2.0),
+        "bounds": ([0.0, -10.0, 0.0], [10.0, 10.0, 20.0]),
+    },
+    {
+        "name": "growing power law",
+        "func": fit_power_law_growing,
+        "p0": (0.5, -1.0, 0.5),
+        "bounds": ([-10.0, -20.0, -10.0], [10.0, 20.0, 10.0]),
+    },
+    {
+        "name": "exponential decay",
+        "func": fit_exponential_decay,
+        "p0": (0.5, 0.5, 1.0),
+        "bounds": ([0.0, -10.0, EPS], [10.0, 10.0, 100.0]),
+    },
+    {
+        "name": "exponential offset",
+        "func": fit_exponential_offset,
+        "p0": (0.5, 0.5, -1.0),
+        "bounds": ([-10.0, -10.0, -100.0], [10.0, 10.0, 100.0]),
+    },
+    {
+        "name": "logarithm",
+        "func": fit_logarithm,
+        "p0": (0.5, 0.1),
+        "bounds": ([-10.0, -10.0], [10.0, 10.0]),
+    },
+    {
+        "name": "inverse",
+        "func": fit_inverse,
+        "p0": (0.5, 0.5),
+        "bounds": ([-10.0, -10.0], [10.0, 10.0]),
+    },
+    {
+        "name": "inverse power",
+        "func": fit_inverse_power,
+        "p0": (0.5, 0.5, 2.0),
+        "bounds": ([0.0, -10.0, 0.0], [10.0, 10.0, 20.0]),
+    },
+]
 
 
 def rmse(y_true, y_pred):
-    return float(np.sqrt(np.mean((y_true - y_pred) ** 2)))
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+
+    mask = np.isfinite(y_true) & np.isfinite(y_pred)
+    if np.count_nonzero(mask) == 0:
+        return np.inf
+
+    return float(np.sqrt(np.mean((y_true[mask] - y_pred[mask]) ** 2)))
 
 
-# ----------------------------
-# Plot data
-# ----------------------------
-fig, ax = plt.subplots(figsize=(7.5, 5.5))
+def fit_all_models(x_data, y_data):
+    results = []
+
+    for spec in fit_specs:
+        try:
+            popt, _ = curve_fit(
+                spec["func"],
+                x_data,
+                y_data,
+                p0=spec["p0"],
+                bounds=spec["bounds"],
+                maxfev=MAXFEV,
+            )
+
+            y_pred = spec["func"](x_data, *popt)
+            err = rmse(y_data, y_pred)
+
+            results.append({
+                "name": spec["name"],
+                "func": spec["func"],
+                "popt": popt,
+                "rmse": err,
+            })
+
+        except Exception as e:
+            print(f"FAILED: {spec['name']}: {e}")
+
+    return sorted(results, key=lambda d: d["rmse"])
+
+
+def format_equation(name, popt):
+    if name == "constant":
+        A, = popt
+        return rf"$y={A:.4g}$"
+
+    if name == "linear":
+        A, B = popt
+        return rf"$y={A:.4g}+{B:.4g}x$"
+
+    if name == "quadratic":
+        A, B, C = popt
+        return rf"$y={A:.4g}+{B:.4g}x+{C:.4g}x^2$"
+
+    if name == "offset inverse power":
+        R_inf, A, n = popt
+        return rf"$y={R_inf:.4g}+{A:.4g} \, x^{{{-n:.4g}}}$"
+
+    if name == "growing power law":
+        A, n, B = popt
+        return rf"$y={A:.4g}x^{{{n:.4g}}}+{B:.4g}$"
+
+    if name == "exponential decay":
+        y0, A, lam = popt
+        return rf"$y={y0:.4g}+{A:.4g}\exp(-x/{lam:.4g})$"
+
+    if name == "exponential offset":
+        A, B, C = popt
+        return rf"$y={A:.4g}+{B:.4g}\exp({C:.4g}x)$"
+
+    if name == "logarithm":
+        A, B = popt
+        return rf"$y={A:.4g}+{B:.4g}\log(x)$"
+
+    if name == "inverse":
+        A, B = popt
+        return rf"$y={A:.4g}+{B:.4g}/x$"
+
+    if name == "inverse power":
+        y0, A, n = popt
+        return rf"$y={y0:.4g}+{A:.4g} \, x^{{{-n:.4g}}}$"
+
+    return f"{name}: {np.array2string(popt, precision=4)}"
+
+
+# ============================================================
+# Load and plot data
+# ============================================================
+
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
 all_x = []
@@ -135,7 +338,11 @@ for mesh_q in MESH_LIST:
     R_um, Lb_um, Ra_um = load_mesh_summary(mesh_q)
     Rt = throat_xy_um_for_mesh(mesh_q)
 
+    # x = R_um / Rt
+    # xlabel = r"Relative bubble radius $x=R/R_t$ [-]"
     x = 0.5 * Lb_um / Rt
+    xlabel = r"Relative bubble half-length $x=0.5L_b/R_t$ [-]"
+
     y = Ra_um / Rt
 
     ax.scatter(
@@ -159,7 +366,7 @@ all_y = np.asarray(all_y, dtype=float)
 mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x >= 0.99)
+    & (all_x >= X_MIN_FIT)
     & (all_y > 0.0)
 )
 
@@ -167,75 +374,66 @@ x_data = all_x[mask]
 y_data = all_y[mask]
 
 if len(x_data) < 4:
-    raise RuntimeError("Not enough valid points for power-law fitting.")
+    raise RuntimeError("Not enough valid points for fitting.")
 
-y_min = float(np.min(y_data))
-y_max = float(np.max(y_data))
+# ============================================================
+# Fit all functions
+# ============================================================
 
-R_inf0 = 0.95 * y_min
-A0 = y_max - R_inf0
-n0 = 2.0
+fit_results = fit_all_models(x_data, y_data)
 
-popt, pcov = curve_fit(
-    fit_power_law,
-    x_data,
-    y_data,
-    p0=(R_inf0, A0, n0),
-    bounds=(
-        [0.0, 0.0, 0.0],
-        [y_min, np.inf, 20.0],
-    ),
-    maxfev=50000,
-)
+if not fit_results:
+    raise RuntimeError("No fit succeeded.")
 
-R_inf_fit, A_fit, n_fit = popt
-y_pred = fit_power_law(x_data, R_inf_fit, A_fit, n_fit)
-fit_rmse = rmse(y_data, y_pred)
+print("\nFit ranking")
+print("=" * 100)
 
-print(
-    f"Power-law fit: Ra/Rt = {R_inf_fit:.6g} "
-    f"+ {A_fit:.6g} / x^{n_fit:.6g}"
-)
-print(f"RMSE = {fit_rmse:.6g}")
+for i, res in enumerate(fit_results, start=1):
+    print(
+        f"{i:2d}. {res['name']:24s} "
+        f"RMSE={res['rmse']:.8g} "
+        f"params={np.array2string(res['popt'], precision=8)}"
+    )
 
-xfit = np.linspace(np.min(x_data), np.max(x_data), 600)
-yfit = fit_power_law(xfit, R_inf_fit, A_fit, n_fit)
+best = fit_results[0]
+
+print("\nBest fit")
+print("=" * 100)
+print(f"Model : {best['name']}")
+print(f"RMSE  : {best['rmse']:.8g}")
+print(f"Pars  : {best['popt']}")
+print(f"Eqn   : {format_equation(best['name'], best['popt'])}")
+
+# ============================================================
+# Plot best fit
+# ============================================================
+
+xfit = np.linspace(np.min(x_data), np.max(x_data), 800)
+yfit = best["func"](xfit, *best["popt"])
+
+valid_fit = np.isfinite(yfit)
 
 ax.plot(
-    xfit,
-    yfit,
-    color="k",
+    xfit[valid_fit],
+    yfit[valid_fit],
+    color="C3",
     linestyle="--",
     linewidth=2.0,
-    label="Power-law fit",
+    label=f"Best fit: {best['name']}",
 )
 
-ax.axhline(
-    R_inf_fit,
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    alpha=0.9,
-)
-
-# ----------------------------
-# Text box with fitted parameters
-# ----------------------------
 fit_text = (
-    r"Power-law fit:" "\n"
-    r"$R_a/R_t = R_\infty + A x^{-n}$" "\n"
-    rf"$R_\infty = {R_inf_fit:.4f}$" "\n"
-    rf"$A = {A_fit:.4f}$" "\n"
-    rf"$n = {n_fit:.4f}$" "\n"
-    rf"RMSE $= {fit_rmse:.4g}$"
+    format_equation(best["name"], best["popt"])
+    + "\n"
+    + rf"RMSE $= {best['rmse']:.4g}$"
 )
 
 ax.text(
-    0.97,
-    0.97,
+    0.95,
+    0.3,
     fit_text,
     transform=ax.transAxes,
-    fontsize=10.5,
+    fontsize=10.0,
     verticalalignment="top",
     horizontalalignment="right",
     bbox=dict(
@@ -246,9 +444,9 @@ ax.text(
     ),
 )
 
-ax.set_title("Curvature radius versus bubble length")
-ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
-ax.set_ylabel(r"Relative curvature radius $R_c/R_t$ [-]")
+ax.set_title("Curvature radius fit comparison")
+ax.set_xlabel(xlabel)
+ax.set_ylabel(r"Relative curvature radius $R_a/R_t$ [-]")
 ax.grid(True)
 
 legend_handles = [
@@ -267,22 +465,14 @@ legend_handles = [
 
 fit_handle = Line2D(
     [0], [0],
-    color="k",
+    color="C3",
     linestyle="--",
     linewidth=2.0,
-    label="Shared power-law fit",
-)
-
-asymptote_handle = Line2D(
-    [0], [0],
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    label=fr"Asymptote $R_\infty={R_inf_fit:.3f}$",
+    label=f"Model fit",
 )
 
 ax.legend(
-    handles=legend_handles + [fit_handle, asymptote_handle],
+    handles=legend_handles + [fit_handle],
     loc="best",
 )
 
