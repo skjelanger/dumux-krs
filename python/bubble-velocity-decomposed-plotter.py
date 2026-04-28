@@ -339,9 +339,9 @@ def throat_conductance(A_THROAT_M2):
 def throat_conductance_model(x_len, A_THROAT_M2):
     x_len = np.asarray(x_len, dtype=float)
 
-    COND_Y0 = 0.03962326
-    COND_XC = 0.90548011
-    COND_A  = 19.86058567
+    COND_Y0 =  0.03962326  
+    COND_XC = 0.90548011 
+    COND_A  = 19.86058567  
     COND_N  = 0.91623542
 
     z = np.maximum(x_len / COND_XC - 1.0, 0.0)

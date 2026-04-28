@@ -27,8 +27,8 @@ MESH_LIST = [
 ]
 
 N_FIT = 1
-FIT_XMIN = 0.95
 THROAT_Z_UM = 200.0
+XCUT = 0.96
 muw = 4.656e-4
 drho = 983.13 - 1.147
 sigma = 0.0662
@@ -426,7 +426,7 @@ def format_fit_equation(name, popt):
 # Load and plot data
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
 all_x = []
@@ -528,7 +528,7 @@ all_y = np.asarray(all_y, dtype=float)
 fit_mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x > FIT_XMIN)
+    & (all_x > XCUT)
     & (all_y > 0.0)
 )
 
@@ -704,22 +704,29 @@ print(f"Best fit: {best['name']}    log-RMSE = {best['rmse_log']:.6g}, params: {
 
 xfit = np.linspace(np.min(all_x[all_x > 0.0]), np.max(all_x), 800)
 yfit = best["func"](xfit, *best["popt"])
-valid = np.isfinite(yfit) & (yfit > 0.0)
+ymodel = np.where(xfit < XCUT, np.nan, yfit)
 
 ax.plot(
-    xfit[valid],
-    yfit[valid],
-    color="k",
+    xfit,
+    ymodel,
+    color="C3",
     linestyle="--",
     linewidth=2.2,
     label=f"Fit {best['name']}",
 )
 
+ax.axvline(
+    XCUT,
+    color="k",
+    linestyle=":",
+    linewidth=1.5,
+    label=rf"$x_c={XCUT:.3f}$",
+)
 # ============================================================
 # Formatting
 # ============================================================
 
-ax.set_title(f"Dimensionless conductance log-space best fit (run {RUN}, G={G_FIXED})")
+ax.set_title(f"Dimensionless conductance fit (run {RUN}, G={G_FIXED})")
 ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
 if N_FIT == 3:
     ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(Ra / (0.5\, Lb)^3\right) \cdot \left((Rt/200)^{1/3} \right)$ [-]" )
@@ -727,6 +734,7 @@ elif N_FIT == 1:
     ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(Ra / 0.5\, Lb\right) \cdot \left((Rt/200)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
+ax.set_ylim(4e-2, 1)
 # ax.set_xscale("log")
 
 
@@ -756,26 +764,33 @@ mesh_legend = unique_by_label(mesh_legend_raw)
 
 fit_handle = Line2D(
     [0], [0],
-    color="k",
+    color="C3",
     linestyle="--",
     linewidth=2.2,
-    label=f"Fit: {best['name']}",
+    label=f"Model fit",
+)
+
+xc_handle = Line2D(
+    [0], [0],
+    color="k",
+    linestyle=":",
+    linewidth=1.5,
+    label=f"X-cutoff: {XCUT}",
 )
 
 ax.legend(
-    handles=mesh_legend + [fit_handle],
+    handles=mesh_legend + [fit_handle, xc_handle],
     loc="best",
 )
 
 fit_text = (
-    f"{best['name']} fit\n"
-    f"log-RMSE = {best['rmse_log']:.3g}\n"
-    + format_fit_equation(best["name"], best["popt"])
+    format_fit_equation(best["name"], best["popt"]) +
+    f"\nlog-RMSE = {best['rmse_log']:.3g}"
 )
 
 ax.text(
     0.04,
-    0.35,
+    0.3,
     fit_text,
     transform=ax.transAxes,
     fontsize=9.5,
@@ -790,13 +805,12 @@ ax.text(
 )
 
 ca_text = (
-    r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$" "\n"
-    r"$A_t=(2R_t)^2,\quad L_t=200\,\mu$m"
+    r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$"
 )
 
 ax.text(
     0.04,
-    0.15,
+    0.1,
     ca_text,
     transform=ax.transAxes,
     fontsize=9.5,

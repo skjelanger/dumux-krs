@@ -45,7 +45,7 @@ MESH_LIST = [
 THROAT_Z_UM = 200.0
 muw = 4.656e-4
 EPS = 1e-30
-
+XCUT = 0.96
 # shape
 N_SHAPE = 1
 M_RT = 1/3
@@ -246,7 +246,6 @@ def rational_tail_offset(x, xc=XC, A=AC, n=NC, y0=YC):
     z = np.maximum(x / xc - 1.0, 0.0)
     return y0 + 1.0 / (1.0 + A * z) ** n
 
-
 def ra_over_rt_power_law(x):
     x = np.asarray(x, dtype=float)
     x_safe = np.maximum(x, 1e-12)
@@ -280,14 +279,16 @@ def raw_conductance_model_from_scaled_fit(x, Rt_um):
 
     y_raw = f_scaled / np.maximum(shape_factor * throat_factor, EPS)
 
-    return y_raw
+    ymodel = np.where(x < XCUT, 1.0, y_raw)
+
+    return ymodel
 
 
 # ============================================================
 # Plot
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
 
@@ -340,7 +341,7 @@ for mesh_q in MESH_LIST:
         )
 
         # Plot model transformed back to original conductance scale.
-        x_model = np.linspace(XC, float(np.max(x)),1500)
+        x_model = np.linspace(0, float(np.max(x)),1500)
         y_model_raw = raw_conductance_model_from_scaled_fit(x_model, Rt)
 
         valid_model = (
@@ -357,6 +358,14 @@ for mesh_q in MESH_LIST:
             color=mesh_styles[mesh_q]["color"],
         )
 
+        ax.axvline(
+            XCUT,
+            color="k",
+            linestyle=":",
+            linewidth=1.5,
+            label=rf"$x_c={XCUT:.3f}$",
+        )
+
         plotted_meshes.add(mesh_q)
 
 
@@ -365,14 +374,14 @@ for mesh_q in MESH_LIST:
 # ============================================================
 
 ax.set_title(
-    f"Original conductance with transformed rational-tail-offset fit "
+    f"Conductance model "
     f"(run {RUN}, G={G_FIXED})"
 )
 
 ax.set_xlim(0,2.5)
-ax.set_ylim(0.2, 1.2)
+ax.set_ylim(0.2, 1.1)
 ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
-ax.set_ylabel(r"Original relative conductance $\left|C_w/C_a\right|$ [-]")
+ax.set_ylabel(r"Relative conductance $\left|C_w/C_a\right|$ [-]")
 ax.grid(True)
 
 # Uncomment if you want log-scale y:
@@ -397,11 +406,19 @@ fit_handle = Line2D(
     color="k",
     linestyle="--",
     linewidth=2.2,
-    label="Back-transformed fitted model",
+    label="Back-transformed model",
+)
+
+xc_handle = Line2D(
+    [0], [0],
+    color="k",
+    linestyle=":",
+    linewidth=1.5,
+    label=f"X-cutoff: {XCUT}",
 )
 
 ax.legend(
-    handles=legend_handles + [fit_handle],
+    handles=legend_handles + [fit_handle, xc_handle],
     loc="best",
 )
 
@@ -416,7 +433,7 @@ fit_text = (
 
 ax.text(
     0.04,
-    0.5,
+    0.4,
     fit_text,
     transform=ax.transAxes,
     fontsize=9.0,
@@ -431,13 +448,12 @@ ax.text(
 )
 
 ca_text = (
-    r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$" "\n"
-    r"$A_t=(2R_t)^2,\quad L_t=200\,\mu$m"
-)
+    r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$"
+    )
 
 ax.text(
     0.04,
-    0.20,
+    0.1,
     ca_text,
     transform=ax.transAxes,
     fontsize=9.0,
