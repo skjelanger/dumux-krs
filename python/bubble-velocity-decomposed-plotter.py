@@ -245,7 +245,8 @@ def bubble_length_from_radius(R_um, R_THROAT_UM):
     """
     Rb = np.asarray(R_um, dtype=float)
     Rt = R_THROAT_UM
-    return (2*(0.4676 + 0.5289*(Rb/Rt)**3.0853)*Rt)
+    RbRt = (Rb/Rt)
+    return (2*(1.737358 - 2.98129545 * RbRt + 2.24492379 * RbRt**2)*Rt)
 
 def ra_over_rt_model(x_len):
     x_len = np.asarray(x_len, dtype=float)
