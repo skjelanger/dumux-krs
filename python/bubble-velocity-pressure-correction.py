@@ -27,7 +27,7 @@ from matplotlib.lines import Line2D
 # ----------------------------
 RUN = "G16"
 P_FIXED = 0
-G_LIST = [50]
+G_LIST = [1,50,100]
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -50,11 +50,11 @@ mesh_styles = {
     "pill2normal50_quart": dict(color="C0"),
 }
 
-g_linestyles = {
-    1:   ":",
-    50:  "-.",
-    100: "--",
-    200: "-.",
+g_markers = {
+    1: "^",
+    50: "s",
+    100: "D",
+    200: "<",
 }
 
 # ----------------------------
@@ -226,7 +226,7 @@ def occupied_area(
 # ----------------------------
 fig, ax = plt.subplots(figsize=(7, 5))
 
-plotted_g = set()
+plotted_gravities = set()
 plotted_meshes = set()
 export_rows = []
 
@@ -234,6 +234,7 @@ for mesh_quality in MESH_LIST:
     base_style = mesh_styles.get(mesh_quality, dict(color="C0"))
     summary_lookup = load_mesh_summary(mesh_quality)
     throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
+    Rt = throat_xy_um
 
     for G in G_LIST:
         data, csv_path = load_pressure_dataset(mesh_quality, G)
@@ -264,31 +265,28 @@ for mesh_quality in MESH_LIST:
                 "pressureCorrection": float(p),
             })
 
-        ls = g_linestyles.get(G, "-")
 
         At = (2*throat_xy_um)**2
-        Ab = At - Aw
-
         Vt = At * Lb
 
         rho = 1.156 #kg/m^3
         L = 200e-6
         g = -9.81*G
 
-        x = Ab/At
-        y = (Pcorr) / (rho*L*g)
+        x = Vb/Vt
+        y = ((Pcorr) / (rho*L*g)) # * (L/Rt)
 
-        ax.plot(
+        ax.scatter(
             x,
             y,
-            linestyle=ls,
-            marker="o",
-            lw=1.6,
-            ms=5,
-            **base_style
+            s=60,
+            marker=g_markers.get(G),
+            facecolors="none",
+            edgecolors=mesh_styles[mesh_quality]["color"],
+            linewidths=2.0,
         )
 
-        plotted_g.add(G)
+        plotted_gravities.add(G)
         plotted_meshes.add(mesh_quality)
 
 
@@ -310,40 +308,92 @@ print(f"\nExported combined dataset to:\n{export_path}")
 # Labels / layout
 # ----------------------------
 mesh_label_str = ", ".join(MESH_LIST)
-ax.set_title(f"Pressure correction vs bubble radius (run {RUN}, P=0)")
-ax.set_xlabel(r"Occupied volume fraction $\phi = V_b/V_t$")
-ax.set_ylabel(r"Pressure correction $ P / \rho g L $")
-
-ax.set_xlim(left=0)
+ax.set_title(f"Pressure correction")
+ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
+ax.set_ylabel(r"Pressure correction $P / \rho g L$ [-]")
+ax.set_xlim(0, 0.2)
+ax.set_ylim(0, 100)
 ax.grid(True)
 
 # ----------------------------
 # Legend
 # ----------------------------
-mesh_legend = [
-    Line2D([0], [0],
-           color=mesh_styles.get(mesh, {}).get("color", "C0"),
-           lw=2,
-           label=mesh_labels.get(mesh, mesh)
-           )
-    for mesh in MESH_LIST if mesh in plotted_meshes
+def unique_by_label(handles):
+    out = {}
+    for h in handles:
+        label = h.get_label()
+        if label not in out:
+            out[label] = h
+    return list(out.values())
+
+
+mesh_handles = [
+    Line2D(
+        [0], [0],
+        color=mesh_styles[k]["color"],
+        linestyle="None",
+        marker="o",
+        markersize=7,
+        label=mesh_labels.get(k, k),
+    )
+    for k in MESH_LIST
+    if k in plotted_meshes
 ]
 
-g_legend = [
-    Line2D([0], [0],
-           color="k",
-           linestyle=g_linestyles.get(g, "-"),
-           lw=2,
-           label=f"{g}G")
-    for g in sorted(plotted_g)
+g_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle="None",
+        marker=g_markers.get(g, "o"),
+        markersize=7,
+        markeredgecolor="k",
+        label=f"{g}G",
+    )
+    for g in G_LIST
+    if g in plotted_gravities
 ]
 
-if mesh_legend:
-    leg1 = ax.legend(handles=mesh_legend, title="Mesh", loc="upper left")
-    ax.add_artist(leg1)
+# gravity and throat handles
+common_bbox = (0.02, 0.58, 0.22, 0.4)  # (x, y, width, height) in axes coords
 
-if g_legend:
-    ax.legend(handles=g_legend, title="Gravity", loc="upper right")
+mesh_legend = ax.legend(
+    handles=mesh_handles,
+    title="Throat radius",
+    loc="upper left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
+)
+
+mesh_legend._legend_box.align = "left"
+ax.add_artist(mesh_legend)
+
+
+g_legend = ax.legend(
+    handles=g_handles,
+    title="Gravity strength",
+    loc="lower left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
+)
+
+g_legend._legend_box.align = "left"
+ax.add_artist(g_legend)
+
+# textboxes
+run_text = (f"run {RUN}, P={P_FIXED}")
+
+ax.text(
+    0.96,
+    0.01,
+    run_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
+)
 
 plt.tight_layout()
 plt.show()

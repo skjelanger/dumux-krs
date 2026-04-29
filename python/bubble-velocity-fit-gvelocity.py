@@ -71,12 +71,6 @@ mesh_labels = {
     "pill2normal50_quart": "50µm",
 }
 
-mesh_markers = {
-    "pill2normal25_quart": "o",
-    "pill2normal40_quart": "o",
-    "pill2normal50_quart": "o",
-}
-
 g_markers = {
     1: "^",
     50: "s",
