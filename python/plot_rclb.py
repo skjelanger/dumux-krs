@@ -338,11 +338,7 @@ for mesh_q in MESH_LIST:
     R_um, Lb_um, Ra_um = load_mesh_summary(mesh_q)
     Rt = throat_xy_um_for_mesh(mesh_q)
 
-    # x = R_um / Rt
-    # xlabel = r"Relative bubble radius $x=R/R_t$ [-]"
     x = 0.5 * Lb_um / Rt
-    xlabel = r"Relative bubble half-length $x=0.5L_b/R_t$ [-]"
-
     y = Ra_um / Rt
 
     ax.scatter(
@@ -422,33 +418,14 @@ ax.plot(
     label=f"Best fit: {best['name']}",
 )
 
-fit_text = (
-    format_equation(best["name"], best["popt"])
-    + "\n"
-    + rf"RMSE $= {best['rmse']:.4g}$"
-)
-
-ax.text(
-    0.95,
-    0.3,
-    fit_text,
-    transform=ax.transAxes,
-    fontsize=10.0,
-    verticalalignment="top",
-    horizontalalignment="right",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
-)
-
-ax.set_title("Curvature radius fit comparison")
-ax.set_xlabel(xlabel)
-ax.set_ylabel(r"Relative curvature radius $R_a/R_t$ [-]")
+ax.set_title("Curvature radius")
+ax.set_xlabel("Relative bubble length $0.5L_b/R_t$ [-]")
+ax.set_ylabel("Relative curvature radius $R_c/R_t$ [-]")
+ax.set_xlim(0.1, 2.8)
+ax.set_ylim(0.1, 1.2)
 ax.grid(True)
 
+# throat legends
 legend_handles = [
     Line2D(
         [0], [0],
@@ -456,24 +433,67 @@ legend_handles = [
         marker=mesh_styles[m]["marker"],
         linestyle="None",
         markersize=7,
-        markeredgecolor="k",
         label=mesh_labels.get(m, m),
     )
     for m in MESH_LIST
     if m in plotted_meshes
 ]
 
-fit_handle = Line2D(
-    [0], [0],
-    color="C3",
-    linestyle="--",
-    linewidth=2.0,
-    label=f"Model fit",
+t_legend = ax.legend(
+    handles=legend_handles,
+    loc="best",
+    title="Throat radius",
 )
 
-ax.legend(
-    handles=legend_handles + [fit_handle],
-    loc="best",
+ax.add_artist(t_legend)
+
+# fit legends
+fit_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle=":",
+        linewidth=1.5,
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+    ),
+    Line2D(
+        [0], [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.2,
+        label=f"Model fit",
+    ),
+]
+
+lines_legend = ax.legend(
+    handles= fit_handles,
+    #title="Model fits",
+    loc="upper center",
+)
+
+ax.add_artist(lines_legend)
+
+# text
+fit_text = (
+    format_equation(best["name"], best["popt"])
+    + "\n"
+    + rf"RMSE $= {best['rmse']:.4g}$"
+)
+
+ax.text(
+    0.96,
+    0.04,
+    fit_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
+    bbox=dict(
+        boxstyle="round",
+        facecolor="white",
+        edgecolor="black",
+        alpha=0.9,
+    ),
 )
 
 plt.tight_layout()
