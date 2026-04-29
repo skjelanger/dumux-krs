@@ -26,7 +26,7 @@ from scipy.optimize import curve_fit
 
 RUN = "G16"
 P_FIXED = 0
-G_LIST = [50]
+G_LIST = [1,50,100]
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -71,10 +71,17 @@ mesh_labels = {
     "pill2normal50_quart": "50µm",
 }
 
-mesh_q_markers = {
+mesh_markers = {
     "pill2normal25_quart": "o",
     "pill2normal40_quart": "o",
     "pill2normal50_quart": "o",
+}
+
+g_markers = {
+    1: "^",
+    50: "s",
+    100: "D",
+    200: "<",
 }
 
 mesh_styles = {
@@ -559,6 +566,7 @@ def fit_best_function(x_data, y_data, branch_name=""):
 
 rows = []
 plotted_meshes = set()
+plotted_gravities = set()
 
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
@@ -612,6 +620,7 @@ for mesh_q in MESH_LIST:
         })
 
         plotted_meshes.add(mesh_q)
+        plotted_gravities.add(G)
 
 if not rows:
     raise RuntimeError("No data loaded.")
@@ -799,6 +808,7 @@ fig, ax = plt.subplots(figsize=(7, 5))
 
 for drow in best_case["per_row_plot"]:
     mesh_q = drow["mesh_q"]
+    G = drow["G"]
     x = np.asarray(drow["x"], dtype=float)
     y = np.asarray(drow["y"], dtype=float)
 
@@ -808,12 +818,10 @@ for drow in best_case["per_row_plot"]:
         x[mask],
         y[mask],
         s=60,
-        marker=mesh_q_markers.get(mesh_q, "o"),
-        linestyle="None",
-        edgecolors="k",
-        linewidths=0.6,
-        alpha=0.75,
-        **mesh_styles[mesh_q],
+        marker=g_markers.get(G, "o"),
+        facecolors="none",
+        edgecolors=mesh_styles[mesh_q]["color"],
+        linewidths=2.0,
     )
 
 # vertical split marker
@@ -839,7 +847,7 @@ ax.plot(
     xfit_low[valid_low],
     yfit_low[valid_low],
     color="C3",
-    linestyle="-.",
+    linestyle="--",
     linewidth=2.2,
     label=f"Low fit: {best_low['name']}",
 )
@@ -863,15 +871,13 @@ ax.plot(
     label=f"High fit: {best_high['name']}",
 )
 
-ax.set_title(f"Bubble velocity fit, run {RUN}, P={P_FIXED}")
-ax.set_xlabel(r"Relative volume $x = V_b/V_t$ [-]")
+ax.set_title(f"Bubble buoyancy velocity")
+ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
 ax.set_ylabel(r"Relative velocity $U_b/U_{HR}$ [-]")
 ax.grid(True)
 ax.set_yscale("log")
 ax.set_ylim(2e-4,1)
 ax.set_xlim(0.0,0.8)
-# ax.set_xscale("log")
-
 
 def unique_by_label(handles):
     out = {}
@@ -882,18 +888,31 @@ def unique_by_label(handles):
     return list(out.values())
 
 
-mesh_legend_raw = [
+mesh_handles = [
     Line2D(
         [0], [0],
         color=mesh_styles[k]["color"],
         linestyle="None",
-        marker=mesh_q_markers.get(k, "o"),
+        marker="o",
         markersize=7,
-        markeredgecolor="k",
         label=mesh_labels.get(k, k),
     )
     for k in MESH_LIST
     if k in plotted_meshes
+]
+
+g_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle="None",
+        marker=g_markers.get(g, "o"),
+        markersize=7,
+        markeredgecolor="k",
+        label=f"{g}G",
+    )
+    for g in G_LIST
+    if g in plotted_gravities
 ]
 
 fit_handles = [
@@ -902,43 +921,89 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=\pi/6 (1-0.01)^3$",
-    ),
-    Line2D(
-        [0], [0],
-        color="C3",
-        linestyle="-.",
-        linewidth=2.2,
-        label=f"Low fit",
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
     ),
     Line2D(
         [0], [0],
         color="C3",
         linestyle="--",
         linewidth=2.2,
-        label=f"High fit",
+        label=f"Model fit",
     ),
 ]
 
-ax.legend(
-    handles=unique_by_label(mesh_legend_raw) + fit_handles,
-    loc="upper right",
+common_bbox = (0.76, 0.58, 0.22, 0.4)  # (x, y, width, height) in axes coords
+
+mesh_legend = ax.legend(
+    handles=mesh_handles,
+    title="Throat radius",
+    loc="upper left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
+
+mesh_legend._legend_box.align = "left"
+ax.add_artist(mesh_legend)
+
+
+g_legend = ax.legend(
+    handles=g_handles,
+    title="Gravity strength",
+    loc="lower left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
+)
+
+g_legend._legend_box.align = "left"
+ax.add_artist(g_legend)
+
+lines_legend = ax.legend(
+    handles= fit_handles,
+    #title="Model fits",
+    loc="upper center",
+)
+
+ax.add_artist(lines_legend)
 
 fit_text = (
     f"Low branch, x < x_c:\n"
-    f"{best_low['name']}, RMSE={best_case['rmse_low']:.4g}\n"
-    + format_fit_equation(best_low["name"], best_low["popt"])
+    + format_fit_equation(best_low["name"], best_low["popt"]) +
+    f"\nRMSE={best_case['rmse_low']:.4g}"
     + "\n\n"
     f"High branch, x > x_c:\n"
-    f"{best_high['name']}, RMSE={best_case['rmse_high']:.4g}\n"
-    + format_fit_equation(best_high["name"], best_high["popt"])
+    + format_fit_equation(best_high["name"], best_high["popt"]) +
+    f"\nRMSE={best_case['rmse_high']:.4g}"
 )
 
 ax.text(
     0.04,
-    0.26,
+    0.04,
     fit_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="left",
+    bbox=dict(
+        boxstyle="round",
+        facecolor="white",
+        edgecolor="black",
+        alpha=0.9,
+    ),
+)
+
+uhr_text = (
+    r"$\vec{U}_{HR}="
+    r"\frac{2}{3}"
+    r"\frac{r_b^2\vec{g}(\rho_n-\rho_w)}{\mu_w}"
+    r"\frac{\mu_w+\mu_n}{2\mu_w+3\mu_n}$"
+)
+
+ax.text(
+    0.04,
+    0.4,
+    uhr_text,
     transform=ax.transAxes,
     fontsize=8.0,
     verticalalignment="top",
@@ -949,6 +1014,18 @@ ax.text(
         edgecolor="black",
         alpha=0.9,
     ),
+)
+
+run_text = (f"run {RUN}, P={P_FIXED}")
+
+ax.text(
+    0.96,
+    0.01,
+    run_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
 )
 
 plt.tight_layout()

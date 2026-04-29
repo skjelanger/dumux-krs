@@ -26,7 +26,7 @@ from scipy.optimize import curve_fit
 
 RUN = "P16"
 G_FIXED = 0
-P_LIST = [50]
+P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -102,10 +102,17 @@ mesh_labels = {
     "pill2normal50_quart": "50µm",
 }
 
-mesh_q_markers = {
+mesh_markers = {
     "pill2normal25_quart": "o",
     "pill2normal40_quart": "o",
     "pill2normal50_quart": "o",
+}
+
+p_markers = {
+    25: "^",
+    -25: "s",
+    50: "D",
+    -50: "<",
 }
 
 mesh_styles = {
@@ -636,6 +643,7 @@ def fit_best_function(x_data, y_data, branch_name=""):
 
 rows = []
 plotted_meshes = set()
+plotted_pressures = set()
 
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
@@ -689,6 +697,7 @@ for mesh_q in MESH_LIST:
         })
 
         plotted_meshes.add(mesh_q)
+        plotted_pressures.add(P)
 
 if not rows:
     raise RuntimeError("No data loaded.")
@@ -883,6 +892,7 @@ fig, ax = plt.subplots(figsize=(7, 5))
 
 for drow in best_case["per_row_plot"]:
     mesh_q = drow["mesh_q"]
+    P = drow["P"]
     x = np.asarray(drow["x"], dtype=float)
     y = np.asarray(drow["y"], dtype=float)
 
@@ -892,12 +902,10 @@ for drow in best_case["per_row_plot"]:
         x[mask],
         y[mask],
         s=60,
-        marker=mesh_q_markers.get(mesh_q, "o"),
-        linestyle="None",
-        edgecolors="k",
-        linewidths=0.6,
-        alpha=0.75,
-        **mesh_styles[mesh_q],
+        marker=p_markers.get(P, "o"),
+        facecolors="none",
+        edgecolors=mesh_styles[mesh_q]["color"],
+        linewidths=2.0,
     )
 
 # vertical split marker
@@ -923,7 +931,7 @@ ax.plot(
     xfit_low[valid_low],
     yfit_low[valid_low],
     color="C3",
-    linestyle="-.",
+    linestyle="--",
     linewidth=2.2,
     label=f"Low fit: {best_low['name']}",
 )
@@ -947,15 +955,12 @@ ax.plot(
     label=f"High fit: {best_high['name']}",
 )
 
-ax.set_title(f"Bubble velocity fit, run {RUN}, G={G_FIXED}")
-ax.set_xlabel(r"$Relative volume x = V_b/V_t$ [-]")
+ax.set_title(f"Bubble advection velocity")
+ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
 ax.set_ylabel(r"Relative velocity $U_b/U_w$ [-]")
 ax.grid(True)
 ax.set_xlim(0.0,0.8)
-ax.set_ylim(1.0,2.4)
-# ax.set_yscale("log")
-# ax.set_xscale("log")
-
+ax.set_ylim(1.0,2.2)
 
 def unique_by_label(handles):
     out = {}
@@ -966,18 +971,30 @@ def unique_by_label(handles):
     return list(out.values())
 
 
-mesh_legend_raw = [
+mesh_handles = [
     Line2D(
         [0], [0],
         color=mesh_styles[k]["color"],
         linestyle="None",
-        marker=mesh_q_markers.get(k, "o"),
+        marker=mesh_markers.get(k, "o"),
         markersize=7,
-        markeredgecolor="k",
         label=mesh_labels.get(k, k),
     )
     for k in MESH_LIST
     if k in plotted_meshes
+]
+
+p_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle="None",
+        marker=p_markers.get(p, "o"),
+        markersize=7,
+        label=f"{p}Pa",
+    )
+    for p in P_LIST
+    if p in plotted_pressures
 ]
 
 fit_handles = [
@@ -986,65 +1003,69 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=\pi/6 (1-0.01)^3$",
-    ),
-    Line2D(
-        [0], [0],
-        color="C3",
-        linestyle="-.",
-        linewidth=2.2,
-        label=f"Low fit",
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
     ),
     Line2D(
         [0], [0],
         color="C3",
         linestyle="--",
         linewidth=2.2,
-        label=f"High fit",
+        label=f"Model fit",
     ),
 ]
 
-ax.legend(
-    handles=unique_by_label(mesh_legend_raw) + fit_handles,
-    loc="best",
+common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
+
+mesh_legend = ax.legend(
+    handles=mesh_handles,
+    title="Throat radius",
+    loc="upper left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
 
-low_text = (
-    fr"Low branch, $x < x_c$"
-    f"\n{best_low['name']}, RMSE={best_case['rmse_low']:.4g}\n"
-    + format_fit_equation(best_low["name"], best_low["popt"])
+mesh_legend._legend_box.align = "left"
+ax.add_artist(mesh_legend)
+
+p_legend = ax.legend(
+    handles=p_handles,
+    title="Pressure",
+    loc="lower left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
 
-high_text = (
-    fr"High branch, $x > x_c$"
-    f"\n{best_high['name']}, RMSE={best_case['rmse_high']:.4g}\n"
-    + format_fit_equation(best_high["name"], best_high["popt"])
+p_legend._legend_box.align = "left"
+ax.add_artist(p_legend)
+
+lines_legend = ax.legend(
+    handles= fit_handles,
+    #title="Model fits",
+    loc="upper center",
+)
+
+ax.add_artist(lines_legend)
+
+fit_text = (
+    f"Low branch, $x < x_c$\n"
+    + format_fit_equation(best_low["name"], best_low["popt"]) +
+    f"\nRMSE={best_case['rmse_low']:.4g}"
+    + "\n\n"
+    f"High branch, $x > x_c$\n"
+    + format_fit_equation(best_high["name"], best_high["popt"]) +
+    f"\nRMSE={best_case['rmse_high']:.4g}"
 )
 
 ax.text(
     0.04,
-    0.05,
-    low_text,
+    0.04,
+    fit_text,
     transform=ax.transAxes,
     fontsize=8.0,
     verticalalignment="bottom",
     horizontalalignment="left",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
-)
-
-ax.text(
-    0.96,
-    0.6,
-    high_text,
-    transform=ax.transAxes,
-    fontsize=8.0,
-    verticalalignment="top",
-    horizontalalignment="right",
     bbox=dict(
         boxstyle="round",
         facecolor="white",
@@ -1059,18 +1080,30 @@ uw_text = (
 
 ax.text(
     0.04,
-    0.96,
+    0.4,
     uw_text,
     transform=ax.transAxes,
-    fontsize=9.0,
+    fontsize=8.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
         boxstyle="round",
         facecolor="white",
         edgecolor="black",
-        alpha=0.85,
+        alpha=0.9,
     ),
+)
+
+run_text = (f"run {RUN}, G={G_FIXED}")
+
+ax.text(
+    0.96,
+    0.01,
+    run_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
 )
 
 plt.tight_layout()
