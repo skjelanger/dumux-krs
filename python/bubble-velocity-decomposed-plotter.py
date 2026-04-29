@@ -26,8 +26,8 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 # Choose what you want to sweep
 # ----------------------------------------
-G_list = [0, 50]                 # for runG_* (P fixed to 0)
-P_list = [0, 50]          # for runP_* (G fixed to 0)
+G_list = [0, 1, 50, 100]                 # for runG_* (P fixed to 0)
+P_list = [-50, -25, 0, 25, 50]          # for runP_* (G fixed to 0)
 MESH_LIST = [
     "pill2normal25_quart",
     "pill2normal40_quart",
@@ -103,9 +103,11 @@ g_linestyles = {
 p_markers = {
     -100: "v",
     -50:  "s",
-    0:  "+",
-    50:  "o",
-    100: "D",
+    -25:  "^",
+    0:    "+",
+    25:   "x",
+    50:   "o",
+    100:  "D",
 }
 
 mesh_labels = {
@@ -113,9 +115,9 @@ mesh_labels = {
     "normal25_quart": f"normal25",
     "pillfine50_quart": f"pillfine50",
     "pillfine25_quart": f"pillfine25",
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
+    "pill2normal25_quart": "25µm throat",
+    "pill2normal40_quart": "40µm throat",
+    "pill2normal50_quart": "50µm throat",
 }
 
 MODEL_COLOR = "C3"
@@ -374,19 +376,19 @@ ax_a, ax_b, ax_c = axs[0, 0], axs[0, 1], axs[0, 2]
 ax_d, ax_e, ax_f = axs[1, 0], axs[1, 1], axs[1, 2]
 
 # Titles
-ax_a.set_title("(a) Velocity - G sweep (P = 0)")
-ax_b.set_title("(b) Velocity - P sweep (G = 0)")
-ax_c.set_title("(c) Velocity - combined (G + P)")
+ax_a.set_title("(a) Buoyancy velocity (P = 0)")
+ax_b.set_title("(b) Advection velocity (G = 0)")
+ax_c.set_title("(c) Combined velocity (G + P)")
 
-ax_d.set_title("(d) Volumetric flux - G sweep (P = 0)")
-ax_e.set_title("(e) Volumetric flux - P sweep (G = 0)")
-ax_f.set_title("(f) Volumetric flux - combined (G + P)")
+ax_d.set_title("(d) Buoyancy flux (P = 0)")
+ax_e.set_title("(e) Advection flux (G = 0)")
+ax_f.set_title("(f) Combined flux (G + P)")
 
 # Labels
 ax_a.set_ylabel("Velocity [m/s]")
-ax_d.set_ylabel("Volumetric flux q [m³/s]")
+ax_d.set_ylabel(r"Volumetric flux $Q$ [$m^3/s$]")
 for ax in axs[1, :]:
-    ax.set_xlabel("Bubble radius R (µm)")
+    ax.set_xlabel("Bubble radius $R$ [µm] ")
 
 # Limits / grids
 for ax in axs.flat:
@@ -514,42 +516,39 @@ for mesh_q in MESH_LIST:
     # ---- (c,f) combined: for each (G,P) do (runG(G)+runP(P)) ----
     for G in G_list:
         dataG, pathG = load_runG(DATA_DIR, mesh_q, G)
-        if dataG is None:
-            continue
-
-        rG, vbG, CG, qG = dataG
 
         for P in P_list:
             dataP, pathP = load_runP(DATA_DIR, mesh_q, P)
-            if dataP is None:
-                continue
 
-            rP, vbP, CP, qP = dataP
+            # ---- superposition only if both separate runs exist ----
+            if dataG is not None and dataP is not None:
+                rG, vbG, CG, qG = dataG
+                rP, vbP, CP, qP = dataP
 
-            # combine velocity and flux on rG grid
-            rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
-            rQ, qSum  = combine_curves_on_rG(rG, qG, rP, qP)
+                rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
+                rQ, qSum  = combine_curves_on_rG(rG, qG, rP, qP)
 
-            ax_c.scatter(
-                rV, vbSum,
-                marker=p_markers.get(P, "o"),
-                s=25,
-                color=SUPERPOSITION_COLOR,
-                alpha=SUPERPOSITION_ALPHA,
-                zorder=6,
-            )
+                ax_c.scatter(
+                    rV, vbSum,
+                    marker=p_markers.get(P, "o"),
+                    s=25,
+                    color=SUPERPOSITION_COLOR,
+                    alpha=SUPERPOSITION_ALPHA,
+                    zorder=6,
+                )
 
-            ax_f.scatter(
-                rQ, qSum,
-                marker=p_markers.get(P, "o"),
-                s=25,
-                color=SUPERPOSITION_COLOR,
-                alpha=SUPERPOSITION_ALPHA,
-                zorder=6,
-            )
+                ax_f.scatter(
+                    rQ, qSum,
+                    marker=p_markers.get(P, "o"),
+                    s=25,
+                    color=SUPERPOSITION_COLOR,
+                    alpha=SUPERPOSITION_ALPHA,
+                    zorder=6,
+                )
 
-            # ---- True combined run overlay ----
+            # ---- true combined run should be checked independently ----
             dataGP, pathGP = load_runPG(DATA_DIR, mesh_q, G, P)
+
             if dataGP is not None:
                 rGP, vbGP, CGP, qPG = dataGP
 
@@ -571,31 +570,33 @@ for mesh_q in MESH_LIST:
                     alpha=1.0,
                 )
 
-            plotted_meshes.add(mesh_q)
-            plotted_g.add(G)
-            plotted_p.add(P)
+                plotted_meshes.add(mesh_q)
+                plotted_g.add(G)
+                plotted_p.add(P)
 
-            # (c) bubble velocity model
-            ax_c.plot(
-                r_model,
-                bubble_velocity_model_pressure(r_model, P, A_THROAT_M2) + bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
-                color=MODEL_COLOR,
-                linestyle="-",
-                lw=MODEL_LW,
-                alpha=MODEL_ALPHA,
-                zorder=5,
-            )
-            
-            # (f) wetting phase flux model
-            ax_f.plot(
-                r_model,
-                wetting_flux_model_pressure(r_model, P, A_THROAT_M2),
-                color=MODEL_COLOR,
-                linestyle="-",
-                lw=MODEL_LW,
-                alpha=MODEL_ALPHA,
-                zorder=5,
-            )
+
+            # ---- model is plotted if both of the runs exist, or if the combined run exists ----
+            if (dataG is not None and dataP is not None) or (dataGP is not None):
+                ax_c.plot(
+                    r_model,
+                    bubble_velocity_model_pressure(r_model, P, A_THROAT_M2)
+                    + bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
+                    color=MODEL_COLOR,
+                    linestyle="-",
+                    lw=MODEL_LW,
+                    alpha=MODEL_ALPHA,
+                    zorder=5,
+                )
+
+                ax_f.plot(
+                    r_model,
+                    wetting_flux_model_pressure(r_model, P, A_THROAT_M2),
+                    color=MODEL_COLOR,
+                    linestyle="-",
+                    lw=MODEL_LW,
+                    alpha=MODEL_ALPHA,
+                    zorder=5,
+                )
 
 # ============================================================
 # Legends
@@ -618,7 +619,7 @@ mesh_legend = [
            color=SUPERPOSITION_COLOR,
            linestyle="-",
            lw=2.0,
-           label="Superpos")
+           label="Superposition")
 ]
 
 g_legend = [
@@ -660,12 +661,24 @@ fig.legend(
 )
 fig.legend(
     handles=mesh_legend,
-    title=f"Run {RUN}",
+    title=f"Simulation",
     loc="upper center",
     bbox_to_anchor=(0.84, 0.99),
     ncol=max(1, min(4, len(mesh_legend))),
     fontsize=9,
     title_fontsize=10,
+)
+
+run_text = (f"run {RUN}")
+
+ax.text(
+    0.96,
+    0.01,
+    run_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
 )
 
 plt.tight_layout(rect=[0, 0, 1, 0.93])

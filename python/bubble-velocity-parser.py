@@ -9,7 +9,7 @@ import os
 
 # ----------------- user config -----------------
 RUN = "16"
-TYPE = "G"    
+TYPE = "PG"    
 
 # RADII = [10, 9, 8, 7, 6, 5, 4, 3, 2]
 # mesh_quality = "coarse10_quart"
@@ -32,12 +32,12 @@ TYPE = "G"
 RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
 mesh_quality = "pill2normal50_quart"
 
-GRAVITY = [100] # 1, 50
-PRESSURE = [0] # -25, 50
+GRAVITY = [50] # 1, 50
+PRESSURE = [25] # -25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = True
-applyPressureCorrection = False
+convergeFlux = False
+applyPressureCorrection = True
 
 if (applyPressureCorrection and convergeFlux):
     print(f"WARNING: Applied pressure correction {appliedPressureCorrection}, while converging flux!")
