@@ -39,10 +39,11 @@ mesh_labels = {
     "pill2normal50_quart": "50µm",
 }
 
-mesh_q_markers = {
-    "pill2normal25_quart": "o",
-    "pill2normal40_quart": "o",
-    "pill2normal50_quart": "o",
+p_markers = {
+    25: "^",
+    -25: "s",
+    50: "D",
+    -50: "<",
 }
 
 mesh_styles = {
@@ -429,6 +430,7 @@ def format_fit_equation(name, popt):
 fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
+plotted_pressures = set()
 all_x = []
 all_y = []
 export_rows = []
@@ -491,16 +493,17 @@ for mesh_q in MESH_LIST:
             x,
             y,
             s=60,
-            marker=mesh_q_markers.get(mesh_q, "o"),
+            marker=p_markers.get(P),
             linestyle="None",
-            edgecolors="k",
-            linewidths=0.6,
-            alpha=0.75,
+            facecolors="none",
+            edgecolors=mesh_styles[mesh_q]["color"],
+            linewidths=2.0,
             **mesh_styles[mesh_q],
         )
 
         plotted_meshes.add(mesh_q)
-        
+        plotted_pressures.add(P)
+
         for i in range(len(R_um)):
             export_rows.append({
                 "mesh_quality": mesh_q,
@@ -726,15 +729,15 @@ ax.axvline(
 # Formatting
 # ============================================================
 
-ax.set_title(f"Dimensionless conductance fit (run {RUN}, G={G_FIXED})")
-ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
+ax.set_title(f"Throat conductance")
+ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
 if N_FIT == 3:
-    ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(Ra / (0.5\, Lb)^3\right) \cdot \left((Rt/200)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right)\left(R_c / (0.5\, Lb)^3\right) \left((Rt/200)^{1/3} \right)$ [-]" )
 elif N_FIT == 1:
-    ax.set_ylabel( r"$\left(C_w/C_a\right)\cdot \left(Ra / 0.5\, Lb\right) \cdot \left((Rt/200)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right) \left(R_c / 0.5\, Lb\right) \left((Rt/200)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
-ax.set_ylim(4e-2, 1)
+ax.set_ylim(5e-2, 1)
 # ax.set_xscale("log")
 
 
@@ -746,13 +749,13 @@ def unique_by_label(handles):
             out[label] = h
     return list(out.values())
 
-
-mesh_legend_raw = [
+# pressure and throat handles
+mesh_handles = [
     Line2D(
         [0], [0],
         color=mesh_styles[k]["color"],
         linestyle="None",
-        marker=mesh_q_markers.get(k, "o"),
+        marker="o",
         markersize=7,
         label=mesh_labels.get(k, k),
     )
@@ -760,41 +763,85 @@ mesh_legend_raw = [
     if k in plotted_meshes
 ]
 
-mesh_legend = unique_by_label(mesh_legend_raw)
+p_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle="None",
+        marker=p_markers.get(p, "o"),
+        markersize=7,
+        label=f"{p}Pa",
+    )
+    for p in P_LIST
+    if p in plotted_pressures
+]
 
-fit_handle = Line2D(
-    [0], [0],
-    color="C3",
-    linestyle="--",
-    linewidth=2.2,
-    label=f"Model fit",
+common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
+
+mesh_legend = ax.legend(
+    handles=mesh_handles,
+    title="Throat radius",
+    loc="upper left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
 
-xc_handle = Line2D(
-    [0], [0],
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    label=f"X-cutoff: {XCUT}",
+mesh_legend._legend_box.align = "left"
+ax.add_artist(mesh_legend)
+
+p_legend = ax.legend(
+    handles=p_handles,
+    title="Pressure",
+    loc="lower left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
 
-ax.legend(
-    handles=mesh_legend + [fit_handle, xc_handle],
-    loc="best",
+p_legend._legend_box.align = "left"
+ax.add_artist(p_legend)
+
+# fit legends
+fit_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle=":",
+        linewidth=1.5,
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+    ),
+    Line2D(
+        [0], [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.2,
+        label=f"Model fit",
+    ),
+]
+
+lines_legend = ax.legend(
+    handles= fit_handles,
+    #title="Model fits",
+    loc="upper center",
 )
 
+ax.add_artist(lines_legend)
+
+# textboxes
 fit_text = (
+    f"High branch, $x > x_c$\n" +
     format_fit_equation(best["name"], best["popt"]) +
     f"\nlog-RMSE = {best['rmse_log']:.3g}"
 )
 
 ax.text(
     0.04,
-    0.3,
+    0.04,
     fit_text,
     transform=ax.transAxes,
-    fontsize=9.5,
-    verticalalignment="top",
+    fontsize=8.0,
+    verticalalignment="bottom",
     horizontalalignment="left",
     bbox=dict(
         boxstyle="round",
@@ -810,18 +857,30 @@ ca_text = (
 
 ax.text(
     0.04,
-    0.1,
+    0.3,
     ca_text,
     transform=ax.transAxes,
-    fontsize=9.5,
+    fontsize=8.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
         boxstyle="round",
         facecolor="white",
         edgecolor="black",
-        alpha=0.85,
+        alpha=0.9,
     ),
+)
+
+run_text = (f"run {RUN}, G={G_FIXED}")
+
+ax.text(
+    0.96,
+    0.01,
+    run_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
 )
 
 out_path = SCRIPT_DIR / "export.csv"

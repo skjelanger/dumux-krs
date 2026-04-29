@@ -99,10 +99,11 @@ mesh_labels = {
     "pill2normal50_quart": "50µm",
 }
 
-mesh_q_markers = {
-    "pill2normal25_quart": "o",
-    "pill2normal40_quart": "o",
-    "pill2normal50_quart": "o",
+p_markers = {
+    25: "^",
+    -25: "s",
+    50: "D",
+    -50: "<",
 }
 
 mesh_styles = {
@@ -295,6 +296,7 @@ def raw_conductance_model_from_scaled_fit(x, Rt_um):
 fig, ax = plt.subplots(figsize=(7, 5))
 
 plotted_meshes = set()
+plotted_pressures = set()
 
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
@@ -331,16 +333,17 @@ for mesh_q in MESH_LIST:
         ], dtype=float)
 
         x = 0.5 * Lb / Rt
-        y_raw = np.abs(C / Ca)
+        y = np.abs(C / Ca)
 
         ax.scatter(
             x,
-            y_raw,
+            y,
             s=60,
-            marker=mesh_q_markers.get(mesh_q, "o"),
+            marker=p_markers.get(P),
             linestyle="None",
-            linewidths=0.6,
-            alpha=0.75,
+            facecolors="none",
+            edgecolors=mesh_styles[mesh_q]["color"],
+            linewidths=2.0,
             **mesh_styles[mesh_q],
         )
 
@@ -371,76 +374,123 @@ for mesh_q in MESH_LIST:
         )
 
         plotted_meshes.add(mesh_q)
+        plotted_pressures.add(P)
 
 # ============================================================
 # Formatting
 # ============================================================
 
-ax.set_title(
-    f"Conductance model "
-    f"(run {RUN}, G={G_FIXED})"
-)
-
 ax.set_xlim(0,2.5)
-ax.set_ylim(0.2, 1.1)
-ax.set_xlabel(r"Relative bubble half-length $x = 0.5L_b/R_t$ [-]")
+ax.set_ylim(0.2, 1.2)
+ax.set_title(f"Throat conductance")
+ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
 ax.set_ylabel(r"Relative conductance $\left|C_w/C_a\right|$ [-]")
 ax.grid(True)
 
 # Uncomment if you want log-scale y:
 # ax.set_yscale("log")
 
-legend_handles = [
+def unique_by_label(handles):
+    out = {}
+    for h in handles:
+        label = h.get_label()
+        if label not in out:
+            out[label] = h
+    return list(out.values())
+
+# pressure and throat handles
+mesh_handles = [
     Line2D(
         [0], [0],
         color=mesh_styles[k]["color"],
-        marker=mesh_q_markers.get(k, "o"),
         linestyle="None",
+        marker="o",
         markersize=7,
-        markeredgecolor="k",
         label=mesh_labels.get(k, k),
     )
     for k in MESH_LIST
     if k in plotted_meshes
 ]
 
-fit_handle = Line2D(
-    [0], [0],
-    color="k",
-    linestyle="--",
-    linewidth=2.2,
-    label="Back-transformed model",
+p_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle="None",
+        marker=p_markers.get(p, "o"),
+        markersize=7,
+        label=f"{p}Pa",
+    )
+    for p in P_LIST
+    if p in plotted_pressures
+]
+
+common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
+
+mesh_legend = ax.legend(
+    handles=mesh_handles,
+    title="Throat radius",
+    loc="upper left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
 
-xc_handle = Line2D(
-    [0], [0],
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    label=f"X-cutoff: {XCUT}",
+mesh_legend._legend_box.align = "left"
+ax.add_artist(mesh_legend)
+
+p_legend = ax.legend(
+    handles=p_handles,
+    title="Pressure",
+    loc="lower left",
+    bbox_to_anchor=common_bbox,
+    mode="expand",
+    borderaxespad=0.0,
 )
 
-ax.legend(
-    handles=legend_handles + [fit_handle, xc_handle],
-    loc="best",
+p_legend._legend_box.align = "left"
+ax.add_artist(p_legend)
+
+# fit legends
+fit_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle=":",
+        linewidth=1.5,
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+    ),
+    Line2D(
+        [0], [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.2,
+        label=f"Model fit",
+    ),
+]
+
+lines_legend = ax.legend(
+    handles= fit_handles,
+    #title="Model fits",
+    loc="upper center",
 )
 
+ax.add_artist(lines_legend)
+
+# textboxes
 fit_text = (
     r"$f(x)=y_0+\left[1+A\max(x/x_c-1,0)\right]^{-n}$" "\n"
-    rf"$y_0={YC:.4g}$, $x_c={XC:.4g}$" "\n"
-    rf"$A={AC:.4g}$, $n={NC:.4g}$" "\n\n"
-    r"Scale" "\n"
+    rf"$y_0={YC:.3g}$, $x_c={XC:.3g}$, $A={AC:.3g}$, $n={NC:.3g}$" "\n\n"
     rf"$f(x)=|C/C_a|\left(R_a/(0.5L_b)\right)^{{{N_SHAPE:g}}}"
-    rf"\left(R_t/L_t\right)^{{{M_RT:.4g}}}$"
+    rf"\left(R_t/L_t\right)^{{{M_RT:.3g}}}$"
 )
-
 ax.text(
     0.04,
-    0.4,
+    0.04,
     fit_text,
     transform=ax.transAxes,
-    fontsize=9.0,
-    verticalalignment="top",
+    fontsize=8.0,
+    verticalalignment="bottom",
     horizontalalignment="left",
     bbox=dict(
         boxstyle="round",
@@ -452,22 +502,34 @@ ax.text(
 
 ca_text = (
     r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$"
-    )
+)
 
 ax.text(
     0.04,
-    0.1,
+    0.3,
     ca_text,
     transform=ax.transAxes,
-    fontsize=9.0,
+    fontsize=8.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
         boxstyle="round",
         facecolor="white",
         edgecolor="black",
-        alpha=0.85,
+        alpha=0.9,
     ),
+)
+
+run_text = (f"run {RUN}, G={G_FIXED}")
+
+ax.text(
+    0.96,
+    0.01,
+    run_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
 )
 
 plt.tight_layout()

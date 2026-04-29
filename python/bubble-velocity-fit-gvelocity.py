@@ -915,23 +915,7 @@ g_handles = [
     if g in plotted_gravities
 ]
 
-fit_handles = [
-    Line2D(
-        [0], [0],
-        color="k",
-        linestyle=":",
-        linewidth=1.5,
-        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
-    ),
-    Line2D(
-        [0], [0],
-        color="C3",
-        linestyle="--",
-        linewidth=2.2,
-        label=f"Model fit",
-    ),
-]
-
+# gravity and throat handles
 common_bbox = (0.76, 0.58, 0.22, 0.4)  # (x, y, width, height) in axes coords
 
 mesh_legend = ax.legend(
@@ -959,6 +943,24 @@ g_legend = ax.legend(
 g_legend._legend_box.align = "left"
 ax.add_artist(g_legend)
 
+# Fit handles
+fit_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle=":",
+        linewidth=1.5,
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+    ),
+    Line2D(
+        [0], [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.2,
+        label=f"Model fit",
+    ),
+]
+
 lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
@@ -967,6 +969,7 @@ lines_legend = ax.legend(
 
 ax.add_artist(lines_legend)
 
+# textboxes
 fit_text = (
     f"Low branch, x < x_c:\n"
     + format_fit_equation(best_low["name"], best_low["popt"]) +

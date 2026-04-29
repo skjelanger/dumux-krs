@@ -102,12 +102,6 @@ mesh_labels = {
     "pill2normal50_quart": "50µm",
 }
 
-mesh_markers = {
-    "pill2normal25_quart": "o",
-    "pill2normal40_quart": "o",
-    "pill2normal50_quart": "o",
-}
-
 p_markers = {
     25: "^",
     -25: "s",
@@ -970,13 +964,13 @@ def unique_by_label(handles):
             out[label] = h
     return list(out.values())
 
-
+# pressure and throat handles
 mesh_handles = [
     Line2D(
         [0], [0],
         color=mesh_styles[k]["color"],
         linestyle="None",
-        marker=mesh_markers.get(k, "o"),
+        marker="o",
         markersize=7,
         label=mesh_labels.get(k, k),
     )
@@ -995,23 +989,6 @@ p_handles = [
     )
     for p in P_LIST
     if p in plotted_pressures
-]
-
-fit_handles = [
-    Line2D(
-        [0], [0],
-        color="k",
-        linestyle=":",
-        linewidth=1.5,
-        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
-    ),
-    Line2D(
-        [0], [0],
-        color="C3",
-        linestyle="--",
-        linewidth=2.2,
-        label=f"Model fit",
-    ),
 ]
 
 common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
@@ -1040,6 +1017,24 @@ p_legend = ax.legend(
 p_legend._legend_box.align = "left"
 ax.add_artist(p_legend)
 
+# Fit handles
+fit_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle=":",
+        linewidth=1.5,
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+    ),
+    Line2D(
+        [0], [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.2,
+        label=f"Model fit",
+    ),
+]
+
 lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
@@ -1048,6 +1043,7 @@ lines_legend = ax.legend(
 
 ax.add_artist(lines_legend)
 
+# textboxes
 fit_text = (
     f"Low branch, $x < x_c$\n"
     + format_fit_equation(best_low["name"], best_low["popt"]) +
