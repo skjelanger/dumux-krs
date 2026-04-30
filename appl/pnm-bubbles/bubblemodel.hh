@@ -9,6 +9,28 @@
 namespace Dumux::BubbleModel {
 
 template<class Scalar>
+Scalar conductanceRatio(Scalar curvatureRadius,
+                        Scalar bubbleLength,
+                        Scalar throatRadius,
+                        Scalar throatLength)
+{
+    if (curvatureRadius <= 0.0 || bubbleLength <= 0.0 || throatRadius <= 0.0 || throatLength <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid input.");
+
+    const Scalar x = 0.5 * bubbleLength / throatRadius;
+
+    if (x <= 0.96)
+        return 1.0;
+
+    const Scalar base = 1.0 + 19.86058567 * ((x / 0.90548011) - 1.0);
+    const Scalar fc = 0.03962326 + std::pow(base, -0.91623542);
+    const Scalar curvatureScale = std::pow(curvatureRadius / (0.5 * bubbleLength), -1.0);
+    const Scalar aspectScale = std::pow(throatRadius / throatLength, -1.0 / 3.0);
+
+    return curvatureScale * aspectScale * fc;
+}
+
+template<class Scalar>
 Scalar advectionVelocity(Scalar x, Scalar uW)
 {
     if (x <= 0.0 || x >= 1.0)

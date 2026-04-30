@@ -21,6 +21,8 @@
 #include <dumux/particles/simpleparticlecloud.hh>
 #include <dumux/io/particles/writer.hh>
 
+#include "bubblemodel.hh"
+
 #include <unordered_set>
 
 namespace Dumux {
@@ -107,6 +109,7 @@ class ParticleAlgorithm
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
     void setGetPoreGasInfoCallback(PoreGasInfoCallback cb) { getPoreGasInfo_ = std::move(cb); }
     void setGetPorePressureCallback(PorePressureCallback cb) { getPorePressure_ = std::move(cb); }
+    void setThroatWaterFluxCallback(ThroatWaterFluxCallback cb) { getThroatWaterFlux_ = std::move(cb); }
 
     std::shared_ptr<Cloud> cloud() { return cloud_; }
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
@@ -371,7 +374,7 @@ private:
         while (pd.remainingTime > 0.0 && bubbleRadius > 3e-6)
         {
             iteration += 1;
-            if (iteration > 1)
+            if (iteration > 2)
                 std::cout << "Moving bubbles iteration: " << iteration << ".\n";
             if (iteration == 3)
                 multipleThroatJumpCounter_ ++;
@@ -379,7 +382,7 @@ private:
             const Scalar L = problem_->throatLength(throatIdx);
 
             // --- speed on this throat ---
-            const Scalar speed = bubbleSpeedModel_(throatIdx, bubbleRadius, pd.volume);
+            const Scalar speed = bubbleVelocityModel_(throatIdx, bubbleRadius, pd.volume);
             const Scalar dsdt = speed / L; // how much s advances per time
 
             // try to advance within remaining time
@@ -660,7 +663,7 @@ private:
 
     // Bubble speed model: background-water advection + buoyant HR contribution,
     // both reduced by bubble occupancy. Returns signed speed along problem_->throatDirUp.
-    Scalar bubbleSpeedModel_(std::size_t throatIdx, Scalar r_b, Scalar V_b) const
+    Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar r_b, Scalar V_b) const
     {
         if (r_b <= 0.0 || V_b <= 0.0)
             return 0.0;
@@ -668,96 +671,69 @@ private:
         if (!getPorePressure_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPorePressure_ callback not set");
 
-        // ---- throat geometry ----
-        const Scalar r_t = throatRadius_(throatIdx);   // inscribed radius
+        const Scalar r_t = throatRadius_(throatIdx);
         if (r_t <= 0.0)
             return 0.0;
 
-        const Scalar A_t = (2*r_t) * (2*r_t); // full throat area
+        const Scalar A_t = (2.0*r_t) * (2.0*r_t);
         const Scalar L_t = problem_->throatLength(throatIdx);
-
         if (A_t <= 0.0 || L_t <= 0.0)
             return 0.0;
 
-        // ---- occupied throat volume fraction phi ----
-        const Scalar L_b = bubbleLengthModel_(r_b, r_t);
+        const Scalar L_b = BubbleModel::length(r_b, r_t);
         if (L_b <= 0.0)
             return 0.0;
 
-        const Scalar V_occ = A_t * L_b;
-        const Scalar phi = V_b / V_occ;
+        // Effective occupied bubble volume fraction
+        const Scalar x = V_b / (A_t * L_b);
 
-        // ---- buoyancy model contribution ----
-        static const Scalar bGravity = getParam<Scalar>("BubbleVelocityModel.BGravity");
-        const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
-        const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
-        const Scalar uBuoy = std::pow(1.0 - phi, bGravity) * uHR;
-        Scalar uTot = uBuoy;
+        Scalar uBuoy = 0.0;
+        Scalar uAdv  = 0.0;
 
-        // ---- pressure-driven liquid velocity ----
-        const bool useAdvection_ = getParam<bool>("BubbleVelocityModel.UseAdvection");
-        if (useAdvection_)
+        // buoyancy contribution
+        if (getParam<bool>("BubbleVelocityModel.UseBuoyancy"))
         {
-            // ---- fitted parameters for model, pressure driven flow ----
-            static const Scalar velPYMax = getParam<Scalar>("BubbleVelocityModel.VelPYMax");
-            static const Scalar velPYMin = getParam<Scalar>("BubbleVelocityModel.VelPYMin");
-            static const Scalar velPB = getParam<Scalar>("BubbleVelocityModel.VelPB");
-            static const Scalar velPC = getParam<Scalar>("BubbleVelocityModel.VelPC");
-            
-            // We define dp as p_down - p_up, so that a higher pressure at the bottom pushes the water in the same direction as the buoyancy with a positive velocity.
+            const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
+            const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
+
+            uBuoy = BubbleModel::buoyancyVelocity(x, uHR);
+        }
+
+        // -------------------------
+        // Pressure/advection contribution
+        // -------------------------
+        if (getParam<bool>("BubbleVelocityModel.UseAdvection"))
+        {
+            if (!getThroatWaterFlux_)
+                DUNE_THROW(Dune::Exception,"ParticleAlgorithm: getThroatWaterFlux_ callback not set");
+
+            const Scalar mDotW = getThroatWaterFlux_(throatIdx); // positive S0 -> S1
+
+            // Convert wetting-phase mass flux [kg/s] to average throat velocity [m/s].
+            const Scalar qW = mDotW / rhoL_;
+            const Scalar uW = qW / A_t;
+
+            uAdv = BubbleModel::advectionVelocity(x, uW);
+
+                // pressure printout, can remove if not debugging
             const auto poreS0 = poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)); // down end
             const auto poreS1 = poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)); // up end
-
             const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
             const auto [pressureWettingS1, pressureNonS1] = getPorePressure_(poreS1);
-
-            // hydrostatic pressure correction
             const auto hydrostaticPressure_ = rhoL_ * problem_->gAligned(throatIdx) * L_t;
-            const Scalar dpW = (pressureWettingS0 - hydrostaticPressure_) - pressureWettingS1;
-
-            // model setup
-            const Scalar gij = (0.5623 * A_t * A_t) / (16.0 * muL_ * L_t);
-            const Scalar uW  = gij * dpW / A_t;
-
             std::cout << "[Throat " << throatIdx  << "] pS0 " << pressureWettingS0 << ", pS1 " << pressureWettingS1 
-                    << ", hydrostatic " << hydrostaticPressure_ << ", dP: " << dpW  << ".\n";
-
-            const Scalar advModel = logistic_(phi, velPYMax, velPYMin, velPB, velPC);
-            const Scalar uAdv = advModel * uW;
-
-            uTot += uAdv;
+                    << ", hydrostatic " << hydrostaticPressure_  << ".\n";
 
         }
 
+        const Scalar uTot = uBuoy + uAdv;
         std::cout << "[Velocity model] Bubble size: " << r_b
-                  << " m, phi: " << phi
-                  << ", uAdv: " << uTot - uBuoy
-                  << ", uBuoy: " << uBuoy
-                  << ", uTot: " << uTot << ".\n";
-
-                
-        if (getParam<bool>("Problem.gForce") == 0.0)
-            return 0.1; 
+                << " m, x: " << x
+                << ", uAdv: " << uAdv
+                << ", uBuoy: " << uBuoy
+                << ", uTot: " << uTot << ".\n";
 
         return uTot;
-    }
-
-    Scalar logistic_(Scalar phi, Scalar yMax, Scalar yMin, Scalar B, Scalar C) const
-    {
-        phi = std::clamp(phi, Scalar(0.0), Scalar(1.0));
-        Scalar z = B * (phi - C);
-        z = std::clamp(z, Scalar(-700.0), Scalar(700.0));
-        return yMin + (yMax - yMin) / (1.0 + std::exp(z));
-    }
-
-    Scalar bubbleLengthModel_(Scalar rBubble, Scalar throatRadius) const
-    {
-        if (rBubble <= 0.0 || throatRadius <= 0.0)
-            return 0.0;
-
-        const Scalar rr = rBubble / throatRadius;
-        const Scalar factor = 3.131783 - 3.398290*rr + 2.239250*rr*rr;
-        return factor * rBubble;
     }
 
     void initializeData_()
@@ -815,6 +791,7 @@ private:
     std::shared_ptr<Problem> problem_;
     std::vector<ParticleData> data_;
     InvadedCallback isInvaded_;
+    ThroatWaterFluxCallback getThroatWaterFlux_;
     PoreGasInfoCallback getPoreGasInfo_;
     PorePressureCallback getPorePressure_;
     bool doActivateParticlesAtInlet_ = true;

@@ -39,10 +39,10 @@ Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
 BubbleTrackerFlux = true
-BubbleInThroatFlux = false
+BubbleInThroatFlux = true
 BubbleViscousPressureCorrection = false
 RPM = 500
-gForce = 0
+gForce = 100
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5
@@ -83,16 +83,12 @@ Temperature = 333.15
 
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-RandomSource = true
+RandomSource = false
 InjectionProbability = 0.01
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 10000
 
 [BubbleVelocityModel]
-BGravity = 6.414467
-VelPYMax = 8.192531
-VelPYMin = 2.520158
-VelPB = 12.397493
-VelPC = 0.456582
 UseAdvection = true
+UseBuoyancy = true

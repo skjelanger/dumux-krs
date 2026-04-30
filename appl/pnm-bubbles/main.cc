@@ -310,6 +310,13 @@ int main(int argc, char** argv)
         }
     };
 
+    particleAlgorithm->setThroatWaterFluxCallback(
+        [&throatWettingFlux](std::size_t throatIdx)
+        {
+            return throatWettingFlux[throatIdx];
+        }
+    );
+
     particleAlgorithm->updateInletSourceDistribution();
 
     // create logger
