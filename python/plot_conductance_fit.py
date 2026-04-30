@@ -458,7 +458,7 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+        label=rf"$x_c=0.96$",
     ),
     Line2D(
         [0], [0],
