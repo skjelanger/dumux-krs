@@ -77,7 +77,8 @@ public:
             const Scalar Ra = Dumux::BubbleModel::curvatureRadius(maxBubbleRadius, Rt);
             const Scalar conductanceRatio = Dumux::BubbleModel::conductanceRatio(Ra, Lbub, Rt, Lt);
 
-            std::cout << "Original conductance: " << transmissibility << ", scaling by: " << conductanceRatio << ", due to bubble x (0.5Lb/Rt) " << 0.5 * Lbub / Rt << ".\n";
+            // Transmissibility at this stage is in units of m^3, but since we are calculating the relative value, this should not impact us.
+            std::cout << "Original conductance: " << transmissibility << ", scaling by: " << conductanceRatio << ", due to bubble: x (0.5Lb/Rt) = " << 0.5 * Lbub / Rt << ".\n";
             transmissibility *= conductanceRatio;
         }
 
@@ -148,8 +149,7 @@ public:
 
             // TODO: implement 
 
-            //std::cout << "Biggest bubble in throat: " << maxBubbleRadius << ".\n";
-            volumeFlow -= 0.0; //(deltaPCorrection * transmissibility); // THIS IS REAL! :D
+            volumeFlow -= 0.0; // volumeFlow -= (deltaPCorrection * transmissibility); // THIS IS REAL! :D
         }
 
         return volumeFlow;

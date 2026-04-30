@@ -301,8 +301,7 @@ int main(int argc, char** argv)
                 else if (insideLocal == localS1 && outsideLocal == localS0)
                     qS0toS1 = -qRaw;
                 else
-                    DUNE_THROW(Dune::InvalidStateException,
-                        "Unexpected SCVF orientation: not between local S0 and S1");
+                    DUNE_THROW(Dune::InvalidStateException, "Unexpected SCVF orientation: not between local S0 and S1");
 
                 throatWettingFlux[throatIdx] = qS0toS1;
                 break;
