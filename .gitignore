@@ -75,6 +75,9 @@ dist
 *.mesh
 *.vtk
 
+# ignore data files
+*.csv
+
 # ignore generated data
 python/bubble-velocity-data/
 appl/bubble-velocity/mesh/
