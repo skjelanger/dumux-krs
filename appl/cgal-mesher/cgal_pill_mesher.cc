@@ -67,9 +67,9 @@ static Mesh make_box(double w, double h)
 
 int main(int argc, char** argv)
 {
-  if (argc < 5) {
+  if (argc < 6) {
     std::cerr << "Usage: " << argv[0]
-              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius>\n";
+              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius> <throat_length>\n";
     return 1;
   }
 
@@ -77,9 +77,10 @@ int main(int argc, char** argv)
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   const std::string off_path = argv[3];
   const double throat_radius = std::stod(argv[4]);
+  const double throat_length = std::stod(argv[5]);
 
   // ---------- Geometry parameters ----------
-  const double height = 2.0; // Default 200 µm, then scaled inversely with the width scale to remain 200µm. 
+  const double height = throat_length/100.0; // µm -> internal units
 
   // Inner box is [0,width-1] and outer is [0,width]
   //const double eps = 1e-2;     // 1 µm in internal units
