@@ -101,11 +101,10 @@ g_linestyles = {
 
 # marker per pressure
 p_markers = {
-    -100: "v",
     -50:  "s",
     -25:  "^",
-    0:    "+",
-    25:   "x",
+    0:    "V",
+    25:   "<",
     50:   "o",
     100:  "D",
 }
@@ -121,11 +120,11 @@ mesh_labels = {
 }
 
 MODEL_COLOR = "C3"
-MODEL_ALPHA = 0.9
+MODEL_ALPHA = 0.7
 MODEL_LW = 1.6
 
 SUPERPOSITION_COLOR = "C4"
-SUPERPOSITION_ALPHA = 0.9
+SUPERPOSITION_ALPHA = 0.8
 
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
