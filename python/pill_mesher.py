@@ -120,7 +120,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pillnormal50_quart": dict(Ntarget=120000), # actual target is ~150k
         "pill2normal10_quart": dict(Ntarget=40000), # actual elements is 130-330k
         "pill2normal25_quart": dict(Ntarget=60000), # actual elements is 130-330k
-        "pill2short25_quart": dict(Ntarget=30000),
+        "pill2short25_quart": dict(Ntarget=50000),
+        "pill2short40_quart": dict(Ntarget=100000),
         "pill2normal40_quart": dict(Ntarget=120000), # actual elements is 250-330k
         "pill2normal50_quart": dict(Ntarget=120000), # actual elements is 250-330k
         }
@@ -290,17 +291,19 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2short25_quart"
+    mesh_quality = "pill2short40_quart"
     # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
         RADII = [16, 15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
     elif ("25" in mesh_quality):
         throat_radius_um = 25
-        RADII = [32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] # 40, 38, 36, 34, 
+        #RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
+        RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
     elif ("40" in mesh_quality):  
         throat_radius_um = 40
-        RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
+        # RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
+        RADII = [45, 43, 40, 38, 35, 31, 26, 20, 15, 10]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
         RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
