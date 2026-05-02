@@ -55,11 +55,12 @@ mesh_styles = {
 }
 
 MODEL_COLOR = "C3"
-MODEL_ALPHA = 0.7
-MODEL_LW = 1.6
+MODEL_ALPHA = 0.9
+MODEL_LINESTYLE = '--'
+MODEL_LW = 1.8
 
 SUPERPOSITION_COLOR = "C4"
-SUPERPOSITION_ALPHA = 0.8
+SUPERPOSITION_ALPHA = 1.0
 
 # ----------------------------------------
 # Physical parameters
@@ -76,22 +77,20 @@ VEL_XCUT = (np.pi/6) * (1-0.01)**3
 # Styles
 # ----------------------------------------
 # linestyle per gravity
-g_linestyles = {
-    0:   "-",
-    1:   ":",
-    50: "-.",
-    100: "--",
-    200: "-.",
+g_fillstyles = {
+    0:   "full",
+    1:   "left",
+    50:  "right",
+    100: "bottom",
 }
 
 # marker per pressure
 p_markers = {
+    0:    "o",
     -50:  "s",
     -25:  "^",
-    0:    "V",
-    25:   "<",
-    50:   "o",
-    100:  "D",
+    25:   "v",
+    50:   "D",
 }
 
 def ptag(P: int) -> str:
@@ -375,6 +374,9 @@ ax_a.set_yscale("log")
 plotted_meshes = set()
 plotted_g = set()
 plotted_p = set()
+plotted_p.add(0)
+plotted_g.add(0)
+
 r_model = np.linspace(1.0, 70.0, 600)
 
 for mesh_q in MESH_LIST:
@@ -397,18 +399,24 @@ for mesh_q in MESH_LIST:
 
         ax_a.plot(
             rG, vbG,
-            linestyle=g_linestyles.get(G, "-"),
-            marker="o",
-            lw=1.4,
-            **mesh_styles[mesh_q],
+            linestyle="None",
+            marker=p_markers.get(0),
+            markersize=8,
+            fillstyle=g_fillstyles.get(G),
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="k",
+            markeredgewidth=0.8,
         )
 
         ax_d.plot(
             rG, qG,
-            linestyle=g_linestyles.get(G, "-"),
-            marker="o",
-            lw=1.4,
-            **mesh_styles[mesh_q],
+            linestyle="None",
+            marker=p_markers.get(0),
+            markersize=8,
+            fillstyle=g_fillstyles.get(G),
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="k",
+            markeredgewidth=0.8,
         )
 
         plotted_meshes.add(mesh_q)
@@ -419,10 +427,9 @@ for mesh_q in MESH_LIST:
             r_model,
             bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
             color=MODEL_COLOR,
-            linestyle=g_linestyles.get(G, "-"),
+            linestyle=MODEL_LINESTYLE,
             lw=MODEL_LW,
             alpha=MODEL_ALPHA,
-            zorder=5,
         )
 
     # ---- (b,e) runP: sweep P at G=0 ----
@@ -436,18 +443,24 @@ for mesh_q in MESH_LIST:
 
         ax_b.plot(
             rP, vbP,
-            marker=p_markers.get(P, "o"),
-            linestyle="-",
-            lw=1.4,
-            color=mesh_styles[mesh_q]["color"],
+            linestyle="None",
+            marker=p_markers.get(P),
+            markersize=8,
+            fillstyle=g_fillstyles.get(0),
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="k",
+            markeredgewidth=0.8,
         )
 
         ax_e.plot(
             rP, qP,
-            linestyle="-",
-            marker=p_markers.get(P, "o"),
-            lw=1.4,
-            color=mesh_styles[mesh_q]["color"],
+            linestyle="None",
+            marker=p_markers.get(P),
+            markersize=8,
+            fillstyle=g_fillstyles.get(0),
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="k",
+            markeredgewidth=0.8,
         )
 
         plotted_meshes.add(mesh_q)
@@ -458,10 +471,9 @@ for mesh_q in MESH_LIST:
             r_model,
             bubble_velocity_model_pressure(r_model, P, A_THROAT_M2, Lt),
             color=MODEL_COLOR,
-            linestyle="-",
+            linestyle=MODEL_LINESTYLE,
             lw=MODEL_LW,
             alpha=MODEL_ALPHA,
-            zorder=5,
         )
         
         # (e) pressure-only wetting phase flux model
@@ -469,10 +481,9 @@ for mesh_q in MESH_LIST:
             r_model,
             wetting_flux_model_pressure(r_model, P, A_THROAT_M2, Lt),
             color=MODEL_COLOR,
-            linestyle="-",
+            linestyle=MODEL_LINESTYLE,
             lw=MODEL_LW,
             alpha=MODEL_ALPHA,
-            zorder=5,
         )
 
     # ---- (c,f) combined: for each (G,P) do (runG(G)+runP(P)) ----
@@ -484,28 +495,36 @@ for mesh_q in MESH_LIST:
 
             # ---- superposition only if both separate runs exist ----
             if dataG is not None and dataP is not None:
+                if (G==0) or (G==1) or (P==0):
+                    continue
                 rG, vbG, CG, qG = dataG
                 rP, vbP, CP, qP = dataP
 
                 rV, vbSum = combine_curves_on_rG(rG, vbG, rP, vbP)
                 rQ, qSum  = combine_curves_on_rG(rG, qG, rP, qP)
 
-                ax_c.scatter(
+                ax_c.plot(
                     rV, vbSum,
-                    marker=p_markers.get(P, "o"),
-                    s=25,
+                    linestyle="None",
+                    marker=p_markers.get(P),
+                    markersize=8,
+                    fillstyle=g_fillstyles.get(G),
                     color=SUPERPOSITION_COLOR,
                     alpha=SUPERPOSITION_ALPHA,
-                    zorder=6,
+                    markeredgecolor="k",
+                    markeredgewidth=0.8,
                 )
 
-                ax_f.scatter(
+                ax_f.plot(
                     rQ, qSum,
-                    marker=p_markers.get(P, "o"),
-                    s=25,
+                    linestyle="None",
+                    marker=p_markers.get(P),
+                    markersize=8,
+                    fillstyle=g_fillstyles.get(G),
                     color=SUPERPOSITION_COLOR,
                     alpha=SUPERPOSITION_ALPHA,
-                    zorder=6,
+                    markeredgecolor="k",
+                    markeredgewidth=0.8,
                 )
 
             # ---- true combined run should be checked independently ----
@@ -516,20 +535,24 @@ for mesh_q in MESH_LIST:
 
                 ax_c.plot(
                     rGP, vbGP,
-                    linestyle=g_linestyles.get(G, "-"),
-                    marker=p_markers.get(P, "o"),
-                    lw=2.4,
-                    color=mesh_styles[mesh_q]["color"],
-                    alpha=1.0,
-                )
+                    linestyle="None",
+                    marker=p_markers.get(P),
+                    markersize=8,
+                    fillstyle=g_fillstyles.get(G),
+                    markerfacecolor=mesh_styles[mesh_q]["color"],
+                    markeredgecolor="k",
+                    markeredgewidth=0.8,
+                    )
 
                 ax_f.plot(
                     rGP, qPG,
-                    linestyle=g_linestyles.get(G, "-"),
-                    marker=p_markers.get(P, "o"),
-                    lw=2.4,
-                    color=mesh_styles[mesh_q]["color"],
-                    alpha=1.0,
+                    linestyle="None",
+                    marker=p_markers.get(P),
+                    markersize=8,
+                    fillstyle=g_fillstyles.get(G),
+                    markerfacecolor=mesh_styles[mesh_q]["color"],
+                    markeredgecolor="k",
+                    markeredgewidth=0.8,
                 )
 
                 plotted_meshes.add(mesh_q)
@@ -544,20 +567,18 @@ for mesh_q in MESH_LIST:
                     bubble_velocity_model_pressure(r_model, P, A_THROAT_M2, Lt)
                     + bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
                     color=MODEL_COLOR,
-                    linestyle="-",
+                    linestyle=MODEL_LINESTYLE,
                     lw=MODEL_LW,
                     alpha=MODEL_ALPHA,
-                    zorder=5,
                 )
 
                 ax_f.plot(
                     r_model,
                     wetting_flux_model_pressure(r_model, P, A_THROAT_M2, Lt),
                     color=MODEL_COLOR,
-                    linestyle="-",
+                    linestyle=MODEL_LINESTYLE,
                     lw=MODEL_LW,
                     alpha=MODEL_ALPHA,
-                    zorder=5,
                 )
 
 # ============================================================
@@ -586,21 +607,28 @@ mesh_legend = [
 
 g_legend = [
     Line2D([0], [0],
-           color="k",
-           linestyle=g_linestyles[g],
-           lw=2.0,
-           label=f"{g}G")
-    for g in sorted(plotted_g)
+            marker=p_markers.get(0),
+            markersize=8,
+            fillstyle=g_fillstyles.get(G),
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            linestyle="None",
+            markeredgecolor="k",
+            markeredgewidth=0.8,
+           label=f"{G}G")
+    for G in sorted(plotted_g)
 ]
 
 p_legend = [
     Line2D([0], [0],
-           color="k",
-           marker=p_markers[p],
-           linestyle="None",
-           markersize=7,
-           label=f"{p} Pa")
-    for p in sorted(plotted_p)
+            marker=p_markers.get(P),
+            markersize=8,
+            fillstyle=g_fillstyles.get(0),
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            linestyle="None",
+            markeredgecolor="k",
+            markeredgewidth=0.8,
+           label=f"{P} Pa")
+    for P in sorted(plotted_p)
 ]
 
 fig.legend(
