@@ -21,6 +21,7 @@ import matplotlib
 matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from scipy.optimize import curve_fit
 
 # ----------------------------
 # Configuration
@@ -30,24 +31,26 @@ P_FIXED = 0
 G_LIST = [1,50,100]
 
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
-# ----------------------------
-# Plot styles
-# ----------------------------
 mesh_labels = {
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
+    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
+    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
+    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
+    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
+    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
 }
 
 mesh_styles = {
     "pill2normal25_quart": dict(color="C1"),
     "pill2normal40_quart": dict(color="C2"),
     "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
 }
 
 g_markers = {
@@ -68,14 +71,24 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 # Helper
 # ----------------------------
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
 
 def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
     """
@@ -216,10 +229,53 @@ def occupied_area(
         Aw = row["wetting_area_um2"]
         Lb = row["bubble_length_um"]
         Vb = (4/3) * np.pi * r**3
-        Vt = Aw * Lb
+        Vt = At * Lb
         phi[i] = (Vb/Vt)
 
     return phi
+
+# helper functions for fitting
+def rmse(y_true, y_pred):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+
+    mask = np.isfinite(y_true) & np.isfinite(y_pred)
+
+    if np.count_nonzero(mask) == 0:
+        return np.inf
+
+    return float(np.sqrt(np.mean((y_true[mask] - y_pred[mask])**2)))
+
+def fit_linear(x, a, b):
+    return a + b*x
+
+def fit_quadratic(x, a, b, c):
+    return a + b*x + c*x**2
+
+def fit_cubic(x, a, b, c, d):
+    return a + b*x + c*x**2 + d*x**3
+
+def fit_quartic(x, a, b, c, d, e):
+    return a + b*x + c*x**2 + d*x**3 + e*x**4
+
+def format_fit_equation(name, popt):
+    if name == "linear":
+        a, b = popt
+        return rf"$f(x)={a:.3g}+{b:.3g}x$"
+
+    if name == "quadratic":
+        a, b, c = popt
+        return rf"$f(x)={a:.3g}+{b:.3g}x+{c:.3g}x^2$"
+
+    if name == "cubic":
+        a, b, c, d = popt
+        return rf"$f(x)={a:.3g}+{b:.3g}x+{c:.3g}x^2+{d:.3g}x^3$"
+
+    if name == "quartic":
+        a, b, c, d, e = popt
+        return rf"$f(x)={a:.3g}+{b:.3g}x+{c:.3g}x^2+{d:.3g}x^3+{e:.3g}x^4$"
+
+    return f"{name}: {popt}"
 
 # ----------------------------
 # Plot
@@ -229,11 +285,14 @@ fig, ax = plt.subplots(figsize=(7, 5))
 plotted_gravities = set()
 plotted_meshes = set()
 export_rows = []
+all_x = []
+all_y = []
 
 for mesh_quality in MESH_LIST:
     base_style = mesh_styles.get(mesh_quality, dict(color="C0"))
     summary_lookup = load_mesh_summary(mesh_quality)
     throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
+    Lt = throat_L_um_for_mesh(mesh_quality)
     Rt = throat_xy_um
 
     for G in G_LIST:
@@ -270,11 +329,9 @@ for mesh_quality in MESH_LIST:
         Vt = At * Lb
 
         rho = 1.156 #kg/m^3
-        L = 200e-6
         g = -9.81*G
 
-        x = Vb/Vt
-        y = ((Pcorr) / (rho*L*g)) # * (L/Rt)
+        y = ((Pcorr) / (rho*Lt*g)) * (Lt/Rt)
 
         ax.scatter(
             x,
@@ -288,7 +345,101 @@ for mesh_quality in MESH_LIST:
 
         plotted_gravities.add(G)
         plotted_meshes.add(mesh_quality)
+        all_x.extend(x.tolist())
+        all_y.extend(y.tolist())
 
+
+# ----------------------------
+# Find best fit
+# ----------------------------
+all_x = np.asarray(all_x, dtype=float)
+all_y = np.asarray(all_y, dtype=float)
+
+fit_mask = (
+    np.isfinite(all_x)
+    & np.isfinite(all_y)
+)
+
+x_data = all_x[fit_mask]
+y_data = all_y[fit_mask]
+
+if len(x_data) < 4:
+    raise RuntimeError("Not enough valid data points for fitting.")
+
+fit_specs = [
+    {
+        "name": "linear",
+        "func": fit_linear,
+        "p0": (0.0, 1.0),
+    },
+    {
+        "name": "quadratic",
+        "func": fit_quadratic,
+        "p0": (0.0, 1.0, 1.0),
+    },
+    {
+        "name": "cubic",
+        "func": fit_cubic,
+        "p0": (0.0, 1.0, 1.0, 1.0),
+    },
+    {
+        "name": "quartic",
+        "func": fit_quartic,
+        "p0": (0.0, 1.0, 1.0, 1.0, 1.0),
+    },
+]
+
+results = []
+
+print("\nFit results")
+print("=" * 80)
+
+for spec in fit_specs:
+    try:
+        popt, pcov = curve_fit(
+            spec["func"],
+            x_data,
+            y_data,
+            p0=spec["p0"],
+            maxfev=50000,
+        )
+
+        y_pred = spec["func"](x_data, *popt)
+        err = rmse(y_data, y_pred)
+
+        results.append({
+            "name": spec["name"],
+            "func": spec["func"],
+            "popt": popt,
+            "rmse": err,
+        })
+
+        print(f"{spec['name']:12s} RMSE = {err:.6g}    params = {popt}")
+
+    except Exception as e:
+        print(f"{spec['name']:12s} FAILED: {e}")
+
+if not results:
+    raise RuntimeError("All fits failed.")
+
+results = sorted(results, key=lambda d: d["rmse"])
+best = results[0]
+
+print("=" * 80)
+print(f"Best fit: {best['name']}    RMSE = {best['rmse']:.6g}")
+print(f"Params: {best['popt']}")
+
+xfit = np.linspace(np.nanmin(x_data), np.nanmax(x_data), 800)
+yfit = best["func"](xfit, *best["popt"])
+
+ax.plot(
+    xfit,
+    yfit,
+    color="C3",
+    linestyle="--",
+    linewidth=2.2,
+    label=f"Best fit: {best['name']}",
+)
 
 # ----------------------------
 # Export combined dataset
@@ -311,8 +462,8 @@ mesh_label_str = ", ".join(MESH_LIST)
 ax.set_title(f"Pressure correction")
 ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
 ax.set_ylabel(r"Pressure correction $P / \rho g L$ [-]")
-ax.set_xlim(0, 0.2)
-ax.set_ylim(0, 100)
+# ax.set_xlim(0, 0.2)
+# ax.set_ylim(0, 100)
 ax.grid(True)
 
 # ----------------------------
@@ -355,28 +506,30 @@ g_handles = [
 ]
 
 # gravity and throat handles
-common_bbox = (0.02, 0.58, 0.22, 0.4)  # (x, y, width, height) in axes coords
+mesh_bbox = (0.02, 0.98)
+g_bbox = (0.02, 0.72)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat radius",
+    title="Throat geometry",
     loc="upper left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
 
-
 g_legend = ax.legend(
     handles=g_handles,
     title="Gravity strength",
-    loc="lower left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    loc="upper left",
+    bbox_to_anchor=g_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 g_legend._legend_box.align = "left"
@@ -394,6 +547,30 @@ ax.text(
     verticalalignment="bottom",
     horizontalalignment="right",
 )
+
+fit_text = (
+    f"Best fit: {best['name']}\n"
+    + format_fit_equation(best["name"], best["popt"])
+    + f"\nRMSE = {best['rmse']:.3g}"
+)
+
+ax.text(
+    0.14,
+    0.04,
+    fit_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="left",
+    bbox=dict(
+        boxstyle="round",
+        facecolor="white",
+        edgecolor="black",
+        alpha=0.9,
+    ),
+)
+
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/pressure_correction.png')
 
 plt.tight_layout()
 plt.show()

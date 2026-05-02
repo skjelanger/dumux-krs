@@ -18,25 +18,29 @@ from scipy.optimize import curve_fit
 
 RUN = "P16"
 G_FIXED = 0
-P_LIST = [50]
+P_LIST = [-25, 25, -50, 50]
 
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
-N_FIT = 1
-THROAT_Z_UM = 200.0
-XCUT = 0.96
-muw = 4.656e-4
-drho = 983.13 - 1.147
-sigma = 0.0662
-
 mesh_labels = {
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
+    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
+    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
+    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
+    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
+    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+}
+
+mesh_styles = {
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
 }
 
 p_markers = {
@@ -46,11 +50,9 @@ p_markers = {
     -50: "<",
 }
 
-mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-}
+N_FIT = 1
+XCUT = 0.96
+muw = 4.656e-4
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -62,12 +64,21 @@ def ptag(P: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -438,6 +449,7 @@ export_rows = []
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    Lt = throat_L_um_for_mesh(mesh_q)
     Rt = throat_xy_um
 
     for P in P_LIST:
@@ -467,7 +479,7 @@ for mesh_q in MESH_LIST:
         ], dtype=float)
 
         Ca = np.array([
-            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=200)
+            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=Lt)
             for aw in Aw
         ], dtype=float)
 
@@ -476,15 +488,9 @@ for mesh_q in MESH_LIST:
         d = Rt * 0.01
         At = (2.0 * Rt)**2
         Uw = Qw / At  # superficial water velocity
-        y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(1) * (Rt/200)**(1/3) #* (Rt/200)**(1/3)
+        y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(1) * (Rt/Lt)**(1/3)
 
         #y = np.abs(C / Ca) * (Ra / (0.5*Lb))**3 * (d / Ra)**(1/3)   # FARILY GOOD
-
-        #y = np.abs(C) / np.abs(((Ra*1e-6)**4)/(muw * 200 *1e-6) ) * ((d*1e-6)**3 * Ra * 1e-6 / muw) #* (Ra/(0.5*Lb))**3
-        #     gij = (0.5623 * At**2) / (16.0 * throat_length * muw)
-        #I’d assume corner flow conductivity scales as R_c^4 / mu
-        # and film flow as filmthickness^3 R_c / mu
-        # sorry (1-2R_c)
 
         all_x.extend(x.tolist())
         all_y.extend(y.tolist())
@@ -509,7 +515,7 @@ for mesh_q in MESH_LIST:
                 "mesh_quality": mesh_q,
                 "throat_radius_um": Rt,
                 "throat_area_um2": At,
-                "throat_length_um": 200,
+                "throat_length_um": Lt,
                 "bubble_radius_um": R_um[i],
                 "bubble_velocity": Ub[i],
                 "bubbe_volume_um3": Vb[i],
@@ -732,9 +738,9 @@ ax.axvline(
 ax.set_title(f"Throat conductance")
 ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
 if N_FIT == 3:
-    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right)\left(R_c / (0.5\, Lb)^3\right) \left((Rt/200)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C_w/C_r\right)\left(R_c / (0.5\, L_b)^3\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 elif N_FIT == 1:
-    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right) \left(R_c / 0.5\, Lb\right) \left((Rt/200)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C_w/C_r\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
 ax.set_ylim(5e-2, 1)
@@ -776,15 +782,18 @@ p_handles = [
     if p in plotted_pressures
 ]
 
-common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
+# pressure and throat handles
+mesh_bbox = (0.98, 0.98)
+p_bbox = (0.98, 0.72)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat radius",
-    loc="upper left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    title="Throat geometry",
+    loc="upper right",
+    bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -793,10 +802,11 @@ ax.add_artist(mesh_legend)
 p_legend = ax.legend(
     handles=p_handles,
     title="Pressure",
-    loc="lower left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    loc="upper right",
+    bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 p_legend._legend_box.align = "left"
@@ -913,5 +923,6 @@ with open(out_path, "w", newline="") as f:
 
 print(f"Exported data to: {out_path}")
 
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_logfit.png')
 plt.tight_layout()
 plt.show()

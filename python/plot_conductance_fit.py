@@ -9,42 +9,60 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
 # ============================================================
-# Plot original conductance data |Cw/Ca|
+# Plot original conductance data |Cw/Cr|
 # and compare with fitted scaled function transformed back to
 # original y-axis.
 #
 # Fitted scaled variable:
 #
-#   f(x) = |C/Ca| * (Ra / ell)^2 * (Rt / Lt)^(1/3)
+#   f(x) = |C/Ca| * (Ra / ell) * (Rt / Lt)^(1/3)
 #
 # where:
 #
 #   x   = ell / Rt = 0.5 Lb / Rt
 #   ell = 0.5 Lb
-#   Lt  = 200 µm
 #
 # Therefore the original conductance is recovered as:
 #
-#   |C/Ca| = f(x) / [ (Ra/ell)^2 * (Rt/Lt)^(1/3) ]
+#   |C/Ca| = f(x) / [ (Ra/ell) * (Rt/Lt)^(1/3) ]
 #
-# Since Ra/ell = (Ra/Rt) / x:
-#
-#   |C/Ca| = f(x) / [ ((Ra/Rt)/x)^2 * (Rt/Lt)^(1/3) ]
 # ============================================================
 
 RUN = "P16"
 G_FIXED = 0
-P_LIST = [50]
+P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
-THROAT_Z_UM = 200.0
+mesh_labels = {
+    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
+    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
+    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
+    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
+    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+}
+
+mesh_styles = {
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
+}
+
+p_markers = {
+    25: "^",
+    -25: "s",
+    50: "D",
+    -50: "<",
+}
+
 muw = 4.656e-4
-EPS = 1e-30
 XCUT = 0.96
 # shape
 N_SHAPE = 1
@@ -93,24 +111,8 @@ A_BL = 0.5289
 N_BL = 3.0853
 B_BL = 0.4676
 
-mesh_labels = {
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
-}
 
-p_markers = {
-    25: "^",
-    -25: "s",
-    50: "D",
-    -50: "<",
-}
 
-mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-}
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -122,12 +124,21 @@ def ptag(P: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -261,7 +272,7 @@ def bubble_length_from_radius(R_um, R_THROAT_UM):
     RbRt = (Rb/Rt)
     return (2*(1.737358 - 2.98129545 * RbRt + 2.24492379 * RbRt**2)*Rt)
 
-def raw_conductance_model_from_scaled_fit(x, Rt_um):
+def raw_conductance_model_from_scaled_fit(x, Rt_um, Lt_um):
     """
     Back-transform fitted scaled function to original |C/Ca|.
 
@@ -280,9 +291,9 @@ def raw_conductance_model_from_scaled_fit(x, Rt_um):
     ra_rt = ra_over_rt_power_law(x)
 
     shape_factor = (ra_rt / x) ** N_SHAPE
-    throat_factor = (Rt_um / THROAT_Z_UM) ** M_RT
+    throat_factor = (Rt_um / Lt_um) ** M_RT
 
-    y_raw = f_scaled / np.maximum(shape_factor * throat_factor, EPS)
+    y_raw = f_scaled / (shape_factor * throat_factor)
 
     ymodel = np.where(x < XCUT, 1.0, y_raw)
 
@@ -301,6 +312,7 @@ plotted_pressures = set()
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    Lt = throat_L_um_for_mesh(mesh_q)
     Rt = throat_xy_um
 
     for P in P_LIST:
@@ -328,7 +340,7 @@ for mesh_q in MESH_LIST:
         ], dtype=float)
 
         Ca = np.array([
-            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=THROAT_Z_UM,)
+            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=Lt)
             for aw in Aw
         ], dtype=float)
 
@@ -347,48 +359,38 @@ for mesh_q in MESH_LIST:
             **mesh_styles[mesh_q],
         )
 
-        # Plot model transformed back to original conductance scale.
-        x_model = np.linspace(0, float(np.max(x)),1500)
-        y_model_raw = raw_conductance_model_from_scaled_fit(x_model, Rt)
-
-        valid_model = (
-            np.isfinite(x_model)
-            & np.isfinite(y_model_raw)
-            & (y_model_raw > 0.0)
-        )
-
-        ax.plot(
-            x_model[valid_model],
-            y_model_raw[valid_model],
-            linestyle="--",
-            linewidth=2.2,
-            color=mesh_styles[mesh_q]["color"],
-        )
-
-        ax.axvline(
-            XCUT,
-            color="k",
-            linestyle=":",
-            linewidth=1.5,
-            label=rf"$x_c={XCUT:.3f}$",
-        )
-
         plotted_meshes.add(mesh_q)
         plotted_pressures.add(P)
+
+    # Plot model (ONCE per mesh) transformed back to original conductance scale.
+    x_model = np.linspace(1e-10, float(np.max(x)),1500)
+    y_model_raw = raw_conductance_model_from_scaled_fit(x_model, Rt, Lt)
+
+    ax.plot(
+        x_model,
+        y_model_raw,
+        linestyle="--",
+        linewidth=2.2,
+        color=mesh_styles[mesh_q]["color"],
+    )
+
+    ax.axvline(
+        XCUT,
+        color="k",
+        linestyle=":",
+        linewidth=1.5,
+        label=rf"$x_c={XCUT:.3f}$",
+    )
 
 # ============================================================
 # Formatting
 # ============================================================
-
 ax.set_xlim(0,2.5)
 ax.set_ylim(0.2, 1.2)
 ax.set_title(f"Throat conductance")
 ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
-ax.set_ylabel(r"Relative conductance $\left|C_w/C_a\right|$ [-]")
+ax.set_ylabel(r"Relative conductance $\left|C_w/C_r\right|$ [-]")
 ax.grid(True)
-
-# Uncomment if you want log-scale y:
-# ax.set_yscale("log")
 
 def unique_by_label(handles):
     out = {}
@@ -425,15 +427,18 @@ p_handles = [
     if p in plotted_pressures
 ]
 
-common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
+# pressure and throat handles
+mesh_bbox = (0.98, 0.98)
+p_bbox = (0.98, 0.72)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat radius",
-    loc="upper left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    title="Throat geometry",
+    loc="upper right",
+    bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -442,10 +447,11 @@ ax.add_artist(mesh_legend)
 p_legend = ax.legend(
     handles=p_handles,
     title="Pressure",
-    loc="lower left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    loc="upper right",
+    bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 p_legend._legend_box.align = "left"

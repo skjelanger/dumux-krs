@@ -15,7 +15,7 @@ from scipy.optimize import curve_fit
 # ============================================================
 # Search velocity scalings:
 #
-#   y_scaled = |Ub / Uw| * (Ra/(0.5Lb))^n * (Rt/200)^m
+#   y_scaled = |Ub / Uw| * (Ra/(0.5Lb))^n * (Rt/Lt)^m
 #
 # where
 #   Uw = Qw / A_inlet
@@ -29,12 +29,35 @@ G_FIXED = 0
 P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
-THROAT_Z_UM = 200.0
+mesh_labels = {
+    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
+    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
+    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
+    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
+    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+}
+
+mesh_styles = {
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
+}
+
+p_markers = {
+    25: "^",
+    -25: "s",
+    50: "D",
+    -50: "<",
+}
+
 muw = 4.656e-4
 
 MAXFEV = 50000
@@ -96,25 +119,6 @@ M_POWERS = [
     # Fraction(1, 1), Fraction(2, 1), Fraction(3, 1),
 ]
 
-mesh_labels = {
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
-}
-
-p_markers = {
-    25: "^",
-    -25: "s",
-    50: "D",
-    -50: "<",
-}
-
-mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-}
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
@@ -129,12 +133,21 @@ def ptag(P: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality:
-        return 40.0 #* (1.0 - delta)
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
+        return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -284,7 +297,7 @@ def ra_over_rt_power_law(x):
     x_safe = np.maximum(x, 1e-12)
     return RINF_RA + A_RA / x_safe**N_RA
 
-def throat_conductance_model(x_len, throat_xy_um):
+def throat_conductance_model(x_len, throat_xy_um, Lt):
     """
     Effective conductance model.
 
@@ -302,14 +315,14 @@ def throat_conductance_model(x_len, throat_xy_um):
     Ca = throat_conductance(
         P_pa=0.0,
         throat_xy_um=throat_xy_um,
-        throat_length_um=THROAT_Z_UM,
+        throat_length_um=Lt,
     )
 
     f_scaled = rational_tail_offset(x_len)
 
     ra_rt = ra_over_rt_power_law(x_len)
     shape_factor = (ra_rt / np.maximum(x_len, 1e-12)) ** N_SHAPE
-    throat_factor = (throat_xy_um / THROAT_Z_UM) ** M_RT
+    throat_factor = (throat_xy_um / Lt) ** M_RT
 
     conductance_ratio_fit = f_scaled / (shape_factor * throat_factor)
 
@@ -642,6 +655,7 @@ plotted_pressures = set()
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    Lt = throat_L_um_for_mesh(mesh_q)
     Rt_um = throat_xy_um
     Rt_m = Rt_um * 1e-6
     At_m2 = (2.0 * Rt_m) ** 2
@@ -671,7 +685,7 @@ for mesh_q in MESH_LIST:
         half_Lb = 0.5 * Lb
         x_len = half_Lb / Rt_um
 
-        gij = throat_conductance_model(x_len, throat_xy_um)
+        gij = throat_conductance_model(x_len, throat_xy_um, Lt)
         Ua = gij * P / At_m2
         base_y = np.abs(Ub / Uw)
 
@@ -685,6 +699,7 @@ for mesh_q in MESH_LIST:
             "Lb": Lb,
             "half_Lb": half_Lb,
             "Rt": np.full_like(R_um, Rt_um, dtype=float),
+            "Lt": Lt,
             "Ub": Ub,
             "Qw": Qw,
             "Uw": Uw,
@@ -710,7 +725,7 @@ def frac_str(v):
 def scaling_label(n_frac, m_frac):
     n = frac_str(n_frac)
     m = frac_str(m_frac)
-    return rf"$|U_b/\bar{{u}}_w|(R_a/(0.5L_b))^{{{n}}}(R_t/200)^{{{m}}}$"
+    return rf"$|U_b/\bar{{u}}_w|(R_c/(0.5L_b))^{{{n}}}(R_t/L_t)^{{{m}}}$"
 
 
 # ============================================================
@@ -728,7 +743,7 @@ def frac_str(v):
 def scaling_label(n_frac, m_frac):
     n = frac_str(n_frac)
     m = frac_str(m_frac)
-    return rf"$|U_b/\bar{{u}}_w|(R_a/(0.5L_b))^{{{n}}}(R_t/200)^{{{m}}}$"
+    return rf"$|U_b/\bar{{u}}_w|(R_c/(0.5L_b))^{{{n}}}(R_t/L_t)^{{{m}}}$"
 
 
 def compute_scaled_y_for_rows(rows, n_frac, m_frac):
@@ -746,7 +761,7 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
         base_y = np.asarray(row["base_y"], dtype=float)
 
         Ra_over_halfLb = row["Ra"] / row["half_Lb"]
-        Rt_over_Lt = row["Rt"] / THROAT_Z_UM
+        Rt_over_Lt = row["Rt"] / row["Lt"]
 
         y = base_y * (Ra_over_halfLb ** n) * (Rt_over_Lt ** m)
 
@@ -787,7 +802,7 @@ total = len(N_POWERS) * len(M_POWERS)
 count = 0
 
 print(f"Testing {total} velocity scalings...")
-print("Form: y_scaled = |Ub/Uw| * (Ra/(0.5Lb))^n * (Rt/200)^m")
+print("Form: y_scaled = $|U_b/U_w| * (R_c/(0.5L_b))^n * (R_t/L_t)^m$")
 print(f"Split point: x_cut = pi/6 = {X_CUT:.8f}")
 
 for n_frac, m_frac in product(N_POWERS, M_POWERS):
@@ -991,15 +1006,18 @@ p_handles = [
     if p in plotted_pressures
 ]
 
-common_bbox = (0.76, 0.63, 0.22, 0.35)  # (x, y, width, height) in axes coords
+# pressure and throat handles
+mesh_bbox = (0.98, 0.98)
+p_bbox = (0.98, 0.72)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat radius",
-    loc="upper left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    title="Throat geometry",
+    loc="upper right",
+    bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -1008,10 +1026,11 @@ ax.add_artist(mesh_legend)
 p_legend = ax.legend(
     handles=p_handles,
     title="Pressure",
-    loc="lower left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    loc="upper right",
+    bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 p_legend._legend_box.align = "left"

@@ -15,13 +15,12 @@ from scipy.optimize import curve_fit
 # ============================================================
 # Search velocity scalings:
 #
-#   y_scaled = |Ub / Uw| * (Ra/(0.5Lb))^n * (Rt/200)^m
+#   y_scaled = |Ub / Uw| * (Ra/(0.5Lb))^n * (Rt/Lt)^m
 #
 # where
 #   Uw = Qw / A_inlet
 #   A_inlet = full throat area
 #
-# Fits are done in log-space.
 # ============================================================
 
 RUN = "G16"
@@ -29,12 +28,35 @@ P_FIXED = 0
 G_LIST = [1,50,100]
 
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
     "pill2normal50_quart",
 ]
 
-THROAT_Z_UM = 200.0
+mesh_labels = {
+    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
+    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
+    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
+    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
+    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+}
+
+mesh_styles = {
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
+}
+
+g_markers = {
+    1: "^",
+    50: "s",
+    100: "D",
+    200: "<",
+}
+
 muw = 4.656e-4
 mun = 2.253e-5
 drho = 983.19 - 1.156
@@ -65,25 +87,6 @@ M_POWERS = [
     # Fraction(1, 1), Fraction(2, 1), Fraction(3, 1), Fraction(4, 1),
 ]
 
-mesh_labels = {
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
-}
-
-g_markers = {
-    1: "^",
-    50: "s",
-    100: "D",
-    200: "<",
-}
-
-mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-}
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
@@ -98,12 +101,21 @@ def gtag(G: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -565,6 +577,7 @@ plotted_gravities = set()
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    Lt = throat_L_um_for_mesh(mesh_q)
     Rt_um = throat_xy_um
 
     for G in G_LIST:
@@ -608,6 +621,7 @@ for mesh_q in MESH_LIST:
             "Lb": Lb,
             "half_Lb": half_Lb,
             "Rt": np.full_like(R_um, Rt_um, dtype=float),
+            "Lt": Lt,
             "Ub": Ub,
             "Qw": Qw,
             "Uw": Uw,
@@ -633,7 +647,7 @@ def frac_str(v):
 def scaling_label(n_frac, m_frac):
     n = frac_str(n_frac)
     m = frac_str(m_frac)
-    return rf"$|U_b/U_{{HR}}|(R_a/(0.5L_b))^{{{n}}}(R_t/200)^{{{m}}}$"
+    return rf"$|U_b/U_{{HR}}|(R_c/(0.5L_b))^{{{n}}}(R_t/L_t)^{{{m}}}$"
 
 # ============================================================
 # Scaling search, split into:
@@ -662,7 +676,7 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
         base_y = np.asarray(row["base_y"], dtype=float)
 
         Ra_over_halfLb = row["Ra"] / row["half_Lb"]
-        Rt_over_Lt = row["Rt"] / THROAT_Z_UM
+        Rt_over_Lt = row["Rt"] / row["Lt"]
 
         y = base_y * (Ra_over_halfLb ** n) * (Rt_over_Lt ** m)
 
@@ -703,7 +717,7 @@ total = len(N_POWERS) * len(M_POWERS)
 count = 0
 
 print(f"Testing {total} velocity scalings...")
-print("Form: y_scaled = |Ub/Uw| * (Ra/(0.5Lb))^n * (Rt/200)^m")
+print("Form: y_scaled = $|U_b/U_w| * (R_c/(0.5L_b))^n * (R_t/L_t)^m")
 print(f"Split point: x_cut = pi/6 (1-0.01)^3 = {X_CUT:.8f}")
 
 for n_frac, m_frac in product(N_POWERS, M_POWERS):
@@ -909,29 +923,31 @@ g_handles = [
     if g in plotted_gravities
 ]
 
-# gravity and throat handles
-common_bbox = (0.76, 0.58, 0.22, 0.4)  # (x, y, width, height) in axes coords
+# pressure and throat handles
+mesh_bbox = (0.98, 0.98)
+g_bbox = (0.98, 0.72)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat radius",
-    loc="upper left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    title="Throat geometry",
+    loc="upper right",
+    bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
 
-
 g_legend = ax.legend(
     handles=g_handles,
-    title="Gravity strength",
-    loc="lower left",
-    bbox_to_anchor=common_bbox,
-    mode="expand",
+    title="Gravity",
+    loc="upper right",
+    bbox_to_anchor=g_bbox,
     borderaxespad=0.0,
+    fontsize=8,
+    title_fontsize=9,
 )
 
 g_legend._legend_box.align = "left"
