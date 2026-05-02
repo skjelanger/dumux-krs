@@ -34,6 +34,7 @@ MESH_LIST = [
     #"pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
+    "pill2short40_quart",
     "pill2normal50_quart",
 ]
 

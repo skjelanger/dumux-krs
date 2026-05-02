@@ -24,6 +24,7 @@ MESH_LIST = [
     #"pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
+    "pill2short40_quart",
     "pill2normal50_quart",
 ]
 
@@ -49,6 +50,10 @@ p_markers = {
     50: "D",
     -50: "<",
 }
+
+MODEL_COLOR = "C3"
+MODEL_ALPHA = 0.8
+MODEL_LW = 2.0
 
 N_FIT = 1
 XCUT = 0.96
@@ -718,10 +723,11 @@ ymodel = np.where(xfit < XCUT, np.nan, yfit)
 ax.plot(
     xfit,
     ymodel,
-    color="C3",
+    color=MODEL_COLOR,
     linestyle="--",
-    linewidth=2.2,
+    linewidth=MODEL_LW,
     label=f"Fit {best['name']}",
+    alpha=MODEL_ALPHA
 )
 
 ax.axvline(
@@ -823,10 +829,11 @@ fit_handles = [
     ),
     Line2D(
         [0], [0],
-        color="C3",
+        color=MODEL_COLOR,
         linestyle="--",
-        linewidth=2.2,
+        linewidth=MODEL_LW,
         label=f"Model fit",
+        alpha=MODEL_ALPHA
     ),
 ]
 
@@ -923,6 +930,6 @@ with open(out_path, "w", newline="") as f:
 
 print(f"Exported data to: {out_path}")
 
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_logfit.png')
 plt.tight_layout()
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_logfit.png')
 plt.show()

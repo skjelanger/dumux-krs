@@ -28,12 +28,38 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 G_list = [0, 1, 50, 100]                 # for runG_* (P fixed to 0)
 P_list = [-50, -25, 0, 25, 50]          # for runP_* (G fixed to 0)
+RUN = "16"
+
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
+    "pill2short40_quart",
     "pill2normal50_quart",
 ]
-RUN = "16"
+
+mesh_labels = {
+    "pill2normal25_quart": "$R_t 25µm,\, L_t 200µm$",
+    "pill2short25_quart": "$R_t 25µm,\, L_t 100µm$",
+    "pill2normal40_quart": "$R_t 40µm,\, L_t 200µm$",
+    "pill2short40_quart": "$R_t 40µm,\, L_t 100µm$",
+    "pill2normal50_quart": "$R_t 50µm,\, L_t 200µm$",
+}
+
+mesh_styles = {
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
+}
+
+MODEL_COLOR = "C3"
+MODEL_ALPHA = 0.7
+MODEL_LW = 1.6
+
+SUPERPOSITION_COLOR = "C4"
+SUPERPOSITION_ALPHA = 0.8
 
 # ----------------------------------------
 # Physical parameters
@@ -44,52 +70,11 @@ drho = 983.19 - 1.156
 g0 = 9.81
 
 # geometry (CAN BE OVERWRITTEN LATER FOR EACH MESH)
-THROAT_Z_UM = 200.0
 VEL_XCUT = (np.pi/6) * (1-0.01)**3
-
-# ----------------------------------------
-# Fitted model parameters
-# ----------------------------------------
-# (1) Gravity velocity model (buoyancy)
-#B_GRAVITY = 6.418615
-
-B_GRAVITY = 6.466634
-
-# (2) Pressure velocity model (pressure / advection)
-#VEL_P_YMAX = 8.173361
-#VEL_P_YMIN = 2.603548
-#VEL_P_B    = 14.014206
-#VEL_P_C    = 0.452541
-
-VEL_P_YMAX = 8.198474
-VEL_P_YMIN = 2.600089
-VEL_P_B    = 13.040288
-VEL_P_C    = 0.454823
-
-# (3) Pressure flux model (pressure)
-#FLUX_P_YMAX = 4.024260
-#FLUX_P_YMIN = 2.642765
-#FLUX_P_B    = 45.340380
-#FLUX_P_C    = 0.497870
-
-FLUX_P_YMAX = 16.040839
-FLUX_P_YMIN = 10.822182
-FLUX_P_B    = 49.998407
-FLUX_P_C    = 0.499112
 
 # ----------------------------------------
 # Styles
 # ----------------------------------------
-mesh_styles = {
-    "coarse50_quart":      dict(color="C1"),
-    "normal25_quart":      dict(color="C4"),
-    "pillfine50_quart":  dict(color="C6"),
-    "pillfine25_quart":  dict(color="C7"),
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-    }
-
 # linestyle per gravity
 g_linestyles = {
     0:   "-",
@@ -109,33 +94,25 @@ p_markers = {
     100:  "D",
 }
 
-mesh_labels = {
-    "coarse50_quart": f"coarse50",
-    "normal25_quart": f"normal25",
-    "pillfine50_quart": f"pillfine50",
-    "pillfine25_quart": f"pillfine25",
-    "pill2normal25_quart": "25µm throat",
-    "pill2normal40_quart": "40µm throat",
-    "pill2normal50_quart": "50µm throat",
-}
-
-MODEL_COLOR = "C3"
-MODEL_ALPHA = 0.7
-MODEL_LW = 1.6
-
-SUPERPOSITION_COLOR = "C4"
-SUPERPOSITION_ALPHA = 0.8
-
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
     else:
         raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
@@ -281,20 +258,6 @@ def HR_velocity(R_um, G):
     factor = (muw + mun) / (2.0 * muw + 3.0 * mun)
     return ((2.0 / 3.0) * R_m**2 * (g0 * G) * drho / muw) * factor
 
-def average_inlet_water_velocity(P, A_THROAT_M2):
-    """
-    Analytical average inlet water velocity in the square throat.
-    """
-    return analyticalGij(A_THROAT_M2) * float(P) / A_THROAT_M2
-
-def analytical_wetting_flux(P, A_THROAT_M2):
-    """
-    Analytical wetting phase volumetric flux in the square throat.
-    """
-    return analyticalGij(A_THROAT_M2) * float(P)
-
-def analyticalGij(A_THROAT_M2):
-    return -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
 
 def logistic(phi, y_max, y_min, B, C):
     phi = np.asarray(phi, dtype=float)
@@ -311,7 +274,7 @@ def bubble_velocity_model_gravity(R_um, G, A_THROAT_M2):
     f = np.where(phi < VEL_XCUT, f_low, f_high)
     return f * UHR
 
-def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2):
+def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2, Lt):
     R_um = np.asarray(R_um, dtype=float)
     phi = phi_from_radius(R_um, A_THROAT_M2)
 
@@ -326,23 +289,23 @@ def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2):
     Lb_um = bubble_length_from_radius(R_um, Rt_um)
     x_len = 0.5 * Lb_um / Rt_um
 
-    Uw = throat_conductance_model(x_len, A_THROAT_M2) * float(P) / A_THROAT_M2
+    Uw = throat_conductance_model(x_len, A_THROAT_M2, Lt) * float(P) / A_THROAT_M2
 
     return ratio * Uw
 
-def wetting_flux_model_pressure(R_um, P, A_THROAT_M2):
+def wetting_flux_model_pressure(R_um, P, A_THROAT_M2, Lt):
     R_um = np.asarray(R_um, dtype=float)
 
     Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
     Lb_um = bubble_length_from_radius(R_um, Rt_um)
     x_len = 0.5 * Lb_um / Rt_um
 
-    return throat_conductance_model(x_len, A_THROAT_M2) * float(P)
+    return throat_conductance_model(x_len, A_THROAT_M2, Lt) * float(P)
 
-def throat_conductance(A_THROAT_M2):
-    return -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * THROAT_Z_UM * 1e-6)
+def throat_conductance(A_THROAT_M2, Lt):
+    return -(0.5623 * A_THROAT_M2**2) / (16.0 * muw * Lt * 1e-6)
 
-def throat_conductance_model(x_len, A_THROAT_M2):
+def throat_conductance_model(x_len, A_THROAT_M2, Lt):
     x_len = np.asarray(x_len, dtype=float)
 
     COND_Y0 =  0.03962326  
@@ -357,11 +320,11 @@ def throat_conductance_model(x_len, A_THROAT_M2):
     ra_rt = ra_over_rt_model(x_len)
 
     shape_factor = ra_rt / x_len
-    throat_factor = (Rt_um / THROAT_Z_UM) ** (1.0 / 3.0)
+    throat_factor = (Rt_um / Lt) ** (1.0 / 3.0)
 
     ratio_fit = f_scaled / (shape_factor * throat_factor)
 
-    Cw = throat_conductance(A_THROAT_M2)
+    Cw = throat_conductance(A_THROAT_M2, Lt)
 
     return Cw * np.where(x_len < 0.96, 1.0, ratio_fit)
 
@@ -420,8 +383,8 @@ for mesh_q in MESH_LIST:
         continue
 
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
+    Lt = throat_L_um_for_mesh(mesh_q)
     A_THROAT_M2 = (2 * throat_xy_um * 1e-6) **2
-    Gij = analyticalGij(A_THROAT_M2)
 
     # ---- (a,d) runG: sweep G at P=0 ----
     for G in G_list:
@@ -493,7 +456,7 @@ for mesh_q in MESH_LIST:
         # (b) pressure-only bubble velocity model
         ax_b.plot(
             r_model,
-            bubble_velocity_model_pressure(r_model, P, A_THROAT_M2),
+            bubble_velocity_model_pressure(r_model, P, A_THROAT_M2, Lt),
             color=MODEL_COLOR,
             linestyle="-",
             lw=MODEL_LW,
@@ -504,7 +467,7 @@ for mesh_q in MESH_LIST:
         # (e) pressure-only wetting phase flux model
         ax_e.plot(
             r_model,
-            wetting_flux_model_pressure(r_model, P, A_THROAT_M2),
+            wetting_flux_model_pressure(r_model, P, A_THROAT_M2, Lt),
             color=MODEL_COLOR,
             linestyle="-",
             lw=MODEL_LW,
@@ -578,7 +541,7 @@ for mesh_q in MESH_LIST:
             if (dataG is not None and dataP is not None) or (dataGP is not None):
                 ax_c.plot(
                     r_model,
-                    bubble_velocity_model_pressure(r_model, P, A_THROAT_M2)
+                    bubble_velocity_model_pressure(r_model, P, A_THROAT_M2, Lt)
                     + bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
                     color=MODEL_COLOR,
                     linestyle="-",
@@ -589,7 +552,7 @@ for mesh_q in MESH_LIST:
 
                 ax_f.plot(
                     r_model,
-                    wetting_flux_model_pressure(r_model, P, A_THROAT_M2),
+                    wetting_flux_model_pressure(r_model, P, A_THROAT_M2, Lt),
                     color=MODEL_COLOR,
                     linestyle="-",
                     lw=MODEL_LW,
@@ -618,7 +581,7 @@ mesh_legend = [
            color=SUPERPOSITION_COLOR,
            linestyle="-",
            lw=2.0,
-           label="Superposition")
+           label="Superpos.")
 ]
 
 g_legend = [
@@ -681,4 +644,5 @@ ax.text(
 )
 
 plt.tight_layout(rect=[0, 0, 1, 0.93])
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/decomposed_results.png')
 plt.show()

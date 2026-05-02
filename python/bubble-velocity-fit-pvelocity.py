@@ -32,6 +32,7 @@ MESH_LIST = [
     #"pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
+    "pill2short40_quart",
     "pill2normal50_quart",
 ]
 
@@ -58,8 +59,11 @@ p_markers = {
     -50: "<",
 }
 
-muw = 4.656e-4
+MODEL_COLOR = "C3"
+MODEL_ALPHA = 0.8
+MODEL_LW = 2.0
 
+muw = 4.656e-4
 MAXFEV = 50000
 
 N_SHAPE = 1
@@ -711,23 +715,6 @@ for mesh_q in MESH_LIST:
 if not rows:
     raise RuntimeError("No data loaded.")
 
-
-# ============================================================
-# Scaling search
-# ============================================================
-
-def frac_str(v):
-    if isinstance(v, Fraction):
-        return str(v)
-    return f"{v:g}"
-
-
-def scaling_label(n_frac, m_frac):
-    n = frac_str(n_frac)
-    m = frac_str(m_frac)
-    return rf"$|U_b/\bar{{u}}_w|(R_c/(0.5L_b))^{{{n}}}(R_t/L_t)^{{{m}}}$"
-
-
 # ============================================================
 # Scaling search, split into:
 #   lower branch: x < 1 - pi/6
@@ -939,10 +926,11 @@ valid_low = np.isfinite(yfit_low) & (yfit_low > 0.0)
 ax.plot(
     xfit_low[valid_low],
     yfit_low[valid_low],
-    color="C3",
+    color=MODEL_COLOR,
     linestyle="--",
-    linewidth=2.2,
+    linewidth=MODEL_LW,
     label=f"Low fit: {best_low['name']}",
+    alpha=MODEL_ALPHA
 )
 
 # high fit
@@ -958,10 +946,11 @@ valid_high = np.isfinite(yfit_high) & (yfit_high > 0.0)
 ax.plot(
     xfit_high[valid_high],
     yfit_high[valid_high],
-    color="C3",
+    color=MODEL_COLOR,
     linestyle="--",
-    linewidth=2.2,
+    linewidth=MODEL_LW,
     label=f"High fit: {best_high['name']}",
+    alpha=MODEL_ALPHA
 )
 
 ax.set_title(f"Bubble advection velocity")
@@ -1047,10 +1036,11 @@ fit_handles = [
     ),
     Line2D(
         [0], [0],
-        color="C3",
+        color=MODEL_COLOR,
         linestyle="--",
-        linewidth=2.2,
+        linewidth=MODEL_LW,
         label=f"Model fit",
+        alpha=MODEL_ALPHA
     ),
 ]
 
@@ -1122,4 +1112,5 @@ ax.text(
 )
 
 plt.tight_layout()
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_pvelocity.png')
 plt.show()
