@@ -36,6 +36,7 @@ MESH_LIST = [
     #"pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
+    "pill2short40_quart",
     "pill2normal50_quart",
 ]
 
@@ -62,9 +63,15 @@ p_markers = {
     -50: "<",
 }
 
+MODEL_COLOR = "C3"
+MODEL_ALPHA = 0.7
+MODEL_LW = 1.6
+
+SUPERPOSITION_COLOR = "C4"
+SUPERPOSITION_ALPHA = 0.8
+
 muw = 4.656e-4
 XCUT = 0.96
-# shape
 N_SHAPE = 1
 M_RT = 1/3
 
@@ -110,9 +117,6 @@ N_RA = 3.5159
 A_BL = 0.5289
 N_BL = 3.0853
 B_BL = 0.4676
-
-
-
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -468,10 +472,11 @@ fit_handles = [
     ),
     Line2D(
         [0], [0],
-        color="C3",
+        color=MODEL_COLOR,
         linestyle="--",
-        linewidth=2.2,
+        linewidth=MODEL_LW,
         label=f"Model fit",
+        alpha=MODEL_ALPHA
     ),
 ]
 
@@ -539,4 +544,5 @@ ax.text(
 )
 
 plt.tight_layout()
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_lin.png')
 plt.show()
