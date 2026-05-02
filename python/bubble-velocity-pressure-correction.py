@@ -570,7 +570,6 @@ ax.text(
     ),
 )
 
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/pressure_correction.png')
-
 plt.tight_layout()
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/pressure_correction.png')
 plt.show()
