@@ -10,39 +10,54 @@ from matplotlib.lines import Line2D
 from scipy.optimize import curve_fit
 
 MESH_LIST = [
-    "pill2normal25_quart",
+    #"pill2normal25_quart",
+    "pill2short25_quart",
     "pill2normal40_quart",
+    "pill2short40_quart",
     "pill2normal50_quart",
 ]
 
-X_MIN_FIT = 0.99
-MAXFEV = 50000
-EPS = 1e-12
-
 mesh_labels = {
-    "pill2normal25_quart": "25µm",
-    "pill2normal40_quart": "40µm",
-    "pill2normal50_quart": "50µm",
+    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
+    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
+    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
+    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
+    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
 }
 
 mesh_styles = {
-    "pill2normal25_quart": dict(color="C1", marker="o"),
-    "pill2normal40_quart": dict(color="C2", marker="o"),
-    "pill2normal50_quart": dict(color="C0", marker="o"),
+    "pill2normal25_quart": dict(color="C1"),
+    "pill2normal40_quart": dict(color="C2"),
+    "pill2normal50_quart": dict(color="C0"),
+    "pill2short25_quart": dict(color="C5"),
+    "pill2short40_quart": dict(color="C6"),
 }
+
+X_MIN_FIT = 0.99
+MAXFEV = 50000
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 
-def throat_xy_um_for_mesh(mesh_quality: str, delta=0.01) -> float:
-    if "pill2normal25_quart" in mesh_quality:
+def throat_xy_um_for_mesh(mesh_quality: str) -> float:
+    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    if "pill2normal40_quart" in mesh_quality:
+    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
-    if "pill2normal50_quart" in mesh_quality:
+    elif "pill2normal50_quart" in mesh_quality:
         return 50.0
-    raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normal" in mesh_quality:
+        return 200.0
+    elif "short" in mesh_quality:
+        return 100.0
+    else:
+        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def load_mesh_summary(mesh_quality: str):
@@ -110,22 +125,22 @@ def fit_quadratic(x, A, B, C):
 
 
 def fit_power_law(x, A, n, B):
-    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    x = np.asarray(x, dtype=float)
     return A * x**n + B
 
 
 def fit_power_no_offset(x, A, n):
-    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    x = np.asarray(x, dtype=float)
     return A * x**n
 
 
 def fit_power_fixed_offset(x, A, n):
-    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    x = np.asarray(x, dtype=float)
     return A * x**n + 0.5
 
 
 def fit_inverse_power_offset(x, y0, A, n):
-    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    x = np.asarray(x, dtype=float)
     return y0 + A / x**n
 
 
@@ -136,18 +151,18 @@ def fit_exponential_offset(x, A, B, C):
 
 def fit_exponential_decay(x, y0, A, lam):
     x = np.asarray(x, dtype=float)
-    lam = max(float(lam), EPS)
+    lam = float(lam)
     return y0 + A * np.exp(-x / lam)
 
 
 def fit_logarithm(x, A, B):
-    x = np.maximum(np.asarray(x, dtype=float), EPS)
+    x = np.asarray(x, dtype=float)
     return A + B * np.log(x)
 
 
 def fit_saturating_exp(x, y0, A, lam):
     x = np.asarray(x, dtype=float)
-    lam = max(float(lam), EPS)
+    lam = float(lam)
     return y0 + A * (1.0 - np.exp(-x / lam))
 
 
@@ -246,13 +261,13 @@ fit_specs = [
         "name": "exponential decay",
         "func": fit_exponential_decay,
         "p0": (0.5, 1.0, 1.0),
-        "bounds": ([0.0, -np.inf, EPS], [np.inf, np.inf, 100.0]),
+        "bounds": ([0.0, -np.inf, 0.0], [np.inf, np.inf, 100.0]),
     },
     {
         "name": "saturating exponential",
         "func": fit_saturating_exp,
         "p0": (0.5, 1.0, 1.0),
-        "bounds": ([-np.inf, -np.inf, EPS], [np.inf, np.inf, 100.0]),
+        "bounds": ([-np.inf, -np.inf, 0.0], [np.inf, np.inf, 100.0]),
     },
     {
         "name": "logarithm",
@@ -323,7 +338,8 @@ all_y = []
 
 for mesh_q in MESH_LIST:
     R_um, Lb_um, Ra_um = load_mesh_summary(mesh_q)
-    Rt = throat_xy_um_for_mesh(mesh_q, delta=0.01)
+    Rt = throat_xy_um_for_mesh(mesh_q)
+    Lt = throat_L_um_for_mesh(mesh_q)
 
     x = R_um / Rt
     y = 0.5 * Lb_um / Rt
@@ -446,8 +462,8 @@ ax.plot(
 ax.set_title("Bubble length")
 ax.set_xlabel(r"Relative bubble radius $R/R_t$ [-]")
 ax.set_ylabel(r"Relative bubble half-length $0.5L_b/R_t$ [-]")
-ax.set_xlim(0.1, 1.65)
-ax.set_ylim(0.0, 2.8)
+ax.set_xlim(0.1, 1.6)
+ax.set_ylim(0.0, 2.5)
 ax.grid(True)
 
 # throat legends
@@ -455,7 +471,7 @@ legend_handles = [
     Line2D(
         [0], [0],
         color=mesh_styles[m]["color"],
-        marker=mesh_styles[m]["marker"],
+        marker='o',
         linestyle="None",
         markersize=7,
         label=mesh_labels.get(m, m),
