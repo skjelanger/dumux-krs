@@ -33,7 +33,7 @@ G_FIXED = 0
 P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
-    #"pill2normal25_quart",
+    "pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
     "pill2short40_quart",
@@ -57,10 +57,11 @@ mesh_styles = {
 }
 
 p_markers = {
-    25: "^",
-    -25: "s",
-    50: "D",
-    -50: "<",
+    0:    "o",
+    -50:  "s",
+    -25:  "^",
+    25:   "v",
+    50:   "D",
 }
 
 MODEL_COLOR = "C3"
@@ -84,10 +85,10 @@ M_RT = 1/3
 # ============================================================
 
 if N_SHAPE ==1:
-    YC = 0.03962326  
-    XC = 0.90548011 
-    AC = 19.86058567  
-    NC = 0.91623542
+    YC = 0.03955165
+    XC = 0.90059522
+    AC = 19.01622677 
+    NC = 0.92475311
 elif N_SHAPE==2:
     YC = 4.70585180e-03 
     XC = 9.09830278e-01 
@@ -99,24 +100,6 @@ elif N_SHAPE ==3:
     AC = 6.70110461e+00 
     NC = 2.35967299e+00
 
-
-# ============================================================
-# Fitted curvature-radius power law:
-# Ra/Rt = Rinf + A_R / x^n_R
-# ============================================================
-
-RINF_RA = 0.4997
-A_RA = 0.4716
-N_RA = 3.5159
-
-# ============================================================
-# Fitted bubble-length
-# 0.5 Lb/Rt = A_BL * (R/Rt)^N_BL + B_BL
-# ============================================================
-
-A_BL = 0.5289
-N_BL = 3.0853
-B_BL = 0.4676
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -265,7 +248,7 @@ def rational_tail_offset(x, xc=XC, A=AC, n=NC, y0=YC):
 def ra_over_rt_power_law(x):
     x = np.asarray(x, dtype=float)
     x_safe = np.maximum(x, 1e-12)
-    return RINF_RA + A_RA / x_safe**N_RA
+    return 0.49909267 + 0.4718388* x_safe**(-3.48675645)
 
 def bubble_length_from_radius(R_um, R_THROAT_UM):
     """
@@ -274,7 +257,7 @@ def bubble_length_from_radius(R_um, R_THROAT_UM):
     Rb = np.asarray(R_um, dtype=float)
     Rt = R_THROAT_UM
     RbRt = (Rb/Rt)
-    return (2*(1.737358 - 2.98129545 * RbRt + 2.24492379 * RbRt**2)*Rt)
+    return (2*(1.72997102 -2.9692941 * RbRt + 2.24028309 * RbRt**2)*Rt)
 
 def raw_conductance_model_from_scaled_fit(x, Rt_um, Lt_um):
     """
@@ -433,7 +416,7 @@ p_handles = [
 
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.72)
+p_bbox = (0.98, 0.27)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,

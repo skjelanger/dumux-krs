@@ -29,7 +29,7 @@ G_FIXED = 0
 P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
-    #"pill2normal25_quart",
+    "pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
     "pill2short40_quart",
@@ -53,10 +53,11 @@ mesh_styles = {
 }
 
 p_markers = {
-    25: "^",
-    -25: "s",
-    50: "D",
-    -50: "<",
+    0:    "o",
+    -50:  "s",
+    -25:  "^",
+    25:   "v",
+    50:   "D",
 }
 
 MODEL_COLOR = "C3"
@@ -514,46 +515,46 @@ fit_specs = [
 def format_fit_equation(name, popt):
     if name == "constant":
         A, = popt
-        return rf"$f(x)={A:.4g}$"
+        return rf"$f(x)={A:.3g}$"
 
     if name == "linear":
         A, B = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}x$"
+        return rf"$f(x)={A:.3g}+{B:.3g}x$"
 
     if name == "quadratic":
         A, B, C = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}x+{C:.4g}x^2$"
+        return rf"$f(x)={A:.3g}+{B:.3g}x+{C:.3g}x^2$"
 
     if name == "power law":
         A, n = popt
-        return rf"$f(x)={A:.4g}x^{{{n:.4g}}}$"
+        return rf"$f(x)={A:.3g}x^{{{n:.3g}}}$"
 
     if name == "exponential offset":
         A, B, C = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}\exp({C:.4g}x)$"
+        return rf"$f(x)={A:.3g}+{B:.3g}\exp({C:.3g}x)$"
 
     if name == "exponential decay":
         y0, A, lam = popt
-        return rf"$f(x)={y0:.4g}+{A:.4g}\exp(-x/{lam:.4g})$"
+        return rf"$f(x)={y0:.3g}+{A:.3g}\exp(-x/{lam:.3g})$"
 
     if name == "logarithm":
         A, B = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}\log(x)$"
+        return rf"$f(x)={A:.3g}+{B:.3g}\log(x)$"
 
     if name == "inverse":
         A, B = popt
-        return rf"$f(x)={A:.4g}+{B:.4g}/x$"
+        return rf"$f(x)={A:.3g}+{B:.3g}/x$"
 
     if name == "inverse power":
         y0, A, n = popt
-        return rf"$f(x)={y0:.4g}+{A:.4g}\,x^{{{-n:.4g}}}$"
+        return rf"$f(x)={y0:.3g}+{A:.3g}\,x^{{{-n:.3g}}}$"
 
     if name == "stretched exponential":
         xc, lam, n = popt
         return (
             r"$f(x)=\exp[-((x-x_c)_+/\lambda)^n]$"
             "\n"
-            rf"$x_c={xc:.4g}$, $\lambda={lam:.4g}$, $n={n:.4g}$"
+            rf"$x_c={xc:.3g}$, $\lambda={lam:.3g}$, $n={n:.3g}$"
         )
 
     if name == "curved power":
@@ -561,7 +562,7 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=\exp[-n\log(1+(x/x_c-1)_+)^q]$"
             "\n"
-            rf"$x_c={xc:.4g}$, $n={n:.4g}$, $q={q:.4g}$"
+            rf"$x_c={xc:.3g}$, $n={n:.3g}$, $q={q:.3g}$"
         )
 
     if name == "rational tail":
@@ -569,7 +570,7 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=[1+A(x/x_c-1)_+]^{-n}$"
             "\n"
-            rf"$x_c={xc:.4g}$, $A={A:.4g}$, $n={n:.4g}$"
+            rf"$x_c={xc:.3g}$, $A={A:.3g}$, $n={n:.3g}$"
         )
 
     return f"{name}\nparams = {np.array2string(popt, precision=4)}"
@@ -997,7 +998,7 @@ p_handles = [
 
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.72)
+p_bbox = (0.98, 0.67)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
@@ -1056,11 +1057,11 @@ ax.add_artist(lines_legend)
 fit_text = (
     f"Low branch, $x < x_c$\n"
     + format_fit_equation(best_low["name"], best_low["popt"]) +
-    f"\nRMSE={best_case['rmse_low']:.4g}"
+    f"\nRMSE={best_case['rmse_low']:.3g}"
     + "\n\n"
     f"High branch, $x > x_c$\n"
     + format_fit_equation(best_high["name"], best_high["popt"]) +
-    f"\nRMSE={best_case['rmse_high']:.4g}"
+    f"\nRMSE={best_case['rmse_high']:.3g}"
 )
 
 ax.text(

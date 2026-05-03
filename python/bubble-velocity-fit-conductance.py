@@ -21,7 +21,7 @@ G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
 MESH_LIST = [
-    #"pill2normal25_quart",
+    "pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
     "pill2short40_quart",
@@ -45,10 +45,11 @@ mesh_styles = {
 }
 
 p_markers = {
-    25: "^",
-    -25: "s",
-    50: "D",
-    -50: "<",
+    0:    "o",
+    -50:  "s",
+    -25:  "^",
+    25:   "v",
+    50:   "D",
 }
 
 MODEL_COLOR = "C3"
@@ -790,7 +791,7 @@ p_handles = [
 
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.72)
+p_bbox = (0.98, 0.67)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,

@@ -31,7 +31,7 @@ P_list = [-50, -25, 0, 25, 50]          # for runP_* (G fixed to 0)
 RUN = "16"
 
 MESH_LIST = [
-    #"pill2normal25_quart",
+    "pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
     "pill2short40_quart",
@@ -220,8 +220,8 @@ def bubble_length_from_radius(R_um, R_THROAT_UM):
     Rt = float(R_THROAT_UM)
     x = Rb / Rt
 
-    # fitted pill/elongated branch: returns full Lb
-    Lb_fit = 2.0 * (1.737358 - 2.98129545 * x + 2.24492379 * x**2) * Rt
+    # fitted pill/elongated branch: returns full Lb     
+    Lb_fit = 2.0 * (1.72997102 -2.9692941 * x + 2.24028309 * x**2) * Rt
 
     # small spherical branch: Lb = diameter = 2R
     Lb_sphere = 2.0 * Rb
@@ -231,8 +231,8 @@ def bubble_length_from_radius(R_um, R_THROAT_UM):
 def ra_over_rt_model(x_len):
     x_len = np.asarray(x_len, dtype=float)
     x_safe = np.maximum(x_len, 1e-12)
-
-    Ra_fit = 0.4997 + 0.4716 * x_safe**(-3.5159)
+ 
+    Ra_fit = 0.4718388 * x_safe**(-3.48675645) + 0.49909267
     Ra_sphere = x_len
     return np.where(x_len < 1.0, Ra_sphere, Ra_fit)
 
@@ -267,8 +267,8 @@ def bubble_velocity_model_gravity(R_um, G, A_THROAT_M2):
     phi = phi_from_radius(R_um, A_THROAT_M2)
     UHR = HR_velocity(R_um, G)
 
-    f_low = -0.02532848 + 0.97602012  * np.exp(-6.38506915 * phi)
-    f_high = 5.48822266e-05 + 1.22786413e+01 * np.exp(-1.32600595e+01 * phi)
+    f_low = -0.02594381 + 0.96934704 * np.exp(-6.34845398 * phi)    
+    f_high = 5.62835853e-05 + 1.22580781e+01 * np.exp(-1.32529473e+01 * phi)
 
     f = np.where(phi < VEL_XCUT, f_low, f_high)
     return f * UHR
@@ -277,11 +277,10 @@ def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2, Lt):
     R_um = np.asarray(R_um, dtype=float)
     phi = phi_from_radius(R_um, A_THROAT_M2)
 
-    # pressure-velocity ratio fit: Ub/Uw
-    ratio_low = 2.08129702 + 0.03470364 * phi - 3.10338531 * phi**2
-    ratio_high = 1.05397374 + 0.01376867 * phi**(-4.14778095)
+    f_low = 2.08168825 + 0.04184127*phi - 3.12400854 * phi**2
+    f_high = 1.05495262 + 0.0133638 * np.exp(-4.18747504 * phi)     
   
-    ratio = np.where(phi < VEL_XCUT, ratio_low, ratio_high)
+    f = np.where(phi < VEL_XCUT, f_low, f_high)
 
     # conductance model uses x_len = 0.5Lb/Rt, not phi
     Rt_um = np.sqrt(A_THROAT_M2) * 0.5 / 1e-6
@@ -290,7 +289,7 @@ def bubble_velocity_model_pressure(R_um, P, A_THROAT_M2, Lt):
 
     Uw = throat_conductance_model(x_len, A_THROAT_M2, Lt) * float(P) / A_THROAT_M2
 
-    return ratio * Uw
+    return f * Uw
 
 def wetting_flux_model_pressure(R_um, P, A_THROAT_M2, Lt):
     R_um = np.asarray(R_um, dtype=float)
@@ -307,10 +306,10 @@ def throat_conductance(A_THROAT_M2, Lt):
 def throat_conductance_model(x_len, A_THROAT_M2, Lt):
     x_len = np.asarray(x_len, dtype=float)
 
-    COND_Y0 =  0.03962326  
-    COND_XC = 0.90548011 
-    COND_A  = 19.86058567  
-    COND_N  = 0.91623542
+    COND_Y0 = 0.03955165
+    COND_XC = 0.90059522
+    COND_A  = 19.01622677
+    COND_N  = 0.92475311
 
     z = (x_len / COND_XC )- 1.0
     f_scaled = COND_Y0 + ((1.0 + COND_A * z) ** (-COND_N))
@@ -426,7 +425,7 @@ for mesh_q in MESH_LIST:
         ax_a.plot(
             r_model,
             bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
-            color=MODEL_COLOR,
+            color=mesh_styles[mesh_q]["color"],
             linestyle=MODEL_LINESTYLE,
             lw=MODEL_LW,
             alpha=MODEL_ALPHA,
@@ -470,7 +469,7 @@ for mesh_q in MESH_LIST:
         ax_b.plot(
             r_model,
             bubble_velocity_model_pressure(r_model, P, A_THROAT_M2, Lt),
-            color=MODEL_COLOR,
+            color=mesh_styles[mesh_q]["color"],
             linestyle=MODEL_LINESTYLE,
             lw=MODEL_LW,
             alpha=MODEL_ALPHA,
@@ -480,7 +479,7 @@ for mesh_q in MESH_LIST:
         ax_e.plot(
             r_model,
             wetting_flux_model_pressure(r_model, P, A_THROAT_M2, Lt),
-            color=MODEL_COLOR,
+            color=mesh_styles[mesh_q]["color"],
             linestyle=MODEL_LINESTYLE,
             lw=MODEL_LW,
             alpha=MODEL_ALPHA,
@@ -566,7 +565,7 @@ for mesh_q in MESH_LIST:
                     r_model,
                     bubble_velocity_model_pressure(r_model, P, A_THROAT_M2, Lt)
                     + bubble_velocity_model_gravity(r_model, G, A_THROAT_M2),
-                    color=MODEL_COLOR,
+                    color=mesh_styles[mesh_q]["color"],
                     linestyle=MODEL_LINESTYLE,
                     lw=MODEL_LW,
                     alpha=MODEL_ALPHA,
@@ -575,7 +574,7 @@ for mesh_q in MESH_LIST:
                 ax_f.plot(
                     r_model,
                     wetting_flux_model_pressure(r_model, P, A_THROAT_M2, Lt),
-                    color=MODEL_COLOR,
+                    color=mesh_styles[mesh_q]["color"],
                     linestyle=MODEL_LINESTYLE,
                     lw=MODEL_LW,
                     alpha=MODEL_ALPHA,
@@ -593,16 +592,17 @@ mesh_legend = [
     for k in MESH_LIST if k in plotted_meshes
 ] + [
     Line2D([0], [0],
-           color=MODEL_COLOR,
-           linestyle="-",
-           lw=MODEL_LW,
-           label="Model")
-] + [
-    Line2D([0], [0],
            color=SUPERPOSITION_COLOR,
            linestyle="-",
            lw=2.0,
            label="Superpos.")
+]
+
+model_legend = [Line2D([0], [0],
+           color='k',
+           linestyle=MODEL_LINESTYLE,
+           lw=MODEL_LW,
+           label="Model")
 ]
 
 g_legend = [
@@ -633,28 +633,38 @@ p_legend = [
 
 fig.legend(
     handles=g_legend,
-    title="Gravity (linestyle)",
+    title="Gravity (markerfill)",
     loc="upper center",
-    bbox_to_anchor=(0.20, 0.99),
+    bbox_to_anchor=(0.24, 0.992),
     ncol=max(1, min(5, len(g_legend))),
     fontsize=9,
     title_fontsize=10,
 )
 fig.legend(
     handles=p_legend,
-    title="Pressure (marker)",
+    title="Pressure (markershape)",
     loc="upper center",
-    bbox_to_anchor=(0.52, 0.99),
+    bbox_to_anchor=(0.52, 0.992),
     ncol=max(1, min(6, len(p_legend))),
     fontsize=9,
     title_fontsize=10,
 )
 fig.legend(
     handles=mesh_legend,
-    title=f"Simulation",
+    title=f"Geometry (color)",
     loc="upper center",
-    bbox_to_anchor=(0.84, 0.99),
-    ncol=max(1, min(4, len(mesh_legend))),
+    bbox_to_anchor=(0.84, 0.992),
+    ncol=max(1, min(3, len(mesh_legend))),
+    fontsize=9,
+    title_fontsize=10,
+)
+
+fig.legend(
+    handles=model_legend,
+    title=f"Model fit (linestyle)",
+    loc="upper center",
+    bbox_to_anchor=(0.08, 0.992),
+    ncol=max(1, min(3, len(model_legend))),
     fontsize=9,
     title_fontsize=10,
 )

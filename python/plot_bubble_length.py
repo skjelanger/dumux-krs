@@ -10,7 +10,7 @@ from matplotlib.lines import Line2D
 from scipy.optimize import curve_fit
 
 MESH_LIST = [
-    #"pill2normal25_quart",
+    "pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
     "pill2short40_quart",
@@ -281,47 +281,47 @@ fit_specs = [
 def format_equation(name, popt):
     if name == "constant":
         A, = popt
-        return rf"$y={A:.4g}$"
+        return rf"$y={A:.3g}$"
 
     if name == "linear":
         A, B = popt
-        return rf"$y={A:.4g}x+{B:.4g}$"
+        return rf"$y={A:.3g}x+{B:.3g}$"
 
     if name == "quadratic":
         A, B, C = popt
-        return rf"$y={A:.4g}+{B:.4g}x+{C:.4g}x^2$"
+        return rf"$y={A:.3g}+{B:.3g}x+{C:.3g}x^2$"
 
     if name == "power law + offset":
         A, n, B = popt
-        return rf"$y={A:.4g}x^{{{n:.4g}}}+{B:.4g}$"
+        return rf"$y={A:.3g}x^{{{n:.3g}}}+{B:.3g}$"
 
     if name == "power law":
         A, n = popt
-        return rf"$y={A:.4g}x^{{{n:.4g}}}$"
+        return rf"$y={A:.3g}x^{{{n:.3g}}}$"
 
     if name == "power law + fixed 0.5 offset":
         A, n = popt
-        return rf"$y={A:.4g}x^{{{n:.4g}}}+0.5$"
+        return rf"$y={A:.3g}x^{{{n:.3g}}}+0.5$"
 
     if name == "inverse power + offset":
         y0, A, n = popt
-        return rf"$y={y0:.4g}+{A:.4g}/x^{{{n:.4g}}}$"
+        return rf"$y={y0:.3g}+{A:.3g}/x^{{{n:.3g}}}$"
 
     if name == "exponential offset":
         A, B, C = popt
-        return rf"$y={A:.4g}+{B:.4g}\exp({C:.4g}x)$"
+        return rf"$y={A:.3g}+{B:.3g}\exp({C:.3g}x)$"
 
     if name == "exponential decay":
         y0, A, lam = popt
-        return rf"$y={y0:.4g}+{A:.4g}\exp(-x/{lam:.4g})$"
+        return rf"$y={y0:.3g}+{A:.3g}\exp(-x/{lam:.3g})$"
 
     if name == "saturating exponential":
         y0, A, lam = popt
-        return rf"$y={y0:.4g}+{A:.4g}(1-\exp(-x/{lam:.4g}))$"
+        return rf"$y={y0:.3g}+{A:.3g}(1-\exp(-x/{lam:.3g}))$"
 
     if name == "logarithm":
         A, B = popt
-        return rf"$y={A:.4g}+{B:.4g}\log(x)$"
+        return rf"$y={A:.3g}+{B:.3g}\log(x)$"
 
     return f"{name}: {np.array2string(popt, precision=4)}"
 
@@ -518,7 +518,7 @@ ax.add_artist(lines_legend)
 fit_text = (
     format_equation(best["name"], best["popt"])
     + "\n"
-    + rf"RMSE $= {best['rmse']:.4g}$"
+    + rf"RMSE $= {best['rmse']:.3g}$"
 )
 
 ax.text(
