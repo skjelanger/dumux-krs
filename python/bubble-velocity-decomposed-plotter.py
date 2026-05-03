@@ -26,8 +26,8 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data/").resolve()
 # ----------------------------------------
 # Choose what you want to sweep
 # ----------------------------------------
-G_list = [0, 1, 50, 100]                 # for runG_* (P fixed to 0)
-P_list = [-50, -25, 0, 25, 50]          # for runP_* (G fixed to 0)
+G_LIST = [0, 1, 50, 100]
+P_LIST  = [-25, 25, -50, 50]
 RUN = "16"
 
 MESH_LIST = [
@@ -388,7 +388,7 @@ for mesh_q in MESH_LIST:
     A_THROAT_M2 = (2 * throat_xy_um * 1e-6) **2
 
     # ---- (a,d) runG: sweep G at P=0 ----
-    for G in G_list:
+    for G in G_LIST:
         dataG, pathG = load_runG(DATA_DIR, mesh_q, G)
         if dataG is None:
             print("Missing runG:", pathG)
@@ -432,7 +432,7 @@ for mesh_q in MESH_LIST:
         )
 
     # ---- (b,e) runP: sweep P at G=0 ----
-    for P in P_list:
+    for P in P_LIST:
         dataP, pathP = load_runP(DATA_DIR, mesh_q, P)
         if dataP is None:
             print("Missing runP:", pathP)
@@ -486,10 +486,10 @@ for mesh_q in MESH_LIST:
         )
 
     # ---- (c,f) combined: for each (G,P) do (runG(G)+runP(P)) ----
-    for G in G_list:
+    for G in G_LIST:
         dataG, pathG = load_runG(DATA_DIR, mesh_q, G)
 
-        for P in P_list:
+        for P in P_LIST:
             dataP, pathP = load_runP(DATA_DIR, mesh_q, P)
 
             # ---- superposition only if both separate runs exist ----

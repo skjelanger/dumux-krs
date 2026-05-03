@@ -31,7 +31,7 @@ P_FIXED = 0
 G_LIST = [1,50,100]
 
 MESH_LIST = [
-    #"pill2normal25_quart",
+    "pill2normal25_quart",
     "pill2short25_quart",
     "pill2normal40_quart",
     "pill2short40_quart",
@@ -462,9 +462,9 @@ print(f"\nExported combined dataset to:\n{export_path}")
 mesh_label_str = ", ".join(MESH_LIST)
 ax.set_title(f"Pressure correction")
 ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
-ax.set_ylabel(r"Pressure correction $P / \rho g L$ [-]")
-# ax.set_xlim(0, 0.2)
-# ax.set_ylim(0, 100)
+ax.set_ylabel(r"Pressure correction $\left(P / \rho g L\right) \cdot \left(R_t/L_t \right)$ [-]")
+ax.set_xlim(0, 0.8)
+ax.set_ylim(0, 0.0005)
 ax.grid(True)
 
 # ----------------------------
@@ -508,7 +508,7 @@ g_handles = [
 
 # gravity and throat handles
 mesh_bbox = (0.02, 0.98)
-g_bbox = (0.02, 0.72)
+g_bbox = (0.02, 0.67)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,

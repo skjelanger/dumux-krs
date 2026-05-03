@@ -30,7 +30,7 @@ from matplotlib.lines import Line2D
 
 RUN = "P16"
 G_FIXED = 0
-P_LIST = [-50, -25, 25, 50]
+P_LIST = [-25, 25, -50, 50]
 
 MESH_LIST = [
     "pill2normal25_quart",
