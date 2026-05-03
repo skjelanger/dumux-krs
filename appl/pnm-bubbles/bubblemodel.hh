@@ -22,8 +22,8 @@ Scalar conductanceRatio(Scalar curvatureRadius,
     if (x <= 0.96)
         return 1.0;
 
-    const Scalar base = 1.0 + 19.86058567 * ((x / 0.90548011) - 1.0);
-    const Scalar fc = 0.03962326 + std::pow(base, -0.91623542);
+    const Scalar base = 1.0 + 19.01622677 * ((x / 0.90059522) - 1.0);
+    const Scalar fc = 0.03955165 + std::pow(base, -0.92475311);
     const Scalar curvatureScale = std::pow(curvatureRadius / (0.5 * bubbleLength), -1.0);
     const Scalar aspectScale = std::pow(throatRadius / throatLength, -1.0 / 3.0);
 

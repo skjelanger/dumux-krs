@@ -78,7 +78,7 @@ public:
             const Scalar conductanceRatio = Dumux::BubbleModel::conductanceRatio(Ra, Lbub, Rt, Lt);
 
             // Transmissibility at this stage is in units of m^3, but since we are calculating the relative value, this should not impact us.
-            std::cout << "Original conductance: " << transmissibility << ", scaling by: " << conductanceRatio << ", due to bubble: x (0.5Lb/Rt) = " << 0.5 * Lbub / Rt << ".\n";
+            //std::cout << "Original conductance: " << transmissibility << ", scaling by: " << conductanceRatio << ", due to bubble: x (0.5Lb/Rt) = " << 0.5 * Lbub / Rt << ".\n";
             transmissibility *= conductanceRatio;
         }
 
@@ -131,7 +131,7 @@ public:
                     volumeFlow += -liquidFlux;
                 else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0
                     volumeFlow -= -liquidFlux;
-                std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " N*m.\n";
+                //std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " N*m.\n";
            }
         }
 

@@ -52,6 +52,15 @@ class ParticleAlgorithm
         double volume; // volume of the bubble
     };
 
+    struct BubbleCounters
+    {
+        std::size_t created = 0;
+        std::size_t multipleThroatJumps = 0;
+        std::size_t merged = 0;
+        std::size_t dissolved = 0;
+        std::size_t exited = 0;
+    };
+
     public:
     ParticleAlgorithm(std::shared_ptr<const GG1D> gg,
                   std::shared_ptr<const SpatialParams> spatialParams,
@@ -60,8 +69,6 @@ class ParticleAlgorithm
     , cloud_(std::make_shared<Cloud>())
     , spatialParams_(std::move(spatialParams))
     , problem_(std::move(problem))
-    , bubbleCounter_(0)
-    , multipleThroatJumpCounter_(0)
     {
         doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet");
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability");
@@ -143,8 +150,7 @@ class ParticleAlgorithm
                 << ", sourceDensity=" << sourceDensity_ << " [kg/m^3s]\n";
     }
 
-    int bubbleCounter() const { return bubbleCounter_; }
-    int multipleThroatJumpCounter() const { return multipleThroatJumpCounter_; }
+    const BubbleCounters& bubbleCounters() const { return bubbleCounters_; }
 
     // Return max bubble radius in a throat
     Scalar maxBubbleRadiusInThroat(std::size_t throatIdx)
@@ -199,7 +205,6 @@ private:
                 Scalar bubbleRadius = sphericalRadius_(sourceVolume);
 
                 const Scalar sinkMass = sourceMass / reactionRatio_; // kg
-                //const Scalar sinkVolume = sinkMass / rhoL_; // m^3
 
                 // If the throat is already invaded, we add the gas directly in the gas phase.
                 if (isInvaded_(throatIdx))
@@ -207,6 +212,7 @@ private:
                     std::cout << "[Throat " << throatIdx << "] " << " already invaded, dissolving source directly.\n";
                     problem_->addGasMass(throatIdx, localDofIdxS0, sourceMass);
                     problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                    problem_->gasStats().continuumGasMassAdded += sourceMass;
                     const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
 
                     // iterate over all bubbles, if they are in the invaded throat, we dissolve them.
@@ -215,17 +221,19 @@ private:
                         auto& pd = data_[id];
                         if (pd.elementIdx != throatIdx) return;
 
-                        Scalar bubbleVolume = pd.volume;
-                        Scalar bubbleGasMass = bubbleVolume * rhoG_;
+                        const Scalar bubbleVolume = pd.volume;
+                        const Scalar bubbleMass = bubbleVolume * rhoG_;
+                        problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
+                        bubbleCounters_.dissolved++;
 
                         if (pd.s < 0.5) {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in scv "<< localDofIdxS0 << ".\n";
-                            problem_->addGasMass(throatIdx, localDofIdxS0, bubbleGasMass);
+                            problem_->addGasMass(throatIdx, localDofIdxS0, bubbleMass);
                             problem_->removeBubbleVolume(throatIdx, localDofIdxS0, bubbleVolume);
                         } 
                         else {
                             std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in scv "<< localDofIdxS1 << ".\n";
-                            problem_->addGasMass(throatIdx, localDofIdxS1, bubbleGasMass); 
+                            problem_->addGasMass(throatIdx, localDofIdxS1, bubbleMass); 
                             problem_->removeBubbleVolume(throatIdx, localDofIdxS1, bubbleVolume); 
                         }
                         cloud_->deactivateParticle(particle);
@@ -239,6 +247,8 @@ private:
                     std::cout << "[Pore " << localDofIdxS0 << "] " << " has non-wetting phase saturation "<< sn <<", dissolving source directly.\n";
                     problem_->addGasMass(throatIdx, localDofIdxS0, sourceMass);
                     problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                    problem_->gasStats().continuumGasMassAdded += sourceMass;
+                    throw std::runtime_error("This should not really happen, since any non-wetting phase saturation should register as being invaded...?");
                     continue;
                 }
 
@@ -270,10 +280,14 @@ private:
                     {
                         std::cout << "[Throat " << throatIdx << "] " << "New gas supplied to bubble made it too big, dissolving gas.\n";
                         // dissolve the source gas and pre-existing bubble
-                        Scalar totalGasMass = (pd.volume * rhoG_) + sourceMass;
+                        const Scalar bubbleMass = (pd.volume * rhoG_);
+                        Scalar totalGasMass = bubbleMass + sourceMass;
                         problem_->addGasMass(throatIdx, localDofIdxS0, totalGasMass);
                         problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
                         problem_->removeBubbleVolume(throatIdx, localDofIdxS0, pd.volume); // removing volume occupied by pre-existing bubble. The new sourceVolume is not in bubble form so we can ignore that.
+                        problem_->gasStats().continuumGasMassAdded += sourceMass;
+                        problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
+                        bubbleCounters_.dissolved++;
 
                         cloud_->deactivateParticle(*existingParticle);
                         pd.remainingTime = 0.0;
@@ -285,6 +299,7 @@ private:
                         pd.volume = totalGasVolume;
                         problem_->addBubbleVolume(throatIdx, localDofIdxS0, sourceVolume); // adding source volume as bubble volume
                         problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                        problem_->gasStats().bubbleGasMassAdded += sourceMass;
                     }
                     updateGlobalBubblePosition_(*existingParticle, pd);
                     continue;
@@ -298,6 +313,7 @@ private:
                     std::cout << "[Throat " << throatIdx << "] " << "Too big source, dissolving directly.\n";
                     problem_->addGasMass(throatIdx, localDofIdxS0, sourceMass);
                     problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                    problem_->gasStats().continuumGasMassAdded += sourceMass;
                 }
 
                 // we can actually nucleate a new bubble, 
@@ -313,9 +329,10 @@ private:
                     updateGlobalBubblePosition_(particle, pd);
                     problem_->addBubbleVolume(throatIdx, localDofIdxS0, sourceVolume);
                     problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                    problem_->gasStats().bubbleGasMassAdded += sourceMass;
                     std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with radius: " << bubbleRadius << "\n";
 
-                    bubbleCounter_ ++;
+                    bubbleCounters_.created++;
                 }
             }
         }
@@ -356,10 +373,13 @@ private:
                 double bubbleRadius = bubbleRadiusDist(rndGen_);
                 pd.volume = sphericalVolume_(bubbleRadius);
                 problem_->addBubbleVolume(throatIdx, localDofIdxS0, pd.volume);
+
+                const Scalar bubbleMass = pd.volume * rhoG_;
+                problem_->gasStats().bubbleGasMassAdded += bubbleMass;
                 std::cout << "Added [RANDOM] bubble with radius: " << bubbleRadius << " in throat: " << throatIdx << ".\n";
 
                 updateGlobalBubblePosition_(particle, pd);
-                bubbleCounter_ ++;
+                bubbleCounters_.created++;            
             }
         }
     }
@@ -377,7 +397,7 @@ private:
             if (iteration > 2)
                 std::cout << "Moving bubbles iteration: " << iteration << ".\n";
             if (iteration == 3)
-                multipleThroatJumpCounter_ ++;
+                bubbleCounters_.multipleThroatJumps++;            
             const auto throatIdx = pd.elementIdx;
             const Scalar L = problem_->throatLength(throatIdx);
 
@@ -430,9 +450,21 @@ private:
             if (problem_->isOutletThroat(throatIdx) || (problem_->isInletThroat(throatIdx) && pd.s == 0.0)) 
             {
                 if (problem_->isOutletThroat(throatIdx))
+                {
                     std::cout << "[Throat " << throatIdx << "] " << "Bubble exited domain at outlet.\n";
-                else
+                    const Scalar bubbleMass = pd.volume * rhoG_;
+                    problem_->gasStats().bubbleGasExitedTopMass += bubbleMass;
+                    bubbleCounters_.exited++;
+                }
+                else if (problem_->isInletThroat(throatIdx) && pd.s == 0.0)
+                {
                     std::cout << "[Throat " << throatIdx << "] " << "Bubble reached inlet again, dissolving.\n";
+                    const Scalar bubbleMass = pd.volume * rhoG_;
+                    problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
+                    bubbleCounters_.dissolved++;
+                }
+                else
+                    throw std::runtime_error("Neither inlet nor outlet!");
 
                 problem_->removeBubbleVolume(throatIdx, localDofIdx, pd.volume); 
                 cloud_->deactivateParticle(particle);
@@ -448,9 +480,12 @@ private:
             {
                 // if there is no next pore-throat, we have met a dead end (or the top of the network)
                 std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - dissolved bubble in pore " << localDofIdx <<".\n";
-                const Scalar mass = pd.volume * rhoG_;
-                problem_->addGasMass(throatIdx, localDofIdx, mass);
+                const Scalar bubbleMass = pd.volume * rhoG_;
+                problem_->addGasMass(throatIdx, localDofIdx, bubbleMass);
                 problem_->removeBubbleVolume(throatIdx, localDofIdx, pd.volume);
+                problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
+                bubbleCounters_.dissolved++;
+
                 cloud_->deactivateParticle(particle);
                 return;
             }
@@ -477,8 +512,7 @@ private:
         Scalar Sn, Vp;
         std::tie(Sn, Vp) = getPoreGasInfo_(fromThroatIdx, localDofIdx);
         if (Sn > 0.0) {
-            std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << 
-                    " has a nonwetting-saturation " << Sn << ".\n";
+            std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << " has a nonwetting-saturation " << Sn << ".\n";
             return std::nullopt;
         }
 
@@ -637,7 +671,7 @@ private:
 
                 killPd.remainingTime = 0.0;
                 killPd.volume = 0.0;
-
+                bubbleCounters_.merged++;
                 std::cout << "Merged bubbles in throat " << throatIdx << ", contact: " << contact << ", crossed: " << crossed << ".\n";
 
                 // Remove killed id from list and step back one position to catch chain merges
@@ -800,7 +834,7 @@ private:
     Scalar muL_, muG_, rhoL_, rhoG_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_;                   // q [kg/(m^3 s)]
     mutable std::mt19937 rndGen_;
-    int bubbleCounter_, multipleThroatJumpCounter_;
+    BubbleCounters bubbleCounters_;
 };
 
 } // end namespace Dumux

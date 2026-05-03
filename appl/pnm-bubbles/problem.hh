@@ -20,9 +20,6 @@
 namespace Dumux {
 
 template <class TypeTag>
-class DrainageProblem;
-
-template <class TypeTag>
 class DrainageProblem : public PorousMediumFlowProblem<TypeTag>
 {
     using ParentType = PorousMediumFlowProblem<TypeTag>;
@@ -182,7 +179,6 @@ public:
         return values;
     }
 
-    
     // \}
 
     //! Evaluate the source term for all phases within a given sub-control-volume.
@@ -376,6 +372,22 @@ public:
     const GlobalPosition& throatX0(std::size_t throatIdx) const { return throatX0_[throatIdx]; }
     const GlobalPosition& throatDirUp(std::size_t throatIdx) const { return throatDirUp_[throatIdx]; }
     const std::vector<std::size_t>& inletThroats() const { return inletThroats_; }
+
+
+    struct GasStatistics
+    {
+        Scalar continuumGasMassAdded = 0.0;
+        Scalar bubbleGasMassAdded = 0.0;
+
+        Scalar dissolvedBubbleGasMass = 0.0;
+
+        Scalar bubbleGasExitedTopMass = 0.0;
+        Scalar continuumGasExitedTopMass = 0.0;
+        Scalar continuumWaterExitedTopMass = 0.0;
+    };
+
+    GasStatistics& gasStats() { return gasStats_; }
+    const GasStatistics& gasStats() const { return gasStats_; }
 
 private:
 
@@ -597,6 +609,7 @@ private:
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;
     Scalar scvSourceTerm_, totalSourceTerm_;
+    GasStatistics gasStats_;
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
@@ -606,7 +619,6 @@ private:
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
     bool bubbleSource_, randomSource_;
     std::function<Scalar(std::size_t)> maxBubbleRadiusInThroat_;
-
     std::vector<GlobalPosition> throatDirUp_;
     std::vector<GlobalPosition> throatX0_;
     std::vector<Scalar> throatLength_;

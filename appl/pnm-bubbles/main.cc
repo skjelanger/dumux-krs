@@ -80,6 +80,32 @@ void printMassBalance(const Dumux::GetPropType<TypeTag, Dumux::Properties::Probl
         std::cout << "==============================================\n";
     }
 }
+
+template<class TypeTag>
+std::array<double, 2> topBoundaryFlux(
+    const Dumux::GetPropType<TypeTag, Dumux::Properties::Problem>& problem,
+    const Dumux::GetPropType<TypeTag, Dumux::Properties::GridVariables>& gridVariables,
+    const Dumux::GetPropType<TypeTag, Dumux::Properties::SolutionVector>& x)
+{
+    using Dumux::GetPropType;
+
+    using FluidSystem    = GetPropType<TypeTag, Dumux::Properties::FluidSystem>;
+    using GridVariables  = GetPropType<TypeTag, Dumux::Properties::GridVariables>;
+    using SolutionVector = GetPropType<TypeTag, Dumux::Properties::SolutionVector>;
+    using LocalResidual  = Dumux::FVLocalResidual<TypeTag>;
+
+    LocalResidual localResidual(&problem);
+
+    Dumux::PoreNetwork::BoundaryFlux<GridVariables, LocalResidual, SolutionVector>
+        bf(gridVariables, localResidual, x);
+
+    auto topFlux = bf.getFlux("max", 2, false);
+
+    return {
+        topFlux[FluidSystem::phase0Idx],
+        topFlux[FluidSystem::phase1Idx]
+    };
+}
 } // end anonymous namespace
 
 
@@ -399,6 +425,11 @@ int main(int argc, char** argv)
             << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
         timeLoop->reportTimeStep();
 
+        // report fluxes at the top boundary
+        const auto [topWFlux, topNFlux] = topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
+        problem->gasStats().continuumGasExitedTopMass += topNFlux * dtStep;
+        problem->gasStats().continuumWaterExitedTopMass += topWFlux * dtStep;
+
         // write vtk output
         if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
         {
@@ -417,8 +448,38 @@ int main(int argc, char** argv)
     printMassBalance<TypeTag>(*problem, *gridVariables, x);
 
     // Check total number of particles
-    std::cout << "\nTotal particles created: " << particleAlgorithm->bubbleCounter() << ".\n";
-    std::cout << "Total multi-throat jumping particles: " << particleAlgorithm->multipleThroatJumpCounter() << ".\n\n";
+    const auto& c = particleAlgorithm->bubbleCounters();
+
+    std::cout << "\n========== BUBBLE COUNTERS ==========\n";
+    std::cout << "Bubbles created:              " << c.created << "\n";
+    std::cout << "Bubbles merged:               " << c.merged << "\n";
+    std::cout << "Bubbles dissolved:            " << c.dissolved << "\n";
+    std::cout << "Bubbles exited:               " << c.exited << "\n";
+    std::cout << "Multi-throat jumping bubbles: " << c.multipleThroatJumps << "\n";
+    std::cout << "=====================================\n";
+
+    const auto& s = problem->gasStats();
+
+    std::cout << "\n========== GAS STATISTICS ==========\n";
+    std::cout << "Gas produced total:              " << s.bubbleGasMassAdded + s.continuumGasMassAdded << " kg\n";
+    std::cout << "Gas produced as bubbles:         " << s.bubbleGasMassAdded << " kg\n";
+    std::cout << "Gas produced into continuum:     " << s.continuumGasMassAdded << " kg\n";
+
+    std::cout << "Bubble gas dissolved internally: " << s.dissolvedBubbleGasMass << " kg\n";
+
+    std::cout << "Bubble gas exited top:           " << s.bubbleGasExitedTopMass << " kg\n";
+    std::cout << "Continuum gas exited top:        " << s.continuumGasExitedTopMass << " kg\n";
+    std::cout << "Continuum water exited top:      " << s.continuumWaterExitedTopMass << " kg\n";
+
+    std::cout << "Total gas exited top:            " << s.bubbleGasExitedTopMass + s.continuumGasExitedTopMass << " kg\n";
+
+    std::cout << "Gas still in active bubbles:     "
+            << s.bubbleGasMassAdded
+                - s.bubbleGasExitedTopMass
+                - s.dissolvedBubbleGasMass
+            << " kg\n";
+
+    std::cout << "====================================\n";
 
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye
