@@ -44,8 +44,8 @@ mesh_styles = {
     "pill2short40_quart": dict(color="C6"),
 }
 
-X_MIN_FIT = 0.99
 MAXFEV = 50000
+XCUT = (1.0 - 0.01)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
@@ -365,7 +365,7 @@ all_y = np.asarray(all_y, dtype=float)
 mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x >= X_MIN_FIT)
+    & (all_x >= XCUT)
     & (all_y > 0.0)
 )
 
@@ -421,6 +421,14 @@ ax.plot(
     label=f"Best fit: {best['name']}",
 )
 
+ax.axvline(
+    XCUT,
+    color="k",
+    linestyle=":",
+    linewidth=1.5,
+    label=rf"$x_c={XCUT:.3f}$",
+)
+
 ax.set_title("Curvature radius")
 ax.set_xlabel("Relative bubble length $0.5L_b/R_t$ [-]")
 ax.set_ylabel("Relative curvature radius $R_c/R_t$ [-]")
@@ -457,7 +465,7 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+        label=rf"$x_c=(1-0.01)$",
     ),
     Line2D(
         [0], [0],

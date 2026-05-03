@@ -2,7 +2,7 @@
 #ifndef DUMUX_PNM_BUBBLE_MODEL_KRS_HH
 #define DUMUX_PNM_BUBBLE_MODEL_KRS_HH
 
-#include <cmath>
+#include <cmath><s
 
 #include <dune/common/exceptions.hh>
 
@@ -42,9 +42,9 @@ Scalar advectionVelocity(Scalar x, Scalar uW)
     Scalar fp = 0.0;
 
     if (x <= xCrit)
-        fp = 2.08129702 + 0.03470364*x - 3.10338531*x*x;
+        fp = 2.08168825 + 0.04184128*x - 3.12400856*x*x;     
     else
-        fp = 1.05397374 + 0.01376867 * std::pow(x, -4.14778095);
+        fp = 1.05495262 + 0.0133638 * std::pow(x, -4.18747497);
 
     return x * fp * uW;
 }
@@ -61,9 +61,9 @@ Scalar buoyancyVelocity(Scalar x, Scalar uHR)
     Scalar fg = 0.0;
 
     if (x <= xCrit)
-        fg = -0.02532835 + 0.97594298 * std::exp(-6.38492375*x);
+        fg = -0.02594381 + 0.96934704 * std::exp(-6.34845398*x);
     else
-        fg =  5.49700863e-05 + 1.22813411e+01 * std::exp(-1.32605757e+01*x);
+        fg = 5.62835853e-05 + 1.22580781e+01 * std::exp(-1.32529473e+01*x);
 
     return x * fg * uHR;
 }
@@ -78,7 +78,7 @@ Scalar length(Scalar rBubble, Scalar throatRadius)
         return rBubble;
 
     const Scalar rr = rBubble / throatRadius;
-    const Scalar factor = 1.737358 - 2.98129545*rr + 2.24492379*rr*rr;
+    const Scalar factor = 1.72997102 - 2.9692941*rr + 2.24028309*rr*rr;      
     const Scalar bubbleLength = 2 * factor * throatRadius;
 
     if (bubbleLength <= 0.0)
@@ -99,7 +99,7 @@ Scalar curvatureRadius(Scalar rBubble, Scalar throatRadius)
     const Scalar bubbleLength = BubbleModel::length(rBubble, throatRadius);
     const Scalar LbRt = 0.5 * bubbleLength / throatRadius;
 
-    const Scalar factor = 0.49968278 + 0.47155416 * std::pow(LbRt, -3.51585691);
+    const Scalar factor = 0.4718388 * std::pow(LbRt, -3.48675645) + 0.49909267;
     const Scalar curvatureRadius = factor * throatRadius;
 
     if (curvatureRadius <= 0.0)
