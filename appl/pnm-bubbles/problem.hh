@@ -109,6 +109,7 @@ public:
         const auto numElements = gridGeometry->gridView().size(0);
         bubbleGasSource_.assign(numElements, {0.0, 0.0});
         bubbleLiquidSource_.assign(numElements, {0.0, 0.0});
+        bubbleInjectedGasMass_.assign(numElements, {0.0, 0.0});
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         bubbleMovedVolumeInThroat_.assign(numElements, 0.0);
@@ -244,6 +245,8 @@ public:
             entry = {0.0, 0.0};
         for (auto& entry : bubbleLiquidSource_)
             entry = {0.0, 0.0};
+        for (auto& entry : bubbleInjectedGasMass_)
+            entry = {0.0, 0.0};
         for (auto& q : bubbleMovedVolumeInThroat_)
             q = 0.0;
     }
@@ -258,6 +261,12 @@ public:
     {
         if (eIdx >= bubbleLiquidSource_.size() || localDofIdx >= 2) return;
         bubbleLiquidSource_[eIdx][localDofIdx] += mLiqKg;
+    }
+
+    void addBubbleInjectedGasMass(std::size_t eIdx, std::size_t localDofIdx, Scalar mGasKg)
+    {
+        if (eIdx >= bubbleInjectedGasMass_.size() || localDofIdx >= 2) return;
+        bubbleInjectedGasMass_[eIdx][localDofIdx] += mGasKg;
     }
 
     void setCurrentDt(Scalar dt) { currentDt_ = dt; }
@@ -373,6 +382,51 @@ public:
     const GlobalPosition& throatDirUp(std::size_t throatIdx) const { return throatDirUp_[throatIdx]; }
     const std::vector<std::size_t>& inletThroats() const { return inletThroats_; }
 
+    struct PoreMassSourceSummary
+    {
+        Scalar gasMassSource = 0.0;          // [kg] continuum gas source this PDE step
+        Scalar liquidMassSource = 0.0;       // [kg] continuum liquid source/sink this PDE step
+        Scalar bubbleInjectedGasMass = 0.0;  // [kg] gas injected as discrete bubbles this PDE step
+    };
+
+    PoreMassSourceSummary poreMassSourceSummary(std::size_t poreDofIdx) const
+    {
+        PoreMassSourceSummary s;
+
+        auto fvGeometry = localView(this->gridGeometry());
+        const auto& gv = this->gridGeometry().gridView();
+
+        for (const auto& element : elements(gv))
+        {
+            const auto eIdx = this->gridGeometry().elementMapper().index(element);
+            fvGeometry.bind(element);
+
+            for (const auto& scv : scvs(fvGeometry))
+            {
+                if (scv.dofIndex() != poreDofIdx)
+                    continue;
+
+                const auto localDofIdx = scv.localDofIndex();
+
+                // Bubble/dissolution continuum sources are already stored as kg
+                s.gasMassSource += bubbleGasSource_[eIdx][localDofIdx];
+                s.liquidMassSource += bubbleLiquidSource_[eIdx][localDofIdx];
+
+                // Bubble injection accumulator, also kg
+                s.bubbleInjectedGasMass += bubbleInjectedGasMass_[eIdx][localDofIdx];
+
+                // Ordinary continuum source: kg/m³/s -> kg over current dt
+                if (!bubbleSource_ && !randomSource_ && isBottomBoundaryPore_(scv))
+                {
+                    const Scalar m = scvSourceTerm_ * scv.volume() * currentDt_;
+                    s.gasMassSource += m;
+                    s.liquidMassSource -= m;
+                }
+            }
+        }
+
+        return s;
+    }
 
     struct GasStatistics
     {
@@ -610,7 +664,7 @@ private:
     Scalar bottomScvCount_, bottomScvVolume_;
     Scalar scvSourceTerm_, totalSourceTerm_;
     GasStatistics gasStats_;
-    mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_; // [kg] per scv (eIdx & localDofIdx)
+    mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_, bubbleInjectedGasMass_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
     mutable std::vector<Scalar> bubbleMovedVolumeInThroat_, prevBubbleMovedVolumeInThroat_; // [m^3] net moved bubble volume during current PDE step

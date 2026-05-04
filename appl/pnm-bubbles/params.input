@@ -1,8 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 1.0 # [s]
+TEnd = 0.1 # [s]
 minDt = 1e-6
-MaxTimeStepSize = 1e-3
+MaxTimeStepSize = 5e-4
 
 # Geometry 3x3
 # Pore inscribed radii ~100-150µm
@@ -19,8 +19,8 @@ MaxTimeStepSize = 1e-3
 # NumPores = 5 5 5
 
 [Grid]
-UpperRight = 6.5e-4 6.5e-4 6.5e-4
-NumPores = 1 1 3
+UpperRight = 1e-4 1e-4 9e-4
+NumPores = 1 1 4
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -29,7 +29,7 @@ StandardDeviationPoreInscribedRadius = 1e-5
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
-DeletionProbability = 1 1 0 1 1 1 1 1 1 1 1 0.66 1 #0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
+DeletionProbability = 1 1 0 1 1 1 1 1 1 1 1 1 1  #0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
 Sanitize = true
 DeletionRandomNumberSeed = 33
 ParameterRandomNumberSeed = 22

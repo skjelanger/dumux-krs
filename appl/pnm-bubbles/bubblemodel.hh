@@ -2,7 +2,7 @@
 #ifndef DUMUX_PNM_BUBBLE_MODEL_KRS_HH
 #define DUMUX_PNM_BUBBLE_MODEL_KRS_HH
 
-#include <cmath><s
+#include <cmath>
 
 #include <dune/common/exceptions.hh>
 
@@ -74,11 +74,11 @@ Scalar length(Scalar rBubble, Scalar throatRadius)
     if (rBubble <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW(Dune::Exception,"BubbleModel::length - Invalid bubble or throat radius.");
 
-    if (rBubble <= throatRadius*0.99)
-        return rBubble;
+    if (rBubble < throatRadius*0.99)
+        return 2*rBubble;
 
-    const Scalar rr = rBubble / throatRadius;
-    const Scalar factor = 1.72997102 - 2.9692941*rr + 2.24028309*rr*rr;      
+    const Scalar x = rBubble / throatRadius;
+    const Scalar factor = 1.72997102 - 2.9692941*x + 2.24028309*x*x;      
     const Scalar bubbleLength = 2 * factor * throatRadius;
 
     if (bubbleLength <= 0.0)
@@ -93,8 +93,8 @@ Scalar curvatureRadius(Scalar rBubble, Scalar throatRadius)
     if (rBubble <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Invalid bubble or throat radius.");
 
-    if (rBubble <= throatRadius*0.99)
-        return rBubble;
+    if (rBubble < throatRadius*0.99)
+        return 2*rBubble;
 
     const Scalar bubbleLength = BubbleModel::length(rBubble, throatRadius);
     const Scalar LbRt = 0.5 * bubbleLength / throatRadius;

@@ -39,6 +39,8 @@
 
 #include "particles.hh"
 #include "bubble-logger.hh"
+#include "porebody-logger.hh"
+#include "bubble-event-logger.hh"
 
 namespace {
 // Mass-balance debug helper (only fluxes at final state)
@@ -274,6 +276,8 @@ int main(int argc, char** argv)
     });
 
     std::vector<Scalar> throatWettingFlux(leafGridView.size(0), 0.0);    
+    std::vector<Scalar> poreWettingFluxIn(gridGeometry->numDofs(), 0.0);
+    std::vector<Scalar> poreWettingFluxOut(gridGeometry->numDofs(), 0.0);
     auto updateThroatWettingFlux = [&]()
     {
         using FluxVariables = GetPropType<TypeTag, Properties::FluxVariables>;
@@ -282,6 +286,8 @@ int main(int argc, char** argv)
         constexpr int wPhaseIdx = FluidSystem::phase0Idx;
 
         std::fill(throatWettingFlux.begin(), throatWettingFlux.end(), 0.0);
+        std::fill(poreWettingFluxIn.begin(), poreWettingFluxIn.end(), 0.0);
+        std::fill(poreWettingFluxOut.begin(), poreWettingFluxOut.end(), 0.0);
 
         const auto& gv = gridGeometry->gridView();
         const auto& curGridVolVars = gridVariables->curGridVolVars();
@@ -301,6 +307,9 @@ int main(int argc, char** argv)
 
             const auto localS0 = problem->localDofIdxS0(throatIdx);
             const auto localS1 = problem->localDofIdxS1(throatIdx);
+
+            const auto poreS0 = problem->poreDofIdxS0(throatIdx);
+            const auto poreS1 = problem->poreDofIdxS1(throatIdx);
 
             for (const auto& scvf : scvfs(fvGeometry))
             {
@@ -327,9 +336,23 @@ int main(int argc, char** argv)
                 else if (insideLocal == localS1 && outsideLocal == localS0)
                     qS0toS1 = -qRaw;
                 else
-                    DUNE_THROW(Dune::InvalidStateException, "Unexpected SCVF orientation: not between local S0 and S1");
+                    DUNE_THROW(Dune::InvalidStateException,
+                            "Unexpected SCVF orientation: not between local S0 and S1");
 
                 throatWettingFlux[throatIdx] = qS0toS1;
+
+                // qS0toS1 > 0 means water leaves poreS0 and enters poreS1
+                if (qS0toS1 >= 0.0)
+                {
+                    poreWettingFluxOut[poreS0] += qS0toS1;
+                    poreWettingFluxIn[poreS1]  += qS0toS1;
+                }
+                else
+                {
+                    poreWettingFluxIn[poreS0]  += -qS0toS1;
+                    poreWettingFluxOut[poreS1] += -qS0toS1;
+                }
+
                 break;
             }
         }
@@ -353,7 +376,22 @@ int main(int argc, char** argv)
         true,        // log bins
         true         // quantiles
     );
+    
+    Dumux::Particles::PoreBodyLogger poreBodyLog("pore_body_timeseries.csv");
+    Dumux::Particles::BubbleEventLogger bubblePoreEventLog("bubble_pore_events.csv");
 
+    Scalar currentParticleTime = 0.0;
+
+    particleAlgorithm->setBubblePoreEventCallback(
+        [&](const auto& ev)
+        {
+            bubblePoreEventLog.writeRow(
+                currentParticleTime,
+                timeLoop->timeStepIndex(),
+                ev
+            );
+        }
+    );
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm->cloud(), "bubbles");
 
@@ -394,12 +432,10 @@ int main(int argc, char** argv)
         timeLoopParticles->start();
         while (!timeLoopParticles->finished())
         {
+            currentParticleTime = timeLoopParticles->time();
             particleAlgorithm->run(timeLoopParticles->timeStepSize());
             std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << "\n\n";
             timeLoopParticles->advanceTimeStep();
-
-            //particleWriter.write(timeLoopParticles->time());
-            //timeLoopParticles->reportTimeStep();
         }
         timeLoopParticles->finalize();
 
@@ -412,6 +448,37 @@ int main(int argc, char** argv)
         // make the new solution the old solution
         xOld = x;
         gridVariables->advanceTimeStep();
+
+            // porebody log
+        updateThroatWettingFlux();
+        const auto bubbleCounts =
+            particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());
+
+        for (const auto& v : vertices(leafGridView))
+        {
+            const auto poreDofIdx = gridGeometry->vertexMapper().index(v);
+            const auto& pos = v.geometry().center();
+
+            const Scalar z = pos[2];
+            const Scalar pW = x[poreDofIdx][Indices::pressureIdx];
+            const Scalar bubbleVolume = problem->bubbleVolumeInPore(poreDofIdx);
+            const auto sourceSummary = problem->poreMassSourceSummary(poreDofIdx);
+            poreBodyLog.writeRow(
+                tEnd,
+                dtStep,
+                timeLoop->timeStepIndex(),
+                poreDofIdx,
+                z,
+                poreWettingFluxIn[poreDofIdx],
+                poreWettingFluxOut[poreDofIdx],
+                bubbleVolume,
+                bubbleCounts[poreDofIdx],
+                pW,
+                sourceSummary.gasMassSource,
+                sourceSummary.liquidMassSource,
+                sourceSummary.bubbleInjectedGasMass
+            );
+        }       
                     
         // advance the time loop to the next step
         timeLoop->advanceTimeStep();
@@ -423,7 +490,7 @@ int main(int argc, char** argv)
         // report statistics of this time step
         std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true)
             << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
-        timeLoop->reportTimeStep();
+        timeLoop->reportTimeStep();  
 
         // report fluxes at the top boundary
         const auto [topWFlux, topNFlux] = topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);

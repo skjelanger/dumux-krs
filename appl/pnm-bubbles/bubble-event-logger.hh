@@ -1,0 +1,79 @@
+#pragma once
+
+#include <fstream>
+#include <iomanip>
+#include <string>
+#include <limits>
+#include <cstddef>
+
+namespace Dumux::Particles {
+
+class BubbleEventLogger
+{
+public:
+    explicit BubbleEventLogger(const std::string& filename)
+    : out_(filename)
+    {
+        out_ << "time,dt,step,event,bubbleId,"
+             << "volume,radius,"
+             << "fromPore,toPore,fromThroat,toThroat\n";
+
+        out_ << std::scientific << std::setprecision(16);
+    }
+
+    template<class BubblePoreEvent>
+    void writeRow(double time,
+                  std::size_t step,
+                  const BubblePoreEvent& ev)
+    {
+        out_ << time << ","
+             << ev.dt << ","
+             << step << ","
+             << eventName(ev.type) << ","
+             << ev.bubbleId << ","
+             << ev.volume << ","
+             << radiusFromVolume(ev.volume) << ",";
+
+        writeIndex(ev.fromPore);
+        out_ << ",";
+        writeIndex(ev.toPore);
+        out_ << ",";
+        writeIndex(ev.fromThroat);
+        out_ << ",";
+        writeIndex(ev.toThroat);
+        out_ << "\n";
+    }
+
+private:
+    template<class EventType>
+    std::string eventName(EventType type) const
+    {
+        switch (type)
+        {
+            case EventType::ChangedThroat: return "changed_throat";
+            case EventType::ChangedPore:   return "changed_pore";
+            case EventType::Created:       return "created";
+            case EventType::Dissolved:     return "dissolved";
+            case EventType::Exited:        return "exited";
+        }
+
+        return "unknown";
+    }
+
+    void writeIndex(std::size_t idx)
+    {
+        if (idx == std::numeric_limits<std::size_t>::max())
+            out_ << "";
+        else
+            out_ << idx;
+    }
+
+    double radiusFromVolume(double volume) const
+    {
+        return std::cbrt((3.0*volume)/(4.0*M_PI));
+    }
+
+    std::ofstream out_;
+};
+
+} // namespace Dumux::Particles

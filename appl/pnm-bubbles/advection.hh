@@ -142,10 +142,10 @@ public:
             if (!(A_throat > 0.0) || !(maxBubbleRadius > 0.0))
                 throw std::runtime_error("Bubble radius or throat area is invalid!");
 
-            const Scalar Vbub  = (4.0/3.0) * M_PI * maxBubbleRadius*maxBubbleRadius*maxBubbleRadius;
-            const Scalar Lbub = Dumux::BubbleModel::length(maxBubbleRadius, Rt);
-            const Scalar Vchan = A_throat * Lbub;
-            const Scalar phi = Vbub / Vchan;
+            // const Scalar Vbub  = (4.0/3.0) * M_PI * maxBubbleRadius*maxBubbleRadius*maxBubbleRadius;
+            // const Scalar Lbub = Dumux::BubbleModel::length(maxBubbleRadius, Rt);
+            // const Scalar Vchan = A_throat * Lbub;
+            // const Scalar phi = Vbub / Vchan;
 
             // TODO: implement 
 
