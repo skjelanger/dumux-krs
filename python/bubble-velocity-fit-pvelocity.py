@@ -937,7 +937,7 @@ ax.plot(
 # high fit
 xfit_high = np.linspace(
     max(np.min(best_case["x_high"]), X_CUT),
-    np.max(best_case["x_high"]),
+    1.0,
     800,
 )
 

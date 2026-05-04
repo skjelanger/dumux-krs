@@ -365,7 +365,7 @@ all_y = np.asarray(all_y, dtype=float)
 mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x >= XCUT)
+    & (all_x > XCUT)
     & (all_y > 0.0)
 )
 
