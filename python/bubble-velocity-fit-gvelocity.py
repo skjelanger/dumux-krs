@@ -691,6 +691,7 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
         per_row_plot.append({
             "mesh_q": row["mesh_q"],
             "G": row["G"],
+            "Rt": float(row["Rt"][0]),
             "x": x,
             "y": y,
         })
@@ -824,6 +825,34 @@ for drow in best_case["per_row_plot"]:
         edgecolors=mesh_styles[mesh_q]["color"],
         linewidths=2.0,
     )
+
+#one Bico line per plotted mesh radius and gravity
+# for mesh_q in sorted(plotted_meshes):
+#     Rt_um = throat_xy_um_for_mesh(mesh_q)
+#     Rt_m = Rt_um * 1e-6
+
+#     for G in sorted(plotted_gravities):
+        # bico = (4.8e-5 * drho * G * 9.81 * (2 * Rt_m)**2) / muw
+        # print(f"Plotted bico: mesh={mesh_q}, Rt={Rt_um} µm, G={G}, bico={bico:g}")
+        # ax.axhline(
+        #     bico,
+        #     color=mesh_styles[mesh_q]["color"],
+        #     linestyle="-.",
+        #     linewidth=1.5,
+        #     alpha=0.8,
+        #     label=rf"$Bico$, $R_t={Rt_um:.0f}\,\mu m$, {G}G",
+        # )
+
+        # davies = 2/(3* G * 9.81 * Rt_m)
+        # print(f"Plotted bico: mesh={mesh_q}, Rt={Rt_um} µm, G={G}, davies={davies:g}")
+        # ax.axhline(
+        #     davies,
+        #     color=mesh_styles[mesh_q]["color"],
+        #     linestyle="-.",
+        #     linewidth=1.5,
+        #     alpha=0.8,
+        #     label=rf"$Bico$, $R_t={Rt_um:.0f}\,\mu m$, {G}G",
+        # )
 
 # vertical split marker
 ax.axvline(
