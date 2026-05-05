@@ -387,6 +387,7 @@ int main(int argc, char** argv)
         {
             bubblePoreEventLog.writeRow(
                 currentParticleTime,
+                ev.dt,
                 timeLoop->timeStepIndex(),
                 ev
             );
@@ -433,7 +434,7 @@ int main(int argc, char** argv)
         while (!timeLoopParticles->finished() && tStart != 0.0)
         {
             currentParticleTime = timeLoopParticles->time();
-            particleAlgorithm->run(timeLoopParticles->timeStepSize());
+            particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
             std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << "\n\n";
             timeLoopParticles->advanceTimeStep();
         }
@@ -449,7 +450,7 @@ int main(int argc, char** argv)
         xOld = x;
         gridVariables->advanceTimeStep();
 
-            // porebody log
+        // porebody log
         updateThroatWettingFlux();
         const auto bubbleCounts =
             particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());

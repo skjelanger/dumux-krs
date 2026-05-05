@@ -14,7 +14,7 @@ public:
     explicit BubbleEventLogger(const std::string& filename)
     : out_(filename)
     {
-        out_ << "time,step,event,bubbleId,"
+        out_ << "time,dt,step,event,bubbleId,"
              << "volume,radius,"
              << "fromPore,toPore,fromThroat,toThroat\n";
 
@@ -23,10 +23,12 @@ public:
 
     template<class BubblePoreEvent>
     void writeRow(double time,
+                  double dt,
                   std::size_t step,
                   const BubblePoreEvent& ev)
     {
         out_ << time << ","
+             << dt << ","
              << step << ","
              << eventName(ev.type) << ","
              << ev.bubbleId << ","

@@ -91,9 +91,10 @@ class ParticleAlgorithm
         initializeData_();
     }
     // run is more of a "step" where we iterate one dt.
-    void run(const double dt)
+    void run(const double dt, const double fullDt)
     {
         data_.resize(cloud_->size(false));
+        fullDt_ = fullDt;
 
         // save intial position
         cloud_->forEachActiveParticle([&](auto& p){
@@ -218,6 +219,7 @@ class ParticleAlgorithm
 
         std::size_t bubbleId;
         double volume;
+        double dt;
         std::size_t fromPore;
         std::size_t toPore;
         std::size_t fromThroat;
@@ -985,6 +987,7 @@ private:
         ev.toPore = toPore;
         ev.fromThroat = fromThroat;
         ev.toThroat = toThroat;
+        ev.dt = fullDt_;
 
         bubblePoreEventCallback_(ev);
     }
@@ -1053,6 +1056,7 @@ private:
     Scalar injectionProbability_;
     Scalar muL_, muG_, rhoL_, rhoG_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_;                   // q [kg/(m^3 s)]
+    Scalar fullDt_;
     mutable std::mt19937 rndGen_;
     BubbleCounters bubbleCounters_;
 };
