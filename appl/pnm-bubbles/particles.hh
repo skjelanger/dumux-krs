@@ -59,7 +59,10 @@ class ParticleAlgorithm
         std::size_t created = 0;
         std::size_t multipleThroatJumps = 0;
         std::size_t merged = 0;
-        std::size_t dissolved = 0;
+        std::size_t dissolvedInvaded = 0;
+        std::size_t dissolvedStuck = 0;
+        std::size_t dissolvedTooBig = 0;
+        std::size_t dissolvedInletReturn = 0;
         std::size_t exited = 0;
     };
 
@@ -273,7 +276,7 @@ private:
                         const Scalar bubbleVolume = pd.volume;
                         const Scalar bubbleMass = bubbleVolume * rhoG_;
                         problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
-                        bubbleCounters_.dissolved++;
+                        bubbleCounters_.dissolvedInvaded++;
 
                         const auto localDofIdx = (pd.s < 0.5) ? localDofIdxS0 : localDofIdxS1;
 
@@ -343,7 +346,7 @@ private:
                         problem_->removeBubbleVolume(throatIdx, localDofIdxS0, pd.volume); // removing volume occupied by pre-existing bubble. The new sourceVolume is not in bubble form so we can ignore that.
                         problem_->gasStats().continuumGasMassAdded += sourceMass;
                         problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
-                        bubbleCounters_.dissolved++;
+                        bubbleCounters_.dissolvedTooBig++;
 
                         emitBubblePoreEvent_(
                             BubblePoreEvent::Type::Dissolved,
@@ -375,7 +378,7 @@ private:
 
                 // Now we can atually add a new bubble.
                 // check if the new bubble is too big to move away from the current pore body.
-                // TODO: Add proper throat selection later.
+                // TODO: Review when a bubble is too large for a throat...).
                 if (bubbleRadius >= 2*throatRadius_(throatIdx) ) 
                 {
                     std::cout << "[Throat " << throatIdx << "] " << "Too big source, dissolving directly.\n";
@@ -575,7 +578,7 @@ private:
                 {
                     std::cout << "[Throat " << throatIdx << "] " << "Bubble reached inlet again, dissolving.\n";
                     problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
-                    bubbleCounters_.dissolved++;
+                    bubbleCounters_.dissolvedInletReturn++;
                     emitBubblePoreEvent_(
                         BubblePoreEvent::Type::Dissolved,
                         particle,
@@ -607,7 +610,6 @@ private:
                 problem_->addGasMass(throatIdx, localDofIdx, bubbleMass);
                 problem_->removeBubbleVolume(throatIdx, localDofIdx, pd.volume);
                 problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
-                bubbleCounters_.dissolved++;
 
                 emitBubblePoreEvent_(
                     BubblePoreEvent::Type::Dissolved,
@@ -645,7 +647,7 @@ private:
     }
 
     std::optional<std::size_t>
-    pickNextThroat_(std::size_t fromThroatIdx, std::size_t localDofIdx, std::size_t poreDofIdx, Scalar bubbleVolume) const
+    pickNextThroat_(std::size_t fromThroatIdx, std::size_t localDofIdx, std::size_t poreDofIdx, Scalar bubbleVolume)
     {
         const auto& ranked = problem_->rankedThroatsOfPore(poreDofIdx);
         const auto& align  = problem_->rankedAlignOfPore(poreDofIdx);
@@ -658,6 +660,7 @@ private:
         std::tie(Sn, Vp) = getPoreGasInfo_(fromThroatIdx, localDofIdx);
         if (Sn > 0.0) {
             std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << " has a nonwetting-saturation " << Sn << ".\n";
+            bubbleCounters_.dissolvedInvaded++;
             return std::nullopt;
         }
 
@@ -668,6 +671,7 @@ private:
             if (isInvaded_(tidx))
             {
                 std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << ", neighboring throat " << tidx << " is invaded.\n";
+                bubbleCounters_.dissolvedInvaded++;
                 return std::nullopt;
             }
         }
@@ -711,6 +715,7 @@ private:
                         " not aligned: " <<  notAligned << ".\n";
             throw std::runtime_error("No eligible pore throat found.");
         }
+        bubbleCounters_.dissolvedStuck++;
         return std::nullopt;
     }
 
@@ -753,7 +758,10 @@ private:
                         return data_[a].s < data_[b].s;
                     });
 
-            const Scalar L = problem_->throatLength(throatIdx);
+            const Scalar L_t = problem_->throatLength(throatIdx);
+            const Scalar r_t = throatRadius_(throatIdx);
+            if (r_t <= 0.0 || L_t <= 0.0)
+                throw std::runtime_error("Invalid throat length or radius in mergeCloseBubbles_");
 
             // sweep; when a merge happens, re-check with previous neighbor
             std::size_t i = 0;
@@ -773,10 +781,15 @@ private:
 
                 // TODO: could in principle have eIdxPrev also...
 
+                // Distance between bubble centers, and bubble lengths
+                const Scalar distance = std::abs(pdA.s - pdB.s) * L_t;
+                const Scalar bubbleLengthA = BubbleModel::length(sphericalRadius_(pdA.volume), r_t);
+                const Scalar bubbleLengthB = BubbleModel::length(sphericalRadius_(pdB.volume), r_t);
+                const Scalar bubbleLengths = (bubbleLengthA + bubbleLengthB)/2.0;
+
                 // crossing / overtaking detection
+                const bool contact = distance <= bubbleLengths;
                 const bool crossed = (pdA.sPrev <= pdB.sPrev) && (pdA.s >= pdB.s);
-                const Scalar distance = std::abs(pdA.s - pdB.s) * L;
-                const bool contact = distance <= (sphericalRadius_(pdA.volume) + sphericalRadius_(pdB.volume));
                 if (!crossed && !contact) { ++i; continue; }
 
                 // Choose survivor (keep the bigger bubble to minimize jitter)

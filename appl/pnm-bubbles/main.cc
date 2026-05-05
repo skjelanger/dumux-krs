@@ -430,7 +430,7 @@ int main(int argc, char** argv)
         auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
 
         timeLoopParticles->start();
-        while (!timeLoopParticles->finished())
+        while (!timeLoopParticles->finished() && tStart != 0.0)
         {
             currentParticleTime = timeLoopParticles->time();
             particleAlgorithm->run(timeLoopParticles->timeStepSize());
@@ -520,7 +520,11 @@ int main(int argc, char** argv)
     std::cout << "\n========== BUBBLE COUNTERS ==========\n";
     std::cout << "Bubbles created:              " << c.created << "\n";
     std::cout << "Bubbles merged:               " << c.merged << "\n";
-    std::cout << "Bubbles dissolved:            " << c.dissolved << "\n";
+    std::cout << "Bubbles dissolvedInvaded:     " << c.dissolvedInvaded << "\n";
+    std::cout << "Bubbles dissolvedStuck:       " << c.dissolvedStuck << "\n";
+    std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
+    std::cout << "Bubbles dissolvedInletReturn: " << c.dissolvedInletReturn << "\n";
+
     std::cout << "Bubbles exited:               " << c.exited << "\n";
     std::cout << "Multi-throat jumping bubbles: " << c.multipleThroatJumps << "\n";
     std::cout << "=====================================\n";
