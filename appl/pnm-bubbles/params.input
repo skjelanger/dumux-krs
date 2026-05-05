@@ -41,8 +41,8 @@ EnableGravity = true
 BubbleTrackerFlux = true
 BubbleInThroatFlux = true
 BubbleViscousPressureCorrection = false
-RPM = 500
-gForce = 100
+RPM = 0
+gForce = 0
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5
@@ -92,3 +92,4 @@ TotalParticles = 10000
 [BubbleVelocityModel]
 UseAdvection = true
 UseBuoyancy = true
+FixedVelocity = 0.05

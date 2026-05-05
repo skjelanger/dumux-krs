@@ -904,15 +904,15 @@ private:
     // both reduced by bubble occupancy. Returns signed speed along problem_->throatDirUp.
     Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b) const
     {
-        const Scalar r_b = sphericalRadius_(V_b);
-        if (r_b <= 0.0 || V_b <= 0.0)
-            return 0.0;
-
         if (!getPorePressure_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPorePressure_ callback not set");
 
+        if (getParam<Scalar>("BubbleVelocityModel.FixedVelocity") != 0.0)
+            return getParam<Scalar>("BubbleVelocityModel.FixedVelocity");
+
+        const Scalar r_b = sphericalRadius_(V_b);
         const Scalar r_t = throatRadius_(throatIdx);
-        if (r_t <= 0.0)
+        if (r_b <= 0.0 || V_b <= 0.0 || r_t <= 0.0)
             return 0.0;
 
         const Scalar A_t = (2.0*r_t) * (2.0*r_t);
