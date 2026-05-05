@@ -48,8 +48,8 @@ class ParticleAlgorithm
     {
         std::size_t elementIdx; // in which element this particle is
         double s;              // 0..1 along throat, in buoyancy direction
-        double sPrev;           // position at start of a run-step
-        double eIdxPrev;           // element at start of a run-step
+        double initialS;           // position at start of a run-step
+        double initialElementIdx;           // element at start of a run-step
         double remainingTime; // at which time the particle lives
         double volume; // volume of the bubble
     };
@@ -99,8 +99,8 @@ class ParticleAlgorithm
         // save intial position
         cloud_->forEachActiveParticle([&](auto& p){
             auto& pd = data_[p.id()];
-            pd.sPrev = pd.s;
-            pd.eIdxPrev = pd.elementIdx;
+            pd.initialS = pd.s;
+            pd.initialElementIdx = pd.elementIdx;
         });
 
         // activate new particles at the inlet
@@ -308,7 +308,6 @@ private:
                     problem_->addGasMass(throatIdx, localDofIdxS0, sourceMass);
                     problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
                     problem_->gasStats().continuumGasMassAdded += sourceMass;
-                    throw std::runtime_error("This should not really happen, since any non-wetting phase saturation should register as being invaded...?");
                     continue;
                 }
 
@@ -663,6 +662,7 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
+                throw std::runtime_error("If a neighboring throat is invaded, then the pore-body itself has to be invaded, and the previous condition should be triggered first!");
                 std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << ", neighboring throat " << tidx << " is invaded.\n";
                 bubbleCounters_.dissolvedInvaded++;
                 return std::nullopt;
@@ -714,16 +714,16 @@ private:
 
     bool bubbleIsInPoreBody_(std::size_t throatIdx, std::size_t localDofIdx, const ParticleData& pd, Scalar Rpore) const //TODO: can simplify by not passing Rpore to the function?
     {
-        const Scalar L = problem_->throatLength(throatIdx);
+        const Scalar L_t = problem_->throatLength(throatIdx);
 
         // Which end of the throat is this pore?
         const auto localDofIdxS0 = problem_->localDofIdxS0(throatIdx);
         const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
 
         if (localDofIdxS0 == localDofIdx)
-            return (pd.s * L) < Rpore; // bubble near s=0 end
+            return (pd.s * L_t) < Rpore; // bubble near s=0 end
         else if (localDofIdxS1 == localDofIdx)
-            return ((1.0 - pd.s) * L) < Rpore; // bubble near s=1 end
+            return ((1.0 - pd.s) * L_t) < Rpore; // bubble near s=1 end
 
         return false;
     }
@@ -772,7 +772,7 @@ private:
                 // same throat by construction, but keep it safe
                 if (pdA.elementIdx != throatIdx || pdB.elementIdx != throatIdx) { ++i; continue; }
 
-                // TODO: could in principle have eIdxPrev also...
+                // TODO: could in principle have initialElementIdx also...
 
                 // Distance between bubble centers, and bubble lengths
                 const Scalar distance = std::abs(pdA.s - pdB.s) * L_t;
@@ -782,7 +782,7 @@ private:
 
                 // crossing / overtaking detection
                 const bool contact = distance <= bubbleLengths;
-                const bool crossed = (pdA.sPrev <= pdB.sPrev) && (pdA.s >= pdB.s);
+                const bool crossed = (pdA.initialS <= pdB.initialS) && (pdA.s >= pdB.s); // TODO: review if we need to duplicate this condition.
                 if (!crossed && !contact) { ++i; continue; }
 
                 // Choose survivor (keep the bigger bubble to minimize jitter)
