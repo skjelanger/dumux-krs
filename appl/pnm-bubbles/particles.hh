@@ -210,14 +210,14 @@ class ParticleAlgorithm
             ChangedPore,
             Created,
             Dissolved,
-            Exited
+            Exited,
+            Merged
         };
 
         Type type;
 
         std::size_t bubbleId;
         double volume;
-        double dt;
         std::size_t fromPore;
         std::size_t toPore;
         std::size_t fromThroat;
@@ -288,7 +288,6 @@ private:
                             BubblePoreEvent::Type::Dissolved,
                             particle,
                             pd,
-                            dt,
                             poreDofIdx_(throatIdx, localDofIdx),
                             poreDofIdx_(throatIdx, localDofIdx),
                             throatIdx,
@@ -352,7 +351,6 @@ private:
                             BubblePoreEvent::Type::Dissolved,
                             *existingParticle,
                             pd,
-                            dt,
                             poreDofIdx_(throatIdx, localDofIdxS0),
                             poreDofIdx_(throatIdx, localDofIdxS0),
                             throatIdx,
@@ -408,7 +406,6 @@ private:
                         BubblePoreEvent::Type::Created,
                         particle,
                         pd,
-                        dt,
                         poreDofIdx_(throatIdx, localDofIdxS0),
                         invalidIndex_,
                         throatIdx,
@@ -466,7 +463,6 @@ private:
                     BubblePoreEvent::Type::Created,
                     particle,
                     pd,
-                    dt,
                     poreDofIdx_(throatIdx, localDofIdxS0),
                     invalidIndex_,
                     throatIdx,
@@ -515,7 +511,6 @@ private:
                     BubblePoreEvent::Type::ChangedPore,
                     particle,
                     pd,
-                    dt,
                     poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)),
                     poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)),
                     throatIdx,
@@ -567,7 +562,6 @@ private:
                         BubblePoreEvent::Type::Exited,
                         particle,
                         pd,
-                        dt,
                         poreDofIdx,
                         invalidIndex_,
                         throatIdx,
@@ -583,7 +577,6 @@ private:
                         BubblePoreEvent::Type::Dissolved,
                         particle,
                         pd,
-                        dt,
                         poreDofIdx,
                         poreDofIdx,
                         throatIdx,
@@ -615,7 +608,6 @@ private:
                     BubblePoreEvent::Type::Dissolved,
                     particle,
                     pd,
-                    dt,
                     poreDofIdx,
                     poreDofIdx,
                     throatIdx,
@@ -631,7 +623,6 @@ private:
                 BubblePoreEvent::Type::ChangedThroat,
                 particle,
                 pd,
-                dt,
                 poreDofIdx,
                 problem_->poreDofIdxS0(*next),
                 throatIdx,
@@ -803,9 +794,11 @@ private:
                 const Scalar Vk = keepPd.volume;
                 const Scalar Vd = killPd.volume;
                 const Scalar Vnew = Vk + Vd;
+                const Scalar oldKillS = killPd.s;
+                const Scalar oldKeepS = keepPd.s;
 
                 // place merged bubble at volume-weighted position in s
-                keepPd.s = (Vk*keepPd.s + Vd*killPd.s) / Vnew;
+                keepPd.s = (Vk*oldKeepS + Vd*oldKillS) / Vnew;
                 keepPd.volume = Vnew;
 
                 // remainingTime: set the remainingTime from the volume-weighted values
@@ -813,6 +806,44 @@ private:
 
                 if (!(keepPd.volume > 0.0) || !std::isfinite(keepPd.volume))
                     throw std::runtime_error("Invalid merged bubble volume");
+
+                // Move stored bubble volumes if one of the bubbles was in a different throat than the final bubble
+                if ((keepPd.s <= 0.5 && (oldKillS > 0.5 && oldKeepS > 0.5)) || (keepPd.s >= 0.5 && (oldKillS < 0.5 && oldKeepS < 0.5)))
+                    throw std::runtime_error("Two bubbles are merging from one side of the throat to the next...");
+                else if (keepPd.s >= 0.5 && (oldKillS < 0.5 || oldKeepS < 0.5))
+                {
+                    const auto moveId = (oldKillS < 0.5) ? killId : keepId; // Find the particleId which is to be moved.
+                    const auto movePd = (oldKillS < 0.5) ? killPd : keepPd; // Find the particledata which is to be moved.
+                    problem_->moveBubbleVolume(throatIdx, problem_->localDofIdxS0(throatIdx), problem_->localDofIdxS1(throatIdx), movePd.volume);
+                    std::cout << "Moving (merging) bubble to new scv (S1) in throat "<< throatIdx << ". Volume: " << movePd.volume << ".\n";
+
+                    emitBubblePoreEvent_(
+                        BubblePoreEvent::Type::ChangedThroat,
+                        moveId,
+                        movePd,
+                        poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)),
+                        poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)),
+                        throatIdx,
+                        throatIdx
+                    );
+                }
+                else if (keepPd.s <= 0.5 && (oldKillS > 0.5 || oldKeepS > 0.5))
+                {
+                    const auto moveId = (oldKillS > 0.5) ? killId : keepId; // Find the particleId which is to be moved.
+                    const auto movePd = (oldKillS > 0.5) ? killPd : keepPd; // Find the particledata which is to be moved.
+                    problem_->moveBubbleVolume(throatIdx, problem_->localDofIdxS0(throatIdx), problem_->localDofIdxS1(throatIdx), movePd.volume);
+                    std::cout << "Moving (merging) bubble to new scv (S0) in throat "<< throatIdx << ". Volume: " << movePd.volume << ".\n";
+
+                    emitBubblePoreEvent_(
+                        BubblePoreEvent::Type::ChangedThroat,
+                        moveId,
+                        movePd,
+                        poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)),
+                        poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)),
+                        throatIdx,
+                        throatIdx
+                    );
+                }
 
                 // update global position of survivor
                 Particle* keepParticlePtr = nullptr;
@@ -833,6 +864,18 @@ private:
                 killPd.volume = 0.0;
                 bubbleCounters_.merged++;
                 std::cout << "Merged bubbles in throat " << throatIdx << ", contact: " << contact << ", crossed: " << crossed << ".\n";
+
+                // TODO: NEED TO HANDLE LOGIC
+
+                emitBubblePoreEvent_(
+                    BubblePoreEvent::Type::Merged,
+                    keepId,
+                    keepPd,
+                    invalidIndex_,
+                    invalidIndex_,
+                    throatIdx,
+                    throatIdx
+                );
 
                 // Remove killed id from list and step back one position to catch chain merges
                 ids.erase(ids.begin() + (keepId == idA ? (i+1) : i));
@@ -926,7 +969,6 @@ private:
     void emitBubblePoreEvent_(BubblePoreEvent::Type type,
                           const Particle& particle,
                           const ParticleData& pd,
-                          Scalar dt,
                           std::size_t fromPore,
                           std::size_t toPore,
                           std::size_t fromThroat,
@@ -943,7 +985,6 @@ private:
         ev.toPore = toPore;
         ev.fromThroat = fromThroat;
         ev.toThroat = toThroat;
-        ev.dt = dt;
 
         bubblePoreEventCallback_(ev);
     }

@@ -14,7 +14,7 @@ public:
     explicit BubbleEventLogger(const std::string& filename)
     : out_(filename)
     {
-        out_ << "time,dt,step,event,bubbleId,"
+        out_ << "time,step,event,bubbleId,"
              << "volume,radius,"
              << "fromPore,toPore,fromThroat,toThroat\n";
 
@@ -27,7 +27,6 @@ public:
                   const BubblePoreEvent& ev)
     {
         out_ << time << ","
-             << ev.dt << ","
              << step << ","
              << eventName(ev.type) << ","
              << ev.bubbleId << ","
@@ -53,6 +52,7 @@ private:
             case EventType::ChangedThroat: return "changed_throat";
             case EventType::ChangedPore:   return "changed_pore";
             case EventType::Created:       return "created";
+            case EventType::Merged:       return "merged";
             case EventType::Dissolved:     return "dissolved";
             case EventType::Exited:        return "exited";
         }
