@@ -1067,5 +1067,5 @@ ax.text(
 )
 
 plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_gvelocity.png')
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_gvelocity.png', dpi=300)
 plt.show()

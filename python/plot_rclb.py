@@ -508,5 +508,5 @@ ax.text(
 )
 
 plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/curvature_radius.png')
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/curvature_radius.png', dpi=300)
 plt.show()

@@ -682,5 +682,5 @@ ax.text(
 )
 
 plt.tight_layout(rect=[0, 0, 1, 0.93])
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/decomposed_results.png')
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/decomposed_results.png', dpi=300)
 plt.show()

@@ -546,5 +546,5 @@ ax.text(
 )
 
 plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/bubble_length.png')
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/bubble_length.png', dpi=300)
 plt.show()

@@ -932,5 +932,5 @@ with open(out_path, "w", newline="") as f:
 print(f"Exported data to: {out_path}")
 
 plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_logfit.png')
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_logfit.png', dpi=300)
 plt.show()
