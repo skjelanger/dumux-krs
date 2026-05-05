@@ -3,15 +3,18 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 from matplotlib.lines import Line2D
 
+# -----------------------------
+# Configuration
+# -----------------------------
+rho_g = 1.156
 rho_w = 983.19
-rho_g = 1.147
 
 base_path = Path("../../build-cmake/appl/pnm-bubbles")
-
 pore_csv = base_path / "pore_body_timeseries.csv"
 event_csv = base_path / "bubble_pore_events.csv"
 
 selected_pores = [0, 1, 2, 3]
+xlim = (0.0, 0.01)
 
 events_to_plot = [
     "created",
@@ -21,8 +24,6 @@ events_to_plot = [
     "dissolved",
     "exited",
 ]
-
-xlim = (0.0, 0.01)
 
 pore_labels = {
     0: "Pore 1",
@@ -38,20 +39,58 @@ pore_colors = {
     3: "C4",
 }
 
-event_plot_styles = {
+event_styles = {
     "created":        {"color": "C5", "label": "Created"},
     "changed_pore":   {"color": "C3", "label": "Changed pore"},
     "changed_throat": {"color": "C7", "label": "Changed throat"},
+    "merged":         {"color": "C6", "label": "Merged"},
     "dissolved":      {"color": "C8", "label": "Dissolved"},
     "exited":         {"color": "C9", "label": "Exited"},
 }
 
-downstream_neighbor = {
-    0: 1,
-    1: 2,
-    2: 3,
-}
+fields = [
+    ("flux", "Wetting volumetric flux [m³/s]"),
+    ("bubbleVolume", "Bubble volume [m³]"),
+    ("bubbleCount", "Number of bubbles [-]"),
+    ("pW", "Wetting pressure [Pa]"),
+]
 
+# -----------------------------
+# Helpers
+# -----------------------------
+def valid_pore(value):
+    return not pd.isna(value)
+
+
+def event_volume_flux(ev):
+    if ev["dt"] <= 0:
+        return None
+    return ev["volume"] / ev["dt"]
+
+
+def add_to_pore(df, step, pore, column, value):
+    if pore not in selected_pores:
+        return
+
+    mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+    df.loc[mask, column] += value
+
+
+def plot_events(ax, events):
+    for _, ev in events.iterrows():
+        style = event_styles.get(ev["event"], {"color": "black"})
+        ax.axvline(
+            ev["time"],
+            linestyle=":",
+            linewidth=1.5,
+            alpha=0.75,
+            color=style["color"],
+        )
+
+
+# -----------------------------
+# Load and prepare data
+# -----------------------------
 df = pd.read_csv(pore_csv)
 events_all = pd.read_csv(event_csv)
 
@@ -71,39 +110,38 @@ df["wettingFlux"] = df["wettingFluxIn"] - df["wettingFluxOut"]
 df["analyticalFlux"] = 0.0
 df["analyticalBubbleVolume"] = 0.0
 
-# --- Analytical flux from source ---
 bottom_pore = min(selected_pores)
 top_pore = max(selected_pores)
 
-for idx, row in df.iterrows():
-    pore = int(row["poreDofIdx"])
-
+# -----------------------------
+# Analytical flux: gas source
+# -----------------------------
+for _, row in df.iterrows():
     if row["dt"] <= 0:
         continue
 
     bubble_volume_flux = row["bubbleInjectedGasMass"] / rho_g / row["dt"]
-
     if bubble_volume_flux == 0.0:
         continue
 
+    pore = int(row["poreDofIdx"])
     step = row["step"]
 
-    # Source pore: liquid leaves the domain/pore-body upward
     if pore == bottom_pore:
-        mask = (df["step"] == step) & (df["poreDofIdx"] == bottom_pore)
-        df.loc[mask, "analyticalFlux"] -= bubble_volume_flux
+        add_to_pore(df, step, bottom_pore, "analyticalFlux", -bubble_volume_flux)
+        add_to_pore(df, step, top_pore, "analyticalFlux", bubble_volume_flux)
 
-    # Top pore: displaced liquid enters from below and exits domain/top boundary
-    if top_pore in selected_pores:
-        mask = (df["step"] == step) & (df["poreDofIdx"] == top_pore)
-        df.loc[mask, "analyticalFlux"] += bubble_volume_flux
+# -----------------------------
+# Analytical flux: bubble motion
+# -----------------------------
+movement_events = events_all[events_all["event"] == "changed_pore"]
 
-# --------------------------------------------
-# --- Analytical flux from bubble movement ---
-# --------------------------------------------
-movement_events = events_all[events_all["event"].isin(["changed_pore"])]
 for _, ev in movement_events.iterrows():
-    if pd.isna(ev["fromPore"]) or pd.isna(ev["toPore"]) or ev["dt"] <= 0:
+    if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
+        continue
+
+    bubble_volume_flux = event_volume_flux(ev)
+    if bubble_volume_flux is None:
         continue
 
     from_pore = int(ev["fromPore"])
@@ -112,39 +150,30 @@ for _, ev in movement_events.iterrows():
     if from_pore == to_pore:
         continue
 
-    bubble_volume_flux = ev["volume"] / ev["dt"]
     step = ev["step"]
 
-    if from_pore in selected_pores:
-        mask = (df["step"] == step) & (df["poreDofIdx"] == from_pore)
-        df.loc[mask, "analyticalFlux"] += bubble_volume_flux
+    # Bubble A -> B means water B -> A
+    add_to_pore(df, step, from_pore, "analyticalFlux", bubble_volume_flux)
+    add_to_pore(df, step, to_pore, "analyticalFlux", -bubble_volume_flux)
 
-    if to_pore in selected_pores:
-        mask = (df["step"] == step) & (df["poreDofIdx"] == to_pore)
-        df.loc[mask, "analyticalFlux"] -= bubble_volume_flux
-
-# --------------------------------
-# --- Analytical volume from bubble movement ---
-# --------------------------------
+# -----------------------------
+# Analytical bubble volume
+# -----------------------------
 current_volume = {pore: 0.0 for pore in selected_pores}
 
 for step in sorted(df["step"].unique()):
     step_rows = df[df["step"] == step]
-
-    # Source/injected gas adds bubble volume to the pore
-    for idx, row in step_rows.iterrows():
-        pore = int(row["poreDofIdx"])
-        if pore in current_volume:
-            current_volume[pore] += row["bubbleInjectedGasMass"] / rho_g
-
-    # Bubble motion moves existing volume between pores
     step_events = events_all[events_all["step"] == step]
+
+    for _, row in step_rows.iterrows():
+        pore = int(row["poreDofIdx"])
+        current_volume[pore] += row["bubbleInjectedGasMass"] / rho_g
 
     for _, ev in step_events.iterrows():
         event = ev["event"]
 
-        if event in ["changed_pore"]:
-            if pd.isna(ev["fromPore"]) or pd.isna(ev["toPore"]):
+        if event == "changed_pore":
+            if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
                 continue
 
             from_pore = int(ev["fromPore"])
@@ -157,7 +186,7 @@ for step in sorted(df["step"].unique()):
                 current_volume[to_pore] += volume
 
         elif event in ["dissolved", "exited"]:
-            if pd.isna(ev["fromPore"]):
+            if not valid_pore(ev["fromPore"]):
                 continue
 
             from_pore = int(ev["fromPore"])
@@ -167,6 +196,9 @@ for step in sorted(df["step"].unique()):
                 current_volume[from_pore] -= volume
 
         elif event == "merged":
+            if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
+                continue
+
             from_pore = int(ev["fromPore"])
             to_pore = int(ev["toPore"])
             volume = ev["volume"]
@@ -176,48 +208,60 @@ for step in sorted(df["step"].unique()):
             if to_pore in current_volume:
                 current_volume[to_pore] += volume
 
-    # Store analytical volume for this logged step
     for pore, volume in current_volume.items():
         mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
         df.loc[mask, "analyticalBubbleVolume"] = volume
 
-# --- Plot ---
+# -----------------------------
+# Plot
+# -----------------------------
 fig, axes = plt.subplots(4, 1, figsize=(11, 12), sharex=True)
-
-fields = [
-    ("flux", "Wetting volumetric flux [m³/s]"),
-    ("bubbleVolume", "Bubble volume [m³]"),
-    ("bubbleCount", "Number of bubbles [-]"),
-    ("pW", "Wetting pressure [Pa]"),
-]
 
 for ax, (field, ylabel) in zip(axes, fields):
     for pore in selected_pores:
         d = df[df["poreDofIdx"] == pore]
+        color = pore_colors[pore]
 
         if field == "flux":
-            ax.plot(d["time"], d["wettingFlux"],
-                    marker="d", markersize=5, linewidth=1.3,
-                    color=pore_colors[pore], linestyle="none")
-            ax.plot(d["time"], d["analyticalFlux"],
-                    color=pore_colors[pore], linestyle="--", linewidth=1.7)
+            ax.plot(
+                d["time"], d["wettingFlux"],
+                marker="d",
+                markersize=5,
+                linestyle="none",
+                color=color,
+            )
+            ax.plot(
+                d["time"], d["analyticalFlux"],
+                linestyle="--",
+                linewidth=1.7,
+                color=color,
+            )
 
         elif field == "bubbleVolume":
-            ax.plot(d["time"], d["bubbleVolume"],
-                    marker="d", markersize=5, linewidth=1.3,
-                    color=pore_colors[pore], linestyle="none")
-            ax.plot(d["time"], d["analyticalBubbleVolume"],
-                    color=pore_colors[pore], linestyle="--", linewidth=1.7)
+            ax.plot(
+                d["time"], d["bubbleVolume"],
+                marker="d",
+                markersize=5,
+                linestyle="none",
+                color=color,
+            )
+            ax.plot(
+                d["time"], d["analyticalBubbleVolume"],
+                linestyle="--",
+                linewidth=1.7,
+                color=color,
+            )
 
         else:
-            ax.plot(d["time"], d[field],
-                    marker="o", markersize=2.2, linewidth=1.7,
-                    color=pore_colors[pore])
+            ax.plot(
+                d["time"], d[field],
+                marker="o",
+                markersize=2.2,
+                linewidth=1.7,
+                color=color,
+            )
 
-    for _, ev in events.iterrows():
-        style = event_plot_styles.get(ev["event"], {"color": "black"})
-        ax.axvline(ev["time"], linestyle=":", linewidth=1.5,
-                   alpha=0.75, color=style["color"])
+    plot_events(ax, events)
 
     ax.set_ylabel(ylabel)
     ax.grid(True, alpha=0.25)
@@ -227,21 +271,44 @@ for ax, (field, ylabel) in zip(axes, fields):
 axes[-1].set_xlabel("Time [s]")
 axes[-1].set_xlim(*xlim)
 
+# -----------------------------
+# Legends
+# -----------------------------
 pore_handles = []
 for pore in selected_pores:
-    pore_handles.append(Line2D([0], [0], color=pore_colors[pore],
-                               linestyle="none", marker="d", markersize=5.5,
-                               label=f"{pore_labels[pore]} CSV"))
-    pore_handles.append(Line2D([0], [0], color=pore_colors[pore],
-                               linestyle="--", linewidth=1.7,
-                               label=f"{pore_labels[pore]} analytical"))
+    color = pore_colors[pore]
+
+    pore_handles.append(
+        Line2D(
+            [0], [0],
+            color=color,
+            linestyle="none",
+            marker="d",
+            markersize=5.5,
+            label=f"{pore_labels[pore]} CSV",
+        )
+    )
+    pore_handles.append(
+        Line2D(
+            [0], [0],
+            color=color,
+            linestyle="--",
+            linewidth=1.7,
+            label=f"{pore_labels[pore]} analytical",
+        )
+    )
 
 event_handles = [
-    Line2D([0], [0], linestyle=":", linewidth=1.8,
-           color=event_plot_styles[event]["color"], alpha=0.9,
-           label=event_plot_styles[event]["label"])
+    Line2D(
+        [0], [0],
+        linestyle=":",
+        linewidth=1.8,
+        color=event_styles[event]["color"],
+        alpha=0.9,
+        label=event_styles[event]["label"],
+    )
     for event in events_to_plot
-    if event in event_plot_styles
+    if event in event_styles
 ]
 
 pore_legend = fig.legend(
@@ -269,11 +336,7 @@ event_legend = fig.legend(
 fig.add_artist(pore_legend)
 fig.add_artist(event_legend)
 
-fig.suptitle(
-    "Pore-body diagnostics with CSV and analytical volumetric flux",
-    fontsize=14,
-    y=0.90,
-)
+ax.set_title(f"Throat fluxes and occupied bubble volume")
 
 fig.subplots_adjust(top=0.84, hspace=0.15)
 plt.show()
