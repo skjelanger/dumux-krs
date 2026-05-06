@@ -128,8 +128,8 @@ public:
 
         std::cout << "[Velocity checks]\n"
                   << "Hadamard-Rybzinski value: " << hadamardVelocity_ << " m/s.\n"
-                  << "Water velocity: " << waterVelocity << " m/s.\n";
-                  << "Setting initial velocity: " << wallVelocity_ << " m/s.\n"
+                  << "Water velocity: " << waterVelocity << " m/s.\n"
+                  << "Setting initial velocity: " << wallVelocity_ << " m/s.\n";
 
         std::cout << "\n[Problem setup]\n";
         std::cout << "Epsilon: " << eps_ << ".\n";
