@@ -98,7 +98,7 @@ public:
                   << "Analytical bubble area: " << bubbleAreaAnalytical_ << " m^2.\n"
                   << "Mesh bubble area: " << bubbleAreaMesh_ << " m^2.\n\n";
                 
-        hydrostaticPressure_ = (liquidDensity_ * 9.81 * gForce_ * domainSize_[2] ); //OR liquidDensity_ * domainSize_[2] * 9.81 * gForce_;
+        hydrostaticPressure_ = (liquidDensity_ * 9.81 * gForce_ * domainSize_[2]);
         pressureGradient_ = hydrostaticPressure_ - drivingPressure_ + pressureCorrection_; // Defined as the pressure at the bottom, relative to the top.
         gravity_ = {0.0, 0.0, -9.81 *gForce_};
 
