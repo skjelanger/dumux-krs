@@ -8,23 +8,11 @@ import gc
 import os
 
 # ----------------- user config -----------------
-RUN = "16"
+RUN = "17"
 TYPE = "G"    
 
-# RADII = [10, 9, 8, 7, 6, 5, 4, 3, 2]
-# mesh_quality = "coarse10_quart"
-
-# RADII = [25, 24, 23, 22, 20, 19, 17, 14, 12, 10, 6, 4]
-# mesh_quality = "coarse25_quart"
-
-# RADII = [50, 49, 47, 45, 42, 40, 37, 35, 30, 25, 20, 15, 10, 5, 3]
-# mesh_quality = "coarse50_quart"
-
-# RADII = [14, 13, 12, 11, 10, 8, 5, 3] #[15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
-# mesh_quality = "pill4fine10"
-
-RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
-mesh_quality = "pill2normal25_quart"
+# RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
+# mesh_quality = "pill2normal25_quart"
 
 # RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
 # mesh_quality = "pill2short25_quart"
@@ -35,10 +23,10 @@ mesh_quality = "pill2normal25_quart"
 # RADII = [45, 43, 40, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2short40_quart"
 
-# RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
-# mesh_quality = "pill2normal50_quart"
+RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
+mesh_quality = "pill2normal50_quart"
 
-GRAVITY = [50, 100] # 1, 50
+GRAVITY = [1, 50] # 1, 50
 PRESSURE = [0] # -25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
@@ -265,6 +253,8 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "waterFlux": get_float("waterFlux"),
         "waterFluxQuart": get_float("waterFluxQuart"),
         "waterVelocity": get_float("waterVelocity"),
+        "pressureGradient": get_float("pressureGradient"),
+        "initialPressureGradient": get_float("initialPressureGradient"),
         "drivingPressure": get_float("drivingPressure"),
         "appliedPressureCorrection": appliedPressureCorrection,
         "pressureCorrection": get_float("pressureCorrection"),
@@ -298,6 +288,8 @@ def main():
         "waterFlux",
         "waterFluxQuart",
         "waterVelocity",
+        "pressureGradient",
+        "initialPressureGradient",
         "drivingPressure",
         "appliedPressureCorrection",
         "pressureCorrection",
