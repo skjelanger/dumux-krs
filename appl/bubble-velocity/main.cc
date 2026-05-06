@@ -615,6 +615,8 @@ int main(int argc, char** argv)
             << " waterFluxQuart=" << flux/4
             << " drivingPressure=" << drivingPressure
             << " pressureCorrection="<< appliedPressureCorrection
+            << " pressureGradient="<< pressureGradient
+            << " initialPressureGradient="<< initialPressureGradient
             << std::endl;
 
     std::cout << std::defaultfloat; // reset prescision

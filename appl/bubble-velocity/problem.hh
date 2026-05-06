@@ -123,15 +123,13 @@ public:
         poiseuilleConductance_ = (0.5623 * throatArea * throatArea)/(16*liquidViscosity_*domainSize_[2]);
         const auto waterVelocity = -poiseuilleConductance_ * (pressureGradient_ - hydrostaticPressure_) / throatArea;
 
-        // Set our own model velocity as the initial wall velocity. The HR relation could also be used.
-        const auto gravityVelocity = std::pow(1-(bubbleVolumeMesh_/domainVolume_), 5.899) * hadamardVelocity_;
-        const auto pressureVelocity = std::exp(-std::pow(bubbleCrossArea/(throatArea*0.7852), 4.769)) * waterVelocity;
+        // intiial water velocity
+        wallVelocity_ = 0.5 * hadamardVelocity_ + 2.0 * waterVelocity; //gravityVelocity + pressureVelocity;
 
-        std::cout << "[Velocity checks]\nGravity velocity: " << gravityVelocity << " m/s, pressure velocity:" << pressureVelocity << " m/s.\n"
-                  << "Model velocity: " << gravityVelocity + pressureVelocity << " m/s.\n"
+        std::cout << "[Velocity checks]\n"
                   << "Hadamard-Rybzinski value: " << hadamardVelocity_ << " m/s.\n"
                   << "Water velocity: " << waterVelocity << " m/s.\n";
-        wallVelocity_ = hadamardVelocity_ + waterVelocity; //gravityVelocity + pressureVelocity;
+                  << "Setting initial velocity: " << wallVelocity_ << " m/s.\n"
 
         std::cout << "\n[Problem setup]\n";
         std::cout << "Epsilon: " << eps_ << ".\n";
