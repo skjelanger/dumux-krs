@@ -42,10 +42,9 @@ Scalar advectionVelocity(Scalar x, Scalar uW)
     Scalar fp = 0.0;
 
     if (x <= xCrit)
-        fp = 2.08168825 + 0.04184128*x - 3.12400856*x*x;     
+        fp = 2.0855755 - std::pow(0.8032235 *(x/0.99), 4.0);
     else
-        fp = 1.05495262 + 0.0133638 * std::pow(x, -4.18747497);
-
+        fp = 1.0938771 + 0.16232781 * std::pow(x, -4.22428503);
     return x * fp * uW;
 }
 
@@ -61,9 +60,9 @@ Scalar buoyancyVelocity(Scalar x, Scalar uHR)
     Scalar fg = 0.0;
 
     if (x <= xCrit)
-        fg = -0.02594381 + 0.96934704 * std::exp(-6.34845398*x);
+        fg = 1.33324993 - 2.47410188 * x + 1.15133038 * x*x;
     else
-        fg = 5.62835853e-05 + 1.22580781e+01 * std::exp(-1.32529473e+01*x);
+        fg =  std::pow((1+(77.81412203 *((x/0.81892343)-1) )), -1.51221057)
 
     return x * fg * uHR;
 }
