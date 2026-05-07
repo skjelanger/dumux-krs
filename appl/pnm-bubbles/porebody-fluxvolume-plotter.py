@@ -367,7 +367,6 @@ event_legend = axes[0].legend(
 )
 
 axes[0].set_title(f"Throat fluxes and occupied bubble volume")
-
-plt.savefig("fluxvolume.png", dpi=300)
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/fluxvolume.png', dpi=300)
 plt.tight_layout()
 plt.show()
