@@ -69,7 +69,7 @@ MAXFEV = 50000
 
 N_SHAPE = 1
 M_RT = 1/3
-X_CUT = (np.pi / 6.0) * (1-0.01)**3
+XCUT = 0.99 #(np.pi / 6.0) * (1-0.01)**3
 
 if N_SHAPE ==1:
     YC = 0.03962326  
@@ -281,7 +281,7 @@ def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
         Ab = At - Aw
         Vb = (4/3) * np.pi * r**3
         Vt = At * Lb
-        x[i] = (Vb/Vt) # ((Lb*0.5)/Rt) # Ra / Rt #(Ab / At) #  #  #*(Lb/(2*Rt)) #
+        x[i] = 0.5*Lb/Rt # (Vb/Vt)
 
     return x
 
@@ -385,6 +385,11 @@ def fit_quadratic(x, A, B, C):
     x = np.asarray(x, dtype=float)
     return A + B * x + C * x**2
 
+def fit_low_free_y0_quadratic(x, y0, A, p):
+    x = np.asarray(x, dtype=float)
+    s = np.clip(x / XCUT, 0.0, 1.0)
+
+    return y0 - A * s**p
 
 def fit_power_law(x, A, n):
     x = np.maximum(np.asarray(x, dtype=float), 1e-12)
@@ -422,14 +427,6 @@ def fit_stretched_exp_tail(x, xc, lam, n):
     z = np.maximum(x - xc, 0.0)
     return np.exp(-((z / lam) ** n))
 
-
-def fit_curved_power_tail(x, xc, n, q):
-    x = np.asarray(x, dtype=float)
-    x_safe = np.maximum(x, 1e-12)
-    z = np.maximum(x_safe / xc - 1.0, 0.0)
-    return np.exp(-n * np.log1p(z) ** q)
-
-
 def fit_rational_tail(x, xc, A, n):
     x = np.asarray(x, dtype=float)
     z = np.maximum(x / xc - 1.0, 0.0)
@@ -454,6 +451,12 @@ fit_specs = [
         "func": fit_quadratic,
         "p0": (1.0, -1.0, 0.0),
         "bounds": ([-1e12, -1e12, -1e12], [1e12, 1e12, 1e12]),
+    },
+    {
+        "name": "low free-y0 quadratic",
+        "func": fit_low_free_y0_quadratic,
+        "p0": (2.1, 0.7, 2.0),
+        "bounds": ([1.8, 0.0, 1.2], [2.4, 2.0, 4.0]),
     },
     {
         "name": "power law",
@@ -498,12 +501,6 @@ fit_specs = [
         "bounds": ([0.2, 0.02, 0.1], [2.0, 10.0, 10.0]),
     },
     {
-        "name": "curved power",
-        "func": fit_curved_power_tail,
-        "p0": (0.95, 3.0, 0.8),
-        "bounds": ([0.2, 0.1, 0.1], [2.0, 50.0, 10.0]),
-    },
-    {
         "name": "rational tail",
         "func": fit_rational_tail,
         "p0": (0.95, 5.0, 2.0),
@@ -524,6 +521,14 @@ def format_fit_equation(name, popt):
     if name == "quadratic":
         A, B, C = popt
         return rf"$f(x)={A:.3g}+{B:.3g}x+{C:.3g}x^2$"
+
+    if name == "low free-y0 quadratic":
+        y0, A, p = popt
+        return (
+            rf"$f(x)=y_0-A(x/x_c)^p$"
+            "\n"
+            rf"$y_0={y0:.3g}$, $A={A:.3g}$, $p={p:.2g}$"
+        )
 
     if name == "power law":
         A, n = popt
@@ -759,8 +764,8 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
             & (y > 0.0)
         )
 
-        low_mask = base_mask & (x < X_CUT)
-        high_mask = base_mask & (x > X_CUT)
+        low_mask = base_mask & (x < XCUT)
+        high_mask = base_mask & (x > XCUT)
 
         all_x_low.extend(x[low_mask].tolist())
         all_y_low.extend(y[low_mask].tolist())
@@ -791,7 +796,7 @@ count = 0
 
 print(f"Testing {total} velocity scalings...")
 print("Form: y_scaled = $|U_b/U_w| * (R_c/(0.5L_b))^n * (R_t/L_t)^m$")
-print(f"Split point: x_cut = pi/6 = {X_CUT:.8f}")
+print(f"Split point: XCUT = pi/6 = {XCUT:.8f}")
 
 for n_frac, m_frac in product(N_POWERS, M_POWERS):
     count += 1
@@ -907,17 +912,17 @@ for drow in best_case["per_row_plot"]:
 
 # vertical split marker
 ax.axvline(
-    X_CUT,
+    XCUT,
     color="k",
     linestyle=":",
     linewidth=1.5,
-    label=rf"$x_c=\pi/6 (1-0.01)^3={X_CUT:.3f}$",
+    label=rf"$x_c=\pi/6 (1-0.01)^3={XCUT:.3f}$",
 )
 
 # low fit
 xfit_low = np.linspace(
     np.min(best_case["x_low"][best_case["x_low"] > 0.0]),
-    min(np.max(best_case["x_low"]), X_CUT),
+    min(np.max(best_case["x_low"]), XCUT),
     800,
 )
 
@@ -936,8 +941,8 @@ ax.plot(
 
 # high fit
 xfit_high = np.linspace(
-    max(np.min(best_case["x_high"]), X_CUT),
-    1.0,
+    max(np.min(best_case["x_high"]), XCUT),
+    3.0,
     800,
 )
 
@@ -955,10 +960,10 @@ ax.plot(
 )
 
 ax.set_title(f"Bubble advection velocity")
-ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
+ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel(r"Relative velocity $U_b/U_w$ [-]")
 ax.grid(True)
-ax.set_xlim(0.0,0.8)
+ax.set_xlim(0.0,2.8)
 ax.set_ylim(1.0,2.2)
 
 def unique_by_label(handles):
@@ -1033,7 +1038,7 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+        label=rf"$x_c={XCUT}$",
     ),
     Line2D(
         [0], [0],
@@ -1049,6 +1054,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
+    fontsize=8
 )
 
 ax.add_artist(lines_legend)
@@ -1065,7 +1071,7 @@ fit_text = (
 )
 
 ax.text(
-    0.04,
+    0.02,
     0.04,
     fit_text,
     transform=ax.transAxes,
@@ -1080,13 +1086,11 @@ ax.text(
     ),
 )
 
-uw_text = (
-    r"$U_w=Q_w/A_t$"
-)
+uw_text = (r"$U_w=Q_w/A_t$")
 
 ax.text(
-    0.04,
-    0.4,
+    0.02,
+    0.42,
     uw_text,
     transform=ax.transAxes,
     fontsize=8.0,
@@ -1100,7 +1104,7 @@ ax.text(
     ),
 )
 
-run_text = (f"run {RUN}, G={G_FIXED}")
+run_text = (f"run {RUN}")
 
 ax.text(
     0.96,
