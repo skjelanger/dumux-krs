@@ -495,7 +495,7 @@ def format_fit_equation(name, popt):
     if name == "rational tail":
         xc, A, n = popt
         return (
-            r"$f(x)=[1+A(x/x_c-1)_+]^{-n}$"
+            r"$f(x)=[1+A(x/x_c-1)]^{-n}$"
             "\n"
             rf"$x_c={xc:.3g}$, $A={A:.3g}$, $n={n:.3g}$"
         )

@@ -281,6 +281,12 @@ def fit_cubic(x, a, b, c, d):
 def fit_exponential(x, a, b):
     return a * np.exp(b * x)
 
+def fit_powerlaw_offset(x, A, p, C):
+    return C + A * x**p
+
+def fit_exp_power(x, A, p, C):
+    return C + A * np.exp(p * x)
+
 def fit_exp_linear(x, a, b):
     return np.exp(a + b*x)
 
@@ -289,6 +295,9 @@ def fit_exp_quadratic(x, a, b, c):
 
 def fit_exp_cubic(x, a, b, c, d):
     return np.exp(a + b*x + c*x**2 + d*x**3)
+
+def fit_powerlaw(x, A, p):
+    return A * x**p
 
 def fmt_coeff(v):
     av = abs(v)
@@ -349,6 +358,18 @@ def format_fit_equation(name, popt):
         a, b, c, d = popt
         return rf"$f(x)=e^{{{fmt_coeff(a)}{signed_term(b, 'x')}{signed_term(c, 'x^2')}{signed_term(d, 'x^3')}}}$"
 
+    if name == "power-law":
+        A, p = popt
+        return rf"$f(x)={fmt_coeff(A)}x^{{{fmt_coeff(p)}}}$"
+
+    if name == "offset-power-law":
+        A, p, C = popt
+        return rf"$f(x)={fmt_coeff(C)}{signed_term(A, rf'x^{{{fmt_coeff(p)}}}')}$"
+
+    if name == "offset-exp":
+        A, p, C = popt
+        return rf"$f(x)={fmt_coeff(C)}{signed_term(A, rf'e^{{{fmt_coeff(p)}x}}')}$"
+
     return f"{name}: {popt}"
 
 # ----------------------------
@@ -404,6 +425,11 @@ for mesh_quality in MESH_LIST:
             for r in R
         ], dtype=float)
 
+        Rc = np.array([
+            summary_lookup[int(round(float(r)))]["curvature_radius_um"]
+            for r in R
+        ], dtype=float)
+
         for r, p in zip(R, Pcorr):
             export_rows.append({
                 "mesh_quality": mesh_quality,
@@ -415,9 +441,13 @@ for mesh_quality in MESH_LIST:
 
         At = (2*throat_xy_um)**2
         Vt = At * Lb
+        Rc_m = Rc * 1e-6
+        Lb_m = Lb*1e-6
 
-        y = abs((Pcorr) / (rhow*Lt_m*9.81*G)) * (Lt/Rt)
-        #y = abs(Pcorr) / (muw * Ub / Rt_m) # Units: Pa / (Pa *s * m/s / m)
+        #y = abs((Pcorr) / (rhow*Lt_m*9.81*G)) * (Lt/Rt)
+        y = (abs(Pcorr) / (muw * Ub * Lb_m / Rc_m**2))  
+
+        #y = (abs(Pcorr)*Rc_m) / (muw * Ub / Rt_m)   # P R_c^2 / ( L_t U_b mu)
 
         ax.scatter(
             x,
@@ -446,7 +476,21 @@ fit_specs = [
     {"name": "exp-linear", "func": fit_exp_linear, "p0": (0.0, 1.0)},
     {"name": "exp-quadratic", "func": fit_exp_quadratic, "p0": (0.0, 1.0, 0.0)},
     {"name": "exp-cubic", "func": fit_exp_cubic, "p0": (0.0, 1.0, 0.0, 0.0)},
+    {"name": "power-law", "func": fit_powerlaw, "p0": (0.0, 1.0)},
+    {"name": "offset-power-law", "func": fit_powerlaw_offset, "p0": (1.0, 2.0, 1.0)},
+    {"name": "offset-exp", "func": fit_exp_power, "p0": (1.0, 5.0, 1.0)},
 ]
+
+def fit_powerlaw_loglog(x_data, y_data):
+    mask = (x_data > 0) & (y_data > 0)
+
+    logx = np.log(x_data[mask])
+    logy = np.log(y_data[mask])
+
+    p, logA = np.polyfit(logx, logy, 1)
+    A = np.exp(logA)
+
+    return np.array([A, p])
 
 def fit_best_curve(x_data, y_data, region_name):
     results = []
@@ -508,35 +552,71 @@ best_low = fit_best_curve(
     f"x < {XCUT:.2f}",
 )
 
+# popt_low, _ = curve_fit(
+#     fit_powerlaw,
+#     all_x[low_mask],
+#     all_y[low_mask],
+#     p0=(1.0, 1.0),
+#     maxfev=50000,
+# )
+
+# y_pred_low = fit_powerlaw(all_x[low_mask], *popt_low)
+
+# best_low = {
+#     "name": "power-law",
+#     "func": fit_powerlaw,
+#     "popt": popt_low,
+#     "rmse": log_rmse(all_y[low_mask], y_pred_low),
+# }
+
 best_high = fit_best_curve(
     all_x[high_mask],
     all_y[high_mask],
     f"x > {XCUT:.2f}",
 )
 
-xfit_low = np.linspace(np.nanmin(all_x[low_mask]), np.nanmax(all_x[low_mask]), 400)
+# # Force high region to use linear fit only
+popt_high, _ = curve_fit(
+    fit_linear,
+    all_x[high_mask],
+    all_y[high_mask],
+    p0=(1.0, 1.0),
+    maxfev=50000,
+)
+
+y_pred_high = fit_linear(all_x[high_mask], *popt_high)
+
+best_high = {
+    "name": "linear",
+    "func": fit_linear,
+    "popt": popt_high,
+    "rmse": log_rmse(all_y[high_mask], y_pred_high),
+}
+
+
+xfit_low = np.linspace(np.nanmin(all_x[low_mask]), XCUT, 400)
 yfit_low = best_low["func"](xfit_low, *best_low["popt"])
 
-xfit_high = np.linspace(np.nanmin(all_x[high_mask]), np.nanmax(all_x[high_mask]), 400)
+xfit_high = np.linspace(XCUT, np.nanmax(all_x[high_mask]), 400)
 yfit_high = best_high["func"](xfit_high, *best_high["popt"])
 
-# ax.plot(
-#     xfit_low,
-#     yfit_low,
-#     color="C3",
-#     linestyle="--",
-#     linewidth=2.2,
-#     label=f"Best fit: x < {XCUT:.2f}",
-# )
+ax.plot(
+    xfit_low,
+    yfit_low,
+    color="C3",
+    linestyle="--",
+    linewidth=2.2,
+    label=f"Best fit: x < {XCUT:.2f}",
+)
 
-# ax.plot(
-#     xfit_high,
-#     yfit_high,
-#     color="C3",
-#     linestyle="--",
-#     linewidth=2.2,
-#     label=f"Best fit: x > {XCUT:.2f}",
-# )
+ax.plot(
+    xfit_high,
+    yfit_high,
+    color="C3",
+    linestyle="--",
+    linewidth=2.2,
+    label=f"Best fit: x > {XCUT:.2f}",
+)
 
 ax.axvline(
     XCUT,
@@ -564,14 +644,29 @@ print(f"\nExported combined dataset to:\n{export_path}")
 # ----------------------------
 mesh_label_str = ", ".join(MESH_LIST)
 ax.set_title(f"Pressure correction")
-ax.set_xlabel(r"Relative length $0.5L_b/R_t$ [-]")
-ax.set_ylabel(r"Pressure correction $P \cdot \left(R_t/ (\mu_w U_b)\right) $ [-]")
-ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
+ax.set_xlabel(r"Relative length $\left(0.5L_b/R_t\right)$ [-]")
+ax.set_ylabel(r"Pressure correction $P \cdot \left(R_c^2/ (L_b \mu_w U_b)\right) $ [-]")
+#ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
 
-# ax.set_xlim(0, 2.8)
-# ax.set_ylim(1, 2e4)
+ax.set_xlim(1e-1, 3)
+ax.set_ylim(8e-2, 1e3)
 ax.grid(True)
-# ax.set_yscale("log")
+ax.set_xscale("log")
+ax.set_yscale("log")
+
+# Apply cube-root scaling to y-axis
+# from matplotlib.scale import FuncScale
+# ax.set_yscale(
+#     FuncScale(
+#         ax,
+#         functions=(
+#             lambda y: np.cbrt(y),   # forward transform
+#             lambda y: y**3          # inverse transform
+#         )
+#     )
+# )
+# ax.set_ylim(1, 2e4)
+
 
 # ----------------------------
 # Legend
@@ -649,7 +744,7 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.6,
-        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+        label=rf"$x_c={XCUT}$",
     ),
     Line2D(
         [0], [0],
@@ -695,21 +790,21 @@ fit_text = (
     + f"\nRMSE = {best_high['rmse']:.3g}"
 )
 
-# ax.text(
-#     0.96,
-#     0.06,
-#     fit_text,
-#     transform=ax.transAxes,
-#     fontsize=8.0,
-#     verticalalignment="bottom",
-#     horizontalalignment="right",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
+ax.text(
+    0.96,
+    0.08,
+    fit_text,
+    transform=ax.transAxes,
+    fontsize=8.0,
+    verticalalignment="bottom",
+    horizontalalignment="right",
+    bbox=dict(
+        boxstyle="round",
+        facecolor="white",
+        edgecolor="black",
+        alpha=0.9,
+    ),
+)
 
 plt.tight_layout()
 plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/pressure_correction.png')

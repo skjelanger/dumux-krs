@@ -525,7 +525,7 @@ def format_fit_equation(name, popt):
     if name == "low free-y0 quadratic":
         y0, A, p = popt
         return (
-            rf"$f(x)=y_0-A(x/x_c)^p$"
+            rf"$f(x)=y_0-A(x/{XCUT:.3g})^p$"
             "\n"
             rf"$y_0={y0:.3g}$, $A={A:.3g}$, $p={p:.2g}$"
         )

@@ -470,8 +470,8 @@ ax.axvline(
 ax.set_title("Bubble length")
 ax.set_xlabel(r"Effective bubble radius $R_{eff}/R_t$ [-]")
 ax.set_ylabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
-ax.set_xlim(0.1, 1.6)
-ax.set_ylim(0.0, 2.5)
+ax.set_xlim(0.1, 1.7)
+ax.set_ylim(0.0, 2.8)
 ax.grid(True)
 
 # throat legends
