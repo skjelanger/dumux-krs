@@ -890,7 +890,7 @@ ax.text(
     ),
 )
 
-run_text = (f"run {RUN}, G={G_FIXED}")
+run_text = (f"run {RUN}")
 
 ax.text(
     0.96,
