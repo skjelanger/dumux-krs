@@ -430,7 +430,7 @@ ax.axvline(
 )
 
 ax.set_title("Curvature radius")
-ax.set_xlabel("Relative bubble length $0.5L_b/R_t$ [-]")
+ax.set_xlabel("Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel("Relative curvature radius $R_c/R_t$ [-]")
 ax.set_xlim(0.1, 2.5)
 ax.set_ylim(0.0, 1.2)
@@ -465,7 +465,7 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=(1-0.01)$",
+        label=rf"$x_c={XCUT}$",
     ),
     Line2D(
         [0], [0],
@@ -480,6 +480,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
+    fontsize=8
 )
 
 ax.add_artist(lines_legend)
