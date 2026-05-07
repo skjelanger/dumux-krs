@@ -375,7 +375,7 @@ for mesh_q in MESH_LIST:
 ax.set_xlim(0,2.5)
 ax.set_ylim(0.2, 1.2)
 ax.set_title(f"Throat conductance")
-ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
+ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel(r"Relative conductance $\left|C_w/C_r\right|$ [-]")
 ax.grid(True)
 
@@ -451,7 +451,7 @@ fit_handles = [
         color="k",
         linestyle=":",
         linewidth=1.5,
-        label=rf"$x_c=0.96$",
+        label=rf"$x_c={XCUT}$",
     ),
     Line2D(
         [0], [0],
@@ -467,6 +467,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
+    fontsize=8
 )
 
 ax.add_artist(lines_legend)

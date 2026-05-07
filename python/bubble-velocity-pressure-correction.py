@@ -26,9 +26,10 @@ from scipy.optimize import curve_fit
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G16"
+RUN = "G17"
 P_FIXED = 0
 G_LIST = [1,50,100]
+XCUT = 0.99 #1.0 - 0.01
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -61,6 +62,8 @@ g_markers = {
     200: "<",
 }
 
+rhow = 983.19 # water density
+muw = 4.656e-4 # Pa*s
 # ----------------------------
 # Paths
 # ----------------------------
@@ -162,7 +165,7 @@ def load_pressure_dataset(mesh_quality: str, G: int):
     if not csv_path.exists():
         return None, csv_path
 
-    r, pcorr, vb = [], [], []
+    r, pcorr, vb, ub = [], [], [], []
 
     with open(csv_path, newline="") as f:
         reader = csv.DictReader(f)
@@ -179,6 +182,7 @@ def load_pressure_dataset(mesh_quality: str, G: int):
                 continue
 
             try:
+                ub_val = float(row["bubbleVelocity"])
                 r_val = float(row["radius_um"])
                 p_val = float(row["pressureCorrection"])
             except Exception:
@@ -198,6 +202,7 @@ def load_pressure_dataset(mesh_quality: str, G: int):
                 continue
 
             r.append(r_val)
+            ub.append(ub_val)
             pcorr.append(p_val)
             vb.append(vb_val)
 
@@ -206,10 +211,11 @@ def load_pressure_dataset(mesh_quality: str, G: int):
 
     order = np.argsort(r)
     R = np.asarray(r)[order]
+    Ub = np.asarray(ub)[order]
     Pcorr = np.asarray(pcorr)[order]
     Vb = np.asarray(vb)[order]
 
-    return (R, Pcorr, Vb), csv_path
+    return (R, Pcorr, Vb, Ub), csv_path
 
 def occupied_area(
     R_um: np.ndarray,
@@ -231,7 +237,7 @@ def occupied_area(
         Lb = row["bubble_length_um"]
         Vb = (4/3) * np.pi * r**3
         Vt = At * Lb
-        phi[i] = (Vb/Vt)
+        phi[i] = 0.5*Lb/Rt  #(Vb/Vt)
 
     return phi
 
@@ -247,6 +253,22 @@ def rmse(y_true, y_pred):
 
     return float(np.sqrt(np.mean((y_true[mask] - y_pred[mask])**2)))
 
+def log_rmse(y_true, y_pred):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+
+    mask = (
+        np.isfinite(y_true)
+        & np.isfinite(y_pred)
+        & (y_true > 0)
+        & (y_pred > 0)
+    )
+
+    if np.count_nonzero(mask) == 0:
+        return np.inf
+
+    return float(np.sqrt(np.mean((np.log(y_true[mask]) - np.log(y_pred[mask]))**2)))
+
 def fit_linear(x, a, b):
     return a + b*x
 
@@ -256,25 +278,76 @@ def fit_quadratic(x, a, b, c):
 def fit_cubic(x, a, b, c, d):
     return a + b*x + c*x**2 + d*x**3
 
-def fit_quartic(x, a, b, c, d, e):
-    return a + b*x + c*x**2 + d*x**3 + e*x**4
+def fit_exponential(x, a, b):
+    return a * np.exp(b * x)
+
+def fit_exp_linear(x, a, b):
+    return np.exp(a + b*x)
+
+def fit_exp_quadratic(x, a, b, c):
+    return np.exp(a + b*x + c*x**2)
+
+def fit_exp_cubic(x, a, b, c, d):
+    return np.exp(a + b*x + c*x**2 + d*x**3)
+
+def fmt_coeff(v):
+    av = abs(v)
+
+    if av >= 1000:
+        return f"{v:.0f}"
+
+    elif av >= 100:
+        return f"{v:.1f}"
+
+    elif av >= 10:
+        return f"{v:.2f}"
+
+    elif av >= 1:
+        return f"{v:.3f}"
+
+    elif av >= 0.1:
+        return f"{v:.3f}"
+
+    elif av >= 0.01:
+        return f"{v:.4f}"
+
+    else:
+        return f"{v:.2e}"
+
+def signed_term(v, term):
+    if v >= 0:
+        return rf"+{fmt_coeff(v)}{term}"
+    else:
+        return rf"-{fmt_coeff(abs(v))}{term}"
 
 def format_fit_equation(name, popt):
+    if name == "exponential":
+        a, b = popt
+        return rf"$f(x)={a:.3g}e^{{{b:.3g}x}}$"
+
     if name == "linear":
         a, b = popt
-        return rf"$f(x)={a:.3g}+{b:.3g}x$"
+        return rf"$f(x)={fmt_coeff(a)}{signed_term(b, 'x')}$"
 
     if name == "quadratic":
         a, b, c = popt
-        return rf"$f(x)={a:.3g}+{b:.3g}x+{c:.3g}x^2$"
+        return rf"$f(x)={fmt_coeff(a)}{signed_term(b, 'x')}{signed_term(c, 'x^2')}$"
 
     if name == "cubic":
         a, b, c, d = popt
-        return rf"$f(x)={a:.3g}+{b:.3g}x+{c:.3g}x^2+{d:.3g}x^3$"
+        return rf"$f(x)={fmt_coeff(a)}{signed_term(b, 'x')}{signed_term(c, 'x^2')}{signed_term(d, 'x^3')}$"
 
-    if name == "quartic":
-        a, b, c, d, e = popt
-        return rf"$f(x)={a:.3g}+{b:.3g}x+{c:.3g}x^2+{d:.3g}x^3+{e:.3g}x^4$"
+    if name == "exp-linear":
+        a, b = popt
+        return rf"$f(x)=e^{{{fmt_coeff(a)}{signed_term(b, 'x')}}}$"
+
+    if name == "exp-quadratic":
+        a, b, c = popt
+        return rf"$f(x)=e^{{{fmt_coeff(a)}{signed_term(b, 'x')}{signed_term(c, 'x^2')}}}$"
+
+    if name == "exp-cubic":
+        a, b, c, d = popt
+        return rf"$f(x)=e^{{{fmt_coeff(a)}{signed_term(b, 'x')}{signed_term(c, 'x^2')}{signed_term(d, 'x^3')}}}$"
 
     return f"{name}: {popt}"
 
@@ -295,6 +368,8 @@ for mesh_quality in MESH_LIST:
     throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
     Lt = throat_L_um_for_mesh(mesh_quality)
     Rt = throat_xy_um
+    Rt_m = Rt * 1e-6
+    Lt_m = Lt * 1e-6
 
     for G in G_LIST:
         data, csv_path = load_pressure_dataset(mesh_quality, G)
@@ -303,7 +378,19 @@ for mesh_quality in MESH_LIST:
             print(f"No valid P=0 data: mesh={mesh_quality}, G={G} -> {csv_path}")
             continue
 
-        R, Pcorr, Vb = data
+        R, Pcorr, Vb, Ub = data
+
+        # Fix Pcorr
+        # const auto waterMass = meshVolume_ * liquidDensity_;
+        # hydrostaticPressure_ = (waterMass * 9.81 * gForce_ / (domainSize_[0] * domainSize_[1])); //OR liquidDensity_ * domainSize_[2] * 9.81 * gForce_;
+        # Vb_m = Vb * (1e-6)**3
+        # meshVol_m = Rt_m * Rt_m * Lt_m
+        # waterMass = (meshVol_m - Vb_m) * rhow
+        # oldHP = (waterMass * 9.81 * G)/ (Rt_m*Rt_m)
+        # pressureGradient = Pcorr + oldHP
+
+        # actualHP = rhow * Lt_m * 9.81 * G
+        # Pcorr = pressureGradient - actualHP
 
         x = occupied_area(R, summary_lookup, throat_xy_um)
 
@@ -329,10 +416,8 @@ for mesh_quality in MESH_LIST:
         At = (2*throat_xy_um)**2
         Vt = At * Lb
 
-        rho = 1.156 #kg/m^3
-        g = -9.81*G
-
-        y = ((Pcorr) / (rho*Lt*g)) * (Lt/Rt)
+        y = abs((Pcorr) / (rhow*Lt_m*9.81*G)) * (Lt/Rt)
+        #y = abs(Pcorr) / (muw * Ub / Rt_m) # Units: Pa / (Pa *s * m/s / m)
 
         ax.scatter(
             x,
@@ -351,95 +436,113 @@ for mesh_quality in MESH_LIST:
 
 
 # ----------------------------
-# Find best fit
+# Find best fits: below and above XCUT
 # ----------------------------
+fit_specs = [
+    {"name": "linear", "func": fit_linear, "p0": (0.0, 1.0)},
+    {"name": "quadratic", "func": fit_quadratic, "p0": (0.0, 1.0, 1.0)},
+    {"name": "cubic", "func": fit_cubic, "p0": (0.0, 1.0, 1.0, 1.0)},
+    {"name": "exponential", "func": fit_exponential, "p0": (0.0, 1.0)},
+    {"name": "exp-linear", "func": fit_exp_linear, "p0": (0.0, 1.0)},
+    {"name": "exp-quadratic", "func": fit_exp_quadratic, "p0": (0.0, 1.0, 0.0)},
+    {"name": "exp-cubic", "func": fit_exp_cubic, "p0": (0.0, 1.0, 0.0, 0.0)},
+]
+
+def fit_best_curve(x_data, y_data, region_name):
+    results = []
+
+    print(f"\nFit results: {region_name}")
+    print("=" * 80)
+
+    for spec in fit_specs:
+        n_params = len(spec["p0"])
+
+        if len(x_data) < n_params:
+            print(f"{spec['name']:12s} SKIPPED: need at least {n_params} points")
+            continue
+
+        try:
+            popt, pcov = curve_fit(
+                spec["func"],
+                x_data,
+                y_data,
+                p0=spec["p0"],
+                maxfev=50000,
+            )
+
+            y_pred = spec["func"](x_data, *popt)
+            err = log_rmse(y_data, y_pred)
+            results.append({
+                "name": spec["name"],
+                "func": spec["func"],
+                "popt": popt,
+                "rmse": err,
+            })
+
+            print(f"{spec['name']:12s} RMSE = {err:.6g}    params = {popt}")
+
+        except Exception as e:
+            print(f"{spec['name']:12s} FAILED: {e}")
+
+    if not results:
+        raise RuntimeError(f"All fits failed for region: {region_name}")
+
+    results = sorted(results, key=lambda d: d["rmse"])
+    best = results[0]
+
+    print("=" * 80)
+    print(f"Best fit for {region_name}: {best['name']}    RMSE = {best['rmse']:.6g}")
+    print(f"Params: {best['popt']}")
+
+    return best
+
 all_x = np.asarray(all_x, dtype=float)
 all_y = np.asarray(all_y, dtype=float)
 
-fit_mask = (
-    np.isfinite(all_x)
-    & np.isfinite(all_y)
+low_mask = all_x < XCUT
+high_mask = all_x > XCUT
+
+best_low = fit_best_curve(
+    all_x[low_mask],
+    all_y[low_mask],
+    f"x < {XCUT:.2f}",
 )
 
-x_data = all_x[fit_mask]
-y_data = all_y[fit_mask]
+best_high = fit_best_curve(
+    all_x[high_mask],
+    all_y[high_mask],
+    f"x > {XCUT:.2f}",
+)
 
-if len(x_data) < 4:
-    raise RuntimeError("Not enough valid data points for fitting.")
+xfit_low = np.linspace(np.nanmin(all_x[low_mask]), np.nanmax(all_x[low_mask]), 400)
+yfit_low = best_low["func"](xfit_low, *best_low["popt"])
 
-fit_specs = [
-    {
-        "name": "linear",
-        "func": fit_linear,
-        "p0": (0.0, 1.0),
-    },
-    {
-        "name": "quadratic",
-        "func": fit_quadratic,
-        "p0": (0.0, 1.0, 1.0),
-    },
-    {
-        "name": "cubic",
-        "func": fit_cubic,
-        "p0": (0.0, 1.0, 1.0, 1.0),
-    },
-    {
-        "name": "quartic",
-        "func": fit_quartic,
-        "p0": (0.0, 1.0, 1.0, 1.0, 1.0),
-    },
-]
+xfit_high = np.linspace(np.nanmin(all_x[high_mask]), np.nanmax(all_x[high_mask]), 400)
+yfit_high = best_high["func"](xfit_high, *best_high["popt"])
 
-results = []
+# ax.plot(
+#     xfit_low,
+#     yfit_low,
+#     color="C3",
+#     linestyle="--",
+#     linewidth=2.2,
+#     label=f"Best fit: x < {XCUT:.2f}",
+# )
 
-print("\nFit results")
-print("=" * 80)
+# ax.plot(
+#     xfit_high,
+#     yfit_high,
+#     color="C3",
+#     linestyle="--",
+#     linewidth=2.2,
+#     label=f"Best fit: x > {XCUT:.2f}",
+# )
 
-for spec in fit_specs:
-    try:
-        popt, pcov = curve_fit(
-            spec["func"],
-            x_data,
-            y_data,
-            p0=spec["p0"],
-            maxfev=50000,
-        )
-
-        y_pred = spec["func"](x_data, *popt)
-        err = rmse(y_data, y_pred)
-
-        results.append({
-            "name": spec["name"],
-            "func": spec["func"],
-            "popt": popt,
-            "rmse": err,
-        })
-
-        print(f"{spec['name']:12s} RMSE = {err:.6g}    params = {popt}")
-
-    except Exception as e:
-        print(f"{spec['name']:12s} FAILED: {e}")
-
-if not results:
-    raise RuntimeError("All fits failed.")
-
-results = sorted(results, key=lambda d: d["rmse"])
-best = results[0]
-
-print("=" * 80)
-print(f"Best fit: {best['name']}    RMSE = {best['rmse']:.6g}")
-print(f"Params: {best['popt']}")
-
-xfit = np.linspace(np.nanmin(x_data), np.nanmax(x_data), 800)
-yfit = best["func"](xfit, *best["popt"])
-
-ax.plot(
-    xfit,
-    yfit,
-    color="C3",
-    linestyle="--",
-    linewidth=2.2,
-    label=f"Best fit: {best['name']}",
+ax.axvline(
+    XCUT,
+    color="k",
+    linestyle=":",
+    linewidth=1.6,
 )
 
 # ----------------------------
@@ -461,11 +564,14 @@ print(f"\nExported combined dataset to:\n{export_path}")
 # ----------------------------
 mesh_label_str = ", ".join(MESH_LIST)
 ax.set_title(f"Pressure correction")
-ax.set_xlabel(r"Relative volume $V_b/V_t$ [-]")
-ax.set_ylabel(r"Pressure correction $\left(P / \rho g L\right) \cdot \left(R_t/L_t \right)$ [-]")
-ax.set_xlim(0, 0.8)
-ax.set_ylim(0, 0.0005)
+ax.set_xlabel(r"Relative length $0.5L_b/R_t$ [-]")
+ax.set_ylabel(r"Pressure correction $P \cdot \left(R_t/ (\mu_w U_b)\right) $ [-]")
+ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
+
+# ax.set_xlim(0, 2.8)
+# ax.set_ylim(1, 2e4)
 ax.grid(True)
+# ax.set_yscale("log")
 
 # ----------------------------
 # Legend
@@ -536,8 +642,36 @@ g_legend = ax.legend(
 g_legend._legend_box.align = "left"
 ax.add_artist(g_legend)
 
+# Fit handles
+fit_handles = [
+    Line2D(
+        [0], [0],
+        color="k",
+        linestyle=":",
+        linewidth=1.6,
+        label=rf"$x_c=(\pi/6) (1-0.01)^3$",
+    ),
+    Line2D(
+        [0], [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.2,
+        label=f"Model fit",
+        alpha=0.9
+    ),
+]
+
+lines_legend = ax.legend(
+    handles= fit_handles,
+    #title="Model fits",
+    loc="upper center",
+    fontsize=8
+)
+
+ax.add_artist(lines_legend)
+
 # textboxes
-run_text = (f"run {RUN}, P={P_FIXED}")
+run_text = (f"run {RUN}")
 
 ax.text(
     0.96,
@@ -550,26 +684,32 @@ ax.text(
 )
 
 fit_text = (
-    f"Best fit: {best['name']}\n"
-    + format_fit_equation(best["name"], best["popt"])
-    + f"\nRMSE = {best['rmse']:.3g}"
+    rf"$x < {XCUT:.3g}$: {best_low['name']}"
+    "\n"
+    + format_fit_equation(best_low["name"], best_low["popt"])
+    + f"\nRMSE = {best_low['rmse']:.3g}"
+    "\n\n"
+    rf"$x > {XCUT:.3g}$: {best_high['name']}"
+    "\n"
+    + format_fit_equation(best_high["name"], best_high["popt"])
+    + f"\nRMSE = {best_high['rmse']:.3g}"
 )
 
-ax.text(
-    0.14,
-    0.04,
-    fit_text,
-    transform=ax.transAxes,
-    fontsize=8.0,
-    verticalalignment="bottom",
-    horizontalalignment="left",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
-)
+# ax.text(
+#     0.96,
+#     0.06,
+#     fit_text,
+#     transform=ax.transAxes,
+#     fontsize=8.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="right",
+#     bbox=dict(
+#         boxstyle="round",
+#         facecolor="white",
+#         edgecolor="black",
+#         alpha=0.9,
+#     ),
+# )
 
 plt.tight_layout()
 plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/pressure_correction.png')
