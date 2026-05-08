@@ -364,6 +364,8 @@ public:
 
     Scalar prevBubbleMovedVolumeInThroat(std::size_t eIdx) const
     {
+        if (eIdx >= prevBubbleMovedVolumeInThroat_.size())
+            return 0.0;
         return prevBubbleMovedVolumeInThroat_[eIdx];
     }
 

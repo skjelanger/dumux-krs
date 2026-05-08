@@ -9,6 +9,30 @@
 namespace Dumux::BubbleModel {
 
 template<class Scalar>
+Scalar viscousPressure(Scalar curvatureRadius,
+                        Scalar bubbleLength,
+                        Scalar throatRadius,
+                        Scalar bubbleVelocity,
+                        Scalar LiquidDynamicViscosity)
+{
+    if (curvatureRadius <= 0.0 || bubbleLength <= 0.0 || throatRadius <= 0.0 || bubbleVelocity <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid input.");
+
+    const Scalar x = 0.5 * bubbleLength / throatRadius;
+
+    Scalar pv = 0.0;
+
+    if (x < 0.99)
+        pv = std::exp(-3.32256329 + 11.28931526*x -9.71273253*x*x + 6.93893575*x*x*x);
+    else if (x >= 0.99)
+        pv = -137.81638742 + 307.88220629 * x;
+
+    const Scalar scale = (curvatureRadius * curvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
+
+    return pv * scale;
+}
+
+template<class Scalar>
 Scalar conductanceRatio(Scalar curvatureRadius,
                         Scalar bubbleLength,
                         Scalar throatRadius,
@@ -62,7 +86,7 @@ Scalar buoyancyVelocity(Scalar x, Scalar uHR)
     if (x <= xCrit)
         fg = 1.33324993 - 2.47410188 * x + 1.15133038 * x*x;
     else
-        fg =  std::pow((1+(77.81412203 *((x/0.81892343)-1) )), -1.51221057)
+        fg =  std::pow((1+(77.81412203 *((x/0.81892343)-1) )), -1.51221057);
 
     return x * fg * uHR;
 }
