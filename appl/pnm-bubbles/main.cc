@@ -423,6 +423,7 @@ int main(int argc, char** argv)
         // reset bubble settings
         problem->resetBubbleSources();
         problem->setPrevBubbleVolume();
+        problem->setPrevBubbleMovedVolumeInThroat();
         updateThroatWettingFlux();
 
         // Move particles with substepping over the PDE step
@@ -439,9 +440,6 @@ int main(int argc, char** argv)
             timeLoopParticles->advanceTimeStep();
         }
         timeLoopParticles->finalize();
-
-        // store the currently moved bubble volumes for the solver to utilize (and the next iteration of bubble movement)
-        problem->setPrevBubbleMovedVolumeInThroat();
 
         // solving the system
         nonLinearSolver.solve(x, *timeLoop);

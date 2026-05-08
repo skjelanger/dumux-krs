@@ -632,7 +632,14 @@ private:
             return std::nullopt;
         }
 
-        // 2) dissolve if ANY neighbor (including from) is invaded
+        // 2) dissolve if the pore is too small to accomodate the bubble without deformation
+        if (sphericalRadius_(bubbleVolume) >= poreRadius_(fromThroatIdx, localDofIdx)) {
+            std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << " is too small for bubble radius " << sphericalRadius_(bubbleVolume) << ".\n";
+            bubbleCounters_.dissolvedInvaded++;
+            return std::nullopt;
+        }
+
+        // 3) dissolve if ANY neighbor (including from) is invaded
         for (int throatIdx : ranked)
         {
             const auto tidx = static_cast<std::size_t>(throatIdx);
@@ -646,7 +653,7 @@ private:
             }
         }
 
-        // 3) none invaded and no saturation -> choose highest-ranked neighbor != from
+        // 4) none invaded and no saturation -> choose highest-ranked neighbor != from
         // TODO: add liquid flow.
         int totalThroats = 0;
         int throatTooSmall = 0;
@@ -681,15 +688,11 @@ private:
         // No eligible throats found
         std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats for bubble radius: " << sphericalRadius_(bubbleVolume) << ", connected to pore " << poreDofIdx << 
                         "\nFrom throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall << " not aligned: " <<  notAligned << ".\n";
-        if (totalThroats != (throatTooSmall + fromThroat + notAligned))
-        {
-            std::cout << "No eligible throat found. Total throats: " << totalThroats << 
-                        ", throats accounted for: "<< (throatTooSmall + fromThroat + notAligned) << ".\n" <<
-                        "\n" << "From throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall <<
-                        " not aligned: " <<  notAligned << ".\n";
+        
+                        if (totalThroats != (throatTooSmall + fromThroat + notAligned))
             throw std::runtime_error("No eligible pore throat found.");
-        }
-        bubbleCounters_.dissolvedStuck++;
+
+            bubbleCounters_.dissolvedStuck++;
         return std::nullopt;
     }
 
@@ -1051,6 +1054,25 @@ private:
 
         const Scalar r = spatialParams_->throatInscribedRadius(element, dummy);
         return r;
+    }
+
+    Scalar poreRadius_(std::size_t throatIdx, std::size_t localDofIdx) const
+    {
+        const auto& element = gridGeometry1D_->element(throatIdx);
+
+        auto fvGeometry = localView(*gridGeometry1D_);
+        fvGeometry.bind(element);
+
+        for (const auto& scv : scvs(fvGeometry))
+        {
+            if (scv.localDofIndex() == localDofIdx)
+            {
+                struct DummyElemSol {} dummy;
+                return spatialParams_->poreInscribedRadius(element, scv, dummy);
+            }
+        }
+
+        DUNE_THROW(Dune::InvalidStateException, "poreRadius_: localDofIdx not found in throat element");
     }
 
     Scalar sphericalRadius_(Scalar V) const { return std::cbrt((3.0 * V) / (4.0 * M_PI)); }
