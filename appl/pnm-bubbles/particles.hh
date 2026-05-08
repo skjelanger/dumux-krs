@@ -251,12 +251,16 @@ private:
 
                 Scalar sn = 0.0, Vp = 0.0;
                 std::tie(sn, Vp) = getPoreGasInfo_(throatIdx, localDofIdx);
-                Scalar Rpore = sphericalRadius_(Vp); // assume spherical pore shape and get radius from volume.
+                const Scalar equivalentPoreRadius = sphericalRadius_(Vp);
+                const Scalar poreRadius = poreRadius_(throatIdx, localDofIdx);
+                const Scalar r_t = throatRadius_(throatIdx);
+                const Scalar L_t = problem_->throatLength(throatIdx);
 
                 // calculate the bubble radius based on the available gas in the pore.
                 const Scalar sourceMass = dt * sourceDensity_ * Vp; // kg 
                 const Scalar sourceVolume = sourceMass / rhoG_; // m^3
                 Scalar bubbleRadius = sphericalRadius_(sourceVolume);
+                Scalar bubbleLength = BubbleModel::length(sphericalRadius_(sourceVolume), r_t);
 
                 const Scalar sinkMass = sourceMass / reactionRatio_; // kg
 
@@ -270,10 +274,10 @@ private:
 
                     // iterate over all bubbles, if they are in the invaded throat, we dissolve them.
                     dissolveBubblesInThroat_(throatIdx);
-
                     continue;
                 }
 
+                // If there is a non-wetting phase saturation in the pore, we add the gas directly to the gas phase.
                 if (sn > 0.0)
                 {
                     std::cout << "[Pore " << localDofIdx << "] " << " has non-wetting phase saturation "<< sn <<", dissolving source directly.\n";
@@ -283,7 +287,7 @@ private:
                     continue;
                 }
 
-                // Find existing bubbles within the pore-body
+                // Look for existing bubbles within the pore-body
                 Particle* existingParticle = nullptr;
                 std::optional<std::size_t> existingBubbleId;
                 
@@ -292,13 +296,13 @@ private:
                     const auto id = particle.id();
                     auto& pd = data_[id];
                     if (pd.elementIdx != throatIdx) return;
-                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, Rpore)) return;
+                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, equivalentPoreRadius)) return;
                     ++found;
                     if (found == 1) { existingParticle = &particle; existingBubbleId = id; }
                 });
 
-                // warn if there are more than one bubble within the pore-body region
-                if (found > 1) std::cout << "WARNING: " << found << " bubbles in pore-body region\n";
+                if (found > 1)
+                    throw std::runtime_error("More than one bubble found within pore-body boundaries!");
 
                 // Bubble already exist, add the gas directly to the existing bubble.
                 if (existingParticle && existingBubbleId)
@@ -306,10 +310,12 @@ private:
                     auto& pd = data_[*existingBubbleId];
                     const auto totalGasVolume = sourceVolume + pd.volume;
                     bubbleRadius = sphericalRadius_(totalGasVolume);
+                    bubbleLength = BubbleModel::length(sphericalRadius_(totalGasVolume), r_t);
 
-                    if (bubbleRadius >= poreRadius_(throatIdx, localDofIdx))
+                    if (bubbleRadius >= poreRadius || bubbleLength >= L_t)
                     {
                         std::cout << "[Throat " << throatIdx << "] " << "New gas supplied to bubble made it too big, dissolving gas.\n";
+
                         // dissolve the source gas and pre-existing bubble
                         const Scalar bubbleMass = (pd.volume * rhoG_);
                         Scalar totalGasMass = bubbleMass + sourceMass;
@@ -350,11 +356,11 @@ private:
                 // Now we can atually add a new bubble.
                 // check if the new bubble is too big to move away from the current pore body.
                 // TODO: Review when a bubble is too large for a throat...).
-                if (bubbleRadius >= 2*throatRadius_(throatIdx) ) 
+                if (bubbleRadius >= poreRadius || bubbleLength >= L_t) 
                 {
                     std::cout << "[Throat " << throatIdx << "] " << "Too big source, dissolving directly.\n";
-                    problem_->addGasMass(throatIdx, localDofIdxS0, sourceMass);
-                    problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                    problem_->addGasMass(throatIdx, localDofIdx, sourceMass);
+                    problem_->addLiquidMass(throatIdx, localDofIdx, -sinkMass);
                     problem_->gasStats().continuumGasMassAdded += sourceMass;
                 }
 
@@ -369,17 +375,17 @@ private:
                     pd.remainingTime = dt;
                     pd.volume = sourceVolume;
                     updateGlobalBubblePosition_(particle, pd);
-                    problem_->addBubbleVolume(throatIdx, localDofIdxS0, sourceVolume);
-                    problem_->addLiquidMass(throatIdx, localDofIdxS0, -sinkMass);
+                    problem_->addBubbleVolume(throatIdx, localDofIdx, sourceVolume);
+                    problem_->addLiquidMass(throatIdx, localDofIdx, -sinkMass);
                     problem_->gasStats().bubbleGasMassAdded += sourceMass;
-                    problem_->addBubbleInjectedGasMass(throatIdx, localDofIdxS0, sourceMass);
+                    problem_->addBubbleInjectedGasMass(throatIdx, localDofIdx, sourceMass);
                     std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with volume: " << pd.volume << "\n";
 
                     emitBubblePoreEvent_(
                         BubblePoreEvent::Type::Created,
                         particle,
                         pd,
-                        poreDofIdx_(throatIdx, localDofIdxS0),
+                        poreDofIdx_(throatIdx, localDofIdx),
                         invalidIndex_,
                         throatIdx,
                         invalidIndex_
@@ -390,6 +396,7 @@ private:
             }
         }
         else if (randomSource_){
+            // this branch is much less restrictive when adding bubbles then the "normal" injection.
             // random distribution for spawning a particle.
             std::bernoulli_distribution spawn(injectionProbability_);
             std::uniform_real_distribution<Scalar> bubbleRadiusDist(20e-6, 50e-6);
@@ -399,10 +406,10 @@ private:
                 if (!spawn(rndGen_)) continue;
                 if (isInvaded_(throatIdx)) continue;
 
-                const auto localDofIdxS0 = problem_->localDofIdxS0(throatIdx);
+                const auto localDofIdx = problem_->localDofIdxS0(throatIdx);
                 Scalar sn = 0.0, Vp = 0.0;
-                std::tie(sn, Vp) = getPoreGasInfo_(throatIdx, localDofIdxS0);
-                Scalar Rpore = sphericalRadius_(Vp); // assume spherical pore shape and get radius from volume.
+                std::tie(sn, Vp) = getPoreGasInfo_(throatIdx, localDofIdx);
+                const Scalar equivalentPoreRadius = sphericalRadius_(Vp);
 
                 // Find existing bubbles within the pore-body                
                 int found = 0;
@@ -410,7 +417,7 @@ private:
                     const auto id = particle.id();
                     auto& pd = data_[id];
                     if (pd.elementIdx != throatIdx) return;
-                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdxS0, pd, Rpore)) return;
+                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, equivalentPoreRadius)) return;
                     ++found;
                 });
 
@@ -425,18 +432,18 @@ private:
                 pd.remainingTime = dt;
                 double bubbleRadius = bubbleRadiusDist(rndGen_);
                 pd.volume = sphericalVolume_(bubbleRadius);
-                problem_->addBubbleVolume(throatIdx, localDofIdxS0, pd.volume);
+                problem_->addBubbleVolume(throatIdx, localDofIdx, pd.volume);
 
                 const Scalar bubbleMass = pd.volume * rhoG_;
                 problem_->gasStats().bubbleGasMassAdded += bubbleMass;
-                problem_->addBubbleInjectedGasMass(throatIdx, localDofIdxS0, bubbleMass);
+                problem_->addBubbleInjectedGasMass(throatIdx, localDofIdx, bubbleMass);
                 std::cout << "Added [RANDOM] bubble with volume: " << pd.volume << " in throat: " << throatIdx << ".\n";
 
                 emitBubblePoreEvent_(
                     BubblePoreEvent::Type::Created,
                     particle,
                     pd,
-                    poreDofIdx_(throatIdx, localDofIdxS0),
+                    poreDofIdx_(throatIdx, localDofIdx),
                     invalidIndex_,
                     throatIdx,
                     invalidIndex_
@@ -671,7 +678,7 @@ private:
             const Scalar r_t = throatRadius_(tidx);
             const Scalar L_t = problem_->throatLength(tidx);
             const Scalar bubbleLength = BubbleModel::length(bubbleVolume, r_t);
-            if (bubbleLength >= L_t)
+            if (bubbleLength >= L_t) // TODO: This is a choice. And it might be correct to dissolve the bubble and let it invade instead?
             {
                 ++ throatTooSmall;
                 continue;
@@ -696,7 +703,7 @@ private:
         return std::nullopt;
     }
 
-    bool bubbleIsInPoreBody_(std::size_t throatIdx, std::size_t localDofIdx, const ParticleData& pd, Scalar Rpore) const //TODO: can simplify by not passing Rpore to the function?
+    bool bubbleIsInPoreBody_(std::size_t throatIdx, std::size_t localDofIdx, const ParticleData& pd, Scalar equivalentPoreRadius) const 
     {
         const Scalar L_t = problem_->throatLength(throatIdx);
 
@@ -705,9 +712,9 @@ private:
         const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
 
         if (localDofIdxS0 == localDofIdx)
-            return (pd.s * L_t) < Rpore; // bubble near s=0 end
+            return (pd.s * L_t) < equivalentPoreRadius; // bubble near s=0 end
         else if (localDofIdxS1 == localDofIdx)
-            return ((1.0 - pd.s) * L_t) < Rpore; // bubble near s=1 end
+            return ((1.0 - pd.s) * L_t) < equivalentPoreRadius; // bubble near s=1 end
 
         return false;
     }
