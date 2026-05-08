@@ -55,11 +55,12 @@ Scalar conductanceRatio(Scalar curvatureRadius,
 }
 
 template<class Scalar>
-Scalar advectionVelocity(Scalar x, Scalar uW)
+Scalar advectionVelocity(Scalar bubbleLength, Scalar throatRadius, Scalar uW)
 {
-    if (x <= 0.0 || x >= 1.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advection: invalid x value.");
+    if (bubbleLength <= 0.0 || throatRadius <= 0.0 || uW <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advection: invalid input parameters.");
 
+    const Scalar x = 0.5 * bubbleLength / throatRadius;
     const Scalar d = 0.01;
     const Scalar xCrit = (M_PI / 6.0) * std::pow(1.0 - d, 3.0);
 
@@ -73,11 +74,12 @@ Scalar advectionVelocity(Scalar x, Scalar uW)
 }
 
 template<class Scalar>
-Scalar buoyancyVelocity(Scalar x, Scalar uHR)
+Scalar buoyancyVelocity(Scalar bubbleLength, Scalar throatRadius, Scalar uHR)
 {
-    if (x <= 0.0 || x >= 1.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancy: invalid x value.");
+    if (bubbleLength <= 0.0 || throatRadius <= 0.0 || uHR <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancy: invalid input parameters.");
 
+    const Scalar x = 0.5 * bubbleLength / throatRadius;
     const Scalar d = 0.01;
     const Scalar xCrit = (M_PI / 6.0) * std::pow(1.0 - d, 3.0);
 

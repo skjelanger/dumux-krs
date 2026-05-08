@@ -88,6 +88,16 @@ class ParticleAlgorithm
         randomSource_ = getParam<bool>("Particles.RandomSource");
         singleInjection_ = getParam<bool>("Particles.SingleInjection");
 
+        const Scalar surfaceTension = getParam<Scalar>("Component.SurfaceTension");
+        const Scalar contactRadius = getParam<Scalar>("Component.ContactRadius");
+        const Scalar gForce = getParam<Scalar>("Problem.gForce");
+        
+        if (gForce == 0.0)
+            detachmentRadius_ = 3e-6;
+        else if (gForce > 0.0)
+            detachmentRadius_ = std::pow((3*contactRadius*surfaceTension / (2*gForce*9.81*(rhoL_ - rhoG_))), 1.0/3.0);
+        std::cout << "Detachment radius: " << detachmentRadius_ << ".\n";
+
         initializeData_();
     }
     // run is more of a "step" where we iterate one dt.
@@ -462,7 +472,7 @@ private:
         Scalar iteration = 0;            
         Scalar bubbleRadius = sphericalRadius_(pd.volume);
 
-        while (pd.remainingTime > 0.0 && bubbleRadius > 3e-6)
+        while (pd.remainingTime > 0.0 && bubbleRadius >= detachmentRadius_)
         {
             iteration += 1;
             if (iteration > 2)
@@ -677,7 +687,7 @@ private:
             }        
             const Scalar r_t = throatRadius_(tidx);
             const Scalar L_t = problem_->throatLength(tidx);
-            const Scalar bubbleLength = BubbleModel::length(bubbleVolume, r_t);
+            const Scalar bubbleLength = BubbleModel::length(sphericalRadius_(bubbleVolume), r_t);
             if (bubbleLength >= L_t) // TODO: This is a choice. And it might be correct to dissolve the bubble and let it invade instead?
             {
                 ++ throatTooSmall;
@@ -942,16 +952,7 @@ private:
             return 0.0;
 
         const Scalar A_t = (2.0*r_t) * (2.0*r_t);
-        const Scalar L_t = problem_->throatLength(throatIdx);
-        if (A_t <= 0.0 || L_t <= 0.0)
-            return 0.0;
-
         const Scalar L_b = BubbleModel::length(r_b, r_t);
-        if (L_b <= 0.0)
-            return 0.0;
-
-        // Effective occupied bubble volume fraction
-        const Scalar x = V_b / (A_t * L_b);
 
         Scalar uBuoy = 0.0;
         Scalar uAdv  = 0.0;
@@ -961,7 +962,7 @@ private:
             const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
             const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
 
-            uBuoy = BubbleModel::buoyancyVelocity(x, uHR);
+            uBuoy = BubbleModel::buoyancyVelocity(L_b, r_t, uHR);
         }
 
         if (getParam<bool>("BubbleVelocityModel.UseAdvection"))
@@ -975,21 +976,21 @@ private:
             const Scalar qW = mDotW / rhoL_;
             const Scalar uW = qW / A_t;
 
-            uAdv = BubbleModel::advectionVelocity(x, uW);
+            uAdv = BubbleModel::advectionVelocity(L_b, r_t, uW);
 
                 // pressure printout, can remove if not debugging
             const auto poreS0 = poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)); // down end
             const auto poreS1 = poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)); // up end
             const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
             const auto [pressureWettingS1, pressureNonS1] = getPorePressure_(poreS1);
-            const auto hydrostaticPressure_ = rhoL_ * problem_->gAligned(throatIdx) * L_t;
+            const auto hydrostaticPressure_ = rhoL_ * problem_->gAligned(throatIdx) * problem_->throatLength(throatIdx);
             std::cout << "[Throat " << throatIdx  << "] pS0 " << pressureWettingS0 << ", pS1 " << pressureWettingS1 
                     << ", hydrostatic " << hydrostaticPressure_  << ".\n";
 
         }
 
         const Scalar uTot = uBuoy + uAdv;
-        std::cout << "[Velocity model] Bubble size: " << r_b << " m, x: " << x << ", uAdv: " << uAdv << ", uBuoy: " << uBuoy << ", uTot: " << uTot << ".\n";
+        std::cout << "[Velocity model] Bubble size: " << r_b << " m, x: " << 0.5*L_b/r_t << ", uAdv: " << uAdv << ", uBuoy: " << uBuoy << ", uTot: " << uTot << ".\n";
 
         return uTot;
     }
@@ -1100,7 +1101,7 @@ private:
     bool randomSource_, singleInjection_;
     Scalar injectionProbability_;
     Scalar muL_, muG_, rhoL_, rhoG_;
-    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_;                   // q [kg/(m^3 s)]
+    Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_, detachmentRadius_;
     Scalar fullDt_;
     mutable std::mt19937 rndGen_;
     BubbleCounters bubbleCounters_;
