@@ -241,10 +241,10 @@ int main(int argc, char** argv)
         return inv.invaded(elem);
     });
 
-    problem->setMaxBubbleRadiusInThroatCallback(
+    problem->setBubblesInThroatCallback(
         [pa = particleAlgorithm](std::size_t throatIdx)
         {
-            return pa->maxBubbleRadiusInThroat(throatIdx);
+            return pa->bubblesInThroat(throatIdx);
         }
     );
 

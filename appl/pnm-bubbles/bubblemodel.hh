@@ -9,14 +9,60 @@
 namespace Dumux::BubbleModel {
 
 template<class Scalar>
-Scalar viscousPressure(Scalar curvatureRadius,
-                        Scalar bubbleLength,
-                        Scalar throatRadius,
-                        Scalar bubbleVelocity,
-                        Scalar LiquidDynamicViscosity)
+Scalar length(Scalar bubbleRadius, Scalar throatRadius)
 {
-    if (curvatureRadius <= 0.0 || bubbleLength <= 0.0 || throatRadius <= 0.0 || bubbleVelocity <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
+        DUNE_THROW(Dune::Exception,"BubbleModel::length - Invalid bubble or throat radius.");
+
+    if (bubbleRadius < throatRadius*0.99)
+        return 2*bubbleRadius;
+
+    const Scalar x = bubbleRadius / throatRadius;
+    const Scalar factor = 1.72997102 - 2.9692941*x + 2.24028309*x*x;      
+    const Scalar bubbleLength = 2 * factor * throatRadius;
+
+    if (bubbleLength <= 0.0)
+        DUNE_THROW(Dune::Exception,"BubbleModel::length - Bubble length is zero or negative.");
+
+    return bubbleLength;
+}
+
+template<class Scalar>
+Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
+{
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
+        DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Invalid bubble or throat radius.");
+
+    if (bubbleRadius < throatRadius*0.99)
+        return 2*bubbleRadius;
+
+    const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius);
+    const Scalar LbRt = 0.5 * bubbleLength / throatRadius;
+
+    const Scalar factor = 0.4718388 * std::pow(LbRt, -3.48675645) + 0.49909267;
+    const Scalar curvatureRadius = factor * throatRadius;
+
+    if (curvatureRadius <= 0.0)
+        DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Curvature radius is zero or negative.");
+
+    return curvatureRadius;
+}
+
+template<class Scalar>
+Scalar viscousPressure(Scalar bubbleRadius,
+                       Scalar throatRadius,    
+                       Scalar throatLength,
+                       Scalar bubbleVelocity,
+                       Scalar LiquidDynamicViscosity)
+{
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || throatLength <= 0.0 || bubbleVelocity <= 0.0 || LiquidDynamicViscosity <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid input.");
+
+    const Scalar bubbleLength = length(bubbleRadius, throatRadius);
+    const Scalar bubbleCurvatureRadius = curvatureRadius(bubbleRadius, throatRadius);
+
+    if (bubbleCurvatureRadius <= 0.0 || bubbleLength <= 0.0 )
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: could not calculate bubble length or curvature radius.");
 
     const Scalar x = 0.5 * bubbleLength / throatRadius;
 
@@ -27,19 +73,24 @@ Scalar viscousPressure(Scalar curvatureRadius,
     else if (x >= 0.99)
         pv = -137.81638742 + 307.88220629 * x;
 
-    const Scalar scale = (curvatureRadius * curvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
+    const Scalar scale = (bubbleCurvatureRadius * bubbleCurvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
 
     return pv * scale;
 }
 
 template<class Scalar>
-Scalar conductanceRatio(Scalar curvatureRadius,
-                        Scalar bubbleLength,
+Scalar conductanceRatio(Scalar bubbleRadius,
                         Scalar throatRadius,
                         Scalar throatLength)
 {
-    if (curvatureRadius <= 0.0 || bubbleLength <= 0.0 || throatRadius <= 0.0 || throatLength <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || throatLength <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid input.");
+
+    const Scalar bubbleLength = length(bubbleRadius, throatRadius);
+    const Scalar bubbleCurvatureRadius = curvatureRadius(bubbleRadius, throatRadius);
+
+    if (bubbleCurvatureRadius <= 0.0 || bubbleLength <= 0.0 )
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: could not calculate bubble length or curvature radius.");
 
     const Scalar x = 0.5 * bubbleLength / throatRadius;
 
@@ -48,7 +99,7 @@ Scalar conductanceRatio(Scalar curvatureRadius,
 
     const Scalar base = 1.0 + 19.01622677 * ((x / 0.90059522) - 1.0);
     const Scalar fc = 0.03955165 + std::pow(base, -0.92475311);
-    const Scalar curvatureScale = std::pow(curvatureRadius / (0.5 * bubbleLength), -1.0);
+    const Scalar curvatureScale = std::pow(bubbleCurvatureRadius / (0.5 * bubbleLength), -1.0);
     const Scalar aspectScale = std::pow(throatRadius / throatLength, -1.0 / 3.0);
 
     return curvatureScale * aspectScale * fc;
@@ -91,46 +142,6 @@ Scalar buoyancyVelocity(Scalar bubbleLength, Scalar throatRadius, Scalar uHR)
         fg =  std::pow((1+(77.81412203 *((x/0.81892343)-1) )), -1.51221057);
 
     return x * fg * uHR;
-}
-
-template<class Scalar>
-Scalar length(Scalar rBubble, Scalar throatRadius)
-{
-    if (rBubble <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::Exception,"BubbleModel::length - Invalid bubble or throat radius.");
-
-    if (rBubble < throatRadius*0.99)
-        return 2*rBubble;
-
-    const Scalar x = rBubble / throatRadius;
-    const Scalar factor = 1.72997102 - 2.9692941*x + 2.24028309*x*x;      
-    const Scalar bubbleLength = 2 * factor * throatRadius;
-
-    if (bubbleLength <= 0.0)
-        DUNE_THROW(Dune::Exception,"BubbleModel::length - Bubble length is zero or negative.");
-
-    return bubbleLength;
-}
-
-template<class Scalar>
-Scalar curvatureRadius(Scalar rBubble, Scalar throatRadius)
-{
-    if (rBubble <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Invalid bubble or throat radius.");
-
-    if (rBubble < throatRadius*0.99)
-        return 2*rBubble;
-
-    const Scalar bubbleLength = BubbleModel::length(rBubble, throatRadius);
-    const Scalar LbRt = 0.5 * bubbleLength / throatRadius;
-
-    const Scalar factor = 0.4718388 * std::pow(LbRt, -3.48675645) + 0.49909267;
-    const Scalar curvatureRadius = factor * throatRadius;
-
-    if (curvatureRadius <= 0.0)
-        DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Curvature radius is zero or negative.");
-
-    return curvatureRadius;
 }
 
 } // namespace Dumux::BubbleVelocityModel

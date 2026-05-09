@@ -1,6 +1,6 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 0.1 # [s]
+TEnd = 0.01 # [s]
 minDt = 1e-6
 MaxTimeStepSize = 5e-4
 
@@ -37,12 +37,9 @@ ParameterRandomNumberSeed = 22
 [Problem]
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
-EnableGravity = true
-BubbleTrackerFlux = true
-BubbleInThroatFlux = true
-BubbleViscousPressureCorrection = false
+EnableGravity = false
 RPM = 0
-gForce = 100
+gForce = 0.0
 SpinAxisX = -0.06
 SpinAxisY = 0.0
 OutletPressure = 1e5
@@ -55,6 +52,7 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 SurfaceTension = 0.0662 # N/m
+ContactRadius = 10e-9 # m
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -83,13 +81,18 @@ Temperature = 333.15
 
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-RandomSource = false
-InjectionProbability = 0.01
+RandomSource = true
+InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
-SingleInjection = false
+SingleInjection = true
 TotalParticles = 10000
 
 [BubbleVelocityModel]
 UseAdvection = true
 UseBuoyancy = true
-FixedVelocity = 0.0
+FixedVelocity = 0.1
+
+[Advection]
+TransmissibilityInteraction = true
+ViscousPressureCorrection = true
+BubbleCounterFlux = true

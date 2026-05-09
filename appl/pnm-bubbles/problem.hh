@@ -283,14 +283,20 @@ public:
 
     const std::vector<Scalar>& rankedAlignOfPore(std::size_t poreDofIdx) const { return rankedAlignOfPore_[poreDofIdx]; }
 
-    void setMaxBubbleRadiusInThroatCallback(std::function<Scalar(std::size_t)> cb) { maxBubbleRadiusInThroat_ = std::move(cb); }
-
-    Scalar maxBubbleRadiusInThroat(std::size_t throatElementIdx) const
+    struct BubbleInThroat
     {
-        if (!maxBubbleRadiusInThroat_) return 0.0;
-        return maxBubbleRadiusInThroat_(throatElementIdx);
-    }
+        Scalar radius = 0.0;   // [m]
+        Scalar velocity = 0.0; // [m/s], signed S0 -> S1
+    };
 
+    void setBubblesInThroatCallback( std::function<std::vector<BubbleInThroat>(std::size_t)> cb) { bubblesInThroat_ = std::move(cb); }
+    std::vector<BubbleInThroat> bubblesInThroat(std::size_t throatIdx) const
+    {
+        if (!bubblesInThroat_)
+            return {};
+
+        return bubblesInThroat_(throatIdx);
+    }
     // functions for tracking bubble volumes in the network.
     void addBubbleVolume(std::size_t eIdx, std::size_t localDofIdx, Scalar volume)
     {
@@ -670,7 +676,7 @@ private:
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
     bool bubbleSource_, randomSource_;
-    std::function<Scalar(std::size_t)> maxBubbleRadiusInThroat_;
+    std::function<std::vector<BubbleInThroat>(std::size_t)> bubblesInThroat_;    
     std::vector<GlobalPosition> throatDirUp_;
     std::vector<GlobalPosition> throatX0_;
     std::vector<Scalar> throatLength_;

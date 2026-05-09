@@ -52,6 +52,7 @@ class ParticleAlgorithm
         std::size_t initialElementIdx;           // element at start of a run-step
         double remainingTime; // at which time the particle lives
         double volume; // volume of the bubble
+        double velocity;
     };
 
     struct BubbleCounters
@@ -168,27 +169,31 @@ class ParticleAlgorithm
 
     const BubbleCounters& bubbleCounters() const { return bubbleCounters_; }
 
-    // Return max bubble radius in a throat
-    Scalar maxBubbleRadiusInThroat(std::size_t throatIdx)
+    // return radius and velocity for each bubble in the throat.
+    std::vector<typename Problem::BubbleInThroat> bubblesInThroat(std::size_t throatIdx)
     {
         if (throatIdx >= gridGeometry1D_->gridView().size(0))
-            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: maxBubbleRadiusInThroat, throatIdx out of range.");
+            DUNE_THROW(Dune::Exception,
+                    "ParticleAlgorithm: bubblesInThroat, throatIdx out of range.");
 
-        Scalar rMax = 0.0;
+        std::vector<typename Problem::BubbleInThroat> bubbles;
 
-        // IMPORTANT: use the *non-const* cloud iterator if forEachActiveParticle isn't const-qualified
-        // (your class provides both cloud() and cloud() const, so call the const one here).
         this->cloud()->forEachActiveParticle([&](const auto& p)
         {
             const auto& pd = data_[p.id()];
+
             if (pd.elementIdx != throatIdx)
                 return;
-            // TODO: we can maybe just count the bubbles which are outside the range of the pore-radius. 
-            // But lets keep it simple for now - all bubbles are always obstructing flow in the element they belong to. 
-            rMax = std::max<Scalar>(rMax, sphericalRadius_(pd.volume));
+
+            typename Problem::BubbleInThroat bubble;
+
+            bubble.radius = sphericalRadius_(pd.volume);
+            bubble.velocity = pd.velocity;
+
+            bubbles.push_back(bubble);
         });
 
-        return rMax;
+        return bubbles;
     }
 
     std::vector<std::size_t> bubbleCountInPoreBodies(std::size_t numDofs) const
@@ -382,6 +387,7 @@ private:
                     auto& pd = data_[particle.id()];
                     pd.elementIdx = throatIdx;
                     pd.s = 0.0;
+                    pd.velocity = 0.0;
                     pd.remainingTime = dt;
                     pd.volume = sourceVolume;
                     updateGlobalBubblePosition_(particle, pd);
@@ -482,9 +488,9 @@ private:
             const auto throatIdx = pd.elementIdx;
             const Scalar L = problem_->throatLength(throatIdx);
 
-            // --- speed on this throat ---
-            const Scalar speed = bubbleVelocityModel_(throatIdx, pd.volume);
-            const Scalar dsdt = speed / L; // how much s advances per time
+            // Calculate bubble velocity in the current throat.
+            pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume);
+            const Scalar dsdt = pd.velocity / L; // how much s advances per time
 
             // try to advance within remaining time
             const Scalar sInitial = pd.s;
@@ -717,7 +723,7 @@ private:
     {
         const Scalar L_t = problem_->throatLength(throatIdx);
 
-        // Which end of the throat is this pore?
+        // Check which end of the throat the bubble is located in,
         const auto localDofIdxS0 = problem_->localDofIdxS0(throatIdx);
         const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
 
@@ -932,12 +938,12 @@ private:
 
         const Scalar ratio = (muL_ + muG_) / (2.0*muL_ + 3.0*muG_);
 
-        // terminal rise speed magnitude
+        // terminal rising velocity magnitude
         return (2.0/3.0) * (r*r * 9.81* drho / muL_) * ratio;
     }
 
-    // Bubble speed model: background-water advection + buoyant HR contribution,
-    // both reduced by bubble occupancy. Returns signed speed along problem_->throatDirUp.
+    // Bubble velocity model: background-water advection + buoyant HR contribution,
+    // both reduced by bubble occupancy. Returns signed velocity along problem_->throatDirUp.
     Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b) const
     {
         if (!getPorePressure_)
