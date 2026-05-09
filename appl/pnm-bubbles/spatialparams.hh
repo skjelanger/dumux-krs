@@ -37,17 +37,11 @@ public:
     TwoPDrainageSpatialParams(std::shared_ptr<const GridGeometry> gridGeometry)
     : ParentType(gridGeometry)
     {
-        temperature_ = getParam<Scalar>("SpatialParams.Temperature", 283.15);
-        gamma_ = getParam<Scalar>("SpatialParams.SurfaceTension", 0.0725); // default to surface tension of water/air
-        theta_ = getParam<Scalar>("SpatialParams.ContactAngle", 0.0);
-        //rpm_ = getParam<Scalar>("Problem.RPM", 1000.0);
-        axisX_ = getParam<Scalar>("Problem.SpinAxisX", 0.0);
-        axisY_ = getParam<Scalar>("Problem.SpinAxisY", 0.0);
-        gForce_ = getParam<Scalar>("Problem.gForce", 1.0);
-        //omega_  = (2.0 * 3.14159265 * rpm_) / 60.0;
-        //omega2_ = omega_ * omega_;
-        //std::cout << "\n[TwoPDrainageSpatialParams] custom body force active, RPM=" << rpm_ << ", omega=" << omega_ << " rad/s\n";
-        }
+        temperature_ = getParam<Scalar>("SpatialParams.Temperature");
+        gamma_ = getParam<Scalar>("SpatialParams.SurfaceTension"); // default to surface tension of water/air
+        theta_ = getParam<Scalar>("SpatialParams.ContactAngle");
+        gForce_ = getParam<Scalar>("Problem.gForce");
+    }
 
     //! \brief Function for defining the temperature
     Scalar temperatureAtPos(const GlobalPosition& globalPos) const
@@ -79,8 +73,8 @@ public:
     const GravityVector gravity(const GlobalPosition& pos) const
     { 
         auto gravity = GravityVector(0.0);
-        gravity[0] = 0.0; // omega2_ * (pos[0] - axisX_);
-        gravity[1] = 0.0; //omega2_ * (pos[1] - axisY_); 
+        gravity[0] = 0.0;
+        gravity[1] = 0.0;
         gravity[2] = -9.81 * gForce_;
         return gravity;
     }
