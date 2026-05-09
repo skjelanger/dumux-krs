@@ -124,7 +124,8 @@ public:
             std::cout << "bottomScvCount_ = " << bottomScvCount_ << "[-]\n";
             std::cout << "oxygenFlux_     = " << oxygenFlux_ << "[kg/m^2s]\n";
             std::cout << "clSurfaceArea_  = " << clSurfaceArea_ << "[m^2]\n";
-            std::cout << "totalSourceTerm_  = " << totalSourceTerm_ << " [kg/s], or " << totalSourceTerm_/getParam<Scalar>("2.Component.GasDensity", 1.156) << " [m^3/s] \n";
+            std::cout << "totalSourceTerm_  = " << totalSourceTerm_ << " [kg/s], or " 
+                      << totalSourceTerm_/getParam<Scalar>("2.Component.GasDensity") << " [m^3/s] \n";
             std::cout << "scvSourceTerm_  = " << scvSourceTerm_ << " [kg/m^3s]\n";
         }
     }

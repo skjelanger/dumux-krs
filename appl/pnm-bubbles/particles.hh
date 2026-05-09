@@ -395,7 +395,7 @@ private:
                     problem_->addLiquidMass(throatIdx, localDofIdx, -sinkMass);
                     problem_->gasStats().bubbleGasMassAdded += sourceMass;
                     problem_->addBubbleInjectedGasMass(throatIdx, localDofIdx, sourceMass);
-                    std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with volume: " << pd.volume << "\n";
+                    std::cout << "[Throat " << throatIdx << "] " << "Spawned bubble with radius: " << sphericalRadius_(pd.volume) << "\n";
 
                     emitBubblePoreEvent_(
                         BubblePoreEvent::Type::Created,
@@ -453,7 +453,7 @@ private:
                 const Scalar bubbleMass = pd.volume * rhoG_;
                 problem_->gasStats().bubbleGasMassAdded += bubbleMass;
                 problem_->addBubbleInjectedGasMass(throatIdx, localDofIdx, bubbleMass);
-                std::cout << "Added [RANDOM] bubble with volume: " << pd.volume << " in throat: " << throatIdx << ".\n";
+                std::cout << "Added [RANDOM] bubble with radius: " << sphericalRadius_(pd.volume) << " in throat: " << throatIdx << ".\n";
 
                 emitBubblePoreEvent_(
                     BubblePoreEvent::Type::Created,
@@ -541,7 +541,10 @@ private:
             else if (sNew <= 0.0)
                 pd.s = 0.0;
             else
+            {   
+                std::cout << "sNew value: " << sNew << ".\n";
                 throw std::runtime_error("Something strange happened with ending position of bubble.");
+            }
 
             // check if this is an outlet.
             const auto localDofIdx = (sNew >= 1.0) ? problem_->localDofIdxS1(throatIdx) : problem_->localDofIdxS0(throatIdx); // this has to be S1, since we now are at the end of the throat.
@@ -967,7 +970,6 @@ private:
         {
             const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
             const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
-
             uBuoy = BubbleModel::buoyancyVelocity(L_b, r_t, uHR);
         }
 
@@ -984,7 +986,7 @@ private:
 
             uAdv = BubbleModel::advectionVelocity(L_b, r_t, uW);
 
-                // pressure printout, can remove if not debugging
+            // pressure printout, can remove if not debugging // TODO: remove debug?
             const auto poreS0 = poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)); // down end
             const auto poreS1 = poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)); // up end
             const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
