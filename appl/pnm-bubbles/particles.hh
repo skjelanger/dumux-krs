@@ -170,7 +170,7 @@ class ParticleAlgorithm
     const BubbleCounters& bubbleCounters() const { return bubbleCounters_; }
 
     // return radius and velocity for each bubble in the throat.
-    std::vector<typename Problem::BubbleInThroat> bubblesInThroat(std::size_t throatIdx)
+    std::vector<typename Problem::BubbleInThroat> bubblesInThroat(std::size_t throatIdx) // TODO: rewrite so that it does not iterate over all particles.
     {
         if (throatIdx >= gridGeometry1D_->gridView().size(0))
             DUNE_THROW(Dune::Exception,

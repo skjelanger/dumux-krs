@@ -62,8 +62,6 @@ public:
     : ParentType(gridGeometry, spatialParams)
     {
         vtpOutputFrequency_ = getParam<int>("Problem.VtpOutputFrequency");
-        pc_ = getParam<Scalar>("Problem.CapillaryPressure");
-        outletPressure_ = getParam<Scalar>("Problem.OutletPressure", 1e5);
         pressureGradient_ = getParam<Scalar>("Problem.PressureGradient", 1e4);
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
@@ -152,7 +150,7 @@ public:
     {
         BoundaryTypes bcTypes;
         // If a global phase pressure difference (pn,inlet - pw,outlet) with fixed saturations is specified, use a Dirichlet BC here
-        if (isTopBoundaryPore_(scv)){
+        if (isTopBoundaryPore_(scv) ){
             bcTypes.setAllDirichlet();
         } else {
             bcTypes.setAllNeumann();
@@ -173,8 +171,11 @@ public:
         PrimaryVariables values(0.0);
 
         if (isTopBoundaryPore_(scv)){
-            values[pwIdx] = outletPressure_ + (pressureGradient_ * scv.center()[0]);
+            values[pwIdx] = 0.0;
             values[snIdx] = 0.0;
+        }
+        else if (isBottomBoundaryPore_(scv)){
+            values[pwIdx] = pressureGradient_;
         }
         return values;
     }
@@ -220,15 +221,21 @@ public:
     PrimaryVariables initial(const Vertex& vertex) const
     {
         PrimaryVariables values(0.0);
-        values[pwIdx] = outletPressure_ + (pressureGradient_ * vertex.geometry().center()[0]);
 
         // get global index of pore
         const auto dofIdxGlobal = this->gridGeometry().vertexMapper().index(vertex);
-        if (isTopBoundaryPore_(dofIdxGlobal)){
+        if (isTopBoundaryPore_(dofIdxGlobal))
+        {
             values[snIdx] = 0.0;
-        } else {
+            values[pwIdx] = 0.0;
+        } 
+        else if (isBottomBoundaryPore_(dofIdxGlobal))
+        {
             values[snIdx] = 0.0;
+            values[pwIdx] = pressureGradient_;
         }
+        else 
+            values[snIdx] = 0.0;
         
 #if !ISOTHERMAL
         values[temperatureIdx] = 273.15 + 10;
@@ -649,6 +656,11 @@ private:
         return this->gridGeometry().poreLabel(dofIdxGlobal) == 6;
     }
 
+    bool isBottomBoundaryPore_(std::size_t dofIdxGlobal) const
+    {
+        return this->gridGeometry().poreLabel(dofIdxGlobal) == 4;
+    }
+
     bool isBottomBoundaryPore_(const SubControlVolume& scv) const
     {
         return this->gridGeometry().poreLabel(scv.dofIndex()) == 4;
@@ -660,9 +672,7 @@ private:
     }
 
     int vtpOutputFrequency_;
-    Scalar pc_;
     Scalar pressureGradient_;
-    Scalar outletPressure_;
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;

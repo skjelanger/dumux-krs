@@ -57,6 +57,7 @@ event_styles = {
 fields = [
     ("flux", "Wetting volumetric flux [m³/s]"),
     ("bubbleVolume", "Bubble volume [m³]"),
+    ("pressure", "Pressure [Pa]"),
 ]
 
 
@@ -102,6 +103,10 @@ events_all = pd.read_csv(event_csv)
 df = df.sort_values(["poreDofIdx", "time"])
 events_all = events_all.sort_values("time")
 
+# Remove first timestep
+df = df[df["step"] > 2].copy()
+events_all = events_all[events_all["step"] > 2].copy()
+
 df = df[df["poreDofIdx"].isin(selected_pores)].copy()
 
 events_all = events_all[
@@ -111,7 +116,6 @@ events_all = events_all[
 
 events = events_all[events_all["event"].isin(events_to_plot)].copy()
 
-# Only keep event types that are actually present in the plotted data
 plotted_event_types = [
     event for event in events_to_plot
     if event in set(events["event"])
@@ -131,7 +135,10 @@ for _, row in df.iterrows():
     if row["dt"] <= 0:
         continue
 
-    source_volume_flux = ((row["bubbleInjectedGasMass"] / rho_g) - (row["liquidMassSource"]/rho_w)) / row["dt"]
+    source_volume_flux = (
+        (row["bubbleInjectedGasMass"] / rho_g)
+        - (row["liquidMassSource"] / rho_w)
+    ) / row["dt"]
 
     if source_volume_flux == 0.0:
         continue
@@ -139,8 +146,6 @@ for _, row in df.iterrows():
     pore = int(row["poreDofIdx"])
     step = row["step"]
 
-    # Only bottom and top get net source-driven flux.
-    # Middle pores receive and pass on the same volume, so net in-out is zero.
     if pore == bottom_pore:
         add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
         add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
@@ -179,13 +184,11 @@ for step in sorted(df["step"].unique()):
     step_rows = df[df["step"] == step]
     step_events = events_all[events_all["step"] == step]
 
-    # Source/injected gas adds bubble volume to pore
     for _, row in step_rows.iterrows():
         pore = int(row["poreDofIdx"])
         if pore in current_volume:
             current_volume[pore] += row["bubbleInjectedGasMass"] / rho_g
 
-    # Events update stored bubble volume
     for _, ev in step_events.iterrows():
         event = ev["event"]
 
@@ -225,7 +228,6 @@ for step in sorted(df["step"].unique()):
             if to_pore in current_volume:
                 current_volume[to_pore] += volume
 
-    # Avoid tiny negative roundoff
     for pore in current_volume:
         if abs(current_volume[pore]) < 1e-30:
             current_volume[pore] = 0.0
@@ -238,8 +240,8 @@ for step in sorted(df["step"].unique()):
 # Plot
 # -----------------------------
 fig, axes = plt.subplots(
-    2, 1,
-    figsize=(9, 7),
+    3, 1,
+    figsize=(9, 9),
     sharex=True,
 )
 
@@ -250,41 +252,61 @@ for ax, (field, ylabel) in zip(axes, fields):
         marker = pore_markers[pore]
 
         if field == "flux":
-            csv_field = "wettingFlux"
-            analytical_field = "analyticalFlux"
+            ax.plot(
+                d["time"],
+                d["wettingFlux"],
+                marker=marker,
+                markersize=5,
+                linestyle="none",
+                color=color,
+            )
+
+            ax.plot(
+                d["time"],
+                d["analyticalFlux"],
+                linestyle="--",
+                linewidth=1.7,
+                color=color,
+            )
+
         elif field == "bubbleVolume":
-            csv_field = "bubbleVolume"
-            analytical_field = "analyticalBubbleVolume"
-        else:
-            raise ValueError(f"Unknown field: {field}")
+            ax.plot(
+                d["time"],
+                d["bubbleVolume"],
+                marker=marker,
+                markersize=5,
+                linestyle="none",
+                color=color,
+            )
 
-        ax.plot(
-            d["time"],
-            d[csv_field],
-            marker=marker,
-            markersize=5,
-            linestyle="none",
-            color=color,
-        )
+            ax.plot(
+                d["time"],
+                d["analyticalBubbleVolume"],
+                linestyle="--",
+                linewidth=1.7,
+                color=color,
+            )
 
-        ax.plot(
-            d["time"],
-            d[analytical_field],
-            linestyle="--",
-            linewidth=1.7,
-            color=color,
-        )
+        elif field == "pressure":
+            ax.plot(
+                d["time"],
+                d["pW"],
+                marker=marker,
+                markersize=4,
+                linestyle="-",
+                linewidth=1.2,
+                color=color,
+            )
 
     plot_events(ax, events)
-
     ax.set_ylabel(ylabel)
     ax.grid(True, alpha=0.25)
 
 axes[-1].set_xlabel("Time [s]")
 axes[-1].set_xlim(0, 0.01)
+
 axes[0].set_ylim(-1e-9, 1e-9)
 axes[1].set_ylim(0, 1e-12)
-
 
 # -----------------------------
 # Legends
@@ -302,14 +324,14 @@ for pore in selected_pores:
             linestyle="none",
             marker=marker,
             markersize=5.5,
-            label=f"{pore_labels[pore]}",
+            label=pore_labels[pore],
         )
     )
 
 pore_handles.append(
     Line2D(
         [0], [0],
-        color='k',
+        color="k",
         linestyle="--",
         linewidth=1.7,
         label="Calculated",
@@ -329,7 +351,6 @@ event_handles = [
     if event in event_styles
 ]
 
-# First legend (pore values)
 pore_legend = axes[0].legend(
     handles=pore_handles,
     title="Pore values",
@@ -340,22 +361,8 @@ pore_legend = axes[0].legend(
     title_fontsize=9,
 )
 
-axes[0].add_artist(pore_legend)  # <-- keep it!
+axes[0].add_artist(pore_legend)
 
-# Second legend (model)
-# model_legend = axes[0].legend(
-#     handles=model_handles,
-#     title="Model",
-#     loc="upper left",
-#     bbox_to_anchor=(0.02, 0.88),
-#     ncol=1,
-#     fontsize=8,
-#     title_fontsize=9,
-# )
-
-# axes[0].add_artist(model_legend)  # <-- keep it!
-
-# Third legend (events)
 event_legend = axes[0].legend(
     handles=event_handles,
     title="Bubble events",
@@ -366,7 +373,8 @@ event_legend = axes[0].legend(
     title_fontsize=9,
 )
 
-axes[0].set_title(f"Throat fluxes and occupied bubble volume")
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/fluxvolume.png', dpi=300)
+axes[0].set_title("Throat fluxes, occupied bubble volume, and pore pressures")
+
 plt.tight_layout()
+plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/fluxvolume_pressure.png", dpi=300)
 plt.show()
