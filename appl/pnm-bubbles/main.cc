@@ -420,10 +420,14 @@ int main(int argc, char** argv)
         // Set current timestep so that bubble gas sources can calculate injectionr ate
         problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
 
-        // reset bubble settings
-        problem->resetBubbleSources();
+        // Store bubble-volume state before particle movement.
+        // The PDE storage term then compares this against the post-move bubble volume.
         problem->setPrevBubbleVolume();
-        problem->setPrevBubbleMovedVolumeInThroat();
+
+        // Reset per-step accumulators
+        problem->resetBubbleSources();
+        problem->resetMovedBubbleVolumeInThroat();
+
         updateThroatWettingFlux();
 
         // Move particles with substepping over the PDE step

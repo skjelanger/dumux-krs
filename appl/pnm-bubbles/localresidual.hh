@@ -51,6 +51,10 @@ class ImmiscibleLocalResidualKRS
     static constexpr int numPhases = ModelTraits::numFluidPhases();
     static constexpr int conti0EqIdx = ModelTraits::Indices::conti0EqIdx; //!< first index for the mass balance
 
+    using FluidSystem = GetPropType<TypeTag, Properties::FluidSystem>;
+    static constexpr int wettingPhaseIdx = FluidSystem::phase0Idx;
+    static constexpr int nonWettingPhaseIdx = FluidSystem::phase1Idx;
+
 public:
     using ParentType::ParentType;
     using ParentType::evalStorage;
@@ -81,21 +85,22 @@ public:
         prevStorage *= prevVolVars.extrusionFactor();
         storage *= curVolVars.extrusionFactor();
 
-        // determine available volumes by subtracting bubble volumes
         const Scalar volume = Extrusion::volume(fvGeometry, scv);
+
+        // find bubble volumes
         const auto eIdx = problem.gridGeometry().elementMapper().index(element);
         const auto localDofIdx = scv.localDofIndex();
         const Scalar curAvailVol = volume - problem.bubbleVolumeInSCV(eIdx, localDofIdx);
         const Scalar prevAvailVol = volume - problem.prevBubbleVolumeInSCV(eIdx, localDofIdx);
 
-        // multiply storage terms with volumes
-        prevStorage *= prevAvailVol;
-        storage     *= curAvailVol;
+        NumEqVector storageResidual(0.0);
 
-        storage -= prevStorage;
-        storage /= this->timeLoop().timeStepSize();
+        // correct storage for bubble volume in wetting phase, but not in non-wetting.
+        storageResidual[wettingPhaseIdx] = storage[wettingPhaseIdx]*curAvailVol - prevStorage[wettingPhaseIdx]*prevAvailVol;
+        storageResidual[nonWettingPhaseIdx] = storage[nonWettingPhaseIdx]*volume - prevStorage[nonWettingPhaseIdx]*volume;
 
-        residual[scv.localDofIndex()] += storage;
+        storageResidual /= this->timeLoop().timeStepSize();
+        residual[scv.localDofIndex()] += storageResidual;
     }
 
         /*!

@@ -113,7 +113,6 @@ public:
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         bubbleMovedVolumeInThroat_.assign(numElements, 0.0);
-        prevBubbleMovedVolumeInThroat_.assign(numElements, 0.0);
 
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
@@ -247,6 +246,11 @@ public:
             entry = {0.0, 0.0};
         for (auto& entry : bubbleInjectedGasMass_)
             entry = {0.0, 0.0};
+    }
+
+    void resetMovedBubbleVolumeInThroat()
+    {
+        std::cout << "Resetting bubble volume moved in throat for next iteration.\n";
         for (auto& q : bubbleMovedVolumeInThroat_)
             q = 0.0;
     }
@@ -331,7 +335,6 @@ public:
     }
 
     void setPrevBubbleVolume() { prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; }
-    void setPrevBubbleMovedVolumeInThroat() { prevBubbleMovedVolumeInThroat_ = bubbleMovedVolumeInThroat_; }
 
     Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const //TODO: can be removed?
     {
@@ -360,13 +363,6 @@ public:
         if (eIdx >= bubbleMovedVolumeInThroat_.size())
             return 0.0;
         return bubbleMovedVolumeInThroat_[eIdx];
-    }
-
-    Scalar prevBubbleMovedVolumeInThroat(std::size_t eIdx) const
-    {
-        if (eIdx >= prevBubbleMovedVolumeInThroat_.size())
-            return 0.0;
-        return prevBubbleMovedVolumeInThroat_[eIdx];
     }
 
     std::size_t localDofIdxS0(std::size_t throatIdx) const { return localDofIdxS0S1OfThroat_[throatIdx][0]; }
@@ -669,7 +665,7 @@ private:
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_, bubbleInjectedGasMass_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
-    mutable std::vector<Scalar> bubbleMovedVolumeInThroat_, prevBubbleMovedVolumeInThroat_; // [m^3] net moved bubble volume during current PDE step
+    mutable std::vector<Scalar> bubbleMovedVolumeInThroat_; // [m^3] net moved bubble volume during current PDE step
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores

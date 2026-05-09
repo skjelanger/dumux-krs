@@ -64,26 +64,31 @@ public:
         const Scalar Rt = fluxVarsCache.throatInscribedRadius();
         const Scalar Lt = fluxVarsCache.throatLength();
         const Scalar A_throat = fluxVarsCache.throatCrossSectionalArea();
-        const Scalar maxBubbleRadius = problem.maxBubbleRadiusInThroat(eIdx);
+        const Scalar largestBubbleRadiusInThroat = problem.maxBubbleRadiusInThroat(eIdx);
 
-        if (maxBubbleRadius < 0.0)
+        if (largestBubbleRadiusInThroat < 0.0)
             throw std::runtime_error("Negative max bubble radius found!");
 
         // TRANSMISSIBILITY
         // If there is a bubble in the throat, we need to adjust the transmissibility according to our model
-        if (bubbleInThroatFlux && phaseIdx != nPhaseIdx && maxBubbleRadius > 0.0)
+        if (bubbleInThroatFlux && phaseIdx != nPhaseIdx && largestBubbleRadiusInThroat > 0.0)
         {
-            const Scalar Lbub = Dumux::BubbleModel::length(maxBubbleRadius, Rt);
-            const Scalar Ra = Dumux::BubbleModel::curvatureRadius(maxBubbleRadius, Rt);
+            const Scalar Lbub = Dumux::BubbleModel::length(largestBubbleRadiusInThroat, Rt);
+            const Scalar Ra = Dumux::BubbleModel::curvatureRadius(largestBubbleRadiusInThroat, Rt);
             const Scalar conductanceRatio = Dumux::BubbleModel::conductanceRatio(Ra, Lbub, Rt, Lt);
 
             // Transmissibility at this stage is in units of m^3, but since we are calculating the relative value, this should not impact us.
-            //std::cout << "Original conductance: " << transmissibility << ", scaling by: " << conductanceRatio << ", due to bubble: x (0.5Lb/Rt) = " << 0.5 * Lbub / Rt << ".\n";
-            transmissibility *= conductanceRatio;
+            // std::cout << "Original conductance: " << transmissibility << ", scaling by: " << conductanceRatio << ", due to bubble: x (0.5Lb/Rt) = " << 0.5 * Lbub / Rt << ".\n";
+            // Transmissibilities should scale linearly!
+            transmissibility *= conductanceRatio; // viscous pressure jump should be baked into the throat conductance??
         }
 
         // default volume flow
-        Scalar volumeFlow = transmissibility * deltaP;
+        Scalar volumeFlow = 0.0;
+        if (largestBubbleRadiusInThroat > 0.0)
+            volumeFlow = transmissibility * (deltaP); // subtract viscous pressure jump here
+        else 
+            volumeFlow = transmissibility * deltaP;
 
         // COMMENT:
         // Transmissibility is at this stage evaluated as m^3. 
@@ -101,12 +106,12 @@ public:
 
             volumeFlow += transmissibility
                         * fluxVarsCache.poreToPoreDistance()
-                        * rho * g;
+                        * rho * g; // units are then m^3 * m * kg/m^3 * m/s^2 = kg m^2 /s^2 = N*m
         }
 
         // If there are no bubbles in the throat, we should return the default volumeFlow.
         // we should also always return now for the non-wetting phase.
-        if (phaseIdx == nPhaseIdx || maxBubbleRadius == 0.0)
+        if (phaseIdx == nPhaseIdx || largestBubbleRadiusInThroat == 0.0)
             return volumeFlow;
 
         // FLUX EFFECTS
@@ -121,29 +126,30 @@ public:
             const auto s1 = problem.localDofIdxS1(eIdx);
 
             // bubble flux measurement
-            const double bubbleFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
-            const auto muL = insideVolVars.viscosity(phaseIdx); // wetting liquid viscosity [Pa s]
-            const double liquidFlux = -bubbleFlux * muL; // liquid flux [N*m]
-
-           if (std::abs(liquidFlux) > 1e-20)
-           {
-               if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1
-                    volumeFlow += -liquidFlux;
-                else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0
-                    volumeFlow -= -liquidFlux;
-                //std::cout << "Adjusted the flux in throat " << eIdx << ", by "<< liquidFlux << " N*m.\n";
-           }
+            const Scalar bubbleVolumeFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
+            const Scalar muL = insideVolVars.viscosity(phaseIdx); // wetting liquid viscosity [Pa s]
+            const Scalar liquidFlux = -bubbleVolumeFlux * muL; // liquid flux should be opposite the bubble [N*m]
+        
+            if (std::abs(liquidFlux) > 1e-20)
+            {
+               if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1, add flux to correct orientation
+                    volumeFlow += liquidFlux;
+                else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0, subtract flux from "wrong" orientation.
+                    volumeFlow -= liquidFlux;
+                else
+                    DUNE_THROW(Dune::InvalidStateException, "bubbleTrackerFlux: face orientation does not match S0/S1");
+            }
         }
 
         // GRAVITY EFFECTS
         // As long as there is a gravity and a bubble in a throat, viscousBubblePressureCorrection (plot a)should be applied on the deltaP
-        if (bubbleViscousPressureCorrection && maxBubbleRadius > 0.0)
+        if (bubbleViscousPressureCorrection && largestBubbleRadiusInThroat > 0.0)
         {
-            if (!(A_throat > 0.0) || !(maxBubbleRadius > 0.0))
+            if (!(A_throat > 0.0) || !(largestBubbleRadiusInThroat > 0.0))
                 throw std::runtime_error("Bubble radius or throat area is invalid!");
 
-            // const Scalar Vbub  = (4.0/3.0) * M_PI * maxBubbleRadius*maxBubbleRadius*maxBubbleRadius;
-            // const Scalar Lbub = Dumux::BubbleModel::length(maxBubbleRadius, Rt);
+            // const Scalar Vbub  = (4.0/3.0) * M_PI * largestBubbleRadiusInThroat*largestBubbleRadiusInThroat*largestBubbleRadiusInThroat;
+            // const Scalar Lbub = Dumux::BubbleModel::length(largestBubbleRadiusInThroat, Rt);
             // const Scalar Vchan = A_throat * Lbub;
             // const Scalar phi = Vbub / Vchan;
 
