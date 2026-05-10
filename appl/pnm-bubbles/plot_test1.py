@@ -98,14 +98,17 @@ def plot_events(ax, events):
 # Load and prepare data
 # -----------------------------
 df = pd.read_csv(pore_csv)
-events_all = pd.read_csv(event_csv)
+events_all_raw = pd.read_csv(event_csv)
 
 df = df.sort_values(["poreDofIdx", "time"])
-events_all = events_all.sort_values("time")
+events_all_raw = events_all_raw.sort_values("time")
 
-# Remove first timestep
+# Keep all events for reconstruction
+events_for_state = events_all_raw.copy()
+
+# Filter only the plotted data/events
 df = df[df["step"] > 2].copy()
-events_all = events_all[events_all["step"] > 2].copy()
+events_all = events_all_raw[events_all_raw["step"] > 2].copy()
 
 df = df[df["poreDofIdx"].isin(selected_pores)].copy()
 
@@ -178,19 +181,38 @@ for _, ev in movement_events.iterrows():
 # -----------------------------
 # Analytical bubble volume
 # -----------------------------
-current_volume = {pore: 0.0 for pore in selected_pores}
+first_step = df["step"].min()
+
+current_volume = {}
+for pore in selected_pores:
+    d0 = df[(df["step"] == first_step) & (df["poreDofIdx"] == pore)]
+    current_volume[pore] = 0.0 if d0.empty else float(d0["bubbleVolume"].iloc[0])
 
 for step in sorted(df["step"].unique()):
     step_rows = df[df["step"] == step]
     step_events = events_all[events_all["step"] == step]
 
+    source_added_volume = 0.0
+
     for _, row in step_rows.iterrows():
         pore = int(row["poreDofIdx"])
         if pore in current_volume:
-            current_volume[pore] += row["bubbleInjectedGasMass"] / rho_g
+            added = row["bubbleInjectedGasMass"] / rho_g
+            current_volume[pore] += added
+            source_added_volume += added
 
     for _, ev in step_events.iterrows():
         event = ev["event"]
+
+        if event == "created":
+            if not valid_pore(ev["fromPore"]):
+                continue
+
+            pore = int(ev["fromPore"])
+            volume = ev["volume"]
+
+            if pore in current_volume:
+                current_volume[pore] += volume
 
         if event == "changed_pore":
             if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
@@ -235,6 +257,66 @@ for step in sorted(df["step"].unique()):
     for pore, volume in current_volume.items():
         mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
         df.loc[mask, "analyticalBubbleVolume"] = volume
+
+# -----------------------------
+# Analytical viscous pressure below bubble
+# -----------------------------
+viscous_pressure_drop = -5.433906138539942 # based on 50µm bubble in 70µm throat, moving at 0.1m/s.
+df["analyticalPressure"] = 0.0
+bubble_throat = None
+
+# throat 0 connects pores 0-1
+# throat 1 connects pores 1-2
+# throat 2 connects pores 2-3
+def pores_below_throat(throat):
+    throat = int(throat)
+    return [p for p in selected_pores if p <= throat]
+
+first_plot_step = df["step"].min()
+bubble_throat = None
+
+initial_events = events_for_state[events_for_state["step"] < first_plot_step]
+
+for _, ev in initial_events.iterrows():
+    event = ev["event"]
+
+    if event == "created":
+        bubble_throat = int(ev["fromThroat"])
+
+    elif event == "changed_throat" and valid_pore(ev["toThroat"]):
+        bubble_throat = int(ev["toThroat"])
+
+    elif event == "changed_pore" and valid_pore(ev["fromThroat"]):
+        bubble_throat = int(ev["fromThroat"])
+
+    elif event in ["exited", "dissolved"]:
+        bubble_throat = None
+
+for step in sorted(df["step"].unique()):
+    step_events = events_for_state[events_for_state["step"] == step]
+
+    for _, ev in step_events.iterrows():
+        event = ev["event"]
+
+        if event == "created":
+            bubble_throat = int(ev["fromThroat"])
+            print("CREATED")
+
+        elif event == "changed_throat" and valid_pore(ev["toThroat"]):
+            bubble_throat = int(ev["toThroat"])
+
+        elif event == "changed_pore" and valid_pore(ev["fromThroat"]):
+            bubble_throat = int(ev["fromThroat"])
+
+        elif event in ["exited", "dissolved"]:
+            bubble_throat = None
+
+    if bubble_throat is None:
+        continue
+
+    for pore in pores_below_throat(bubble_throat):
+        mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+        df.loc[mask, "analyticalPressure"] = viscous_pressure_drop
 
 # -----------------------------
 # Plot
@@ -292,9 +374,16 @@ for ax, (field, ylabel) in zip(axes, fields):
                 d["time"],
                 d["pW"],
                 marker=marker,
-                markersize=4,
-                linestyle="-",
-                linewidth=1.2,
+                markersize=5,
+                linestyle="none",
+                color=color,
+            )
+
+            ax.plot(
+                d["time"],
+                d["analyticalPressure"],
+                linestyle="--",
+                linewidth=1.7,
                 color=color,
             )
 
@@ -305,13 +394,15 @@ for ax, (field, ylabel) in zip(axes, fields):
 axes[-1].set_xlabel("Time [s]")
 axes[-1].set_xlim(0, 0.01)
 
-axes[0].set_ylim(-1e-9, 1e-9)
-axes[1].set_ylim(0, 1e-12)
+axes[0].set_ylim(-1.3e-9, 1.3e-9)
+axes[1].set_ylim(0, 6e-13)
+axes[2].set_ylim(-6, 0)
 
 # -----------------------------
 # Legends
 # -----------------------------
 pore_handles = []
+event_handles = []
 
 for pore in selected_pores:
     color = pore_colors[pore]
@@ -328,17 +419,18 @@ for pore in selected_pores:
         )
     )
 
-pore_handles.append(
-    Line2D(
-        [0], [0],
-        color="k",
-        linestyle="--",
-        linewidth=1.7,
-        label="Calculated",
+    event_handles.append(
+        Line2D(
+            [0], [0],
+            color=color,
+            linestyle="--",
+            marker="none",
+            linewidth=2.2,
+            label=pore_labels[pore],
+        )
     )
-)
 
-event_handles = [
+event_types = [
     Line2D(
         [0], [0],
         linestyle=":",
@@ -353,9 +445,9 @@ event_handles = [
 
 pore_legend = axes[0].legend(
     handles=pore_handles,
-    title="Pore values",
+    title="Pore-network",
     loc="upper left",
-    bbox_to_anchor=(0.02, 0.98),
+    bbox_to_anchor=(0.01, 0.99),
     ncol=1,
     fontsize=8,
     title_fontsize=9,
@@ -365,16 +457,30 @@ axes[0].add_artist(pore_legend)
 
 event_legend = axes[0].legend(
     handles=event_handles,
-    title="Bubble events",
-    loc="lower left",
-    bbox_to_anchor=(0.02, 0.02),
+    title="Bubble-network",
+    loc="upper right",
+    bbox_to_anchor=(0.99, 0.99),
     ncol=1,
     fontsize=8,
     title_fontsize=9,
 )
+axes[0].add_artist(event_legend)
+
+
+events_legend = axes[0].legend(
+    handles=event_types,
+    title="Events",
+    loc="lower right",
+    bbox_to_anchor=(0.99, 0.01),
+    ncol=1,
+    fontsize=8,
+    title_fontsize=9,
+)
+axes[0].add_artist(events_legend)
+
 
 axes[0].set_title("Throat fluxes, occupied bubble volume, and pore pressures")
 
 plt.tight_layout()
-plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/fluxvolume_pressure.png", dpi=300)
+plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test1.png", dpi=300)
 plt.show()
