@@ -34,7 +34,7 @@ Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
         DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Invalid bubble or throat radius.");
 
     if (bubbleRadius < throatRadius*0.99)
-        return 2*bubbleRadius;
+        return bubbleRadius;
 
     const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius);
     const Scalar LbRt = 0.5 * bubbleLength / throatRadius;
@@ -51,11 +51,10 @@ Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
 template<class Scalar>
 Scalar viscousPressure(Scalar bubbleRadius,
                        Scalar throatRadius,    
-                       Scalar throatLength,
                        Scalar bubbleVelocity,
                        Scalar LiquidDynamicViscosity)
 {
-    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || throatLength <= 0.0 || bubbleVelocity <= 0.0 || LiquidDynamicViscosity <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || bubbleVelocity <= 0.0 || LiquidDynamicViscosity <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid input.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
@@ -74,7 +73,8 @@ Scalar viscousPressure(Scalar bubbleRadius,
         pv = -137.81638742 + 307.88220629 * x;
 
     const Scalar scale = (bubbleCurvatureRadius * bubbleCurvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
-
+    std::cout << "\nCaclulated viscous pressure: " << pv * scale << ", scale: " << scale << ", pv: "<< pv << ", x: "<< x << ", viscosity: "
+                << LiquidDynamicViscosity << ", velocity: "<< bubbleVelocity << ", bcurvature: "<< bubbleCurvatureRadius << ", blength: "<< bubbleLength << ".\n";
     return pv * scale;
 }
 

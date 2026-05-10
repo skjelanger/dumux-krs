@@ -93,7 +93,7 @@ public:
                 if (rBubble <= 0.0 || Ub <= 0.0)
                     continue;
 
-                viscousPressureDrop += Dumux::BubbleModel::viscousPressure(rBubble, Rt, Lt, Ub, muL);
+                viscousPressureDrop += Dumux::BubbleModel::viscousPressure(rBubble, Rt, Ub, muL);
             }
         }
 

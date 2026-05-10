@@ -89,7 +89,7 @@ class ParticleAlgorithm
         randomSource_ = getParam<bool>("Particles.RandomSource");
         singleInjection_ = getParam<bool>("Particles.SingleInjection");
 
-        const Scalar surfaceTension = getParam<Scalar>("Component.SurfaceTension");
+        const Scalar surfaceTension = getParam<Scalar>("SpatialParams.SurfaceTension");
         const Scalar contactRadius = getParam<Scalar>("Component.ContactRadius");
         const Scalar gForce = getParam<Scalar>("Problem.gForce");
         
@@ -445,8 +445,11 @@ private:
                 auto& pd = data_[particle.id()];
                 pd.elementIdx = throatIdx;
                 pd.s = 0.0;
+                pd.velocity = 0.0;
                 pd.remainingTime = dt;
-                double bubbleRadius = bubbleRadiusDist(rndGen_);
+                double bubbleRadius = getParam<Scalar>("Particles.FixedBubbleSize");
+                if (bubbleRadius == 0.0)
+                    bubbleRadius = bubbleRadiusDist(rndGen_);
                 pd.volume = sphericalVolume_(bubbleRadius);
                 problem_->addBubbleVolume(throatIdx, localDofIdx, pd.volume);
 

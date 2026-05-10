@@ -436,7 +436,7 @@ int main(int argc, char** argv)
         auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
 
         timeLoopParticles->start();
-        while (!timeLoopParticles->finished() && tStart != 0.0)
+        while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= 2)
         {
             currentParticleTime = timeLoopParticles->time();
             particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
