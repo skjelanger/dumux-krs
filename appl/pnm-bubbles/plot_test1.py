@@ -323,8 +323,9 @@ for step in sorted(df["step"].unique()):
 # -----------------------------
 fig, axes = plt.subplots(
     3, 1,
-    figsize=(9, 9),
+    figsize=(10, 7),
     sharex=True,
+    gridspec_kw={"height_ratios": [1.0, 0.5, 0.5]},
 )
 
 for ax, (field, ylabel) in zip(axes, fields):

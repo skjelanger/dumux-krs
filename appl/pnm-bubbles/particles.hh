@@ -225,6 +225,7 @@ class ParticleAlgorithm
             ChangedThroat,
             ChangedPore,
             Created,
+            Growth,
             Dissolved,
             Exited,
             Merged
@@ -239,6 +240,7 @@ class ParticleAlgorithm
         std::size_t toPore;
         std::size_t fromThroat;
         std::size_t toThroat;
+        double velocity = 0.0;
     };
 
     using BubblePoreEventCallback = std::function<void(const BubblePoreEvent&)>;
@@ -255,8 +257,6 @@ private:
 
         if (cloud_->size(true) >= cloud_->size(false))
             throw std::runtime_error("PARTICLE POOL IS FULLL!");
-
-        if (singleInjection_){ doActivateParticlesAtInlet_ = false; }
 
         if (!randomSource_)
         {
@@ -363,12 +363,27 @@ private:
                         problem_->addLiquidMass(throatIdx, localDofIdx, -sinkMass);
                         problem_->gasStats().bubbleGasMassAdded += sourceMass;
                         problem_->addBubbleInjectedGasMass(throatIdx, localDofIdx, sourceMass);
+
+                        emitBubblePoreEvent_(
+                            BubblePoreEvent::Type::Growth,
+                            *existingParticle,
+                            pd,
+                            poreDofIdx_(throatIdx, localDofIdx),
+                            poreDofIdx_(throatIdx, localDofIdx),
+                            throatIdx,
+                            invalidIndex_
+                        );
                     }
                     updateGlobalBubblePosition_(*existingParticle, pd);
                     continue;
                 }
 
-                // Now we can atually add a new bubble.
+                // Now we can atually add a new bubble, add guard for single injection case.
+                if (singleInjection_ && bubbleSpawned_)
+                    continue;
+                else if (singleInjection_)
+                    bubbleSpawned_ = true;
+
                 // check if the new bubble is too big to move away from the current pore body.
                 // TODO: Review when a bubble is too large for a throat...).
                 if (bubbleRadius >= poreRadius || bubbleLength >= L_t) 
@@ -412,6 +427,8 @@ private:
             }
         }
         else if (randomSource_){
+            if (singleInjection_) { doActivateParticlesAtInlet_ = false; }
+
             // this branch is much less restrictive when adding bubbles then the "normal" injection.
             // random distribution for spawning a particle.
             std::bernoulli_distribution spawn(injectionProbability_);
@@ -963,6 +980,10 @@ private:
         if (r_b <= 0.0 || V_b <= 0.0 || r_t <= 0.0)
             return 0.0;
 
+        // bubble should be stationary if it is smaller than the detachment radius.
+        if (r_b < detachmentRadius_)
+            return 0.0;
+
         const Scalar A_t = (2.0*r_t) * (2.0*r_t);
         const Scalar L_b = BubbleModel::length(r_b, r_t);
 
@@ -1026,6 +1047,7 @@ private:
         ev.fromThroat = fromThroat;
         ev.toThroat = toThroat;
         ev.dt = fullDt_;
+        ev.velocity = pd.velocity;
 
         bubblePoreEventCallback_(ev);
     }
@@ -1109,7 +1131,7 @@ private:
     PorePressureCallback getPorePressure_;
     BubblePoreEventCallback bubblePoreEventCallback_;
     bool doActivateParticlesAtInlet_ = true;
-    bool randomSource_, singleInjection_;
+    bool randomSource_, singleInjection_, bubbleSpawned_ = false;
     Scalar injectionProbability_;
     Scalar muL_, muG_, rhoL_, rhoG_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_, detachmentRadius_;

@@ -15,7 +15,7 @@ public:
     : out_(filename)
     {
         out_ << "time,dt,step,event,bubbleId,"
-             << "volume,radius,"
+             << "volume,radius,velocity,"
              << "fromPore,toPore,fromThroat,toThroat\n";
 
         out_ << std::scientific << std::setprecision(16);
@@ -33,7 +33,8 @@ public:
              << eventName(ev.type) << ","
              << ev.bubbleId << ","
              << ev.volume << ","
-             << radiusFromVolume(ev.volume) << ",";
+             << radiusFromVolume(ev.volume) << ","
+             << ev.velocity << ",";
 
         writeIndex(ev.fromPore);
         out_ << ",";
@@ -53,6 +54,7 @@ private:
         {
             case EventType::ChangedThroat: return "changed_throat";
             case EventType::ChangedPore:   return "changed_pore";
+            case EventType::Growth:       return "growth";
             case EventType::Created:       return "created";
             case EventType::Merged:       return "merged";
             case EventType::Dissolved:     return "dissolved";

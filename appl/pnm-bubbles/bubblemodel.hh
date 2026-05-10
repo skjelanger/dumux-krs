@@ -73,8 +73,7 @@ Scalar viscousPressure(Scalar bubbleRadius,
         pv = -137.81638742 + 307.88220629 * x;
 
     const Scalar scale = (bubbleCurvatureRadius * bubbleCurvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
-    std::cout << "\nCaclulated viscous pressure: " << pv * scale << ", scale: " << scale << ", pv: "<< pv << ", x: "<< x << ", viscosity: "
-                << LiquidDynamicViscosity << ", velocity: "<< bubbleVelocity << ", bcurvature: "<< bubbleCurvatureRadius << ", blength: "<< bubbleLength << ".\n";
+
     return pv * scale;
 }
 
