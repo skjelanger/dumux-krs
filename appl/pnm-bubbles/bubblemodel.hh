@@ -105,27 +105,34 @@ Scalar conductanceRatio(Scalar bubbleRadius,
 }
 
 template<class Scalar>
-Scalar advectionVelocity(Scalar bubbleLength, Scalar throatRadius, Scalar uW)
+Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
 {
-    if (bubbleLength <= 0.0 || throatRadius <= 0.0 || uW <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || uW <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advection: invalid input parameters.");
 
-    const Scalar x = 0.5 * bubbleLength / throatRadius;
+    const Scalar bubbleLength = length(bubbleRadius, throatRadius);
+    if (bubbleLength <= 0.0 )
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::buoyancyVelocity: could not calculate bubble length.");
 
+    const Scalar x = 0.5 * bubbleLength / throatRadius;
     Scalar fp = 0.0;
 
     if (x < 0.99)
         fp = 2.0855755 - std::pow(0.8032235 *(x/0.99), 4.0);
     else
         fp = 1.0938771 + 0.16232781 * std::pow(x, -4.22428503);
-    return x * fp * uW;
+    return fp * uW;
 }
 
 template<class Scalar>
-Scalar buoyancyVelocity(Scalar bubbleLength, Scalar throatRadius, Scalar uHR)
+Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uHR)
 {
-    if (bubbleLength <= 0.0 || throatRadius <= 0.0 || uHR <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || uHR <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancy: invalid input parameters.");
+
+    const Scalar bubbleLength = length(bubbleRadius, throatRadius);
+    if (bubbleLength <= 0.0 )
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::buoyancyVelocity: could not calculate bubble length.");
 
     const Scalar x = 0.5 * bubbleLength / throatRadius;
 
@@ -136,7 +143,7 @@ Scalar buoyancyVelocity(Scalar bubbleLength, Scalar throatRadius, Scalar uHR)
     else
         fg =  std::pow((1+(77.81412203 *((x/0.81892343)-1) )), -1.51221057);
 
-    return x * fg * uHR;
+    return fg * uHR;
 }
 
 } // namespace Dumux::BubbleVelocityModel

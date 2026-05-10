@@ -327,11 +327,11 @@ for ax, (field, ylabel) in zip(axes, fields):
     ax.grid(True, alpha=0.25)
 
 axes[-1].set_xlabel("Time [s]")
-axes[-1].set_xlim(0, 0.05)
+axes[-1].set_xlim(0, 0.04)
 
 axes[0].set_ylim(-3e-10, 3e-10)
 axes[1].set_ylim(0, 2e-13)
-axes[2].set_ylim(0, 0.015)
+axes[2].set_ylim(0, 0.03)
 
 # -----------------------------
 # Legends

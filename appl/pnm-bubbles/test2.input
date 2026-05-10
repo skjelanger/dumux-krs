@@ -32,7 +32,7 @@ ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
 [Component]
-ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
+ReactionRatio = 1.0 # 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
 
 [1.Component]

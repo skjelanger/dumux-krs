@@ -82,6 +82,7 @@ class ParticleAlgorithm
         muG_  = getParam<Scalar>("2.Component.GasDynamicViscosity");    // gas [Pa s]
         rhoL_ = getParam<Scalar>("1.Component.LiquidDensity");    // wetting liquid [kg/m^3]
         rhoG_ = getParam<Scalar>("2.Component.GasDensity");       // gas [kg/m^3]
+        drho_ = rhoL_ - rhoG_;
         reactionRatio_ = getParam<Scalar>("Component.ReactionRatio"); // [-]
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux"); // [kg/m²s]
@@ -161,10 +162,10 @@ class ParticleAlgorithm
 
         sourceDensity_ = (Vsum > 0.0) ? (mDotTot / Vsum) : 0.0;
 
-        std::cout << "Bubble inlet scvs: " << nInletSCVs
+        std::cout << "\n ====== PNM source terms =====\nBubble inlet scvs: " << nInletSCVs
                 << ", Vsum=" << Vsum << " [m^3]"
                 << ", total source=" << mDotTot << " [kg/s]"
-                << ", sourceDensity=" << sourceDensity_ << " [kg/m^3s]\n";
+                << ", sourceDensity=" << sourceDensity_ << " [kg/m^3s]\n\n";
     }
 
     const BubbleCounters& bubbleCounters() const { return bubbleCounters_; }
@@ -951,18 +952,13 @@ private:
         }
     }
 
-    Scalar velocityHadamardRybczynski_(Scalar r) const
+    Scalar velocityHadamardRybczynski_(Scalar radius) const
     {
-        if (r <= 0.0) return 0.0;
-        if (muL_ <= 0.0) return 0.0;
-
-        const Scalar drho = rhoL_ - rhoG_; // buoyant rise only
-        if (drho <= 0.0) return 0.0;
+        if (radius <= 0.0 || muL_ <= 0.0 || drho_ <= 0.0)
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: error in velocityHadamardRybzynski!");
 
         const Scalar ratio = (muL_ + muG_) / (2.0*muL_ + 3.0*muG_);
-
-        // terminal rising velocity magnitude
-        return (2.0/3.0) * (r*r * 9.81* drho / muL_) * ratio;
+        return (2.0/3.0) * (radius*radius * 9.81* drho_ / muL_) * ratio;
     }
 
     // Bubble velocity model: background-water advection + buoyant HR contribution,
@@ -985,7 +981,6 @@ private:
             return 0.0;
 
         const Scalar A_t = (2.0*r_t) * (2.0*r_t);
-        const Scalar L_b = BubbleModel::length(r_b, r_t);
 
         Scalar uBuoy = 0.0;
         Scalar uAdv  = 0.0;
@@ -994,7 +989,8 @@ private:
         {
             const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
             const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
-            uBuoy = BubbleModel::buoyancyVelocity(L_b, r_t, uHR);
+            uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, uHR);
+            std::cout << "uHR: " << uHR << ".\n";
         }
 
         if (getParam<bool>("BubbleVelocityModel.UseAdvection"))
@@ -1008,7 +1004,7 @@ private:
             const Scalar qW = mDotW / rhoL_;
             const Scalar uW = qW / A_t;
 
-            uAdv = BubbleModel::advectionVelocity(L_b, r_t, uW);
+            uAdv = BubbleModel::advectionVelocity(r_b, r_t, uW);
 
             // pressure printout, can remove if not debugging // TODO: remove debug?
             const auto poreS0 = poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)); // down end
@@ -1022,7 +1018,7 @@ private:
         }
 
         const Scalar uTot = uBuoy + uAdv;
-        std::cout << "[Velocity model] Bubble size: " << r_b << " m, x: " << 0.5*L_b/r_t << ", uAdv: " << uAdv << ", uBuoy: " << uBuoy << ", uTot: " << uTot << ".\n";
+        std::cout << "[Velocity model] Bubble size: " << r_b << " r_t: " << r_t << ", uAdv: " << uAdv << ", uBuoy: " << uBuoy << ", uTot: " << uTot << ".\n";
 
         return uTot;
     }
@@ -1133,7 +1129,7 @@ private:
     bool doActivateParticlesAtInlet_ = true;
     bool randomSource_, singleInjection_, bubbleSpawned_ = false;
     Scalar injectionProbability_;
-    Scalar muL_, muG_, rhoL_, rhoG_;
+    Scalar muL_, muG_, rhoL_, rhoG_, drho_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_, detachmentRadius_;
     Scalar fullDt_;
     mutable std::mt19937 rndGen_;
