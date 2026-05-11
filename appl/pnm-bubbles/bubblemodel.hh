@@ -107,7 +107,7 @@ Scalar conductanceRatio(Scalar bubbleRadius,
 template<class Scalar>
 Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
 {
-    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || uW <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advection: invalid input parameters.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);

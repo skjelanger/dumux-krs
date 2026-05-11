@@ -267,7 +267,6 @@ private:
 
                 Scalar sn = 0.0, Vp = 0.0;
                 std::tie(sn, Vp) = getPoreGasInfo_(throatIdx, localDofIdx);
-                const Scalar equivalentPoreRadius = sphericalRadius_(Vp);
                 const Scalar poreRadius = poreRadius_(throatIdx, localDofIdx);
                 const Scalar r_t = throatRadius_(throatIdx);
                 const Scalar L_t = problem_->throatLength(throatIdx);
@@ -312,7 +311,7 @@ private:
                     const auto id = particle.id();
                     auto& pd = data_[id];
                     if (pd.elementIdx != throatIdx) return;
-                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, equivalentPoreRadius)) return;
+                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, poreRadius)) return;
                     ++found;
                     if (found == 1) { existingParticle = &particle; existingBubbleId = id; }
                 });
@@ -443,15 +442,14 @@ private:
                 const auto localDofIdx = problem_->localDofIdxS0(throatIdx);
                 Scalar sn = 0.0, Vp = 0.0;
                 std::tie(sn, Vp) = getPoreGasInfo_(throatIdx, localDofIdx);
-                const Scalar equivalentPoreRadius = sphericalRadius_(Vp);
-
+                const Scalar poreRadius = poreRadius_(throatIdx, localDofIdx);
                 // Find existing bubbles within the pore-body                
                 int found = 0;
                 cloud_->forEachActiveParticle([&](auto& particle){
                     const auto id = particle.id();
                     auto& pd = data_[id];
                     if (pd.elementIdx != throatIdx) return;
-                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, equivalentPoreRadius)) return;
+                    if (!bubbleIsInPoreBody_(throatIdx, localDofIdx, pd, poreRadius)) return;
                     ++found;
                 });
 
@@ -743,7 +741,7 @@ private:
         return std::nullopt;
     }
 
-    bool bubbleIsInPoreBody_(std::size_t throatIdx, std::size_t localDofIdx, const ParticleData& pd, Scalar equivalentPoreRadius) const 
+    bool bubbleIsInPoreBody_(std::size_t throatIdx, std::size_t localDofIdx, const ParticleData& pd, Scalar poreRadius) const // Can maybe be simplified?
     {
         const Scalar L_t = problem_->throatLength(throatIdx);
 
@@ -752,9 +750,9 @@ private:
         const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
 
         if (localDofIdxS0 == localDofIdx)
-            return (pd.s * L_t) < equivalentPoreRadius; // bubble near s=0 end
+            return (pd.s * L_t) < poreRadius; // bubble near s=0 end
         else if (localDofIdxS1 == localDofIdx)
-            return ((1.0 - pd.s) * L_t) < equivalentPoreRadius; // bubble near s=1 end
+            return ((1.0 - pd.s) * L_t) < poreRadius; // bubble near s=1 end
 
         return false;
     }

@@ -189,8 +189,7 @@ int main(int argc, char** argv)
     // assemble graviy vector and add it to the vtk
     using GravityVector  = Dune::FieldVector<Scalar, GridView::dimensionworld>;
     std::vector<GravityVector> gravityField(gridGeometry->numDofs(), GravityVector(0.0));
-    vtkWriter.addField(gravityField, "GravityField");
-
+    vtkWriter.addField(gravityField, "GravityField", Dumux::Vtk::FieldType::vertex);
     for (const auto& v : vertices(leafGridView)) {
         const auto dof = gridGeometry->vertexMapper().index(v);
         const auto& xg = v.geometry().center();
@@ -199,7 +198,7 @@ int main(int argc, char** argv)
 
     // add bubble storage to the vtk
     std::vector<Scalar> bubbleVolumeField(gridGeometry->numDofs(), 0.0);
-    vtkWriter.addField(bubbleVolumeField, "bubbleVolumeInPore");
+    vtkWriter.addField(bubbleVolumeField, "bubbleVolumeInPore", Dumux::Vtk::FieldType::vertex);
 
     for (const auto& v : vertices(leafGridView)) {
         const auto dof = gridGeometry->vertexMapper().index(v);
