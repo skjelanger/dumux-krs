@@ -381,8 +381,6 @@ private:
                 // Now we can atually add a new bubble, add guard for single injection case.
                 if (singleInjection_ && bubbleSpawned_)
                     continue;
-                else if (singleInjection_)
-                    bubbleSpawned_ = true;
 
                 // check if the new bubble is too big to move away from the current pore body.
                 // TODO: Review when a bubble is too large for a throat...).
@@ -425,6 +423,8 @@ private:
                     bubbleCounters_.created++;
                 }
             }
+            if (singleInjection_)
+                bubbleSpawned_ = true;
         }
         else if (randomSource_){
             if (singleInjection_) { doActivateParticlesAtInlet_ = false; }
@@ -866,6 +866,7 @@ private:
                 // place merged bubble at volume-weighted position in s
                 keepPd.s = (Vk*oldKeepS + Vd*oldKillS) / Vnew;
                 keepPd.volume = Vnew;
+                keepPd.velocity = bubbleVelocityModel_(throatIdx, keepPd.volume);
 
                 // remainingTime: set the remainingTime from the volume-weighted values
                 keepPd.remainingTime = (Vk * keepPd.remainingTime + Vd*killPd.remainingTime) / Vnew;
