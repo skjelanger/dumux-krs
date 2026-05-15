@@ -505,6 +505,37 @@ private:
             if (iteration == 3)
                 bubbleCounters_.multipleThroatJumps++;            
             const auto throatIdx = pd.elementIdx;
+
+            // If the bubble is already in an invaded throat, dissolve it immediately. TODO: can probably be removed if dissolving bubbles when invasion happens.
+            if (isInvaded_(throatIdx))
+            {
+                const auto localDofIdx = (pd.s < 0.5) ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
+                const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdx);
+
+                const Scalar bubbleMass = pd.volume * rhoG_;
+
+                std::cout << "[Throat " << throatIdx << "] Bubble is in invaded throat, dissolving it in scv " << localDofIdx << ".\n";
+
+                problem_->addGasMass(throatIdx, localDofIdx, bubbleMass);
+                problem_->removeBubbleVolume(throatIdx, localDofIdx, pd.volume);
+                problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
+                bubbleCounters_.dissolvedInvaded++;
+
+                emitBubblePoreEvent_(
+                    BubblePoreEvent::Type::Dissolved,
+                    particle,
+                    pd,
+                    poreDofIdx,
+                    poreDofIdx,
+                    throatIdx,
+                    invalidIndex_
+                );
+
+                cloud_->deactivateParticle(particle);
+                pd.remainingTime = 0.0;
+                return;
+            }
+
             const Scalar L = problem_->throatLength(throatIdx);
 
             // Calculate bubble velocity in the current throat.
@@ -690,10 +721,11 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
-                throw std::runtime_error("If a neighboring throat is invaded, then the pore-body itself has to be invaded, and the previous condition should be triggered first!");
-                std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << ", neighboring throat " << tidx << " is invaded.\n";
-
+                // TODO: ideally, I think this check should not be necessary, but in some cases an invaded body can hvae a slight negative non-wetting phase saturation,
+                // such that the previous condition is not reliably triggered.
+                std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << ", neighboring throat " << tidx << " is invaded, dissolving bubbles in throat.\n";
                 dissolveBubblesInThroat_(tidx);
+                bubbleCounters_.dissolvedInvaded++; // current bubble is not in tidx, so we need to increment manually.
                 return std::nullopt;
             }
         }
@@ -731,13 +763,14 @@ private:
         }
 
         // No eligible throats found
-        std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats for bubble radius: " << sphericalRadius_(bubbleVolume) << ", connected to pore " << poreDofIdx << 
+        if (totalThroats != (throatTooSmall + fromThroat + notAligned))
+        {
+            std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats for bubble radius: " << sphericalRadius_(bubbleVolume) << ", connected to pore " << poreDofIdx << 
                         "\nFrom throats: " <<  fromThroat <<  " too small throats: " <<  throatTooSmall << " not aligned: " <<  notAligned << ".\n";
-        
-                        if (totalThroats != (throatTooSmall + fromThroat + notAligned))
             throw std::runtime_error("No eligible pore throat found.");
+        }
 
-            bubbleCounters_.dissolvedStuck++;
+        bubbleCounters_.dissolvedStuck++;
         return std::nullopt;
     }
 
@@ -1000,7 +1033,7 @@ private:
             const Scalar mDotW = getThroatWaterFlux_(throatIdx); // positive S0 -> S1
 
             // Convert wetting-phase mass flux [kg/s] to average throat velocity [m/s].
-            const Scalar qW = mDotW / rhoL_;
+            const Scalar qW = mDotW / rhoL_; //TODO: should this use the actual model?
             const Scalar uW = qW / A_t;
 
             uAdv = BubbleModel::advectionVelocity(r_b, r_t, uW);
