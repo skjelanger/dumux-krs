@@ -1,0 +1,76 @@
+# TEST 1: FLUX AND VOLUME 
+# Simple 1x1x4 pore-network column, where a single bubble is spawned at the bottom, and moves with a fixed velocity
+
+[TimeLoop]
+DtInitial = 1e-5 # [s]
+TEnd = 0.04 # [s]
+minDt = 5e-4
+MaxTimeStepSize = 5e-4
+
+[Grid]
+File = ../../../appl/pnm-bubbles/network_test6.dgf
+PoreGeometry = Cube
+ThroatCrossSectionShape = Square
+#PoreInscribedRadius = 70e-6
+#ThroatInscribedRadius = 70e-6
+BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
+PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
+MinThroatLength = 1e-9
+
+[Problem]
+Name = pnm_bubbles
+VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
+EnableGravity = true
+gForce = 10.0
+PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
+OxygenFlux = 1.0e-11 # [kg/m^2s]
+ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
+BubbleSource = true
+
+[Component]
+ReactionRatio = 1.0 # 0.887902331 # Ratio of produced mass per source mass
+ContactRadius = 10e-9 # m
+
+[1.Component]
+LiquidDensity = 983.19 # kg/m³
+LiquidDynamicViscosity = 4.656e-4 # Pa*s
+
+[2.Component]
+GasDensity = 1.156 # kg/m³
+GasDynamicViscosity = 2.253e-5 # Pa*s
+
+[Vtk]
+AddVelocity = 1
+
+[Newton]
+MaxSteps = 10
+TargetSteps = 4
+MaxRelativeShift = 1e-9
+
+[InvasionState]
+Verbosity = true
+#AccuracyCriterion = 0.99
+
+[SpatialParams]
+HighSwRegularizationMethod = Spline
+ContactAngle = 0.8727 # rad
+Temperature = 333.15
+SurfaceTension = 0.0662
+
+[Particles]
+MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
+RandomSource = false
+InjectionProbability = 1.0
+ActivateParticlesAtInlet = true
+SingleInjection = false
+TotalParticles = 1000
+
+[BubbleVelocityModel]
+UseAdvection = true
+UseBuoyancy = true
+FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
+
+[Advection]
+TransmissibilityInteraction = true
+ViscousPressureCorrection = true
+BubbleCounterFlux = true
