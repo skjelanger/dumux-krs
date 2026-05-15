@@ -127,7 +127,7 @@ Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
 template<class Scalar>
 Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uHR)
 {
-    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || uHR <= 0.0)
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancy: invalid input parameters.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);

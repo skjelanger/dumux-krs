@@ -1,8 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 1.0 # [s]
-minDt = 2e-4
-MaxTimeStepSize = 1e-3
+TEnd = 0.012 # [s]
+minDt = 2e-5
+MaxTimeStepSize = 2e-5
 
 # Geometry 3x3
 # Pore inscribed radii ~100-150µm
@@ -19,9 +19,9 @@ MaxTimeStepSize = 1e-3
 # NumPores = 5 5 5
 
 [Grid]
-#File = ../../../appl/pnm-bubbles/network_test.dgf
-UpperRight = 1.1e-3 1.1e-3 1.1e-3
-NumPores = 5 5 5
+File = ../../../appl/pnm-bubbles/network_test.dgf
+#UpperRight = 1.1e-3 1.1e-3 1.1e-3
+#NumPores = 5 5 5
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -41,7 +41,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = true
 gForce = 50.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 2.0e-11 # [kg/m^2s]
+OxygenFlux = 5.0e-11 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
@@ -81,7 +81,7 @@ RandomSource = false
 FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
-SingleInjection = false
+SingleInjection = true
 TotalParticles = 10000
 
 [BubbleVelocityModel]

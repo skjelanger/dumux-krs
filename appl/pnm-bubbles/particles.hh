@@ -507,14 +507,13 @@ private:
             const auto throatIdx = pd.elementIdx;
 
             // If the bubble is already in an invaded throat, dissolve it immediately. TODO: can probably be removed if dissolving bubbles when invasion happens.
-            if (isInvaded_(throatIdx))
+            auto localDofIdx = (pd.s < 0.5) ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
+            if (isInvaded_(throatIdx) || (poreRadius_(throatIdx, localDofIdx) <= bubbleRadius))
             {
-                const auto localDofIdx = (pd.s < 0.5) ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
                 const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdx);
-
                 const Scalar bubbleMass = pd.volume * rhoG_;
 
-                std::cout << "[Throat " << throatIdx << "] Bubble is in invaded throat, dissolving it in scv " << localDofIdx << ".\n";
+                std::cout << "[Throat " << throatIdx << "] Bubble is in invaded throat, or too large, dissolving it in scv " << localDofIdx << ".\n";
 
                 problem_->addGasMass(throatIdx, localDofIdx, bubbleMass);
                 problem_->removeBubbleVolume(throatIdx, localDofIdx, pd.volume);
@@ -597,7 +596,7 @@ private:
             }
 
             // check if this is an outlet.
-            const auto localDofIdx = (sNew >= 1.0) ? problem_->localDofIdxS1(throatIdx) : problem_->localDofIdxS0(throatIdx); // this has to be S1, since we now are at the end of the throat.
+            localDofIdx = (sNew >= 1.0) ? problem_->localDofIdxS1(throatIdx) : problem_->localDofIdxS0(throatIdx); // this has to be S1, since we now are at the end of the throat.
             const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdx); // this has to be S1, since we now are at the end of the throat.
 
             if (problem_->isOutletThroat(throatIdx) || (problem_->isInletThroat(throatIdx) && pd.s == 0.0)) 
@@ -646,7 +645,7 @@ private:
                 return;
             }
 
-            // figure out which pore we arrived at (using scvfs)
+            // figure out which pore we arrived at (using scvfs) TODO: change to using highest velocity throat.
             const auto next = pickNextThroat_(throatIdx, localDofIdx, poreDofIdx, pd.volume);
             if (!next)
             {
@@ -753,11 +752,11 @@ private:
                 ++ throatTooSmall;
                 continue;
             }
-            if (align[i] <= 1e-10 && enableGravity) 
-            {
-                ++ notAligned;
-                continue;
-            }
+            // if (align[i] <= 1e-10 && enableGravity) 
+            // {
+            //     ++ notAligned;
+            //     continue;
+            // }
             std::cout << "[Throat " << fromThroatIdx << "] " << " bubble moved to throat "<< tidx << ".\n";
             return tidx;
         }
@@ -825,7 +824,6 @@ private:
         });
     }
 
-    // TODO: review this logic...
     void mergeCloseBubbles_()
     {
         // throatIdx -> list of particle ids
