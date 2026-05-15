@@ -3,7 +3,7 @@
 
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 0.01 # [s]
+TEnd = 0.02 # [s]
 minDt = 5e-5
 MaxTimeStepSize = 5e-4
 
@@ -27,8 +27,8 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = false
 gForce = 0.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 2.49e-4 # [kg/m^2s]
-ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
+OxygenFlux = 1.0e-11 # [kg/m^2s]
+ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
 [Component]
@@ -73,7 +73,7 @@ TotalParticles = 1000
 [BubbleVelocityModel]
 UseAdvection = false
 UseBuoyancy = false
-FixedVelocity = 0.1 # set to 0.0 to use buoyancy and advection models.
+FixedVelocity = 0.05 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
 TransmissibilityInteraction = true

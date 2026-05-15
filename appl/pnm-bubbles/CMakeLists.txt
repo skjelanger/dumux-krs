@@ -13,4 +13,5 @@ dune_symlink_to_source_files(FILES
     test3.input
     test4.input
     test5.input
+    test6.input
 )

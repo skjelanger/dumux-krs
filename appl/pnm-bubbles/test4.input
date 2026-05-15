@@ -3,9 +3,9 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.1 # [s]
+TEnd = 0.042 # [s]
 minDt = 5e-4
-MaxTimeStepSize = 5e-4
+MaxTimeStepSize = 6e-4
 
 [Grid]
 File = ../../../appl/pnm-bubbles/network_test4.dgf

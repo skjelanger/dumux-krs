@@ -3,9 +3,9 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.1 # [s]
-minDt = 5e-4
-MaxTimeStepSize = 5e-4
+TEnd = 0.042 # [s]
+minDt = 1e-4
+MaxTimeStepSize = 1e-4
 
 [Grid]
 UpperRight = 1e-4 1e-4 9e-4
@@ -64,14 +64,13 @@ SurfaceTension = 0.0662
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 RandomSource = false
-FixedBubbleSize = 50e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = true
-TotalParticles = 1000
+TotalParticles = 100
 
 [BubbleVelocityModel]
-UseAdvection = false
+UseAdvection = true
 UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
