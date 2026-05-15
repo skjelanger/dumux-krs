@@ -115,6 +115,7 @@ public:
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x);
+        hydrostaticPressure_ = g[2];
 
         if (Dune::MPIHelper::instance().rank() == 0)
         {
@@ -151,11 +152,12 @@ public:
     {
         BoundaryTypes bcTypes;
         // If a global phase pressure difference (pn,inlet - pw,outlet) with fixed saturations is specified, use a Dirichlet BC here
-        if (isTopBoundaryPore_(scv) ){
+        if (isTopBoundaryPore_(scv) )
             bcTypes.setAllDirichlet();
-        } else {
+        else if (isBottomBoundaryPore_(scv) && pressureGradient_!= 0.0)
+            bcTypes.setAllDirichlet();
+        else 
             bcTypes.setAllNeumann();
-        }
 
 #if !ISOTHERMAL
         bcTypes.setDirichlet(temperatureIdx);
@@ -171,12 +173,14 @@ public:
      {
         PrimaryVariables values(0.0);
 
-        if (isTopBoundaryPore_(scv)){
+        if (isTopBoundaryPore_(scv))
+        {
             values[pwIdx] = 0.0;
             values[snIdx] = 0.0;
         }
-        else if (isBottomBoundaryPore_(scv)){
-            values[pwIdx] = pressureGradient_;
+        else if (isBottomBoundaryPore_(scv) && pressureGradient_ != 0.0)
+        {
+            values[pwIdx] = pressureGradient_ + hydrostaticPressure_;
         }
         return values;
     }
@@ -673,7 +677,7 @@ private:
     }
 
     int vtpOutputFrequency_;
-    Scalar pressureGradient_;
+    Scalar pressureGradient_, hydrostaticPressure_;
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;

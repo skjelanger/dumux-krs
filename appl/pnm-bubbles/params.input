@@ -1,8 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-6 # [s]
-TEnd = 0.01 # [s]
-minDt = 1e-6
-MaxTimeStepSize = 5e-4
+TEnd = 1.0 # [s]
+minDt = 2e-4
+MaxTimeStepSize = 1e-3
 
 # Geometry 3x3
 # Pore inscribed radii ~100-150µm
@@ -19,8 +19,9 @@ MaxTimeStepSize = 5e-4
 # NumPores = 5 5 5
 
 [Grid]
-UpperRight = 1e-4 1e-4 9e-4
-NumPores = 1 1 4
+#File = ../../../appl/pnm-bubbles/network_test.dgf
+UpperRight = 1.1e-3 1.1e-3 1.1e-3
+NumPores = 5 5 5
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -29,7 +30,7 @@ StandardDeviationPoreInscribedRadius = 1e-5
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
-DeletionProbability = 1 1 0 1 1 1 1 1 1 1 1 1 1  #0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
+DeletionProbability = 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
 Sanitize = true
 DeletionRandomNumberSeed = 33
 ParameterRandomNumberSeed = 22
@@ -37,11 +38,11 @@ ParameterRandomNumberSeed = 22
 [Problem]
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
-EnableGravity = false
-gForce = 0.0
+EnableGravity = true
+gForce = 50.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 2.49e-4 # [kg/m^2s]
-ClSurfaceArea = 7.225e-7 # [m^2] Total bottom area of the grid
+OxygenFlux = 2.0e-11 # [kg/m^2s]
+ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
 [Component]
@@ -76,11 +77,11 @@ SurfaceTension = 0.0662 # N/m
 
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-RandomSource = true
-FixedBubbleSize = 50e-6 # Set to 0.0 to draw from random distribution.
+RandomSource = false
+FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
-SingleInjection = true
+SingleInjection = false
 TotalParticles = 10000
 
 [BubbleVelocityModel]
