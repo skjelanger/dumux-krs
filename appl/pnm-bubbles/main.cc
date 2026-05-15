@@ -207,6 +207,34 @@ int main(int argc, char** argv)
         bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
     }
 
+    std::vector<Scalar> poreInvadedField(gridGeometry->numDofs(), 0.0);
+    vtkWriter.addField(poreInvadedField, "poreInvaded", Dumux::Vtk::FieldType::vertex);
+
+    const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
+    for (const auto& v : vertices(leafGridView))
+    {
+        const auto dof = gridGeometry->vertexMapper().index(v);
+
+        bool invaded = false;
+
+        for (const auto& element : elements(leafGridView))
+        {
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+            if (problem->poreDofIdxS0(throatIdx) == dof ||
+                problem->poreDofIdxS1(throatIdx) == dof)
+            {
+                if (inv.invaded(element))
+                {
+                    invaded = true;
+                    break;
+                }
+            }
+        }
+
+        poreInvadedField[dof] = invaded ? 1.0 : 0.0;
+    }
+
     vtkWriter.write(0.0);
 
     // instantiate time loop
@@ -500,10 +528,26 @@ int main(int argc, char** argv)
         problem->gasStats().continuumWaterExitedTopMass += topWFlux * dtStep;
 
         // write vtk output
-        if(problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
+        if (problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
         {
+            const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
+
             for (std::size_t dof = 0; dof < bubbleVolumeField.size(); ++dof)
+            {
                 bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
+                poreInvadedField[dof] = 0.0;
+            }
+
+            for (const auto& element : elements(leafGridView))
+            {
+                const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+                if (inv.invaded(element))
+                {
+                    poreInvadedField[problem->poreDofIdxS0(throatIdx)] = 1.0;
+                    poreInvadedField[problem->poreDofIdxS1(throatIdx)] = 1.0;
+                }
+            }
 
             const auto outputTime = timeLoop->time();
             vtkWriter.write(outputTime);
