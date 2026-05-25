@@ -404,6 +404,7 @@ int main(int argc, char** argv)
         true         // quantiles
     );
     
+    const bool particleLogging = getParam<bool>("Particles.Logging");
     Dumux::Particles::PoreBodyLogger poreBodyLog("pore_body_timeseries.csv");
     Dumux::Particles::BubbleEventLogger bubblePoreEventLog("bubble_pore_events.csv");
 
@@ -480,35 +481,38 @@ int main(int argc, char** argv)
         gridVariables->advanceTimeStep();
 
         // porebody log
-        updateThroatWettingFlux();
-        const auto bubbleCounts =
-            particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());
-
-        for (const auto& v : vertices(leafGridView))
+        if (particleLogging)
         {
-            const auto poreDofIdx = gridGeometry->vertexMapper().index(v);
-            const auto& pos = v.geometry().center();
+            updateThroatWettingFlux();
+            const auto bubbleCounts =
+                particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());
 
-            const Scalar z = pos[2];
-            const Scalar pW = x[poreDofIdx][Indices::pressureIdx];
-            const Scalar bubbleVolume = problem->bubbleVolumeInPore(poreDofIdx);
-            const auto sourceSummary = problem->poreMassSourceSummary(poreDofIdx);
-            poreBodyLog.writeRow(
-                tEnd,
-                dtStep,
-                timeLoop->timeStepIndex(),
-                poreDofIdx,
-                z,
-                poreWettingFluxIn[poreDofIdx],
-                poreWettingFluxOut[poreDofIdx],
-                bubbleVolume,
-                bubbleCounts[poreDofIdx],
-                pW,
-                sourceSummary.gasMassSource,
-                sourceSummary.liquidMassSource,
-                sourceSummary.bubbleInjectedGasMass
-            );
-        }       
+            for (const auto& v : vertices(leafGridView))
+            {
+                const auto poreDofIdx = gridGeometry->vertexMapper().index(v);
+                const auto& pos = v.geometry().center();
+
+                const Scalar z = pos[2];
+                const Scalar pW = x[poreDofIdx][Indices::pressureIdx];
+                const Scalar bubbleVolume = problem->bubbleVolumeInPore(poreDofIdx);
+                const auto sourceSummary = problem->poreMassSourceSummary(poreDofIdx);
+                poreBodyLog.writeRow(
+                    tEnd,
+                    dtStep,
+                    timeLoop->timeStepIndex(),
+                    poreDofIdx,
+                    z,
+                    poreWettingFluxIn[poreDofIdx],
+                    poreWettingFluxOut[poreDofIdx],
+                    bubbleVolume,
+                    bubbleCounts[poreDofIdx],
+                    pW,
+                    sourceSummary.gasMassSource,
+                    sourceSummary.liquidMassSource,
+                    sourceSummary.bubbleInjectedGasMass
+                );
+            }       
+        }
                     
         // advance the time loop to the next step
         timeLoop->advanceTimeStep();

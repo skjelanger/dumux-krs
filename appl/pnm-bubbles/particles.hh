@@ -76,23 +76,30 @@ class ParticleAlgorithm
     , spatialParams_(std::move(spatialParams))
     , problem_(std::move(problem))
     {
-        doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet");
-        injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability");
+        reactionRatio_ = getParam<Scalar>("Component.ReactionRatio"); // [-]
+        const Scalar contactRadius = getParam<Scalar>("Component.ContactRadius");
         muL_  = getParam<Scalar>("1.Component.LiquidDynamicViscosity");  // wetting liquid [Pa s]
         muG_  = getParam<Scalar>("2.Component.GasDynamicViscosity");    // gas [Pa s]
         rhoL_ = getParam<Scalar>("1.Component.LiquidDensity");    // wetting liquid [kg/m^3]
         rhoG_ = getParam<Scalar>("2.Component.GasDensity");       // gas [kg/m^3]
         drho_ = rhoL_ - rhoG_;
-        reactionRatio_ = getParam<Scalar>("Component.ReactionRatio"); // [-]
 
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux"); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea"); // [m²]
+        const Scalar gForce = getParam<Scalar>("Problem.gForce");
+
+        doActivateParticlesAtInlet_ = getParam<bool>("Particles.ActivateParticlesAtInlet");
+        injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability");
         randomSource_ = getParam<bool>("Particles.RandomSource");
         singleInjection_ = getParam<bool>("Particles.SingleInjection");
+        particleLogging_ = getParam<bool>("Particles.Logging");
+        const Scalar fixedBubbleSize_ = getParam<Scalar>("Particles.FixedBubbleSize");
+
+        useBuoyancy_ = getParam<bool>("BubbleVelocityModel.UseBuoyancy");
+        useAdvection_ = getParam<bool>("BubbleVelocityModel.UseAdvection");
+        const Scalar fixedBubbleVelocity_ = getParam<Scalar>("BubbleVelocityModel.FixedVelocity");
 
         const Scalar surfaceTension = getParam<Scalar>("SpatialParams.SurfaceTension");
-        const Scalar contactRadius = getParam<Scalar>("Component.ContactRadius");
-        const Scalar gForce = getParam<Scalar>("Problem.gForce");
         
         if (gForce == 0.0)
             detachmentRadius_ = 3e-6;
@@ -464,7 +471,7 @@ private:
                 pd.s = 0.0;
                 pd.velocity = 0.0;
                 pd.remainingTime = dt;
-                double bubbleRadius = getParam<Scalar>("Particles.FixedBubbleSize");
+                double bubbleRadius = fixedBubbleSize_;
                 if (bubbleRadius == 0.0)
                     bubbleRadius = bubbleRadiusDist(rndGen_);
                 pd.volume = sphericalVolume_(bubbleRadius);
@@ -746,7 +753,6 @@ private:
         int throatTooSmall = 0;
         int fromThroat = 0;
         int notAligned = 0;
-        bool enableGravity = getParam<bool>("Problem.EnableGravity");
         for (std::size_t i = 0; i < ranked.size(); ++i)
         {
             ++ totalThroats;
@@ -763,7 +769,7 @@ private:
                 ++ throatTooSmall;
                 continue;
             }
-            // if (align[i] <= 1e-10 && enableGravity) 
+            // if (align[i] <= 1e-10 && getParam<bool>("Problem.EnableGravity")) 
             // {
             //     ++ notAligned;
             //     continue;
@@ -1016,8 +1022,8 @@ private:
         if (!getPorePressure_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPorePressure_ callback not set");
 
-        if (getParam<Scalar>("BubbleVelocityModel.FixedVelocity") != 0.0)
-            return getParam<Scalar>("BubbleVelocityModel.FixedVelocity");
+        if (fixedBubbleVelocity_ != 0.0)
+            return fixedBubbleVelocity_;
 
         const Scalar r_b = sphericalRadius_(V_b);
         const Scalar r_t = throatRadius_(throatIdx);
@@ -1033,14 +1039,14 @@ private:
         Scalar uBuoy = 0.0;
         Scalar uAdv  = 0.0;
 
-        if (getParam<bool>("BubbleVelocityModel.UseBuoyancy"))
+        if (useBuoyancy_)
         {
             const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
             const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
             uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, uHR);
         }
 
-        if (getParam<bool>("BubbleVelocityModel.UseAdvection"))
+        if (useAdvection_)
         {
             const Scalar gij = analyticalThroatConductance_(A_t, problem_->throatLength(throatIdx));
             const Scalar dP = getThroatDrivingPressure_(throatIdx);
@@ -1064,7 +1070,7 @@ private:
     {
         if (!bubblePoreEventCallback_)
             return;
-        if (!getParam<bool>("Particles.Logging"))
+        if (!particleLogging_)
             return;
 
         BubblePoreEvent ev;
@@ -1177,6 +1183,8 @@ private:
     BubblePoreEventCallback bubblePoreEventCallback_;
     bool doActivateParticlesAtInlet_ = true;
     bool randomSource_, singleInjection_, bubbleSpawned_ = false;
+    bool useBuoyancy_, useAdvection_, particleLogging_;
+    Scalar fixedBubbleVelocity_, fixedBubbleSize_;
     Scalar injectionProbability_;
     Scalar muL_, muG_, rhoL_, rhoG_, drho_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_, detachmentRadius_;
