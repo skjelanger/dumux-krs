@@ -118,7 +118,7 @@ Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
     Scalar fp = 0.0;
 
     if (x < 0.99)
-        fp = 2.0855755 - std::pow(0.8032235 *(x/0.99), 4.0);
+        fp = 2.0855755 - 0.8032235 * std::pow((x/0.99), 4.0);
     else
         fp = 1.0938771 + 0.16232781 * std::pow(x, -4.22428503);
     return fp * uW;

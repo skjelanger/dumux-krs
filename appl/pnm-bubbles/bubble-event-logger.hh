@@ -59,6 +59,7 @@ private:
             case EventType::Merged:       return "merged";
             case EventType::Dissolved:     return "dissolved";
             case EventType::Exited:        return "exited";
+            case EventType::Moving:        return "moving";
         }
 
         return "unknown";

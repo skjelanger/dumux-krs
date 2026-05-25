@@ -229,7 +229,8 @@ class ParticleAlgorithm
             Growth,
             Dissolved,
             Exited,
-            Merged
+            Merged,
+            Moving
         };
 
         Type type;
@@ -541,6 +542,16 @@ private:
             pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume);
             const Scalar dsdt = pd.velocity / L; // how much s advances per time
 
+            emitBubblePoreEvent_(
+                BubblePoreEvent::Type::Moving,
+                particle,
+                pd,
+                invalidIndex_,
+                invalidIndex_,
+                throatIdx,
+                invalidIndex_
+            );
+
             // try to advance within remaining time
             const Scalar sInitial = pd.s;
             const Scalar ds = dsdt * pd.remainingTime; //how far the bubble can move in this step
@@ -645,7 +656,7 @@ private:
                 return;
             }
 
-            // figure out which pore we arrived at (using scvfs) TODO: change to using highest velocity throat.
+            // Bubble has reached the end of the throat. Find next throat and move the bubble.
             const auto next = pickNextThroat_(throatIdx, localDofIdx, poreDofIdx, pd.volume);
             if (!next)
             {
@@ -720,7 +731,7 @@ private:
             const auto tidx = static_cast<std::size_t>(throatIdx);
             if (isInvaded_(tidx))
             {
-                // TODO: ideally, I think this check should not be necessary, but in some cases an invaded body can hvae a slight negative non-wetting phase saturation,
+                // TODO: ideally, I think this check should not be necessary, but in some cases an invaded body can have a slight negative non-wetting phase saturation,
                 // such that the previous condition is not reliably triggered.
                 std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << ", neighboring throat " << tidx << " is invaded, dissolving bubbles in throat.\n";
                 dissolveBubblesInThroat_(tidx);
@@ -991,6 +1002,13 @@ private:
         return (2.0/3.0) * (radius*radius * 9.81* drho_ / muL_) * ratio;
     }
 
+    Scalar analyticalThroatConductance_(Scalar throatArea, Scalar throatLength) const
+    {
+        if (throatArea <= 0.0 || throatLength <= 0.0)
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: error in analyticalThroatConductance!");
+        return (0.5623/16.0) * (throatArea * throatArea / (muL_ * throatLength));
+    }
+
     // Bubble velocity model: background-water advection + buoyant HR contribution,
     // both reduced by bubble occupancy. Returns signed velocity along problem_->throatDirUp.
     Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b) const
@@ -1020,35 +1038,18 @@ private:
             const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
             const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
             uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, uHR);
-            std::cout << "uHR: " << uHR << ".\n";
         }
 
         if (getParam<bool>("BubbleVelocityModel.UseAdvection"))
         {
-            if (!getThroatWaterFlux_)
-                DUNE_THROW(Dune::Exception,"ParticleAlgorithm: getThroatWaterFlux_ callback not set");
-
-            const Scalar mDotW = getThroatWaterFlux_(throatIdx); // positive S0 -> S1
-
-            // Convert wetting-phase mass flux [kg/s] to average throat velocity [m/s].
-            const Scalar qW = mDotW / rhoL_; //TODO: should this use the actual model?
-            const Scalar uW = qW / A_t;
-
+            const Scalar gij = analyticalThroatConductance_(A_t, problem_->throatLength(throatIdx));
+            const Scalar dP = getThroatDrivingPressure_(throatIdx);
+            const Scalar uW = (gij * dP) / A_t;
             uAdv = BubbleModel::advectionVelocity(r_b, r_t, uW);
-
-            // pressure printout, can remove if not debugging // TODO: remove debug?
-            const auto poreS0 = poreDofIdx_(throatIdx, problem_->localDofIdxS0(throatIdx)); // down end
-            const auto poreS1 = poreDofIdx_(throatIdx, problem_->localDofIdxS1(throatIdx)); // up end
-            const auto [pressureWettingS0, pressureNonS0] = getPorePressure_(poreS0);
-            const auto [pressureWettingS1, pressureNonS1] = getPorePressure_(poreS1);
-            const auto hydrostaticPressure_ = rhoL_ * problem_->gAligned(throatIdx) * problem_->throatLength(throatIdx);
-            std::cout << "[Throat " << throatIdx  << "] pS0 " << pressureWettingS0 << ", pS1 " << pressureWettingS1 
-                    << ", hydrostatic " << hydrostaticPressure_  << ".\n";
-
         }
 
         const Scalar uTot = uBuoy + uAdv;
-        std::cout << "[Velocity model] Bubble size: " << r_b << " r_t: " << r_t << ", uAdv: " << uAdv << ", uBuoy: " << uBuoy << ", uTot: " << uTot << ".\n";
+        std::cout << "[Velocity model] Bubble size: " << r_b << " r_t: " << r_t << ", L_t: " << problem_->throatLength(throatIdx) << ", uAdv: " << uAdv << ", uBuoy: " << uBuoy << ", uTot: " << uTot << ".\n";
 
         return uTot;
     }
@@ -1063,6 +1064,8 @@ private:
     {
         if (!bubblePoreEventCallback_)
             return;
+        if (!getParam<bool>("Particles.Logging"))
+            return;
 
         BubblePoreEvent ev;
         ev.type = type;
@@ -1073,7 +1076,11 @@ private:
         ev.fromThroat = fromThroat;
         ev.toThroat = toThroat;
         ev.dt = fullDt_;
-        ev.velocity = pd.velocity;
+
+        ev.velocity = std::numeric_limits<Scalar>::quiet_NaN();
+
+        if (type == BubblePoreEvent::Type::Moving)
+            ev.velocity = pd.velocity;
 
         bubblePoreEventCallback_(ev);
     }
@@ -1105,6 +1112,18 @@ private:
         GlobalPosition x = problem_->throatX0(throatIdx);
         x.axpy(pd.s * L, problem_->throatDirUp(throatIdx)); // x = x0 + (s*L)*dirUp
         particle.setPosition(x);
+    }
+
+    Scalar getThroatDrivingPressure_(std::size_t throatIdx) const
+    {
+        const auto p0 = getPorePressure_(problem_->poreDofIdxS0(throatIdx)).first;
+        const auto p1 = getPorePressure_(problem_->poreDofIdxS1(throatIdx)).first;
+
+        const Scalar hydrostatic = rhoL_ * problem_->gAligned(throatIdx) * problem_->throatLength(throatIdx);
+        const Scalar drivingPressure = (p0 - p1) - hydrostatic; // positive => driving force from S0 to S1, negative => driving force from S1 to S0
+
+        std::cout << "[Throat " << throatIdx  << "] pS0 " << p0 << ", pS1 " << p1 << ", hydrostatic " << hydrostatic << ", drivingPressure: " << drivingPressure << ".\n";
+        return drivingPressure;
     }
 
     Scalar throatRadius_(std::size_t throatIdx) const // TODO: REVIEW THIS FUNCTION
