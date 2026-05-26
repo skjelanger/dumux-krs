@@ -293,8 +293,6 @@ public:
 
     const std::vector<int>& rankedThroatsOfPore(std::size_t poreDofIdx) const { return rankedThroatsOfPore_[poreDofIdx]; }
 
-    const std::vector<Scalar>& rankedAlignOfPore(std::size_t poreDofIdx) const { return rankedAlignOfPore_[poreDofIdx]; }
-
     struct BubbleInThroat
     {
         Scalar radius = 0.0;   // [m]
@@ -605,7 +603,6 @@ private:
 
         // ---------- build ranking ----------
         rankedThroatsOfPore_.assign(numPores, {});
-        rankedAlignOfPore_.assign(numPores, {});
 
         for (std::size_t p = 0; p < numPores; ++p)
         {
@@ -615,11 +612,9 @@ private:
                     [](const auto& a, const auto& b) { return a.first > b.first; });
 
             rankedThroatsOfPore_[p].reserve(c.size());
-            rankedAlignOfPore_[p].reserve(c.size());
 
             for (const auto& [score, eIdx] : c)
             {
-                rankedAlignOfPore_[p].push_back(score);
                 rankedThroatsOfPore_[p].push_back(eIdx);
             }
         }
@@ -689,7 +684,6 @@ private:
     mutable std::vector<Scalar> bubbleMovedVolumeInThroat_; // [m^3] net moved bubble volume during current PDE step
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
-    std::vector<std::vector<Scalar>> rankedAlignOfPore_;   // corresponding scores
     bool bubbleSource_, randomSource_;
     std::function<std::vector<BubbleInThroat>(std::size_t)> bubblesInThroat_;    
     std::vector<GlobalPosition> throatDirUp_;
