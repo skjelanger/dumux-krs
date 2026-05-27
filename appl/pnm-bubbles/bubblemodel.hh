@@ -111,9 +111,6 @@ Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
         DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advection: invalid input parameters.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
-    if (bubbleLength <= 0.0 )
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::buoyancyVelocity: could not calculate bubble length.");
-
     const Scalar x = 0.5 * bubbleLength / throatRadius;
     Scalar fp = 0.0;
 
@@ -131,11 +128,7 @@ Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uHR)
         DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancy: invalid input parameters.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
-    if (bubbleLength <= 0.0 )
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::buoyancyVelocity: could not calculate bubble length.");
-
     const Scalar x = 0.5 * bubbleLength / throatRadius;
-
     Scalar fg = 0.0;
 
     if (x < 0.99)
