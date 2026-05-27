@@ -389,7 +389,6 @@ public:
     bool isOutletThroat(std::size_t throatIdx) const { return isOutletThroat_[throatIdx]; }
     bool isInletThroat(std::size_t throatIdx) const { return isInletThroat_[throatIdx]; }
     
-    Scalar throatLength(std::size_t throatIdx) const { return throatLength_[throatIdx]; }
     Scalar gAligned(std::size_t throatIdx) const { return gAligned_[throatIdx]; }
     
     const GlobalPosition& throatX0(std::size_t throatIdx) const { return throatX0_[throatIdx]; }
@@ -461,6 +460,7 @@ private:
 
     // rank the alignment of the pore-throats associated with each pore body.
     // The alignment is determined from the gravity field.
+    // TODO: this whole function is probably outdated at this point, since bubbles can move also by advection...
     void buildThroatRanking_(const GridGeometry& gg)
     {
         const auto& gv = gg.gridView();
@@ -470,7 +470,6 @@ private:
         // --- storage for throat orientation/connectivity ---
         throatDirUp_.assign(numElems, GlobalPosition(0.0));
         throatX0_.assign(numElems, GlobalPosition(0.0));
-        throatLength_.assign(numElems, 0.0);
         gAligned_.assign(numElems, 0.0);
 
         localDofIdxS0S1OfThroat_.assign(numElems, {0, 1});
@@ -502,7 +501,6 @@ private:
 
             GlobalPosition t = c1 - c0;
             const Scalar L = t.two_norm();
-            throatLength_[eIdx] = L;
 
             if (L < 1e-16)
             {
@@ -688,7 +686,6 @@ private:
     std::function<std::vector<BubbleInThroat>(std::size_t)> bubblesInThroat_;    
     std::vector<GlobalPosition> throatDirUp_;
     std::vector<GlobalPosition> throatX0_;
-    std::vector<Scalar> throatLength_;
     std::vector<Scalar> gAligned_;
     std::vector<std::array<std::size_t, 2>> localDofIdxS0S1OfThroat_;
     std::vector<std::array<std::size_t, 2>> poreDofIdxS0S1OfThroat_;

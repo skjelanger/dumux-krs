@@ -165,12 +165,48 @@ int main(int argc, char** argv)
     auto xOld = x;
 
     // the grid variables
+    using Scalar = GetPropType<TypeTag, Properties::Scalar>;
     using GridVariables = GetPropType<TypeTag, Properties::GridVariables>;
     auto gridVariables = std::make_shared<GridVariables>(problem, gridGeometry);
     gridVariables->init(x);
 
+    // find and store throat lengths and pore to pore distances for later use in the particle model
+    std::vector<Scalar> throatLength(leafGridView.size(0), 0.0);
+    std::vector<Scalar> poreToPoreDistance(leafGridView.size(0), 0.0);
+    {
+        const auto& curGridVolVars = gridVariables->curGridVolVars();
+        const auto& gridFluxVarsCache = gridVariables->gridFluxVarsCache();
+
+        auto fvGeometry = localView(*gridGeometry);
+        auto elemVolVars = localView(curGridVolVars);
+        auto elemFluxVarsCache = localView(gridFluxVarsCache);
+
+        for (const auto& element : elements(leafGridView))
+        {
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+            fvGeometry.bind(element);
+            elemVolVars.bind(element, fvGeometry, x);
+            elemFluxVarsCache.bind(element, fvGeometry, elemVolVars);
+
+            for (const auto& scvf : scvfs(fvGeometry))
+            {
+                if (scvf.boundary())
+                    continue;
+
+                const auto& cache = elemFluxVarsCache[scvf];
+
+                throatLength[throatIdx] = cache.throatLength();
+                poreToPoreDistance[throatIdx] = cache.poreToPoreDistance();
+
+                if (throatLength[throatIdx] <= 0.0 || poreToPoreDistance[throatIdx] <= 0.0)
+                    DUNE_THROW(Dune::InvalidStateException, "Invalid throat geometry from flux cache");
+                break;
+            }
+        }
+    }
+
     // get some time loop parameters
-    using Scalar = GetPropType<TypeTag, Properties::Scalar>;
     const auto tEnd = getParam<Scalar>("TimeLoop.TEnd");
     const auto maxDt = getParam<Scalar>("TimeLoop.MaxTimeStepSize");
     const auto minDt = getParam<Scalar>("TimeLoop.minDt");
@@ -186,17 +222,10 @@ int main(int argc, char** argv)
     PoreNetwork::VtkOutputModule<GridVariables, GetPropType<TypeTag, Properties::FluxVariables>, SolutionVector> vtkWriter(*gridVariables, x, problem->name());
     IOFields::initOutputModule(vtkWriter); //! Add model specific output fields
 
-    // assemble graviy vector and add it to the vtk
+    // assemble graviy vector and bubble storage and add them to vtk
     using GravityVector  = Dune::FieldVector<Scalar, GridView::dimensionworld>;
     std::vector<GravityVector> gravityField(gridGeometry->numDofs(), GravityVector(0.0));
     vtkWriter.addField(gravityField, "GravityField", Dumux::Vtk::FieldType::vertex);
-    for (const auto& v : vertices(leafGridView)) {
-        const auto dof = gridGeometry->vertexMapper().index(v);
-        const auto& xg = v.geometry().center();
-        gravityField[dof] = problem->spatialParams().gravity(xg);
-    }
-
-    // add bubble storage to the vtk
     std::vector<Scalar> bubbleVolumeField(gridGeometry->numDofs(), 0.0);
     vtkWriter.addField(bubbleVolumeField, "bubbleVolumeInPore", Dumux::Vtk::FieldType::vertex);
 
@@ -302,6 +331,20 @@ int main(int argc, char** argv)
         DUNE_THROW(Dune::InvalidStateException, "Local SCV not found in setGetPoreGasInfoCallback");
     });
 
+    particleAlgorithm->setThroatLengthCallback(
+        [&throatLength](std::size_t throatIdx)
+        {
+            return throatLength[throatIdx];
+        }
+    );
+
+    particleAlgorithm->setPoreToPoreDistanceCallback(
+        [&poreToPoreDistance](std::size_t throatIdx)
+        {
+            return poreToPoreDistance[throatIdx];
+        }
+    );
+
     std::vector<Scalar> throatWettingFlux(leafGridView.size(0), 0.0);    
     std::vector<Scalar> poreWettingFluxIn(gridGeometry->numDofs(), 0.0);
     std::vector<Scalar> poreWettingFluxOut(gridGeometry->numDofs(), 0.0);
@@ -385,13 +428,6 @@ int main(int argc, char** argv)
         }
     };
 
-    particleAlgorithm->setThroatWaterFluxCallback(
-        [&throatWettingFlux](std::size_t throatIdx)
-        {
-            return throatWettingFlux[throatIdx];
-        }
-    );
-
     particleAlgorithm->updateInletSourceDistribution();
 
     // create logger
@@ -426,7 +462,6 @@ int main(int argc, char** argv)
 
     // write particle id too (optional but nice)
     particleWriter.addParticleIDs();
-    particleWriter.write(0.0);
 
     // add radius as scalar point field
     using Particle = typename std::remove_cvref_t<decltype(*particleAlgorithm->cloud())>::Particle;
@@ -434,6 +469,18 @@ int main(int argc, char** argv)
         const auto& pd = particleAlgorithm->data()[p.id()];
         return std::cbrt((3.0 * pd.volume) / (4.0 * M_PI));
     }, "bubbleRadius");
+
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        const auto& pd = particleAlgorithm->data()[p.id()];
+        return std::cbrt(pd.volume);
+    }, "bubbleVolume");
+
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        const auto& pd = particleAlgorithm->data()[p.id()];
+        return pd.velocity;
+    }, "bubbleVelocity");
+
+    particleWriter.write(0.0);
 
     // TODO:SET TIMELOOP POIONTER TO PROBLEM
 
