@@ -465,7 +465,7 @@ int main(int argc, char** argv)
 
     particleWriter.addParticleData([&](const Particle& p) -> double {
         const auto& pd = particleAlgorithm->data()[p.id()];
-        return std::cbrt(pd.volume);
+        return pd.volume;
     }, "bubbleVolume");
 
     particleWriter.addParticleData([&](const Particle& p) -> double {
