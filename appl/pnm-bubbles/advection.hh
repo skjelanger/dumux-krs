@@ -82,7 +82,8 @@ public:
         if (transmissibilityInteraction && phaseIdx != nPhaseIdx && bubblesInThroat)
         {
             transmissibility *= problem.conductanceRatioInThroatCached(eIdx);
-            std::cout << "[ Advection Throat " << eIdx << "] Adjusted transmissibility by ratio: " << problem.conductanceRatioInThroatCached(eIdx) << ".\n";
+            if (problem.conductanceRatioInThroatCached(eIdx) > 1.0)
+                std::cout << "[ Advection Throat " << eIdx << "] Adjusted transmissibility by ratio: " << problem.conductanceRatioInThroatCached(eIdx) << ".\n";
         }
 
         // VISCOUS PRESSURE DROP
