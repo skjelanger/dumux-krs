@@ -3,16 +3,16 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.035 # [s]
-minDt = 5e-4
-MaxTimeStepSize = 5e-4
+TEnd = 0.008 # [s]
+minDt = 5e-5
+MaxTimeStepSize = 1e-4
 
 [Grid]
 UpperRight = 1e-4 1e-4 9e-4
 NumPores = 1 1 4
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
-PoreInscribedRadius = 70e-6
+PoreInscribedRadius = 100e-6
 ThroatInscribedRadius = 70e-6
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
@@ -27,12 +27,12 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = false
 gForce = 0.0
 PressureGradient = 10.0 # [Pa], set value at bottom of pore-network, if value is 0.0, then bottom boundary is not dirichlet.
-OxygenFlux = 1.0e-11 # [kg/m^2s]
+OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
 [Component]
-ReactionRatio = 1.0 # 0.887902331 # Ratio of produced mass per source mass
+ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
 
 [1.Component]
@@ -64,7 +64,7 @@ SurfaceTension = 0.0662
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 RandomSource = false
-FixedBubbleSize = 50e-6 # Set to 0.0 to draw from random distribution.
+FixedBubbleSize = 60e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = true
@@ -73,7 +73,7 @@ Logging = true
 
 [BubbleVelocityModel]
 UseAdvection = true
-UseBuoyancy = false
+UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
