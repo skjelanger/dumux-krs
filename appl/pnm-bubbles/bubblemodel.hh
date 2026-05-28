@@ -12,7 +12,7 @@ template<class Scalar>
 Scalar length(Scalar bubbleRadius, Scalar throatRadius)
 {
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::Exception,"BubbleModel::length - Invalid bubble or throat radius.");
+        DUNE_THROW(Dune::Exception,"BubbleModel::length: invalid input.");
 
     if (bubbleRadius < throatRadius*0.99)
         return 2*bubbleRadius;
@@ -31,7 +31,7 @@ template<class Scalar>
 Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
 {
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius - Invalid bubble or throat radius.");
+        DUNE_THROW(Dune::Exception,"BubbleModel::curvatureRadius: invalid input.");
 
     if (bubbleRadius < throatRadius*0.99)
         return bubbleRadius;
@@ -54,25 +54,24 @@ Scalar viscousPressure(Scalar bubbleRadius,
                        Scalar bubbleVelocity,
                        Scalar LiquidDynamicViscosity)
 {
-    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || bubbleVelocity <= 0.0 || LiquidDynamicViscosity <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid input.");
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || LiquidDynamicViscosity <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::viscousPressure: invalid input.");
+
+    if (bubbleVelocity == 0.0)
+        return 0.0;
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
     const Scalar bubbleCurvatureRadius = curvatureRadius(bubbleRadius, throatRadius);
-
-    if (bubbleCurvatureRadius <= 0.0 || bubbleLength <= 0.0 )
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: could not calculate bubble length or curvature radius.");
-
     const Scalar x = 0.5 * bubbleLength / throatRadius;
 
     Scalar pv = 0.0;
 
     if (x < 0.99)
-        pv = std::exp(-3.32256329 + 11.28931526*x -9.71273253*x*x + 6.93893575*x*x*x);
+        pv = std::exp(-3.32256329 + 11.28931526*x - 9.71273253*x*x + 6.93893575*x*x*x);
     else if (x >= 0.99)
         pv = -137.81638742 + 307.88220629 * x;
 
-    const Scalar scale = (bubbleCurvatureRadius * bubbleCurvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
+    const Scalar scale = 1/(bubbleCurvatureRadius * bubbleCurvatureRadius / (bubbleLength * bubbleVelocity *LiquidDynamicViscosity));
 
     return pv * scale;
 }
@@ -108,7 +107,7 @@ template<class Scalar>
 Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
 {
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advection: invalid input parameters.");
+        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::advectionVelocity: invalid input.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
     const Scalar x = 0.5 * bubbleLength / throatRadius;
@@ -125,7 +124,7 @@ template<class Scalar>
 Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uHR)
 {
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancy: invalid input parameters.");
+        DUNE_THROW(Dune::InvalidStateException, "BubbleVelocityModel::buoyancyVelocity: invalid input.");
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
     const Scalar x = 0.5 * bubbleLength / throatRadius;
