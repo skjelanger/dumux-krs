@@ -640,7 +640,6 @@ event_types = [
         linestyle=event_styles[event]["linestyle"],
         marker=event_styles[event]["marker"],
         color=event_styles[event]["color"],
-        alpha=0.9,
         label=event_styles[event]["label"],
     )
     for event in plotted_event_types
@@ -681,7 +680,7 @@ events_legend = axes[0].legend(
     fontsize=8,
     title_fontsize=9,
 )
-axes[0].add_artist(events_legend)
+#axes[0].add_artist(events_legend)
 
 velocity_legend = axes[2].legend(
     handles=velocity_handles,
@@ -692,7 +691,7 @@ velocity_legend = axes[2].legend(
     fontsize=8,
     title_fontsize=9,
 )
-axes[2].add_artist(velocity_legend)
+#axes[2].add_artist(velocity_legend)
 
 events_legend.get_frame().set_facecolor("white")
 events_legend.get_frame().set_alpha(0.8)

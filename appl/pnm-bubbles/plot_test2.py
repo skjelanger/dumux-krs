@@ -372,7 +372,7 @@ events_legend = axes[0].legend(
     fontsize=8,
     title_fontsize=9,
 )
-axes[0].add_artist(events_legend)
+#axes[0].add_artist(events_legend)
 
 #axes[0].set_title("Test 1 - Bubble volume and flux reconstruction", fontsize=10")
 
