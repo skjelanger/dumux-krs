@@ -111,6 +111,9 @@ public:
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         bubbleMovedVolumeInThroat_.assign(numElements, 0.0);
+        bubblesInThroatCached_.assign(numElements, false);
+        viscousPressureDropInThroatCached_.assign(numElements, 0.0);
+        conductanceRatioInThroatCached_.assign(numElements, 1.0);
 
         // --- PRINT GRAVITY ONCE (rank 0) ---
         GlobalPosition x(0.0);
@@ -293,20 +296,37 @@ public:
 
     const std::vector<int>& rankedThroatsOfPore(std::size_t poreDofIdx) const { return rankedThroatsOfPore_[poreDofIdx]; }
 
-    struct BubbleInThroat
-    {
-        Scalar radius = 0.0;   // [m]
-        Scalar velocity = 0.0; // [m/s], signed S0 -> S1
-    };
 
-    void setBubblesInThroatCallback( std::function<std::vector<BubbleInThroat>(std::size_t)> cb) { bubblesInThroat_ = std::move(cb); }
-    std::vector<BubbleInThroat> bubblesInThroat(std::size_t throatIdx) const
+    void setBubbleThroatState(std::vector<bool> bubblesInThroat, 
+                                std::vector<Scalar> viscousPressureDrop,
+                                std::vector<Scalar> conductanceRatio)
     {
-        if (!bubblesInThroat_)
-            return {};
-
-        return bubblesInThroat_(throatIdx);
+        bubblesInThroatCached_ = std::move(bubblesInThroat);
+        viscousPressureDropInThroatCached_ = std::move(viscousPressureDrop);
+        conductanceRatioInThroatCached_ = std::move(conductanceRatio);
     }
+
+    bool bubblesInThroat(std::size_t throatIdx) const
+    {
+        if (throatIdx >= bubblesInThroatCached_.size())
+            DUNE_THROW(Dune::InvalidStateException, "bubblesInThroat: throatIdx out of range");
+        return bubblesInThroatCached_[throatIdx];
+    }
+
+    Scalar viscousPressureDropInThroatCached(std::size_t throatIdx) const
+    {
+        if (throatIdx >= viscousPressureDropInThroatCached_.size())
+            DUNE_THROW(Dune::InvalidStateException, "viscousPressureDropInThroatCached: throatIdx out of range");
+        return viscousPressureDropInThroatCached_[throatIdx];
+    }
+
+    Scalar conductanceRatioInThroatCached(std::size_t throatIdx) const
+    {
+        if (throatIdx >= conductanceRatioInThroatCached_.size())
+            DUNE_THROW(Dune::InvalidStateException, "conductanceRatioInThroatCached: throatIdx out of range");
+        return conductanceRatioInThroatCached_[throatIdx];
+    }
+    
     // functions for tracking bubble volumes in the network.
     void addBubbleVolume(std::size_t eIdx, std::size_t localDofIdx, Scalar volume)
     {
@@ -683,7 +703,9 @@ private:
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     bool bubbleSource_, randomSource_;
-    std::function<std::vector<BubbleInThroat>(std::size_t)> bubblesInThroat_;    
+    std::vector<bool> bubblesInThroatCached_;
+    std::vector<Scalar> viscousPressureDropInThroatCached_;
+    std::vector<Scalar> conductanceRatioInThroatCached_;
     std::vector<GlobalPosition> throatDirUp_;
     std::vector<GlobalPosition> throatX0_;
     std::vector<Scalar> gAligned_;

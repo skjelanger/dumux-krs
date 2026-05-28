@@ -45,6 +45,20 @@ public:
         const auto& insideVolVars = elemVolVars[insideScv];
         const auto& outsideVolVars = elemVolVars[outsideScv];
 
+        // determine orientation
+        const auto insideLocal  = insideScv.localDofIndex();
+        const auto outsideLocal = outsideScv.localDofIndex();
+        const auto s0 = problem.localDofIdxS0(eIdx);
+        const auto s1 = problem.localDofIdxS1(eIdx);
+
+        Scalar orientation = 0.0;
+        if (insideLocal == s0 && outsideLocal == s1)
+            orientation = 1.0;   // inside -> outside is S0 -> S1
+        else if (insideLocal == s1 && outsideLocal == s0)
+            orientation = -1.0;  // inside -> outside is S1 -> S0
+        else
+            DUNE_THROW(Dune::InvalidStateException, "Invalid SCVF orientation");
+
         const Scalar muL = insideVolVars.viscosity(phaseIdx); // wetting liquid viscosity [Pa s]
         const Scalar deltaP = insideVolVars.pressure(phaseIdx) - outsideVolVars.pressure(phaseIdx);
         Scalar transmissibility = fluxVarsCache.transmissibility(phaseIdx);
@@ -61,40 +75,22 @@ public:
         using FluidSystem = typename ElementVolumeVariables::VolumeVariables::FluidSystem;
         constexpr int nPhaseIdx = FluidSystem::phase1Idx;
 
-        // get parameters for the current throat
-        const Scalar Rt = fluxVarsCache.throatInscribedRadius();
-        const Scalar Lt = fluxVarsCache.throatLength();
         const auto bubblesInThroat = problem.bubblesInThroat(eIdx);
-
+        
         // TRANSMISSIBILITY
-        // For each bubble in the throat, we need to adjust the transmissibility according to our model
-        if (transmissibilityInteraction && phaseIdx != nPhaseIdx)
+        // For each bubble in the throat, we need to adjust the transmissibility
+        if (transmissibilityInteraction && phaseIdx != nPhaseIdx && bubblesInThroat)
         {
-            for (const auto& bubble : bubblesInThroat)
-            {
-                const Scalar rBubble = bubble.radius;
-                if (rBubble <= 0.0)
-                    throw std::runtime_error("Negative bubble radius found!");
-
-                transmissibility *= Dumux::BubbleModel::conductanceRatio(rBubble, Rt, Lt);
-            }
+            transmissibility *= problem.conductanceRatioInThroatCached(eIdx);
+            std::cout << "[ Advection Throat " << eIdx << "] Adjusted transmissibility by ratio: " << problem.conductanceRatioInThroatCached(eIdx) << ".\n";
         }
 
         // VISCOUS PRESSURE DROP
         // For each bubble in the throat, adjust the viscous pressure drop.
         Scalar viscousPressureDrop = 0.0;
-        if (viscousPressureCorrection && phaseIdx != nPhaseIdx)
+        if (viscousPressureCorrection && phaseIdx != nPhaseIdx && bubblesInThroat)
         {
-            for (const auto& bubble : bubblesInThroat)
-            {
-                const Scalar rBubble = bubble.radius;
-                const Scalar Ub = bubble.velocity;
-
-                if (rBubble <= 0.0 || Ub <= 0.0)
-                    continue;
-
-                viscousPressureDrop += Dumux::BubbleModel::viscousPressure(rBubble, Rt, Ub, muL);
-            }
+            viscousPressureDrop = orientation * problem.viscousPressureDropInThroatCached(eIdx);  // orientation handles orientation of face
         }
 
         Scalar volumeFlow = transmissibility * (deltaP + viscousPressureDrop);
@@ -115,7 +111,7 @@ public:
 
         // If there are no bubbles in the throat, we should return the default volumeFlow.
         // we should also always return now for the non-wetting phase.
-        if (phaseIdx == nPhaseIdx || bubblesInThroat.empty())
+        if (phaseIdx == nPhaseIdx || !bubblesInThroat)
             return volumeFlow;
 
         // FLUX EFFECTS

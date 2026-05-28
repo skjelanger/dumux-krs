@@ -137,6 +137,7 @@ class ParticleAlgorithm
         });
 
         mergeCloseBubbles_();
+        constructBubbleThroatState_();
     }
 
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
@@ -179,34 +180,7 @@ class ParticleAlgorithm
 
     const BubbleCounters& bubbleCounters() const { return bubbleCounters_; }
 
-    // return radius and velocity for each bubble in the throat.
-    std::vector<typename Problem::BubbleInThroat> bubblesInThroat(std::size_t throatIdx) // TODO: rewrite so that it does not iterate over all particles.
-    {
-        if (throatIdx >= gridGeometry1D_->gridView().size(0))
-            DUNE_THROW(Dune::Exception,
-                    "ParticleAlgorithm: bubblesInThroat, throatIdx out of range.");
-
-        std::vector<typename Problem::BubbleInThroat> bubbles;
-
-        this->cloud()->forEachActiveParticle([&](const auto& p)
-        {
-            const auto& pd = data_[p.id()];
-
-            if (pd.elementIdx != throatIdx)
-                return;
-
-            typename Problem::BubbleInThroat bubble;
-
-            bubble.radius = sphericalRadius_(pd.volume);
-            bubble.velocity = pd.velocity;
-
-            bubbles.push_back(bubble);
-        });
-
-        return bubbles;
-    }
-
-    std::vector<std::size_t> bubbleCountInPoreBodies(std::size_t numDofs) const
+    std::vector<std::size_t> bubbleCountInPoreBodies(std::size_t numDofs) const // function used for logging
     {
         std::vector<std::size_t> counts(numDofs, 0);
 
@@ -947,7 +921,7 @@ private:
                 const Scalar bubbleLengthB = BubbleModel::length(sphericalRadius_(pdB.volume), r_t);
                 const Scalar bubbleLengths = (bubbleLengthA + bubbleLengthB)/2.0;
 
-                // crossing / overtaking detection
+                // crossing / overtaking detection TODO: this might even occur.
                 const bool contact = distance <= bubbleLengths;
                 const bool crossed = (pdA.initialS >= pdB.initialS) && (pdA.initialElementIdx == pdB.initialElementIdx); // TODO: probably should add check for upstream elements.
                 if (!crossed && !contact) { ++i; continue; }
@@ -1054,6 +1028,38 @@ private:
         }
     }
 
+    void constructBubbleThroatState_()
+    {
+        const auto numThroats = gridGeometry1D_->gridView().size(0);
+
+        std::vector<bool> bubblesInThroat(numThroats, false);
+        std::vector<Scalar> viscousPressureDrop(numThroats, 0.0);
+        std::vector<Scalar> conductanceRatio(numThroats, 1.0);
+
+        cloud_->forEachActiveParticle([&](const auto& p)
+        {
+            const auto& pd = data_[p.id()];
+            const auto throatIdx = pd.elementIdx;
+
+            if (throatIdx >= numThroats)
+                DUNE_THROW(Dune::InvalidStateException, "Invalid throat index in particle data");
+
+            const Scalar rBubble = sphericalRadius_(pd.volume);
+            const Scalar Rt = throatRadius_(throatIdx);
+            const Scalar Lt = throatLength_(throatIdx); // conductance ratio must use the throat length, not the poreToPore distance
+
+            bubblesInThroat[throatIdx] = true;
+            viscousPressureDrop[throatIdx] += Dumux::BubbleModel::viscousPressure(rBubble, Rt, pd.velocity, muL_);
+            conductanceRatio[throatIdx] *= Dumux::BubbleModel::conductanceRatio(rBubble, Rt, Lt);
+        });
+
+        problem_->setBubbleThroatState(
+            std::move(bubblesInThroat),
+            std::move(viscousPressureDrop),
+            std::move(conductanceRatio)
+        );
+    }
+
     Scalar velocityHadamardRybczynski_(Scalar radius) const
     {
         if (radius <= 0.0 || muL_ <= 0.0 || drho_ <= 0.0)
@@ -1107,7 +1113,6 @@ private:
             const Scalar dP = getThroatDrivingPressure_(throatIdx);
             const Scalar uW = (gij * dP) / A_t;
             uAdv = BubbleModel::advectionVelocity(r_b, r_t, uW);
-            std::cout << "[Throat " << throatIdx << "] Advection contribution to bubble velocity: gij " << gij << ", dP " << dP << ", uW " << uW << ", uAdv " << uAdv << ".\n";
         }
 
         const Scalar uTot = uBuoy + uAdv;
@@ -1181,10 +1186,15 @@ private:
         const auto p0 = getPorePressure_(problem_->poreDofIdxS0(throatIdx)).first;
         const auto p1 = getPorePressure_(problem_->poreDofIdxS1(throatIdx)).first;
 
+        const Scalar deltaP = p0 - p1;
         const Scalar hydrostatic = rhoL_ * problem_->gAligned(throatIdx) * poreToPoreDistance_(throatIdx);
-        const Scalar drivingPressure = (p0 - p1) - hydrostatic; // positive => driving force from S0 to S1, negative => driving force from S1 to S0
+        const Scalar viscousPressure = problem_->viscousPressureDropInThroatCached(throatIdx);
+        const Scalar drivingPressure = deltaP - hydrostatic + viscousPressure; // positive => driving force from S0 to S1, negative => driving force from S1 to S0
 
-        std::cout << "[Throat " << throatIdx  << "] pS0 " << p0 << ", pS1 " << p1 << ", hydrostatic " << hydrostatic << ", drivingPressure: " << drivingPressure << ".\n";
+        std::cout << "[Throat " << throatIdx  << "] deltaP: " << deltaP 
+                    << ", hydrostatic: " << hydrostatic 
+                    <<", viscousPressure: " << viscousPressure 
+                    << ", drivingPressure: " << drivingPressure <<  ".\n";
         return drivingPressure;
     }
 
@@ -1232,6 +1242,9 @@ private:
     std::shared_ptr<const SpatialParams> spatialParams_;
     std::shared_ptr<Problem> problem_;
     std::vector<ParticleData> data_;
+    std::vector<bool> bubblesInThroat_;
+    std::vector<Scalar> viscousPressureDrop_; // [Pa], signed S0 -> S1
+    std::vector<Scalar> conductanceRatio_;
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
     PorePressureCallback getPorePressure_;

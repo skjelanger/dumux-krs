@@ -297,13 +297,6 @@ int main(int argc, char** argv)
         return inv.invaded(elem);
     });
 
-    problem->setBubblesInThroatCallback(
-        [pa = particleAlgorithm](std::size_t throatIdx)
-        {
-            return pa->bubblesInThroat(throatIdx);
-        }
-    );
-
     particleAlgorithm->setGetPorePressureCallback([&](std::size_t poreDofIdx)
     {
         // assumes primary variable pressureIdx corresponds to wetting pressure
