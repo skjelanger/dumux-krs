@@ -45,7 +45,6 @@ fields = [
     ("bubbleVolume", "Bubble volume in pore [m³]")
 ]
 
-
 # -----------------------------
 # Helpers
 # -----------------------------
@@ -308,7 +307,7 @@ axes[0].set_ylim(-1.3e-9, 1.3e-9)
 axes[1].set_ylim(0, 6e-13)
 
 # -----------------------------
-# Legends
+# Handles
 # -----------------------------
 pore_handles = [
     Line2D(
@@ -349,6 +348,9 @@ event_types = [
     if event in event_styles
 ]
 
+# -----------------------------
+# Legends
+# -----------------------------
 pore_legend = axes[0].legend(
     handles=pore_handles,
     title="PNM",
