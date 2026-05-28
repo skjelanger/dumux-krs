@@ -2,14 +2,14 @@
   <ServerManagerState version="6.0.1">
     <Proxy group="animation" type="AnimationScene" id="263" servers="16">
       <Property name="AnimationTime" id="263.AnimationTime" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
       </Property>
       <Property name="Cues" id="263.Cues" number_of_elements="1">
         <Proxy value="265"/>
         <Domain name="groups" id="263.Cues.groups"/>
       </Property>
       <Property name="EndTime" id="263.EndTime" number_of_elements="1">
-        <Element index="0" value="0.005"/>
+        <Element index="0" value="0.02"/>
       </Property>
       <Property name="ForceDisableCaching" id="263.ForceDisableCaching" number_of_elements="1">
         <Element index="0" value="0"/>
@@ -232,39 +232,39 @@
         <Domain name="range" id="23036.NumberOfTableValues.range"/>
       </Property>
       <Property name="RGBPoints" id="23036.RGBPoints" number_of_elements="36">
-        <Element index="0" value="-2.5565456540908826"/>
+        <Element index="0" value="-0.7166408689346326"/>
         <Element index="1" value="0.0564"/>
         <Element index="2" value="0.0564"/>
         <Element index="3" value="0.47"/>
-        <Element index="4" value="-0.4019428722141205"/>
+        <Element index="4" value="-0.593667198023855"/>
         <Element index="5" value="0.243"/>
         <Element index="6" value="0.46035"/>
         <Element index="7" value="0.81"/>
-        <Element index="8" value="1.191470214744359"/>
+        <Element index="8" value="-0.5027233552753191"/>
         <Element index="9" value="0.356814"/>
         <Element index="10" value="0.745025"/>
         <Element index="11" value="0.954368"/>
-        <Element index="12" value="2.8695018628657563"/>
+        <Element index="12" value="-0.40694991925747154"/>
         <Element index="13" value="0.6882"/>
         <Element index="14" value="0.93"/>
         <Element index="15" value="0.91791"/>
-        <Element index="16" value="3.7217271729545587"/>
+        <Element index="16" value="-0.35830927156768766"/>
         <Element index="17" value="0.899496"/>
         <Element index="18" value="0.944646"/>
         <Element index="19" value="0.768657"/>
-        <Element index="20" value="4.829540969832381"/>
+        <Element index="20" value="-0.29508094454909545"/>
         <Element index="21" value="0.957108"/>
         <Element index="22" value="0.833819"/>
         <Element index="23" value="0.508916"/>
-        <Element index="24" value="6.310146050634508"/>
+        <Element index="24" value="-0.21057560394204877"/>
         <Element index="25" value="0.927521"/>
         <Element index="26" value="0.621439"/>
         <Element index="27" value="0.315357"/>
-        <Element index="28" value="8.086884704142712"/>
+        <Element index="28" value="-0.10916847855039824"/>
         <Element index="29" value="0.8"/>
         <Element index="30" value="0.352"/>
         <Element index="31" value="0.16"/>
-        <Element index="32" value="10"/>
+        <Element index="32" value="0.000022325799257316703"/>
         <Element index="33" value="0.59"/>
         <Element index="34" value="0.0767"/>
         <Element index="35" value="0.119475"/>
@@ -845,6 +845,181 @@
         </Domain>
       </Property>
     </Proxy>
+    <Proxy group="lookup_tables" type="PVLookupTable" id="24839" servers="21">
+      <Property name="AboveRangeColor" id="24839.AboveRangeColor" number_of_elements="3">
+        <Element index="0" value="0.5"/>
+        <Element index="1" value="0.5"/>
+        <Element index="2" value="0.5"/>
+      </Property>
+      <Property name="ActiveAnnotatedValues" id="24839.ActiveAnnotatedValues"/>
+      <Property name="AllowDuplicateScalars" id="24839.AllowDuplicateScalars" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24839.AllowDuplicateScalars.bool"/>
+      </Property>
+      <Property name="Annotations" id="24839.Annotations"/>
+      <Property name="AnnotationsInitialized" id="24839.AnnotationsInitialized" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.AnnotationsInitialized.bool"/>
+      </Property>
+      <Property name="AutomaticDataHistogramComputation" id="24839.AutomaticDataHistogramComputation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.AutomaticDataHistogramComputation.bool"/>
+      </Property>
+      <Property name="AutomaticRescaleRangeMode" id="24839.AutomaticRescaleRangeMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24839.AutomaticRescaleRangeMode.enum">
+          <Entry value="-1" text="Never"/>
+          <Entry value="0" text="Grow and update on &#x27;Apply&#x27;"/>
+          <Entry value="1" text="Grow and update every timestep"/>
+          <Entry value="2" text="Update on &#x27;Apply&#x27;"/>
+          <Entry value="3" text="Clamp and update every timestep"/>
+          <Entry value="4" text="Rescale to visible data range on &#x27;Apply&#x27;"/>
+          <Entry value="5" text="Rescale to visible data range every timestep"/>
+        </Domain>
+      </Property>
+      <Property name="BelowRangeColor" id="24839.BelowRangeColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
+      </Property>
+      <Property name="Build" id="24839.Build"/>
+      <Property name="ColorSpace" id="24839.ColorSpace" number_of_elements="1">
+        <Element index="0" value="2"/>
+        <Domain name="enum" id="24839.ColorSpace.enum">
+          <Entry value="0" text="RGB"/>
+          <Entry value="1" text="HSV"/>
+          <Entry value="2" text="Lab"/>
+          <Entry value="3" text="Diverging"/>
+          <Entry value="4" text="Lab/CIEDE2000"/>
+          <Entry value="5" text="Step"/>
+        </Domain>
+      </Property>
+      <Property name="DataHistogramNumberOfBins" id="24839.DataHistogramNumberOfBins" number_of_elements="1">
+        <Element index="0" value="10"/>
+      </Property>
+      <Property name="Discretize" id="24839.Discretize" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24839.Discretize.bool"/>
+      </Property>
+      <Property name="EnableOpacityMapping" id="24839.EnableOpacityMapping" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.EnableOpacityMapping.bool"/>
+      </Property>
+      <Property name="HSVWrap" id="24839.HSVWrap" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.HSVWrap.bool"/>
+      </Property>
+      <Property name="IndexedColors" id="24839.IndexedColors"/>
+      <Property name="IndexedLookup" id="24839.IndexedLookup" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.IndexedLookup.bool"/>
+      </Property>
+      <Property name="IndexedOpacities" id="24839.IndexedOpacities"/>
+      <Property name="NameOfLastPresetApplied" id="24839.NameOfLastPresetApplied" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="NanColor" id="24839.NanColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="0"/>
+      </Property>
+      <Property name="NanOpacity" id="24839.NanOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="24839.NanOpacity.range"/>
+      </Property>
+      <Property name="NumberOfTableValues" id="24839.NumberOfTableValues" number_of_elements="1">
+        <Element index="0" value="256"/>
+        <Domain name="range" id="24839.NumberOfTableValues.range"/>
+      </Property>
+      <Property name="RGBPoints" id="24839.RGBPoints" number_of_elements="36">
+        <Element index="0" value="-9.423839569091797"/>
+        <Element index="1" value="0.0564"/>
+        <Element index="2" value="0.0564"/>
+        <Element index="3" value="0.47"/>
+        <Element index="4" value="-7.806784089752197"/>
+        <Element index="5" value="0.243"/>
+        <Element index="6" value="0.46035"/>
+        <Element index="7" value="0.81"/>
+        <Element index="8" value="-6.610908272274017"/>
+        <Element index="9" value="0.356814"/>
+        <Element index="10" value="0.745025"/>
+        <Element index="11" value="0.954368"/>
+        <Element index="12" value="-5.3515251999397275"/>
+        <Element index="13" value="0.6882"/>
+        <Element index="14" value="0.93"/>
+        <Element index="15" value="0.91791"/>
+        <Element index="16" value="-4.711919784545898"/>
+        <Element index="17" value="0.899496"/>
+        <Element index="18" value="0.944646"/>
+        <Element index="19" value="0.768657"/>
+        <Element index="20" value="-3.8804921147232054"/>
+        <Element index="21" value="0.957108"/>
+        <Element index="22" value="0.833819"/>
+        <Element index="23" value="0.508916"/>
+        <Element index="24" value="-2.7692800719337463"/>
+        <Element index="25" value="0.927521"/>
+        <Element index="26" value="0.621439"/>
+        <Element index="27" value="0.315357"/>
+        <Element index="28" value="-1.4358161967468268"/>
+        <Element index="29" value="0.8"/>
+        <Element index="30" value="0.352"/>
+        <Element index="31" value="0.16"/>
+        <Element index="32" value="0"/>
+        <Element index="33" value="0.59"/>
+        <Element index="34" value="0.0767"/>
+        <Element index="35" value="0.119475"/>
+      </Property>
+      <Property name="RescaleOnVisibilityChange" id="24839.RescaleOnVisibilityChange" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.RescaleOnVisibilityChange.bool"/>
+      </Property>
+      <Property name="ScalarOpacityFunction" id="24839.ScalarOpacityFunction" number_of_elements="1">
+        <Proxy value="24837"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="24839.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24839.ScalarRangeInitialized.bool"/>
+      </Property>
+      <Property name="ShowDataHistogram" id="24839.ShowDataHistogram" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.ShowDataHistogram.bool"/>
+      </Property>
+      <Property name="ShowIndexedColorActiveValues" id="24839.ShowIndexedColorActiveValues" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.ShowIndexedColorActiveValues.bool"/>
+      </Property>
+      <Property name="TransferFunction2D" id="24839.TransferFunction2D" number_of_elements="1">
+        <Proxy value="24838"/>
+        <Domain name="groups" id="24839.TransferFunction2D.groups"/>
+      </Property>
+      <Property name="UseAboveRangeColor" id="24839.UseAboveRangeColor" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.UseAboveRangeColor.bool"/>
+      </Property>
+      <Property name="UseBelowRangeColor" id="24839.UseBelowRangeColor" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.UseBelowRangeColor.bool"/>
+      </Property>
+      <Property name="UseLogScale" id="24839.UseLogScale" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.UseLogScale.bool"/>
+      </Property>
+      <Property name="UseOpacityControlPointsFreehandDrawing" id="24839.UseOpacityControlPointsFreehandDrawing" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24839.UseOpacityControlPointsFreehandDrawing.bool"/>
+      </Property>
+      <Property name="VectorComponent" id="24839.VectorComponent" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="range" id="24839.VectorComponent.range"/>
+      </Property>
+      <Property name="VectorMode" id="24839.VectorMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24839.VectorMode.enum">
+          <Entry value="0" text="Magnitude"/>
+          <Entry value="1" text="Component"/>
+        </Domain>
+      </Property>
+    </Proxy>
     <Proxy group="lookup_tables" type="PVLookupTable" id="23135" servers="21">
       <Property name="AboveRangeColor" id="23135.AboveRangeColor" number_of_elements="3">
         <Element index="0" value="0.5"/>
@@ -1195,6 +1370,181 @@
         </Domain>
       </Property>
     </Proxy>
+    <Proxy group="lookup_tables" type="PVLookupTable" id="24852" servers="21">
+      <Property name="AboveRangeColor" id="24852.AboveRangeColor" number_of_elements="3">
+        <Element index="0" value="0.5"/>
+        <Element index="1" value="0.5"/>
+        <Element index="2" value="0.5"/>
+      </Property>
+      <Property name="ActiveAnnotatedValues" id="24852.ActiveAnnotatedValues"/>
+      <Property name="AllowDuplicateScalars" id="24852.AllowDuplicateScalars" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24852.AllowDuplicateScalars.bool"/>
+      </Property>
+      <Property name="Annotations" id="24852.Annotations"/>
+      <Property name="AnnotationsInitialized" id="24852.AnnotationsInitialized" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.AnnotationsInitialized.bool"/>
+      </Property>
+      <Property name="AutomaticDataHistogramComputation" id="24852.AutomaticDataHistogramComputation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.AutomaticDataHistogramComputation.bool"/>
+      </Property>
+      <Property name="AutomaticRescaleRangeMode" id="24852.AutomaticRescaleRangeMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24852.AutomaticRescaleRangeMode.enum">
+          <Entry value="-1" text="Never"/>
+          <Entry value="0" text="Grow and update on &#x27;Apply&#x27;"/>
+          <Entry value="1" text="Grow and update every timestep"/>
+          <Entry value="2" text="Update on &#x27;Apply&#x27;"/>
+          <Entry value="3" text="Clamp and update every timestep"/>
+          <Entry value="4" text="Rescale to visible data range on &#x27;Apply&#x27;"/>
+          <Entry value="5" text="Rescale to visible data range every timestep"/>
+        </Domain>
+      </Property>
+      <Property name="BelowRangeColor" id="24852.BelowRangeColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
+      </Property>
+      <Property name="Build" id="24852.Build"/>
+      <Property name="ColorSpace" id="24852.ColorSpace" number_of_elements="1">
+        <Element index="0" value="2"/>
+        <Domain name="enum" id="24852.ColorSpace.enum">
+          <Entry value="0" text="RGB"/>
+          <Entry value="1" text="HSV"/>
+          <Entry value="2" text="Lab"/>
+          <Entry value="3" text="Diverging"/>
+          <Entry value="4" text="Lab/CIEDE2000"/>
+          <Entry value="5" text="Step"/>
+        </Domain>
+      </Property>
+      <Property name="DataHistogramNumberOfBins" id="24852.DataHistogramNumberOfBins" number_of_elements="1">
+        <Element index="0" value="10"/>
+      </Property>
+      <Property name="Discretize" id="24852.Discretize" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24852.Discretize.bool"/>
+      </Property>
+      <Property name="EnableOpacityMapping" id="24852.EnableOpacityMapping" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.EnableOpacityMapping.bool"/>
+      </Property>
+      <Property name="HSVWrap" id="24852.HSVWrap" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.HSVWrap.bool"/>
+      </Property>
+      <Property name="IndexedColors" id="24852.IndexedColors"/>
+      <Property name="IndexedLookup" id="24852.IndexedLookup" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.IndexedLookup.bool"/>
+      </Property>
+      <Property name="IndexedOpacities" id="24852.IndexedOpacities"/>
+      <Property name="NameOfLastPresetApplied" id="24852.NameOfLastPresetApplied" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="NanColor" id="24852.NanColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="0"/>
+      </Property>
+      <Property name="NanOpacity" id="24852.NanOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="24852.NanOpacity.range"/>
+      </Property>
+      <Property name="NumberOfTableValues" id="24852.NumberOfTableValues" number_of_elements="1">
+        <Element index="0" value="256"/>
+        <Domain name="range" id="24852.NumberOfTableValues.range"/>
+      </Property>
+      <Property name="RGBPoints" id="24852.RGBPoints" number_of_elements="36">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0.0564"/>
+        <Element index="2" value="0.0564"/>
+        <Element index="3" value="0.47"/>
+        <Element index="4" value="8.5796e-14"/>
+        <Element index="5" value="0.243"/>
+        <Element index="6" value="0.46035"/>
+        <Element index="7" value="0.81"/>
+        <Element index="8" value="1.492455e-13"/>
+        <Element index="9" value="0.356814"/>
+        <Element index="10" value="0.745025"/>
+        <Element index="11" value="0.954368"/>
+        <Element index="12" value="2.160645e-13"/>
+        <Element index="13" value="0.6882"/>
+        <Element index="14" value="0.93"/>
+        <Element index="15" value="0.91791"/>
+        <Element index="16" value="2.5e-13"/>
+        <Element index="17" value="0.899496"/>
+        <Element index="18" value="0.944646"/>
+        <Element index="19" value="0.768657"/>
+        <Element index="20" value="2.94113e-13"/>
+        <Element index="21" value="0.957108"/>
+        <Element index="22" value="0.833819"/>
+        <Element index="23" value="0.508916"/>
+        <Element index="24" value="3.530705e-13"/>
+        <Element index="25" value="0.927521"/>
+        <Element index="26" value="0.621439"/>
+        <Element index="27" value="0.315357"/>
+        <Element index="28" value="4.2381999999999996e-13"/>
+        <Element index="29" value="0.8"/>
+        <Element index="30" value="0.352"/>
+        <Element index="31" value="0.16"/>
+        <Element index="32" value="5e-13"/>
+        <Element index="33" value="0.59"/>
+        <Element index="34" value="0.0767"/>
+        <Element index="35" value="0.119475"/>
+      </Property>
+      <Property name="RescaleOnVisibilityChange" id="24852.RescaleOnVisibilityChange" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.RescaleOnVisibilityChange.bool"/>
+      </Property>
+      <Property name="ScalarOpacityFunction" id="24852.ScalarOpacityFunction" number_of_elements="1">
+        <Proxy value="24850"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="24852.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24852.ScalarRangeInitialized.bool"/>
+      </Property>
+      <Property name="ShowDataHistogram" id="24852.ShowDataHistogram" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.ShowDataHistogram.bool"/>
+      </Property>
+      <Property name="ShowIndexedColorActiveValues" id="24852.ShowIndexedColorActiveValues" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.ShowIndexedColorActiveValues.bool"/>
+      </Property>
+      <Property name="TransferFunction2D" id="24852.TransferFunction2D" number_of_elements="1">
+        <Proxy value="24851"/>
+        <Domain name="groups" id="24852.TransferFunction2D.groups"/>
+      </Property>
+      <Property name="UseAboveRangeColor" id="24852.UseAboveRangeColor" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.UseAboveRangeColor.bool"/>
+      </Property>
+      <Property name="UseBelowRangeColor" id="24852.UseBelowRangeColor" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.UseBelowRangeColor.bool"/>
+      </Property>
+      <Property name="UseLogScale" id="24852.UseLogScale" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.UseLogScale.bool"/>
+      </Property>
+      <Property name="UseOpacityControlPointsFreehandDrawing" id="24852.UseOpacityControlPointsFreehandDrawing" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24852.UseOpacityControlPointsFreehandDrawing.bool"/>
+      </Property>
+      <Property name="VectorComponent" id="24852.VectorComponent" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="range" id="24852.VectorComponent.range"/>
+      </Property>
+      <Property name="VectorMode" id="24852.VectorMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24852.VectorMode.enum">
+          <Entry value="0" text="Magnitude"/>
+          <Entry value="1" text="Component"/>
+        </Domain>
+      </Property>
+    </Proxy>
     <Proxy group="lookup_tables" type="PVLookupTable" id="18386" servers="21">
       <Property name="AboveRangeColor" id="18386.AboveRangeColor" number_of_elements="3">
         <Element index="0" value="0.5"/>
@@ -1282,39 +1632,39 @@
         <Domain name="range" id="18386.NumberOfTableValues.range"/>
       </Property>
       <Property name="RGBPoints" id="18386.RGBPoints" number_of_elements="36">
-        <Element index="0" value="0"/>
+        <Element index="0" value="-9.423839569091797"/>
         <Element index="1" value="0.0564"/>
         <Element index="2" value="0.0564"/>
         <Element index="3" value="0.47"/>
-        <Element index="4" value="1.71592"/>
+        <Element index="4" value="-7.806784089752197"/>
         <Element index="5" value="0.243"/>
         <Element index="6" value="0.46035"/>
         <Element index="7" value="0.81"/>
-        <Element index="8" value="2.98491"/>
+        <Element index="8" value="-6.610908272274017"/>
         <Element index="9" value="0.356814"/>
         <Element index="10" value="0.745025"/>
         <Element index="11" value="0.954368"/>
-        <Element index="12" value="4.321289999999999"/>
+        <Element index="12" value="-5.351525199939728"/>
         <Element index="13" value="0.6882"/>
         <Element index="14" value="0.93"/>
         <Element index="15" value="0.91791"/>
-        <Element index="16" value="5"/>
+        <Element index="16" value="-4.711919784545898"/>
         <Element index="17" value="0.899496"/>
         <Element index="18" value="0.944646"/>
         <Element index="19" value="0.768657"/>
-        <Element index="20" value="5.8822600000000005"/>
+        <Element index="20" value="-3.8804921147232054"/>
         <Element index="21" value="0.957108"/>
         <Element index="22" value="0.833819"/>
         <Element index="23" value="0.508916"/>
-        <Element index="24" value="7.06141"/>
+        <Element index="24" value="-2.7692800719337463"/>
         <Element index="25" value="0.927521"/>
         <Element index="26" value="0.621439"/>
         <Element index="27" value="0.315357"/>
-        <Element index="28" value="8.4764"/>
+        <Element index="28" value="-1.4358161967468268"/>
         <Element index="29" value="0.8"/>
         <Element index="30" value="0.352"/>
         <Element index="31" value="0.16"/>
-        <Element index="32" value="10"/>
+        <Element index="32" value="0"/>
         <Element index="33" value="0.59"/>
         <Element index="34" value="0.0767"/>
         <Element index="35" value="0.119475"/>
@@ -1365,6 +1715,181 @@
       <Property name="VectorMode" id="18386.VectorMode" number_of_elements="1">
         <Element index="0" value="0"/>
         <Domain name="enum" id="18386.VectorMode.enum">
+          <Entry value="0" text="Magnitude"/>
+          <Entry value="1" text="Component"/>
+        </Domain>
+      </Property>
+    </Proxy>
+    <Proxy group="lookup_tables" type="PVLookupTable" id="25046" servers="21">
+      <Property name="AboveRangeColor" id="25046.AboveRangeColor" number_of_elements="3">
+        <Element index="0" value="0.5"/>
+        <Element index="1" value="0.5"/>
+        <Element index="2" value="0.5"/>
+      </Property>
+      <Property name="ActiveAnnotatedValues" id="25046.ActiveAnnotatedValues"/>
+      <Property name="AllowDuplicateScalars" id="25046.AllowDuplicateScalars" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25046.AllowDuplicateScalars.bool"/>
+      </Property>
+      <Property name="Annotations" id="25046.Annotations"/>
+      <Property name="AnnotationsInitialized" id="25046.AnnotationsInitialized" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.AnnotationsInitialized.bool"/>
+      </Property>
+      <Property name="AutomaticDataHistogramComputation" id="25046.AutomaticDataHistogramComputation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.AutomaticDataHistogramComputation.bool"/>
+      </Property>
+      <Property name="AutomaticRescaleRangeMode" id="25046.AutomaticRescaleRangeMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="25046.AutomaticRescaleRangeMode.enum">
+          <Entry value="-1" text="Never"/>
+          <Entry value="0" text="Grow and update on &#x27;Apply&#x27;"/>
+          <Entry value="1" text="Grow and update every timestep"/>
+          <Entry value="2" text="Update on &#x27;Apply&#x27;"/>
+          <Entry value="3" text="Clamp and update every timestep"/>
+          <Entry value="4" text="Rescale to visible data range on &#x27;Apply&#x27;"/>
+          <Entry value="5" text="Rescale to visible data range every timestep"/>
+        </Domain>
+      </Property>
+      <Property name="BelowRangeColor" id="25046.BelowRangeColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
+      </Property>
+      <Property name="Build" id="25046.Build"/>
+      <Property name="ColorSpace" id="25046.ColorSpace" number_of_elements="1">
+        <Element index="0" value="2"/>
+        <Domain name="enum" id="25046.ColorSpace.enum">
+          <Entry value="0" text="RGB"/>
+          <Entry value="1" text="HSV"/>
+          <Entry value="2" text="Lab"/>
+          <Entry value="3" text="Diverging"/>
+          <Entry value="4" text="Lab/CIEDE2000"/>
+          <Entry value="5" text="Step"/>
+        </Domain>
+      </Property>
+      <Property name="DataHistogramNumberOfBins" id="25046.DataHistogramNumberOfBins" number_of_elements="1">
+        <Element index="0" value="10"/>
+      </Property>
+      <Property name="Discretize" id="25046.Discretize" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25046.Discretize.bool"/>
+      </Property>
+      <Property name="EnableOpacityMapping" id="25046.EnableOpacityMapping" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.EnableOpacityMapping.bool"/>
+      </Property>
+      <Property name="HSVWrap" id="25046.HSVWrap" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.HSVWrap.bool"/>
+      </Property>
+      <Property name="IndexedColors" id="25046.IndexedColors"/>
+      <Property name="IndexedLookup" id="25046.IndexedLookup" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.IndexedLookup.bool"/>
+      </Property>
+      <Property name="IndexedOpacities" id="25046.IndexedOpacities"/>
+      <Property name="NameOfLastPresetApplied" id="25046.NameOfLastPresetApplied" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="NanColor" id="25046.NanColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="0"/>
+      </Property>
+      <Property name="NanOpacity" id="25046.NanOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="25046.NanOpacity.range"/>
+      </Property>
+      <Property name="NumberOfTableValues" id="25046.NumberOfTableValues" number_of_elements="1">
+        <Element index="0" value="256"/>
+        <Domain name="range" id="25046.NumberOfTableValues.range"/>
+      </Property>
+      <Property name="RGBPoints" id="25046.RGBPoints" number_of_elements="36">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0.0564"/>
+        <Element index="2" value="0.0564"/>
+        <Element index="3" value="0.47"/>
+        <Element index="4" value="2.0175467113522528e-39"/>
+        <Element index="5" value="0.243"/>
+        <Element index="6" value="0.46035"/>
+        <Element index="7" value="0.81"/>
+        <Element index="8" value="3.50960146987182e-39"/>
+        <Element index="9" value="0.356814"/>
+        <Element index="10" value="0.745025"/>
+        <Element index="11" value="0.954368"/>
+        <Element index="12" value="5.0808921326748195e-39"/>
+        <Element index="13" value="0.6882"/>
+        <Element index="14" value="0.93"/>
+        <Element index="15" value="0.91791"/>
+        <Element index="16" value="5.878906683738906e-39"/>
+        <Element index="17" value="0.899496"/>
+        <Element index="18" value="0.944646"/>
+        <Element index="19" value="0.768657"/>
+        <Element index="20" value="6.916251525898004e-39"/>
+        <Element index="21" value="0.957108"/>
+        <Element index="22" value="0.833819"/>
+        <Element index="23" value="0.508916"/>
+        <Element index="24" value="8.30267408912415e-39"/>
+        <Element index="25" value="0.927521"/>
+        <Element index="26" value="0.621439"/>
+        <Element index="27" value="0.315357"/>
+        <Element index="28" value="9.966392922808892e-39"/>
+        <Element index="29" value="0.8"/>
+        <Element index="30" value="0.352"/>
+        <Element index="31" value="0.16"/>
+        <Element index="32" value="1.1757813367477812e-38"/>
+        <Element index="33" value="0.59"/>
+        <Element index="34" value="0.0767"/>
+        <Element index="35" value="0.119475"/>
+      </Property>
+      <Property name="RescaleOnVisibilityChange" id="25046.RescaleOnVisibilityChange" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.RescaleOnVisibilityChange.bool"/>
+      </Property>
+      <Property name="ScalarOpacityFunction" id="25046.ScalarOpacityFunction" number_of_elements="1">
+        <Proxy value="25044"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="25046.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25046.ScalarRangeInitialized.bool"/>
+      </Property>
+      <Property name="ShowDataHistogram" id="25046.ShowDataHistogram" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.ShowDataHistogram.bool"/>
+      </Property>
+      <Property name="ShowIndexedColorActiveValues" id="25046.ShowIndexedColorActiveValues" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.ShowIndexedColorActiveValues.bool"/>
+      </Property>
+      <Property name="TransferFunction2D" id="25046.TransferFunction2D" number_of_elements="1">
+        <Proxy value="25045"/>
+        <Domain name="groups" id="25046.TransferFunction2D.groups"/>
+      </Property>
+      <Property name="UseAboveRangeColor" id="25046.UseAboveRangeColor" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.UseAboveRangeColor.bool"/>
+      </Property>
+      <Property name="UseBelowRangeColor" id="25046.UseBelowRangeColor" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.UseBelowRangeColor.bool"/>
+      </Property>
+      <Property name="UseLogScale" id="25046.UseLogScale" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.UseLogScale.bool"/>
+      </Property>
+      <Property name="UseOpacityControlPointsFreehandDrawing" id="25046.UseOpacityControlPointsFreehandDrawing" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25046.UseOpacityControlPointsFreehandDrawing.bool"/>
+      </Property>
+      <Property name="VectorComponent" id="25046.VectorComponent" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="range" id="25046.VectorComponent.range"/>
+      </Property>
+      <Property name="VectorMode" id="25046.VectorMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="25046.VectorMode.enum">
           <Entry value="0" text="Magnitude"/>
           <Entry value="1" text="Component"/>
         </Domain>
@@ -1632,39 +2157,39 @@
         <Domain name="range" id="18811.NumberOfTableValues.range"/>
       </Property>
       <Property name="RGBPoints" id="18811.RGBPoints" number_of_elements="36">
-        <Element index="0" value="1.481520025835095e-24"/>
+        <Element index="0" value="9e-10"/>
         <Element index="1" value="0.0564"/>
         <Element index="2" value="0.0564"/>
         <Element index="3" value="0.47"/>
-        <Element index="4" value="2.3583902324244456e-10"/>
+        <Element index="4" value="9.326024799999414e-10"/>
         <Element index="5" value="0.243"/>
         <Element index="6" value="0.46035"/>
         <Element index="7" value="0.81"/>
-        <Element index="8" value="4.1025121151733593e-10"/>
+        <Element index="8" value="9.567132899999163e-10"/>
         <Element index="9" value="0.356814"/>
         <Element index="10" value="0.745025"/>
         <Element index="11" value="0.954368"/>
-        <Element index="12" value="5.939255983663056e-10"/>
+        <Element index="12" value="9.821045099999628e-10"/>
         <Element index="13" value="0.6882"/>
         <Element index="14" value="0.93"/>
         <Element index="15" value="0.91791"/>
-        <Element index="16" value="6.872086788511929e-10"/>
+        <Element index="16" value="9.949999999999998e-10"/>
         <Element index="17" value="0.899496"/>
         <Element index="18" value="0.944646"/>
         <Element index="19" value="0.768657"/>
-        <Element index="20" value="8.084680246516366e-10"/>
+        <Element index="20" value="1.0117629399999707e-9"/>
         <Element index="21" value="0.957108"/>
         <Element index="22" value="0.833819"/>
         <Element index="23" value="0.508916"/>
-        <Element index="24" value="9.705324473848543e-10"/>
+        <Element index="24" value="1.0341667899999356e-9"/>
         <Element index="25" value="0.927521"/>
         <Element index="26" value="0.621439"/>
         <Element index="27" value="0.315357"/>
-        <Element index="28" value="1.1650111290827886e-9"/>
+        <Element index="28" value="1.0610515999999916e-9"/>
         <Element index="29" value="0.8"/>
         <Element index="30" value="0.352"/>
         <Element index="31" value="0.16"/>
-        <Element index="32" value="1.3744173577023844e-9"/>
+        <Element index="32" value="1.09e-9"/>
         <Element index="33" value="0.59"/>
         <Element index="34" value="0.0767"/>
         <Element index="35" value="0.119475"/>
@@ -1731,11 +2256,11 @@
         <Domain name="bool" id="23034.AllowDuplicateScalars.bool"/>
       </Property>
       <Property name="Points" id="23034.Points" number_of_elements="8">
-        <Element index="0" value="-2.5565456540908826"/>
+        <Element index="0" value="-0.7166408689346326"/>
         <Element index="1" value="0"/>
         <Element index="2" value="0.5"/>
         <Element index="3" value="0"/>
-        <Element index="4" value="10"/>
+        <Element index="4" value="0.000022325799257316703"/>
         <Element index="5" value="1"/>
         <Element index="6" value="0.5"/>
         <Element index="7" value="0"/>
@@ -1821,6 +2346,30 @@
         <Domain name="bool" id="13832.UseLogScale.bool"/>
       </Property>
     </Proxy>
+    <Proxy group="piecewise_functions" type="PiecewiseFunction" id="24837" servers="21">
+      <Property name="AllowDuplicateScalars" id="24837.AllowDuplicateScalars" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24837.AllowDuplicateScalars.bool"/>
+      </Property>
+      <Property name="Points" id="24837.Points" number_of_elements="8">
+        <Element index="0" value="-9.423839569091797"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0.5"/>
+        <Element index="3" value="0"/>
+        <Element index="4" value="0"/>
+        <Element index="5" value="1"/>
+        <Element index="6" value="0.5"/>
+        <Element index="7" value="0"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="24837.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24837.ScalarRangeInitialized.bool"/>
+      </Property>
+      <Property name="UseLogScale" id="24837.UseLogScale" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24837.UseLogScale.bool"/>
+      </Property>
+    </Proxy>
     <Proxy group="piecewise_functions" type="PiecewiseFunction" id="23133" servers="21">
       <Property name="AllowDuplicateScalars" id="23133.AllowDuplicateScalars" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -1869,17 +2418,41 @@
         <Domain name="bool" id="14449.UseLogScale.bool"/>
       </Property>
     </Proxy>
+    <Proxy group="piecewise_functions" type="PiecewiseFunction" id="24850" servers="21">
+      <Property name="AllowDuplicateScalars" id="24850.AllowDuplicateScalars" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24850.AllowDuplicateScalars.bool"/>
+      </Property>
+      <Property name="Points" id="24850.Points" number_of_elements="8">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0.5"/>
+        <Element index="3" value="0"/>
+        <Element index="4" value="5e-13"/>
+        <Element index="5" value="1"/>
+        <Element index="6" value="0.5"/>
+        <Element index="7" value="0"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="24850.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24850.ScalarRangeInitialized.bool"/>
+      </Property>
+      <Property name="UseLogScale" id="24850.UseLogScale" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24850.UseLogScale.bool"/>
+      </Property>
+    </Proxy>
     <Proxy group="piecewise_functions" type="PiecewiseFunction" id="18384" servers="21">
       <Property name="AllowDuplicateScalars" id="18384.AllowDuplicateScalars" number_of_elements="1">
         <Element index="0" value="1"/>
         <Domain name="bool" id="18384.AllowDuplicateScalars.bool"/>
       </Property>
       <Property name="Points" id="18384.Points" number_of_elements="8">
-        <Element index="0" value="0"/>
+        <Element index="0" value="-9.423839569091797"/>
         <Element index="1" value="0"/>
         <Element index="2" value="0.5"/>
         <Element index="3" value="0"/>
-        <Element index="4" value="10"/>
+        <Element index="4" value="0"/>
         <Element index="5" value="1"/>
         <Element index="6" value="0.5"/>
         <Element index="7" value="0"/>
@@ -1891,6 +2464,30 @@
       <Property name="UseLogScale" id="18384.UseLogScale" number_of_elements="1">
         <Element index="0" value="0"/>
         <Domain name="bool" id="18384.UseLogScale.bool"/>
+      </Property>
+    </Proxy>
+    <Proxy group="piecewise_functions" type="PiecewiseFunction" id="25044" servers="21">
+      <Property name="AllowDuplicateScalars" id="25044.AllowDuplicateScalars" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25044.AllowDuplicateScalars.bool"/>
+      </Property>
+      <Property name="Points" id="25044.Points" number_of_elements="8">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0.5"/>
+        <Element index="3" value="0"/>
+        <Element index="4" value="1.1757813367477812e-38"/>
+        <Element index="5" value="1"/>
+        <Element index="6" value="0.5"/>
+        <Element index="7" value="0"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="25044.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25044.ScalarRangeInitialized.bool"/>
+      </Property>
+      <Property name="UseLogScale" id="25044.UseLogScale" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25044.UseLogScale.bool"/>
       </Property>
     </Proxy>
     <Proxy group="piecewise_functions" type="PiecewiseFunction" id="18799" servers="21">
@@ -1923,11 +2520,11 @@
         <Domain name="bool" id="18809.AllowDuplicateScalars.bool"/>
       </Property>
       <Property name="Points" id="18809.Points" number_of_elements="8">
-        <Element index="0" value="1.481520025835095e-24"/>
+        <Element index="0" value="9e-10"/>
         <Element index="1" value="0"/>
         <Element index="2" value="0.5"/>
         <Element index="3" value="0"/>
-        <Element index="4" value="1.3744173577023844e-9"/>
+        <Element index="4" value="1.09e-9"/>
         <Element index="5" value="1"/>
         <Element index="6" value="0.5"/>
         <Element index="7" value="0"/>
@@ -20561,7 +21158,7 @@
         </Domain>
       </Property>
       <Property name="Representation" id="13821.Representation" number_of_elements="1">
-        <Element index="0" value="Surface"/>
+        <Element index="0" value="Surface With Edges"/>
         <Domain name="list" id="13821.Representation.list">
           <String text="3D Glyphs"/>
           <String text="Feature Edges"/>
@@ -20638,9 +21235,9 @@
         <Domain name="range" id="13821.Ambient.range"/>
       </Property>
       <Property name="AmbientColor" id="13821.AmbientColor" number_of_elements="3">
-        <Element index="0" value="1"/>
-        <Element index="1" value="1"/>
-        <Element index="2" value="1"/>
+        <Element index="0" value="0.1568627506494522"/>
+        <Element index="1" value="0.16862745583057404"/>
+        <Element index="2" value="0.21176470816135406"/>
         <Domain name="range" id="13821.AmbientColor.range"/>
       </Property>
       <Property name="Anisotropy" id="13821.Anisotropy" number_of_elements="1">
@@ -20768,7 +21365,7 @@
         <Element index="1" value=""/>
         <Element index="2" value=""/>
         <Element index="3" value="0"/>
-        <Element index="4" value="S_gas"/>
+        <Element index="4" value=""/>
         <Domain name="array_list" id="13821.ColorArrayName.array_list">
           <String text="GravityField"/>
           <String text="S_gas"/>
@@ -20852,9 +21449,9 @@
         <Domain name="range" id="13821.Diffuse.range"/>
       </Property>
       <Property name="DiffuseColor" id="13821.DiffuseColor" number_of_elements="3">
-        <Element index="0" value="1"/>
-        <Element index="1" value="1"/>
-        <Element index="2" value="1"/>
+        <Element index="0" value="0.1568627506494522"/>
+        <Element index="1" value="0.16862745583057404"/>
+        <Element index="2" value="0.21176470816135406"/>
         <Domain name="range" id="13821.DiffuseColor.range"/>
       </Property>
       <Property name="DisableLighting" id="13821.DisableLighting" number_of_elements="1">
@@ -20864,7 +21461,7 @@
       <Property name="EdgeColor" id="13821.EdgeColor" number_of_elements="3">
         <Element index="0" value="0"/>
         <Element index="1" value="0"/>
-        <Element index="2" value="0.5"/>
+        <Element index="2" value="0"/>
         <Domain name="range" id="13821.EdgeColor.range"/>
       </Property>
       <Property name="EdgeOpacity" id="13821.EdgeOpacity" number_of_elements="1">
@@ -21011,8 +21608,7 @@
         <Element index="0" value="1"/>
         <Domain name="range" id="13821.LineWidth.range"/>
       </Property>
-      <Property name="LookupTable" id="13821.LookupTable" number_of_elements="1">
-        <Proxy value="13805"/>
+      <Property name="LookupTable" id="13821.LookupTable">
         <Domain name="groups" id="13821.LookupTable.groups"/>
       </Property>
       <Property name="LowColorContrastEnhancementFactor" id="13821.LowColorContrastEnhancementFactor" number_of_elements="1">
@@ -21175,7 +21771,7 @@
         <Domain name="range" id="13821.OcclusionStrength.range"/>
       </Property>
       <Property name="Opacity" id="13821.Opacity" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0.9"/>
         <Domain name="range" id="13821.Opacity.range"/>
       </Property>
       <Property name="OpacityArray" id="13821.OpacityArray" number_of_elements="5">
@@ -21710,7 +22306,7 @@
         </Domain>
       </Property>
       <Property name="Representation" id="14144.Representation" number_of_elements="1">
-        <Element index="0" value="Surface"/>
+        <Element index="0" value="Surface With Edges"/>
         <Domain name="list" id="14144.Representation.list">
           <String text="3D Glyphs"/>
           <String text="Feature Edges"/>
@@ -21768,7 +22364,7 @@
         <Domain name="bool" id="14144.SelectionVisibility.bool"/>
       </Property>
       <Property name="Visibility" id="14144.Visibility" number_of_elements="1">
-        <Element index="0" value="0"/>
+        <Element index="0" value="1"/>
         <Domain name="bool" id="14144.Visibility.bool"/>
       </Property>
       <Property name="Ambient" id="14144.Ambient" number_of_elements="1">
@@ -21906,7 +22502,7 @@
         <Element index="1" value=""/>
         <Element index="2" value=""/>
         <Element index="3" value="0"/>
-        <Element index="4" value="p_liq"/>
+        <Element index="4" value="bubbleVolumeInPore"/>
         <Domain name="array_list" id="14144.ColorArrayName.array_list">
           <String text="GravityField"/>
           <String text="Normals"/>
@@ -21992,7 +22588,7 @@
       <Property name="EdgeColor" id="14144.EdgeColor" number_of_elements="3">
         <Element index="0" value="0"/>
         <Element index="1" value="0"/>
-        <Element index="2" value="0.5"/>
+        <Element index="2" value="0"/>
         <Domain name="range" id="14144.EdgeColor.range"/>
       </Property>
       <Property name="EdgeOpacity" id="14144.EdgeOpacity" number_of_elements="1">
@@ -22130,7 +22726,7 @@
         <Domain name="range" id="14144.LineWidth.range"/>
       </Property>
       <Property name="LookupTable" id="14144.LookupTable" number_of_elements="1">
-        <Proxy value="18386"/>
+        <Proxy value="24852"/>
         <Domain name="groups" id="14144.LookupTable.groups"/>
       </Property>
       <Property name="LowColorContrastEnhancementFactor" id="14144.LowColorContrastEnhancementFactor" number_of_elements="1">
@@ -22294,7 +22890,7 @@
         <Domain name="range" id="14144.OcclusionStrength.range"/>
       </Property>
       <Property name="Opacity" id="14144.Opacity" number_of_elements="1">
-        <Element index="0" value="0.05"/>
+        <Element index="0" value="0.35"/>
         <Domain name="range" id="14144.Opacity.range"/>
       </Property>
       <Property name="OpacityArray" id="14144.OpacityArray" number_of_elements="5">
@@ -23007,7 +23603,7 @@
         <Element index="1" value=""/>
         <Element index="2" value=""/>
         <Element index="3" value="0"/>
-        <Element index="4" value="bubbleRadius"/>
+        <Element index="4" value=""/>
         <Domain name="array_list" id="14467.ColorArrayName.array_list">
           <String text="Normals"/>
           <String text="bubbleRadius"/>
@@ -23206,8 +23802,7 @@
         <Element index="0" value="1"/>
         <Domain name="range" id="14467.LineWidth.range"/>
       </Property>
-      <Property name="LookupTable" id="14467.LookupTable" number_of_elements="1">
-        <Proxy value="14451"/>
+      <Property name="LookupTable" id="14467.LookupTable">
         <Domain name="groups" id="14467.LookupTable.groups"/>
       </Property>
       <Property name="LowColorContrastEnhancementFactor" id="14467.LowColorContrastEnhancementFactor" number_of_elements="1">
@@ -24408,7 +25003,7 @@
         <Domain name="range" id="18788.OcclusionStrength.range"/>
       </Property>
       <Property name="Opacity" id="18788.Opacity" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0.8"/>
         <Domain name="range" id="18788.Opacity.range"/>
       </Property>
       <Property name="OpacityArray" id="18788.OpacityArray" number_of_elements="5">
@@ -27189,7 +27784,7 @@
         <Domain name="bool" id="19809.SelectionVisibility.bool"/>
       </Property>
       <Property name="Visibility" id="19809.Visibility" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0"/>
         <Domain name="bool" id="19809.Visibility.bool"/>
       </Property>
       <Property name="Ambient" id="19809.Ambient" number_of_elements="1">
@@ -33062,6 +33657,828 @@
         </Domain>
       </Property>
     </Proxy>
+    <Proxy group="representations" type="ScalarBarWidgetRepresentation" id="24846" servers="21">
+      <Property name="Enabled" id="24846.Enabled" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.Enabled.bool"/>
+      </Property>
+      <Property name="LockPosition" id="24846.LockPosition" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.LockPosition.bool"/>
+      </Property>
+      <Property name="StickyVisible" id="24846.StickyVisible">
+        <Domain name="bool" id="24846.StickyVisible.bool"/>
+      </Property>
+      <Property name="UseNonCompositedRenderer" id="24846.UseNonCompositedRenderer" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="AddRangeAnnotations" id="24846.AddRangeAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.AddRangeAnnotations.bool"/>
+      </Property>
+      <Property name="AddRangeLabels" id="24846.AddRangeLabels" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.AddRangeLabels.bool"/>
+      </Property>
+      <Property name="AutoOrient" id="24846.AutoOrient" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.AutoOrient.bool"/>
+      </Property>
+      <Property name="AutoOrientInfo" id="24846.AutoOrientInfo" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.AutoOrientInfo.bool"/>
+      </Property>
+      <Property name="AutomaticAnnotations" id="24846.AutomaticAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.AutomaticAnnotations.bool"/>
+      </Property>
+      <Property name="AutomaticLabelFormat" id="24846.AutomaticLabelFormat" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.AutomaticLabelFormat.bool"/>
+      </Property>
+      <Property name="BackgroundColor" id="24846.BackgroundColor" number_of_elements="4">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Element index="3" value="0.5"/>
+        <Domain name="range" id="24846.BackgroundColor.range"/>
+      </Property>
+      <Property name="BackgroundPadding" id="24846.BackgroundPadding" number_of_elements="1">
+        <Element index="0" value="2"/>
+      </Property>
+      <Property name="ComponentTitle" id="24846.ComponentTitle" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="CustomLabels" id="24846.CustomLabels"/>
+      <Property name="DataRangeLabelFormat" id="24846.DataRangeLabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.1e"/>
+      </Property>
+      <Property name="DataRangeMax" id="24846.DataRangeMax" number_of_elements="1">
+        <Element index="0" value="0"/>
+      </Property>
+      <Property name="DataRangeMin" id="24846.DataRangeMin" number_of_elements="1">
+        <Element index="0" value="-9.423839569091797"/>
+      </Property>
+      <Property name="DrawAnnotations" id="24846.DrawAnnotations" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.DrawAnnotations.bool"/>
+      </Property>
+      <Property name="DrawBackground" id="24846.DrawBackground" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.DrawBackground.bool"/>
+      </Property>
+      <Property name="DrawDataRange" id="24846.DrawDataRange" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.DrawDataRange.bool"/>
+      </Property>
+      <Property name="DrawNanAnnotation" id="24846.DrawNanAnnotation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.DrawNanAnnotation.bool"/>
+      </Property>
+      <Property name="DrawScalarBarOutline" id="24846.DrawScalarBarOutline" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.DrawScalarBarOutline.bool"/>
+      </Property>
+      <Property name="DrawTickLabels" id="24846.DrawTickLabels" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.DrawTickLabels.bool"/>
+      </Property>
+      <Property name="DrawTickMarks" id="24846.DrawTickMarks" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.DrawTickMarks.bool"/>
+      </Property>
+      <Property name="EstimatedNumberOfAnnotations" id="24846.EstimatedNumberOfAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+      </Property>
+      <Property name="HorizontalTitle" id="24846.HorizontalTitle" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.HorizontalTitle.bool"/>
+      </Property>
+      <Property name="LabelBold" id="24846.LabelBold" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.LabelBold.bool"/>
+      </Property>
+      <Property name="LabelColor" id="24846.LabelColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Domain name="range" id="24846.LabelColor.range"/>
+      </Property>
+      <Property name="LabelFontFamily" id="24846.LabelFontFamily" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24846.LabelFontFamily.enum">
+          <Entry value="0" text="Arial"/>
+          <Entry value="1" text="Courier"/>
+          <Entry value="2" text="Times"/>
+          <Entry value="4" text="File"/>
+        </Domain>
+      </Property>
+      <Property name="LabelFontFile" id="24846.LabelFontFile" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="LabelFontSize" id="24846.LabelFontSize" number_of_elements="1">
+        <Element index="0" value="16"/>
+        <Domain name="range" id="24846.LabelFontSize.range"/>
+      </Property>
+      <Property name="LabelFormat" id="24846.LabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.3g"/>
+      </Property>
+      <Property name="LabelItalic" id="24846.LabelItalic" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.LabelItalic.bool"/>
+      </Property>
+      <Property name="LabelOpacity" id="24846.LabelOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="24846.LabelOpacity.range"/>
+      </Property>
+      <Property name="LabelShadow" id="24846.LabelShadow" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.LabelShadow.bool"/>
+      </Property>
+      <Property name="LookupTable" id="24846.LookupTable" number_of_elements="1">
+        <Proxy value="24839"/>
+        <Domain name="groups" id="24846.LookupTable.groups"/>
+      </Property>
+      <Property name="NanAnnotation" id="24846.NanAnnotation" number_of_elements="1">
+        <Element index="0" value="NaN"/>
+      </Property>
+      <Property name="Orientation" id="24846.Orientation" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="24846.Orientation.enum">
+          <Entry value="0" text="Horizontal"/>
+          <Entry value="1" text="Vertical"/>
+        </Domain>
+      </Property>
+      <Property name="OrientationInfo" id="24846.OrientationInfo" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="Position" id="24846.Position" number_of_elements="2">
+        <Element index="0" value="0.89"/>
+        <Element index="1" value="0.02"/>
+        <Domain name="range" id="24846.Position.range"/>
+      </Property>
+      <Property name="PositionInfo" id="24846.PositionInfo" number_of_elements="2">
+        <Element index="0" value="0.89"/>
+        <Element index="1" value="0.02"/>
+      </Property>
+      <Property name="RangeLabelFormat" id="24846.RangeLabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.1e"/>
+      </Property>
+      <Property name="Repositionable" id="24846.Repositionable" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.Repositionable.bool"/>
+      </Property>
+      <Property name="Resizable" id="24846.Resizable" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24846.Resizable.bool"/>
+      </Property>
+      <Property name="ReverseLegend" id="24846.ReverseLegend" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.ReverseLegend.bool"/>
+      </Property>
+      <Property name="ScalarBarLength" id="24846.ScalarBarLength" number_of_elements="1">
+        <Element index="0" value="0.33"/>
+      </Property>
+      <Property name="ScalarBarOutlineColor" id="24846.ScalarBarOutlineColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+      </Property>
+      <Property name="ScalarBarOutlineThickness" id="24846.ScalarBarOutlineThickness" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="ScalarBarThickness" id="24846.ScalarBarThickness" number_of_elements="1">
+        <Element index="0" value="16"/>
+      </Property>
+      <Property name="Selectable" id="24846.Selectable" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.Selectable.bool"/>
+      </Property>
+      <Property name="TextPosition" id="24846.TextPosition" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="24846.TextPosition.enum">
+          <Entry value="1" text="Ticks right/top, annotations left/bottom"/>
+          <Entry value="0" text="Ticks left/bottom, annotations right/top"/>
+        </Domain>
+      </Property>
+      <Property name="Title" id="24846.Title" number_of_elements="1">
+        <Element index="0" value="p_liq"/>
+      </Property>
+      <Property name="TitleBold" id="24846.TitleBold" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.TitleBold.bool"/>
+      </Property>
+      <Property name="TitleColor" id="24846.TitleColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Domain name="range" id="24846.TitleColor.range"/>
+      </Property>
+      <Property name="TitleFontFamily" id="24846.TitleFontFamily" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24846.TitleFontFamily.enum">
+          <Entry value="0" text="Arial"/>
+          <Entry value="1" text="Courier"/>
+          <Entry value="2" text="Times"/>
+          <Entry value="4" text="File"/>
+        </Domain>
+      </Property>
+      <Property name="TitleFontFile" id="24846.TitleFontFile" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="TitleFontSize" id="24846.TitleFontSize" number_of_elements="1">
+        <Element index="0" value="16"/>
+        <Domain name="range" id="24846.TitleFontSize.range"/>
+      </Property>
+      <Property name="TitleItalic" id="24846.TitleItalic" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.TitleItalic.bool"/>
+      </Property>
+      <Property name="TitleJustification" id="24846.TitleJustification" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="24846.TitleJustification.enum">
+          <Entry value="0" text="Left"/>
+          <Entry value="1" text="Centered"/>
+          <Entry value="2" text="Right"/>
+        </Domain>
+      </Property>
+      <Property name="TitleOpacity" id="24846.TitleOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="24846.TitleOpacity.range"/>
+      </Property>
+      <Property name="TitleShadow" id="24846.TitleShadow" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.TitleShadow.bool"/>
+      </Property>
+      <Property name="UseCustomLabels" id="24846.UseCustomLabels" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.UseCustomLabels.bool"/>
+      </Property>
+      <Property name="Visibility" id="24846.Visibility" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24846.Visibility.bool"/>
+      </Property>
+      <Property name="WindowLocation" id="24846.WindowLocation" number_of_elements="1">
+        <Element index="0" value="5"/>
+        <Domain name="enum" id="24846.WindowLocation.enum">
+          <Entry value="0" text="Any Location"/>
+          <Entry value="1" text="Lower Left Corner"/>
+          <Entry value="2" text="Lower Right Corner"/>
+          <Entry value="3" text="Lower Center"/>
+          <Entry value="4" text="Upper Left Corner"/>
+          <Entry value="5" text="Upper Right Corner"/>
+          <Entry value="6" text="Upper Center"/>
+        </Domain>
+      </Property>
+    </Proxy>
+    <Proxy group="representations" type="ScalarBarWidgetRepresentation" id="24859" servers="21">
+      <Property name="Enabled" id="24859.Enabled" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.Enabled.bool"/>
+      </Property>
+      <Property name="LockPosition" id="24859.LockPosition" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.LockPosition.bool"/>
+      </Property>
+      <Property name="StickyVisible" id="24859.StickyVisible">
+        <Domain name="bool" id="24859.StickyVisible.bool"/>
+      </Property>
+      <Property name="UseNonCompositedRenderer" id="24859.UseNonCompositedRenderer" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="AddRangeAnnotations" id="24859.AddRangeAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.AddRangeAnnotations.bool"/>
+      </Property>
+      <Property name="AddRangeLabels" id="24859.AddRangeLabels" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.AddRangeLabels.bool"/>
+      </Property>
+      <Property name="AutoOrient" id="24859.AutoOrient" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.AutoOrient.bool"/>
+      </Property>
+      <Property name="AutoOrientInfo" id="24859.AutoOrientInfo" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.AutoOrientInfo.bool"/>
+      </Property>
+      <Property name="AutomaticAnnotations" id="24859.AutomaticAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.AutomaticAnnotations.bool"/>
+      </Property>
+      <Property name="AutomaticLabelFormat" id="24859.AutomaticLabelFormat" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.AutomaticLabelFormat.bool"/>
+      </Property>
+      <Property name="BackgroundColor" id="24859.BackgroundColor" number_of_elements="4">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Element index="3" value="0.5"/>
+        <Domain name="range" id="24859.BackgroundColor.range"/>
+      </Property>
+      <Property name="BackgroundPadding" id="24859.BackgroundPadding" number_of_elements="1">
+        <Element index="0" value="2"/>
+      </Property>
+      <Property name="ComponentTitle" id="24859.ComponentTitle" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="CustomLabels" id="24859.CustomLabels"/>
+      <Property name="DataRangeLabelFormat" id="24859.DataRangeLabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.1e"/>
+      </Property>
+      <Property name="DataRangeMax" id="24859.DataRangeMax" number_of_elements="1">
+        <Element index="0" value="5.235990135389612e-13"/>
+      </Property>
+      <Property name="DataRangeMin" id="24859.DataRangeMin" number_of_elements="1">
+        <Element index="0" value="0"/>
+      </Property>
+      <Property name="DrawAnnotations" id="24859.DrawAnnotations" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.DrawAnnotations.bool"/>
+      </Property>
+      <Property name="DrawBackground" id="24859.DrawBackground" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.DrawBackground.bool"/>
+      </Property>
+      <Property name="DrawDataRange" id="24859.DrawDataRange" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.DrawDataRange.bool"/>
+      </Property>
+      <Property name="DrawNanAnnotation" id="24859.DrawNanAnnotation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.DrawNanAnnotation.bool"/>
+      </Property>
+      <Property name="DrawScalarBarOutline" id="24859.DrawScalarBarOutline" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.DrawScalarBarOutline.bool"/>
+      </Property>
+      <Property name="DrawTickLabels" id="24859.DrawTickLabels" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.DrawTickLabels.bool"/>
+      </Property>
+      <Property name="DrawTickMarks" id="24859.DrawTickMarks" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.DrawTickMarks.bool"/>
+      </Property>
+      <Property name="EstimatedNumberOfAnnotations" id="24859.EstimatedNumberOfAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+      </Property>
+      <Property name="HorizontalTitle" id="24859.HorizontalTitle" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.HorizontalTitle.bool"/>
+      </Property>
+      <Property name="LabelBold" id="24859.LabelBold" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.LabelBold.bool"/>
+      </Property>
+      <Property name="LabelColor" id="24859.LabelColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
+        <Domain name="range" id="24859.LabelColor.range"/>
+      </Property>
+      <Property name="LabelFontFamily" id="24859.LabelFontFamily" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24859.LabelFontFamily.enum">
+          <Entry value="0" text="Arial"/>
+          <Entry value="1" text="Courier"/>
+          <Entry value="2" text="Times"/>
+          <Entry value="4" text="File"/>
+        </Domain>
+      </Property>
+      <Property name="LabelFontFile" id="24859.LabelFontFile" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="LabelFontSize" id="24859.LabelFontSize" number_of_elements="1">
+        <Element index="0" value="18"/>
+        <Domain name="range" id="24859.LabelFontSize.range"/>
+      </Property>
+      <Property name="LabelFormat" id="24859.LabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.3g"/>
+      </Property>
+      <Property name="LabelItalic" id="24859.LabelItalic" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.LabelItalic.bool"/>
+      </Property>
+      <Property name="LabelOpacity" id="24859.LabelOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="24859.LabelOpacity.range"/>
+      </Property>
+      <Property name="LabelShadow" id="24859.LabelShadow" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.LabelShadow.bool"/>
+      </Property>
+      <Property name="LookupTable" id="24859.LookupTable" number_of_elements="1">
+        <Proxy value="24852"/>
+        <Domain name="groups" id="24859.LookupTable.groups"/>
+      </Property>
+      <Property name="NanAnnotation" id="24859.NanAnnotation" number_of_elements="1">
+        <Element index="0" value="NaN"/>
+      </Property>
+      <Property name="Orientation" id="24859.Orientation" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="24859.Orientation.enum">
+          <Entry value="0" text="Horizontal"/>
+          <Entry value="1" text="Vertical"/>
+        </Domain>
+      </Property>
+      <Property name="OrientationInfo" id="24859.OrientationInfo" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="Position" id="24859.Position" number_of_elements="2">
+        <Element index="0" value="0.02"/>
+        <Element index="1" value="0.1"/>
+        <Domain name="range" id="24859.Position.range"/>
+      </Property>
+      <Property name="PositionInfo" id="24859.PositionInfo" number_of_elements="2">
+        <Element index="0" value="0.89"/>
+        <Element index="1" value="0.02"/>
+      </Property>
+      <Property name="RangeLabelFormat" id="24859.RangeLabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.1e"/>
+      </Property>
+      <Property name="Repositionable" id="24859.Repositionable" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.Repositionable.bool"/>
+      </Property>
+      <Property name="Resizable" id="24859.Resizable" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.Resizable.bool"/>
+      </Property>
+      <Property name="ReverseLegend" id="24859.ReverseLegend" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.ReverseLegend.bool"/>
+      </Property>
+      <Property name="ScalarBarLength" id="24859.ScalarBarLength" number_of_elements="1">
+        <Element index="0" value="0.33"/>
+      </Property>
+      <Property name="ScalarBarOutlineColor" id="24859.ScalarBarOutlineColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+      </Property>
+      <Property name="ScalarBarOutlineThickness" id="24859.ScalarBarOutlineThickness" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="ScalarBarThickness" id="24859.ScalarBarThickness" number_of_elements="1">
+        <Element index="0" value="16"/>
+      </Property>
+      <Property name="Selectable" id="24859.Selectable" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.Selectable.bool"/>
+      </Property>
+      <Property name="TextPosition" id="24859.TextPosition" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="24859.TextPosition.enum">
+          <Entry value="1" text="Ticks right/top, annotations left/bottom"/>
+          <Entry value="0" text="Ticks left/bottom, annotations right/top"/>
+        </Domain>
+      </Property>
+      <Property name="Title" id="24859.Title" number_of_elements="1">
+        <Element index="0" value="bubbleVolumeInPore"/>
+      </Property>
+      <Property name="TitleBold" id="24859.TitleBold" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.TitleBold.bool"/>
+      </Property>
+      <Property name="TitleColor" id="24859.TitleColor" number_of_elements="3">
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
+        <Domain name="range" id="24859.TitleColor.range"/>
+      </Property>
+      <Property name="TitleFontFamily" id="24859.TitleFontFamily" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24859.TitleFontFamily.enum">
+          <Entry value="0" text="Arial"/>
+          <Entry value="1" text="Courier"/>
+          <Entry value="2" text="Times"/>
+          <Entry value="4" text="File"/>
+        </Domain>
+      </Property>
+      <Property name="TitleFontFile" id="24859.TitleFontFile" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="TitleFontSize" id="24859.TitleFontSize" number_of_elements="1">
+        <Element index="0" value="18"/>
+        <Domain name="range" id="24859.TitleFontSize.range"/>
+      </Property>
+      <Property name="TitleItalic" id="24859.TitleItalic" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.TitleItalic.bool"/>
+      </Property>
+      <Property name="TitleJustification" id="24859.TitleJustification" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="24859.TitleJustification.enum">
+          <Entry value="0" text="Left"/>
+          <Entry value="1" text="Centered"/>
+          <Entry value="2" text="Right"/>
+        </Domain>
+      </Property>
+      <Property name="TitleOpacity" id="24859.TitleOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="24859.TitleOpacity.range"/>
+      </Property>
+      <Property name="TitleShadow" id="24859.TitleShadow" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.TitleShadow.bool"/>
+      </Property>
+      <Property name="UseCustomLabels" id="24859.UseCustomLabels" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24859.UseCustomLabels.bool"/>
+      </Property>
+      <Property name="Visibility" id="24859.Visibility" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24859.Visibility.bool"/>
+      </Property>
+      <Property name="WindowLocation" id="24859.WindowLocation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24859.WindowLocation.enum">
+          <Entry value="0" text="Any Location"/>
+          <Entry value="1" text="Lower Left Corner"/>
+          <Entry value="2" text="Lower Right Corner"/>
+          <Entry value="3" text="Lower Center"/>
+          <Entry value="4" text="Upper Left Corner"/>
+          <Entry value="5" text="Upper Right Corner"/>
+          <Entry value="6" text="Upper Center"/>
+        </Domain>
+      </Property>
+    </Proxy>
+    <Proxy group="representations" type="ScalarBarWidgetRepresentation" id="25053" servers="21">
+      <Property name="Enabled" id="25053.Enabled" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.Enabled.bool"/>
+      </Property>
+      <Property name="LockPosition" id="25053.LockPosition" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.LockPosition.bool"/>
+      </Property>
+      <Property name="StickyVisible" id="25053.StickyVisible">
+        <Domain name="bool" id="25053.StickyVisible.bool"/>
+      </Property>
+      <Property name="UseNonCompositedRenderer" id="25053.UseNonCompositedRenderer" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="AddRangeAnnotations" id="25053.AddRangeAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.AddRangeAnnotations.bool"/>
+      </Property>
+      <Property name="AddRangeLabels" id="25053.AddRangeLabels" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.AddRangeLabels.bool"/>
+      </Property>
+      <Property name="AutoOrient" id="25053.AutoOrient" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.AutoOrient.bool"/>
+      </Property>
+      <Property name="AutoOrientInfo" id="25053.AutoOrientInfo" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.AutoOrientInfo.bool"/>
+      </Property>
+      <Property name="AutomaticAnnotations" id="25053.AutomaticAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.AutomaticAnnotations.bool"/>
+      </Property>
+      <Property name="AutomaticLabelFormat" id="25053.AutomaticLabelFormat" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.AutomaticLabelFormat.bool"/>
+      </Property>
+      <Property name="BackgroundColor" id="25053.BackgroundColor" number_of_elements="4">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Element index="3" value="0.5"/>
+        <Domain name="range" id="25053.BackgroundColor.range"/>
+      </Property>
+      <Property name="BackgroundPadding" id="25053.BackgroundPadding" number_of_elements="1">
+        <Element index="0" value="2"/>
+      </Property>
+      <Property name="ComponentTitle" id="25053.ComponentTitle" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="CustomLabels" id="25053.CustomLabels"/>
+      <Property name="DataRangeLabelFormat" id="25053.DataRangeLabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.1e"/>
+      </Property>
+      <Property name="DataRangeMax" id="25053.DataRangeMax" number_of_elements="1">
+        <Element index="0" value="NaN"/>
+      </Property>
+      <Property name="DataRangeMin" id="25053.DataRangeMin" number_of_elements="1">
+        <Element index="0" value="NaN"/>
+      </Property>
+      <Property name="DrawAnnotations" id="25053.DrawAnnotations" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.DrawAnnotations.bool"/>
+      </Property>
+      <Property name="DrawBackground" id="25053.DrawBackground" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.DrawBackground.bool"/>
+      </Property>
+      <Property name="DrawDataRange" id="25053.DrawDataRange" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.DrawDataRange.bool"/>
+      </Property>
+      <Property name="DrawNanAnnotation" id="25053.DrawNanAnnotation" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.DrawNanAnnotation.bool"/>
+      </Property>
+      <Property name="DrawScalarBarOutline" id="25053.DrawScalarBarOutline" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.DrawScalarBarOutline.bool"/>
+      </Property>
+      <Property name="DrawTickLabels" id="25053.DrawTickLabels" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.DrawTickLabels.bool"/>
+      </Property>
+      <Property name="DrawTickMarks" id="25053.DrawTickMarks" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.DrawTickMarks.bool"/>
+      </Property>
+      <Property name="EstimatedNumberOfAnnotations" id="25053.EstimatedNumberOfAnnotations" number_of_elements="1">
+        <Element index="0" value="0"/>
+      </Property>
+      <Property name="HorizontalTitle" id="25053.HorizontalTitle" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.HorizontalTitle.bool"/>
+      </Property>
+      <Property name="LabelBold" id="25053.LabelBold" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.LabelBold.bool"/>
+      </Property>
+      <Property name="LabelColor" id="25053.LabelColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Domain name="range" id="25053.LabelColor.range"/>
+      </Property>
+      <Property name="LabelFontFamily" id="25053.LabelFontFamily" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="25053.LabelFontFamily.enum">
+          <Entry value="0" text="Arial"/>
+          <Entry value="1" text="Courier"/>
+          <Entry value="2" text="Times"/>
+          <Entry value="4" text="File"/>
+        </Domain>
+      </Property>
+      <Property name="LabelFontFile" id="25053.LabelFontFile" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="LabelFontSize" id="25053.LabelFontSize" number_of_elements="1">
+        <Element index="0" value="16"/>
+        <Domain name="range" id="25053.LabelFontSize.range"/>
+      </Property>
+      <Property name="LabelFormat" id="25053.LabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.3g"/>
+      </Property>
+      <Property name="LabelItalic" id="25053.LabelItalic" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.LabelItalic.bool"/>
+      </Property>
+      <Property name="LabelOpacity" id="25053.LabelOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="25053.LabelOpacity.range"/>
+      </Property>
+      <Property name="LabelShadow" id="25053.LabelShadow" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.LabelShadow.bool"/>
+      </Property>
+      <Property name="LookupTable" id="25053.LookupTable" number_of_elements="1">
+        <Proxy value="25046"/>
+        <Domain name="groups" id="25053.LookupTable.groups"/>
+      </Property>
+      <Property name="NanAnnotation" id="25053.NanAnnotation" number_of_elements="1">
+        <Element index="0" value="NaN"/>
+      </Property>
+      <Property name="Orientation" id="25053.Orientation" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="25053.Orientation.enum">
+          <Entry value="0" text="Horizontal"/>
+          <Entry value="1" text="Vertical"/>
+        </Domain>
+      </Property>
+      <Property name="OrientationInfo" id="25053.OrientationInfo" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="Position" id="25053.Position" number_of_elements="2">
+        <Element index="0" value="0.89"/>
+        <Element index="1" value="0.02"/>
+        <Domain name="range" id="25053.Position.range"/>
+      </Property>
+      <Property name="PositionInfo" id="25053.PositionInfo" number_of_elements="2">
+        <Element index="0" value="0.89"/>
+        <Element index="1" value="0.02"/>
+      </Property>
+      <Property name="RangeLabelFormat" id="25053.RangeLabelFormat" number_of_elements="1">
+        <Element index="0" value="%-#6.1e"/>
+      </Property>
+      <Property name="Repositionable" id="25053.Repositionable" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.Repositionable.bool"/>
+      </Property>
+      <Property name="Resizable" id="25053.Resizable" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="25053.Resizable.bool"/>
+      </Property>
+      <Property name="ReverseLegend" id="25053.ReverseLegend" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.ReverseLegend.bool"/>
+      </Property>
+      <Property name="ScalarBarLength" id="25053.ScalarBarLength" number_of_elements="1">
+        <Element index="0" value="0.33"/>
+      </Property>
+      <Property name="ScalarBarOutlineColor" id="25053.ScalarBarOutlineColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+      </Property>
+      <Property name="ScalarBarOutlineThickness" id="25053.ScalarBarOutlineThickness" number_of_elements="1">
+        <Element index="0" value="1"/>
+      </Property>
+      <Property name="ScalarBarThickness" id="25053.ScalarBarThickness" number_of_elements="1">
+        <Element index="0" value="16"/>
+      </Property>
+      <Property name="Selectable" id="25053.Selectable" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.Selectable.bool"/>
+      </Property>
+      <Property name="TextPosition" id="25053.TextPosition" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="25053.TextPosition.enum">
+          <Entry value="1" text="Ticks right/top, annotations left/bottom"/>
+          <Entry value="0" text="Ticks left/bottom, annotations right/top"/>
+        </Domain>
+      </Property>
+      <Property name="Title" id="25053.Title" number_of_elements="1">
+        <Element index="0" value="poreInvaded"/>
+      </Property>
+      <Property name="TitleBold" id="25053.TitleBold" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.TitleBold.bool"/>
+      </Property>
+      <Property name="TitleColor" id="25053.TitleColor" number_of_elements="3">
+        <Element index="0" value="1"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="1"/>
+        <Domain name="range" id="25053.TitleColor.range"/>
+      </Property>
+      <Property name="TitleFontFamily" id="25053.TitleFontFamily" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="25053.TitleFontFamily.enum">
+          <Entry value="0" text="Arial"/>
+          <Entry value="1" text="Courier"/>
+          <Entry value="2" text="Times"/>
+          <Entry value="4" text="File"/>
+        </Domain>
+      </Property>
+      <Property name="TitleFontFile" id="25053.TitleFontFile" number_of_elements="1">
+        <Element index="0" value=""/>
+      </Property>
+      <Property name="TitleFontSize" id="25053.TitleFontSize" number_of_elements="1">
+        <Element index="0" value="16"/>
+        <Domain name="range" id="25053.TitleFontSize.range"/>
+      </Property>
+      <Property name="TitleItalic" id="25053.TitleItalic" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.TitleItalic.bool"/>
+      </Property>
+      <Property name="TitleJustification" id="25053.TitleJustification" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="enum" id="25053.TitleJustification.enum">
+          <Entry value="0" text="Left"/>
+          <Entry value="1" text="Centered"/>
+          <Entry value="2" text="Right"/>
+        </Domain>
+      </Property>
+      <Property name="TitleOpacity" id="25053.TitleOpacity" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="range" id="25053.TitleOpacity.range"/>
+      </Property>
+      <Property name="TitleShadow" id="25053.TitleShadow" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.TitleShadow.bool"/>
+      </Property>
+      <Property name="UseCustomLabels" id="25053.UseCustomLabels" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.UseCustomLabels.bool"/>
+      </Property>
+      <Property name="Visibility" id="25053.Visibility" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25053.Visibility.bool"/>
+      </Property>
+      <Property name="WindowLocation" id="25053.WindowLocation" number_of_elements="1">
+        <Element index="0" value="2"/>
+        <Domain name="enum" id="25053.WindowLocation.enum">
+          <Entry value="0" text="Any Location"/>
+          <Entry value="1" text="Lower Left Corner"/>
+          <Entry value="2" text="Lower Right Corner"/>
+          <Entry value="3" text="Lower Center"/>
+          <Entry value="4" text="Upper Left Corner"/>
+          <Entry value="5" text="Upper Right Corner"/>
+          <Entry value="6" text="Upper Center"/>
+        </Domain>
+      </Property>
+    </Proxy>
     <Proxy group="representations" type="ScalarBarWidgetRepresentation" id="14160" servers="21">
       <Property name="Enabled" id="14160.Enabled" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -33120,10 +34537,10 @@
         <Element index="0" value="%-#6.1e"/>
       </Property>
       <Property name="DataRangeMax" id="14160.DataRangeMax" number_of_elements="1">
-        <Element index="0" value="0"/>
+        <Element index="0" value="NaN"/>
       </Property>
       <Property name="DataRangeMin" id="14160.DataRangeMin" number_of_elements="1">
-        <Element index="0" value="0"/>
+        <Element index="0" value="NaN"/>
       </Property>
       <Property name="DrawAnnotations" id="14160.DrawAnnotations" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -33321,7 +34738,7 @@
         <Domain name="bool" id="14160.UseCustomLabels.bool"/>
       </Property>
       <Property name="Visibility" id="14160.Visibility" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0"/>
         <Domain name="bool" id="14160.Visibility.bool"/>
       </Property>
       <Property name="WindowLocation" id="14160.WindowLocation" number_of_elements="1">
@@ -33339,7 +34756,7 @@
     </Proxy>
     <Proxy group="representations" type="ScalarBarWidgetRepresentation" id="14483" servers="21">
       <Property name="Enabled" id="14483.Enabled" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0"/>
         <Domain name="bool" id="14483.Enabled.bool"/>
       </Property>
       <Property name="LockPosition" id="14483.LockPosition" number_of_elements="1">
@@ -33347,7 +34764,7 @@
         <Domain name="bool" id="14483.LockPosition.bool"/>
       </Property>
       <Property name="StickyVisible" id="14483.StickyVisible" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0"/>
         <Domain name="bool" id="14483.StickyVisible.bool"/>
       </Property>
       <Property name="UseNonCompositedRenderer" id="14483.UseNonCompositedRenderer" number_of_elements="1">
@@ -33395,10 +34812,10 @@
         <Element index="0" value="%-#6.1e"/>
       </Property>
       <Property name="DataRangeMax" id="14483.DataRangeMax" number_of_elements="1">
-        <Element index="0" value="0.000024630927747666694"/>
+        <Element index="0" value="NaN"/>
       </Property>
       <Property name="DataRangeMin" id="14483.DataRangeMin" number_of_elements="1">
-        <Element index="0" value="0.000024630927747666694"/>
+        <Element index="0" value="NaN"/>
       </Property>
       <Property name="DrawAnnotations" id="14483.DrawAnnotations" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -33596,7 +35013,7 @@
         <Domain name="bool" id="14483.UseCustomLabels.bool"/>
       </Property>
       <Property name="Visibility" id="14483.Visibility" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0"/>
         <Domain name="bool" id="14483.Visibility.bool"/>
       </Property>
       <Property name="WindowLocation" id="14483.WindowLocation" number_of_elements="1">
@@ -33670,10 +35087,10 @@
         <Element index="0" value="%-#6.1e"/>
       </Property>
       <Property name="DataRangeMax" id="18393.DataRangeMax" number_of_elements="1">
-        <Element index="0" value="NaN"/>
+        <Element index="0" value="0"/>
       </Property>
       <Property name="DataRangeMin" id="18393.DataRangeMin" number_of_elements="1">
-        <Element index="0" value="NaN"/>
+        <Element index="0" value="-9.423839569091797"/>
       </Property>
       <Property name="DrawAnnotations" id="18393.DrawAnnotations" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -33715,9 +35132,9 @@
         <Domain name="bool" id="18393.LabelBold.bool"/>
       </Property>
       <Property name="LabelColor" id="18393.LabelColor" number_of_elements="3">
-        <Element index="0" value="1"/>
-        <Element index="1" value="1"/>
-        <Element index="2" value="1"/>
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
         <Domain name="range" id="18393.LabelColor.range"/>
       </Property>
       <Property name="LabelFontFamily" id="18393.LabelFontFamily" number_of_elements="1">
@@ -33733,7 +35150,7 @@
         <Element index="0" value=""/>
       </Property>
       <Property name="LabelFontSize" id="18393.LabelFontSize" number_of_elements="1">
-        <Element index="0" value="16"/>
+        <Element index="0" value="20"/>
         <Domain name="range" id="18393.LabelFontSize.range"/>
       </Property>
       <Property name="LabelFormat" id="18393.LabelFormat" number_of_elements="1">
@@ -33818,16 +35235,16 @@
         </Domain>
       </Property>
       <Property name="Title" id="18393.Title" number_of_elements="1">
-        <Element index="0" value="p_liq"/>
+        <Element index="0" value="Pressure"/>
       </Property>
       <Property name="TitleBold" id="18393.TitleBold" number_of_elements="1">
         <Element index="0" value="0"/>
         <Domain name="bool" id="18393.TitleBold.bool"/>
       </Property>
       <Property name="TitleColor" id="18393.TitleColor" number_of_elements="3">
-        <Element index="0" value="1"/>
-        <Element index="1" value="1"/>
-        <Element index="2" value="1"/>
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
         <Domain name="range" id="18393.TitleColor.range"/>
       </Property>
       <Property name="TitleFontFamily" id="18393.TitleFontFamily" number_of_elements="1">
@@ -33843,7 +35260,7 @@
         <Element index="0" value=""/>
       </Property>
       <Property name="TitleFontSize" id="18393.TitleFontSize" number_of_elements="1">
-        <Element index="0" value="16"/>
+        <Element index="0" value="20"/>
         <Domain name="range" id="18393.TitleFontSize.range"/>
       </Property>
       <Property name="TitleItalic" id="18393.TitleItalic" number_of_elements="1">
@@ -33875,7 +35292,7 @@
         <Domain name="bool" id="18393.Visibility.bool"/>
       </Property>
       <Property name="WindowLocation" id="18393.WindowLocation" number_of_elements="1">
-        <Element index="0" value="5"/>
+        <Element index="0" value="1"/>
         <Domain name="enum" id="18393.WindowLocation.enum">
           <Entry value="0" text="Any Location"/>
           <Entry value="1" text="Lower Left Corner"/>
@@ -34219,10 +35636,10 @@
         <Element index="0" value="%-#6.1e"/>
       </Property>
       <Property name="DataRangeMax" id="18818.DataRangeMax" number_of_elements="1">
-        <Element index="0" value="1.3741899840269411e-9"/>
+        <Element index="0" value="1.0471999933869824e-9"/>
       </Property>
       <Property name="DataRangeMin" id="18818.DataRangeMin" number_of_elements="1">
-        <Element index="0" value="1.3741899840269411e-9"/>
+        <Element index="0" value="5.150829809747599e-25"/>
       </Property>
       <Property name="DrawAnnotations" id="18818.DrawAnnotations" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -34264,9 +35681,9 @@
         <Domain name="bool" id="18818.LabelBold.bool"/>
       </Property>
       <Property name="LabelColor" id="18818.LabelColor" number_of_elements="3">
-        <Element index="0" value="1"/>
-        <Element index="1" value="1"/>
-        <Element index="2" value="1"/>
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
         <Domain name="range" id="18818.LabelColor.range"/>
       </Property>
       <Property name="LabelFontFamily" id="18818.LabelFontFamily" number_of_elements="1">
@@ -34282,7 +35699,7 @@
         <Element index="0" value=""/>
       </Property>
       <Property name="LabelFontSize" id="18818.LabelFontSize" number_of_elements="1">
-        <Element index="0" value="16"/>
+        <Element index="0" value="18"/>
         <Domain name="range" id="18818.LabelFontSize.range"/>
       </Property>
       <Property name="LabelFormat" id="18818.LabelFormat" number_of_elements="1">
@@ -34318,13 +35735,13 @@
         <Element index="0" value="1"/>
       </Property>
       <Property name="Position" id="18818.Position" number_of_elements="2">
-        <Element index="0" value="0.89"/>
-        <Element index="1" value="0.02"/>
+        <Element index="0" value="0.02"/>
+        <Element index="1" value="0.57"/>
         <Domain name="range" id="18818.Position.range"/>
       </Property>
       <Property name="PositionInfo" id="18818.PositionInfo" number_of_elements="2">
-        <Element index="0" value="0.89"/>
-        <Element index="1" value="0.02"/>
+        <Element index="0" value="0.0067226890756302525"/>
+        <Element index="1" value="0.6574690770694577"/>
       </Property>
       <Property name="RangeLabelFormat" id="18818.RangeLabelFormat" number_of_elements="1">
         <Element index="0" value="%-#6.1e"/>
@@ -34367,16 +35784,16 @@
         </Domain>
       </Property>
       <Property name="Title" id="18818.Title" number_of_elements="1">
-        <Element index="0" value="volumeFluxW"/>
+        <Element index="0" value="Wetting phase flux"/>
       </Property>
       <Property name="TitleBold" id="18818.TitleBold" number_of_elements="1">
         <Element index="0" value="0"/>
         <Domain name="bool" id="18818.TitleBold.bool"/>
       </Property>
       <Property name="TitleColor" id="18818.TitleColor" number_of_elements="3">
-        <Element index="0" value="1"/>
-        <Element index="1" value="1"/>
-        <Element index="2" value="1"/>
+        <Element index="0" value="0"/>
+        <Element index="1" value="0"/>
+        <Element index="2" value="0"/>
         <Domain name="range" id="18818.TitleColor.range"/>
       </Property>
       <Property name="TitleFontFamily" id="18818.TitleFontFamily" number_of_elements="1">
@@ -34392,7 +35809,7 @@
         <Element index="0" value=""/>
       </Property>
       <Property name="TitleFontSize" id="18818.TitleFontSize" number_of_elements="1">
-        <Element index="0" value="16"/>
+        <Element index="0" value="18"/>
         <Domain name="range" id="18818.TitleFontSize.range"/>
       </Property>
       <Property name="TitleItalic" id="18818.TitleItalic" number_of_elements="1">
@@ -34424,7 +35841,7 @@
         <Domain name="bool" id="18818.Visibility.bool"/>
       </Property>
       <Property name="WindowLocation" id="18818.WindowLocation" number_of_elements="1">
-        <Element index="0" value="2"/>
+        <Element index="0" value="0"/>
         <Domain name="enum" id="18818.WindowLocation.enum">
           <Entry value="0" text="Any Location"/>
           <Entry value="1" text="Lower Left Corner"/>
@@ -34769,10 +36186,10 @@
         <Element index="0" value="%-#6.1e"/>
       </Property>
       <Property name="DataRangeMax" id="23043.DataRangeMax" number_of_elements="1">
-        <Element index="0" value="10"/>
+        <Element index="0" value="NaN"/>
       </Property>
       <Property name="DataRangeMin" id="23043.DataRangeMin" number_of_elements="1">
-        <Element index="0" value="0"/>
+        <Element index="0" value="NaN"/>
       </Property>
       <Property name="DrawAnnotations" id="23043.DrawAnnotations" number_of_elements="1">
         <Element index="0" value="1"/>
@@ -34970,7 +36387,7 @@
         <Domain name="bool" id="23043.UseCustomLabels.bool"/>
       </Property>
       <Property name="Visibility" id="23043.Visibility" number_of_elements="1">
-        <Element index="0" value="1"/>
+        <Element index="0" value="0"/>
         <Domain name="bool" id="23043.Visibility.bool"/>
       </Property>
       <Property name="WindowLocation" id="23043.WindowLocation" number_of_elements="1">
@@ -35654,113 +37071,55 @@
           <String text="bubbleVolume"/>
         </Domain>
       </Property>
-      <Property name="TimestepValues" id="13376.TimestepValues" number_of_elements="106">
+      <Property name="TimestepValues" id="13376.TimestepValues" number_of_elements="48">
         <Element index="0" value="0"/>
-        <Element index="1" value="0.00001"/>
-        <Element index="2" value="0.000022"/>
-        <Element index="3" value="0.000039"/>
-        <Element index="4" value="0.00006"/>
-        <Element index="5" value="0.000085"/>
-        <Element index="6" value="0.000115"/>
-        <Element index="7" value="0.000152"/>
-        <Element index="8" value="0.000196"/>
-        <Element index="9" value="0.000246"/>
-        <Element index="10" value="0.000296"/>
-        <Element index="11" value="0.000346"/>
-        <Element index="12" value="0.000396"/>
-        <Element index="13" value="0.000446"/>
-        <Element index="14" value="0.000496"/>
-        <Element index="15" value="0.000546"/>
-        <Element index="16" value="0.000596"/>
-        <Element index="17" value="0.000646"/>
-        <Element index="18" value="0.000696"/>
-        <Element index="19" value="0.000746"/>
-        <Element index="20" value="0.000796"/>
-        <Element index="21" value="0.000846"/>
-        <Element index="22" value="0.000896"/>
-        <Element index="23" value="0.000946"/>
-        <Element index="24" value="0.000996"/>
-        <Element index="25" value="0.001046"/>
-        <Element index="26" value="0.001096"/>
-        <Element index="27" value="0.001146"/>
-        <Element index="28" value="0.001196"/>
-        <Element index="29" value="0.001246"/>
-        <Element index="30" value="0.001296"/>
-        <Element index="31" value="0.001346"/>
-        <Element index="32" value="0.001396"/>
-        <Element index="33" value="0.001446"/>
-        <Element index="34" value="0.001496"/>
-        <Element index="35" value="0.001546"/>
-        <Element index="36" value="0.001596"/>
-        <Element index="37" value="0.001646"/>
-        <Element index="38" value="0.001696"/>
-        <Element index="39" value="0.001746"/>
-        <Element index="40" value="0.001796"/>
-        <Element index="41" value="0.001846"/>
-        <Element index="42" value="0.001896"/>
-        <Element index="43" value="0.001946"/>
-        <Element index="44" value="0.001996"/>
-        <Element index="45" value="0.002046"/>
-        <Element index="46" value="0.002096"/>
-        <Element index="47" value="0.002146"/>
-        <Element index="48" value="0.002196"/>
-        <Element index="49" value="0.002246"/>
-        <Element index="50" value="0.002296"/>
-        <Element index="51" value="0.002346"/>
-        <Element index="52" value="0.002396"/>
-        <Element index="53" value="0.002446"/>
-        <Element index="54" value="0.002496"/>
-        <Element index="55" value="0.002546"/>
-        <Element index="56" value="0.002596"/>
-        <Element index="57" value="0.002646"/>
-        <Element index="58" value="0.002696"/>
-        <Element index="59" value="0.002746"/>
-        <Element index="60" value="0.002796"/>
-        <Element index="61" value="0.002846"/>
-        <Element index="62" value="0.002896"/>
-        <Element index="63" value="0.002946"/>
-        <Element index="64" value="0.002996"/>
-        <Element index="65" value="0.003046"/>
-        <Element index="66" value="0.003096"/>
-        <Element index="67" value="0.003146"/>
-        <Element index="68" value="0.003196"/>
-        <Element index="69" value="0.003246"/>
-        <Element index="70" value="0.003296"/>
-        <Element index="71" value="0.003346"/>
-        <Element index="72" value="0.003396"/>
-        <Element index="73" value="0.003446"/>
-        <Element index="74" value="0.003496"/>
-        <Element index="75" value="0.003546"/>
-        <Element index="76" value="0.003596"/>
-        <Element index="77" value="0.003646"/>
-        <Element index="78" value="0.003696"/>
-        <Element index="79" value="0.003746"/>
-        <Element index="80" value="0.003796"/>
-        <Element index="81" value="0.003846"/>
-        <Element index="82" value="0.003896"/>
-        <Element index="83" value="0.003946"/>
-        <Element index="84" value="0.003996"/>
-        <Element index="85" value="0.004046"/>
-        <Element index="86" value="0.004096"/>
-        <Element index="87" value="0.004146"/>
-        <Element index="88" value="0.004196"/>
-        <Element index="89" value="0.004246"/>
-        <Element index="90" value="0.004296"/>
-        <Element index="91" value="0.004346"/>
-        <Element index="92" value="0.004396"/>
-        <Element index="93" value="0.004446"/>
-        <Element index="94" value="0.004496"/>
-        <Element index="95" value="0.004546"/>
-        <Element index="96" value="0.004596"/>
-        <Element index="97" value="0.004646"/>
-        <Element index="98" value="0.004696"/>
-        <Element index="99" value="0.004746"/>
-        <Element index="100" value="0.004796"/>
-        <Element index="101" value="0.004846"/>
-        <Element index="102" value="0.004896"/>
-        <Element index="103" value="0.004946"/>
-        <Element index="104" value="0.004996"/>
-        <Element index="105" value="0.005"/>
+        <Element index="1" value="0.000001"/>
+        <Element index="2" value="0.000051"/>
+        <Element index="3" value="0.000122"/>
+        <Element index="4" value="0.000207"/>
+        <Element index="5" value="0.000311"/>
+        <Element index="6" value="0.000457"/>
+        <Element index="7" value="0.000665"/>
+        <Element index="8" value="0.000959"/>
+        <Element index="9" value="0.001376"/>
+        <Element index="10" value="0.001876"/>
+        <Element index="11" value="0.002376"/>
+        <Element index="12" value="0.002876"/>
+        <Element index="13" value="0.003376"/>
+        <Element index="14" value="0.003876"/>
+        <Element index="15" value="0.004376"/>
+        <Element index="16" value="0.004876"/>
+        <Element index="17" value="0.005376"/>
+        <Element index="18" value="0.005876"/>
+        <Element index="19" value="0.006376"/>
+        <Element index="20" value="0.006876"/>
+        <Element index="21" value="0.007376"/>
+        <Element index="22" value="0.007876"/>
+        <Element index="23" value="0.008376"/>
+        <Element index="24" value="0.008876"/>
+        <Element index="25" value="0.009376"/>
+        <Element index="26" value="0.009876"/>
+        <Element index="27" value="0.010376"/>
+        <Element index="28" value="0.010876"/>
+        <Element index="29" value="0.011376"/>
+        <Element index="30" value="0.011876"/>
+        <Element index="31" value="0.012376"/>
+        <Element index="32" value="0.012876"/>
+        <Element index="33" value="0.013376"/>
+        <Element index="34" value="0.013876"/>
+        <Element index="35" value="0.014376"/>
+        <Element index="36" value="0.014876"/>
+        <Element index="37" value="0.015376"/>
+        <Element index="38" value="0.015876"/>
+        <Element index="39" value="0.016376"/>
+        <Element index="40" value="0.016876"/>
+        <Element index="41" value="0.017376"/>
+        <Element index="42" value="0.017876"/>
+        <Element index="43" value="0.018376"/>
+        <Element index="44" value="0.018876"/>
+        <Element index="45" value="0.019376"/>
+        <Element index="46" value="0.019876"/>
+        <Element index="47" value="0.02"/>
       </Property>
     </Proxy>
     <Proxy group="filters" type="Glyph" id="18561" servers="1">
@@ -35811,8 +37170,8 @@
         <Element index="0" value="0"/>
         <Element index="1" value=""/>
         <Element index="2" value=""/>
-        <Element index="3" value="0"/>
-        <Element index="4" value="No scale array"/>
+        <Element index="3" value="1"/>
+        <Element index="4" value="volumeFluxW"/>
         <Domain name="array_list" id="18561.ScaleArray.array_list">
           <String text="GravityField"/>
           <String text="No scale array"/>
@@ -35845,7 +37204,7 @@
         </Domain>
       </Property>
       <Property name="ScaleFactor" id="18561.ScaleFactor" number_of_elements="1">
-        <Element index="0" value="0.00006"/>
+        <Element index="0" value="100000"/>
         <Domain name="bounds" id="18561.ScaleFactor.bounds"/>
         <Domain name="scalar_range" id="18561.ScaleFactor.scalar_range"/>
         <Domain name="vector_range" id="18561.ScaleFactor.vector_range"/>
@@ -36141,113 +37500,55 @@
           <String text="poreInvaded"/>
         </Domain>
       </Property>
-      <Property name="TimestepValues" id="13612.TimestepValues" number_of_elements="106">
+      <Property name="TimestepValues" id="13612.TimestepValues" number_of_elements="48">
         <Element index="0" value="0"/>
-        <Element index="1" value="0.00001"/>
-        <Element index="2" value="0.0000220833"/>
-        <Element index="3" value="0.0000392014"/>
-        <Element index="4" value="0.0000598857"/>
-        <Element index="5" value="0.0000848793"/>
-        <Element index="6" value="0.00011508"/>
-        <Element index="7" value="0.000151572"/>
-        <Element index="8" value="0.000195667"/>
-        <Element index="9" value="0.000245667"/>
-        <Element index="10" value="0.000295667"/>
-        <Element index="11" value="0.000345667"/>
-        <Element index="12" value="0.000395667"/>
-        <Element index="13" value="0.000445667"/>
-        <Element index="14" value="0.000495667"/>
-        <Element index="15" value="0.000545667"/>
-        <Element index="16" value="0.000595667"/>
-        <Element index="17" value="0.000645667"/>
-        <Element index="18" value="0.000695667"/>
-        <Element index="19" value="0.000745667"/>
-        <Element index="20" value="0.000795667"/>
-        <Element index="21" value="0.000845667"/>
-        <Element index="22" value="0.000895667"/>
-        <Element index="23" value="0.000945667"/>
-        <Element index="24" value="0.000995667"/>
-        <Element index="25" value="0.00104567"/>
-        <Element index="26" value="0.00109567"/>
-        <Element index="27" value="0.00114567"/>
-        <Element index="28" value="0.00119567"/>
-        <Element index="29" value="0.00124567"/>
-        <Element index="30" value="0.00129567"/>
-        <Element index="31" value="0.00134567"/>
-        <Element index="32" value="0.00139567"/>
-        <Element index="33" value="0.00144567"/>
-        <Element index="34" value="0.00149567"/>
-        <Element index="35" value="0.00154567"/>
-        <Element index="36" value="0.00159567"/>
-        <Element index="37" value="0.00164567"/>
-        <Element index="38" value="0.00169567"/>
-        <Element index="39" value="0.00174567"/>
-        <Element index="40" value="0.00179567"/>
-        <Element index="41" value="0.00184567"/>
-        <Element index="42" value="0.00189567"/>
-        <Element index="43" value="0.00194567"/>
-        <Element index="44" value="0.00199567"/>
-        <Element index="45" value="0.00204567"/>
-        <Element index="46" value="0.00209567"/>
-        <Element index="47" value="0.00214567"/>
-        <Element index="48" value="0.00219567"/>
-        <Element index="49" value="0.00224567"/>
-        <Element index="50" value="0.00229567"/>
-        <Element index="51" value="0.00234567"/>
-        <Element index="52" value="0.00239567"/>
-        <Element index="53" value="0.00244567"/>
-        <Element index="54" value="0.00249567"/>
-        <Element index="55" value="0.00254567"/>
-        <Element index="56" value="0.00259567"/>
-        <Element index="57" value="0.00264567"/>
-        <Element index="58" value="0.00269567"/>
-        <Element index="59" value="0.00274567"/>
-        <Element index="60" value="0.00279567"/>
-        <Element index="61" value="0.00284567"/>
-        <Element index="62" value="0.00289567"/>
-        <Element index="63" value="0.00294567"/>
-        <Element index="64" value="0.00299567"/>
-        <Element index="65" value="0.00304567"/>
-        <Element index="66" value="0.00309567"/>
-        <Element index="67" value="0.00314567"/>
-        <Element index="68" value="0.00319567"/>
-        <Element index="69" value="0.00324567"/>
-        <Element index="70" value="0.00329567"/>
-        <Element index="71" value="0.00334567"/>
-        <Element index="72" value="0.00339567"/>
-        <Element index="73" value="0.00344567"/>
-        <Element index="74" value="0.00349567"/>
-        <Element index="75" value="0.00354567"/>
-        <Element index="76" value="0.00359567"/>
-        <Element index="77" value="0.00364567"/>
-        <Element index="78" value="0.00369567"/>
-        <Element index="79" value="0.00374567"/>
-        <Element index="80" value="0.00379567"/>
-        <Element index="81" value="0.00384567"/>
-        <Element index="82" value="0.00389567"/>
-        <Element index="83" value="0.00394567"/>
-        <Element index="84" value="0.00399567"/>
-        <Element index="85" value="0.00404567"/>
-        <Element index="86" value="0.00409567"/>
-        <Element index="87" value="0.00414567"/>
-        <Element index="88" value="0.00419567"/>
-        <Element index="89" value="0.00424567"/>
-        <Element index="90" value="0.00429567"/>
-        <Element index="91" value="0.00434567"/>
-        <Element index="92" value="0.00439567"/>
-        <Element index="93" value="0.00444567"/>
-        <Element index="94" value="0.00449567"/>
-        <Element index="95" value="0.00454567"/>
-        <Element index="96" value="0.00459567"/>
-        <Element index="97" value="0.00464567"/>
-        <Element index="98" value="0.00469567"/>
-        <Element index="99" value="0.00474567"/>
-        <Element index="100" value="0.00479567"/>
-        <Element index="101" value="0.00484567"/>
-        <Element index="102" value="0.00489567"/>
-        <Element index="103" value="0.00494567"/>
-        <Element index="104" value="0.00499567"/>
-        <Element index="105" value="0.005"/>
+        <Element index="1" value="0.000001"/>
+        <Element index="2" value="0.000051"/>
+        <Element index="3" value="0.000121833"/>
+        <Element index="4" value="0.000207424"/>
+        <Element index="5" value="0.000310845"/>
+        <Element index="6" value="0.000457359"/>
+        <Element index="7" value="0.00066492"/>
+        <Element index="8" value="0.000958966"/>
+        <Element index="9" value="0.00137553"/>
+        <Element index="10" value="0.00187553"/>
+        <Element index="11" value="0.00237553"/>
+        <Element index="12" value="0.00287553"/>
+        <Element index="13" value="0.00337553"/>
+        <Element index="14" value="0.00387553"/>
+        <Element index="15" value="0.00437553"/>
+        <Element index="16" value="0.00487553"/>
+        <Element index="17" value="0.00537553"/>
+        <Element index="18" value="0.00587553"/>
+        <Element index="19" value="0.00637553"/>
+        <Element index="20" value="0.00687553"/>
+        <Element index="21" value="0.00737553"/>
+        <Element index="22" value="0.00787553"/>
+        <Element index="23" value="0.00837553"/>
+        <Element index="24" value="0.00887553"/>
+        <Element index="25" value="0.00937553"/>
+        <Element index="26" value="0.00987553"/>
+        <Element index="27" value="0.0103755"/>
+        <Element index="28" value="0.0108755"/>
+        <Element index="29" value="0.0113755"/>
+        <Element index="30" value="0.0118755"/>
+        <Element index="31" value="0.0123755"/>
+        <Element index="32" value="0.0128755"/>
+        <Element index="33" value="0.0133755"/>
+        <Element index="34" value="0.0138755"/>
+        <Element index="35" value="0.0143755"/>
+        <Element index="36" value="0.0148755"/>
+        <Element index="37" value="0.0153755"/>
+        <Element index="38" value="0.0158755"/>
+        <Element index="39" value="0.0163755"/>
+        <Element index="40" value="0.0168755"/>
+        <Element index="41" value="0.0173755"/>
+        <Element index="42" value="0.0178755"/>
+        <Element index="43" value="0.0183755"/>
+        <Element index="44" value="0.0188755"/>
+        <Element index="45" value="0.0193755"/>
+        <Element index="46" value="0.0198755"/>
+        <Element index="47" value="0.02"/>
       </Property>
     </Proxy>
     <Proxy group="filters" type="Threshold" id="14503" servers="1">
@@ -36658,7 +37959,7 @@
     <Proxy group="misc" type="TimeKeeper" id="256" servers="16">
       <Property name="SuppressedTimeSources" id="256.SuppressedTimeSources"/>
       <Property name="Time" id="256.Time" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
         <Domain name="range" id="256.Time.range"/>
       </Property>
       <Property name="TimeLabel" id="256.TimeLabel" number_of_elements="1">
@@ -36666,7 +37967,7 @@
       </Property>
       <Property name="TimeRange" id="256.TimeRange" number_of_elements="2">
         <Element index="0" value="0"/>
-        <Element index="1" value="0.005"/>
+        <Element index="1" value="0.02"/>
       </Property>
       <Property name="TimeSources" id="256.TimeSources" number_of_elements="14">
         <Proxy value="13612"/>
@@ -36684,216 +37985,99 @@
         <Proxy value="20278"/>
         <Proxy value="22159"/>
       </Property>
-      <Property name="TimestepValues" id="256.TimestepValues" number_of_elements="209">
+      <Property name="TimestepValues" id="256.TimestepValues" number_of_elements="92">
         <Element index="0" value="0"/>
-        <Element index="1" value="0.00001"/>
-        <Element index="2" value="0.000022"/>
-        <Element index="3" value="0.0000220833"/>
-        <Element index="4" value="0.000039"/>
-        <Element index="5" value="0.0000392014"/>
-        <Element index="6" value="0.0000598857"/>
-        <Element index="7" value="0.00006"/>
-        <Element index="8" value="0.0000848793"/>
-        <Element index="9" value="0.000085"/>
-        <Element index="10" value="0.000115"/>
-        <Element index="11" value="0.00011508"/>
-        <Element index="12" value="0.000151572"/>
-        <Element index="13" value="0.000152"/>
-        <Element index="14" value="0.000195667"/>
-        <Element index="15" value="0.000196"/>
-        <Element index="16" value="0.000245667"/>
-        <Element index="17" value="0.000246"/>
-        <Element index="18" value="0.000295667"/>
-        <Element index="19" value="0.000296"/>
-        <Element index="20" value="0.000345667"/>
-        <Element index="21" value="0.000346"/>
-        <Element index="22" value="0.000395667"/>
-        <Element index="23" value="0.000396"/>
-        <Element index="24" value="0.000445667"/>
-        <Element index="25" value="0.000446"/>
-        <Element index="26" value="0.000495667"/>
-        <Element index="27" value="0.000496"/>
-        <Element index="28" value="0.000545667"/>
-        <Element index="29" value="0.000546"/>
-        <Element index="30" value="0.000595667"/>
-        <Element index="31" value="0.000596"/>
-        <Element index="32" value="0.000645667"/>
-        <Element index="33" value="0.000646"/>
-        <Element index="34" value="0.000695667"/>
-        <Element index="35" value="0.000696"/>
-        <Element index="36" value="0.000745667"/>
-        <Element index="37" value="0.000746"/>
-        <Element index="38" value="0.000795667"/>
-        <Element index="39" value="0.000796"/>
-        <Element index="40" value="0.000845667"/>
-        <Element index="41" value="0.000846"/>
-        <Element index="42" value="0.000895667"/>
-        <Element index="43" value="0.000896"/>
-        <Element index="44" value="0.000945667"/>
-        <Element index="45" value="0.000946"/>
-        <Element index="46" value="0.000995667"/>
-        <Element index="47" value="0.000996"/>
-        <Element index="48" value="0.00104567"/>
-        <Element index="49" value="0.001046"/>
-        <Element index="50" value="0.00109567"/>
-        <Element index="51" value="0.001096"/>
-        <Element index="52" value="0.00114567"/>
-        <Element index="53" value="0.001146"/>
-        <Element index="54" value="0.00119567"/>
-        <Element index="55" value="0.001196"/>
-        <Element index="56" value="0.00124567"/>
-        <Element index="57" value="0.001246"/>
-        <Element index="58" value="0.00129567"/>
-        <Element index="59" value="0.001296"/>
-        <Element index="60" value="0.00134567"/>
-        <Element index="61" value="0.001346"/>
-        <Element index="62" value="0.00139567"/>
-        <Element index="63" value="0.001396"/>
-        <Element index="64" value="0.00144567"/>
-        <Element index="65" value="0.001446"/>
-        <Element index="66" value="0.00149567"/>
-        <Element index="67" value="0.001496"/>
-        <Element index="68" value="0.00154567"/>
-        <Element index="69" value="0.001546"/>
-        <Element index="70" value="0.00159567"/>
-        <Element index="71" value="0.001596"/>
-        <Element index="72" value="0.00164567"/>
-        <Element index="73" value="0.001646"/>
-        <Element index="74" value="0.00169567"/>
-        <Element index="75" value="0.001696"/>
-        <Element index="76" value="0.00174567"/>
-        <Element index="77" value="0.001746"/>
-        <Element index="78" value="0.00179567"/>
-        <Element index="79" value="0.001796"/>
-        <Element index="80" value="0.00184567"/>
-        <Element index="81" value="0.001846"/>
-        <Element index="82" value="0.00189567"/>
-        <Element index="83" value="0.001896"/>
-        <Element index="84" value="0.00194567"/>
-        <Element index="85" value="0.001946"/>
-        <Element index="86" value="0.00199567"/>
-        <Element index="87" value="0.001996"/>
-        <Element index="88" value="0.00204567"/>
-        <Element index="89" value="0.002046"/>
-        <Element index="90" value="0.00209567"/>
-        <Element index="91" value="0.002096"/>
-        <Element index="92" value="0.00214567"/>
-        <Element index="93" value="0.002146"/>
-        <Element index="94" value="0.00219567"/>
-        <Element index="95" value="0.002196"/>
-        <Element index="96" value="0.00224567"/>
-        <Element index="97" value="0.002246"/>
-        <Element index="98" value="0.00229567"/>
-        <Element index="99" value="0.002296"/>
-        <Element index="100" value="0.00234567"/>
-        <Element index="101" value="0.002346"/>
-        <Element index="102" value="0.00239567"/>
-        <Element index="103" value="0.002396"/>
-        <Element index="104" value="0.00244567"/>
-        <Element index="105" value="0.002446"/>
-        <Element index="106" value="0.00249567"/>
-        <Element index="107" value="0.002496"/>
-        <Element index="108" value="0.00254567"/>
-        <Element index="109" value="0.002546"/>
-        <Element index="110" value="0.00259567"/>
-        <Element index="111" value="0.002596"/>
-        <Element index="112" value="0.00264567"/>
-        <Element index="113" value="0.002646"/>
-        <Element index="114" value="0.00269567"/>
-        <Element index="115" value="0.002696"/>
-        <Element index="116" value="0.00274567"/>
-        <Element index="117" value="0.002746"/>
-        <Element index="118" value="0.00279567"/>
-        <Element index="119" value="0.002796"/>
-        <Element index="120" value="0.00284567"/>
-        <Element index="121" value="0.002846"/>
-        <Element index="122" value="0.00289567"/>
-        <Element index="123" value="0.002896"/>
-        <Element index="124" value="0.00294567"/>
-        <Element index="125" value="0.002946"/>
-        <Element index="126" value="0.00299567"/>
-        <Element index="127" value="0.002996"/>
-        <Element index="128" value="0.00304567"/>
-        <Element index="129" value="0.003046"/>
-        <Element index="130" value="0.00309567"/>
-        <Element index="131" value="0.003096"/>
-        <Element index="132" value="0.00314567"/>
-        <Element index="133" value="0.003146"/>
-        <Element index="134" value="0.00319567"/>
-        <Element index="135" value="0.003196"/>
-        <Element index="136" value="0.00324567"/>
-        <Element index="137" value="0.003246"/>
-        <Element index="138" value="0.00329567"/>
-        <Element index="139" value="0.003296"/>
-        <Element index="140" value="0.00334567"/>
-        <Element index="141" value="0.003346"/>
-        <Element index="142" value="0.00339567"/>
-        <Element index="143" value="0.003396"/>
-        <Element index="144" value="0.00344567"/>
-        <Element index="145" value="0.003446"/>
-        <Element index="146" value="0.00349567"/>
-        <Element index="147" value="0.003496"/>
-        <Element index="148" value="0.00354567"/>
-        <Element index="149" value="0.003546"/>
-        <Element index="150" value="0.00359567"/>
-        <Element index="151" value="0.003596"/>
-        <Element index="152" value="0.00364567"/>
-        <Element index="153" value="0.003646"/>
-        <Element index="154" value="0.00369567"/>
-        <Element index="155" value="0.003696"/>
-        <Element index="156" value="0.00374567"/>
-        <Element index="157" value="0.003746"/>
-        <Element index="158" value="0.00379567"/>
-        <Element index="159" value="0.003796"/>
-        <Element index="160" value="0.00384567"/>
-        <Element index="161" value="0.003846"/>
-        <Element index="162" value="0.00389567"/>
-        <Element index="163" value="0.003896"/>
-        <Element index="164" value="0.00394567"/>
-        <Element index="165" value="0.003946"/>
-        <Element index="166" value="0.00399567"/>
-        <Element index="167" value="0.003996"/>
-        <Element index="168" value="0.00404567"/>
-        <Element index="169" value="0.004046"/>
-        <Element index="170" value="0.00409567"/>
-        <Element index="171" value="0.004096"/>
-        <Element index="172" value="0.00414567"/>
-        <Element index="173" value="0.004146"/>
-        <Element index="174" value="0.00419567"/>
-        <Element index="175" value="0.004196"/>
-        <Element index="176" value="0.00424567"/>
-        <Element index="177" value="0.004246"/>
-        <Element index="178" value="0.00429567"/>
-        <Element index="179" value="0.004296"/>
-        <Element index="180" value="0.00434567"/>
-        <Element index="181" value="0.004346"/>
-        <Element index="182" value="0.00439567"/>
-        <Element index="183" value="0.004396"/>
-        <Element index="184" value="0.00444567"/>
-        <Element index="185" value="0.004446"/>
-        <Element index="186" value="0.00449567"/>
-        <Element index="187" value="0.004496"/>
-        <Element index="188" value="0.00454567"/>
-        <Element index="189" value="0.004546"/>
-        <Element index="190" value="0.00459567"/>
-        <Element index="191" value="0.004596"/>
-        <Element index="192" value="0.00464567"/>
-        <Element index="193" value="0.004646"/>
-        <Element index="194" value="0.00469567"/>
-        <Element index="195" value="0.004696"/>
-        <Element index="196" value="0.00474567"/>
-        <Element index="197" value="0.004746"/>
-        <Element index="198" value="0.00479567"/>
-        <Element index="199" value="0.004796"/>
-        <Element index="200" value="0.00484567"/>
-        <Element index="201" value="0.004846"/>
-        <Element index="202" value="0.00489567"/>
-        <Element index="203" value="0.004896"/>
-        <Element index="204" value="0.00494567"/>
-        <Element index="205" value="0.004946"/>
-        <Element index="206" value="0.00499567"/>
-        <Element index="207" value="0.004996"/>
-        <Element index="208" value="0.005"/>
+        <Element index="1" value="0.000001"/>
+        <Element index="2" value="0.000051"/>
+        <Element index="3" value="0.000121833"/>
+        <Element index="4" value="0.000122"/>
+        <Element index="5" value="0.000207"/>
+        <Element index="6" value="0.000207424"/>
+        <Element index="7" value="0.000310845"/>
+        <Element index="8" value="0.000311"/>
+        <Element index="9" value="0.000457"/>
+        <Element index="10" value="0.000457359"/>
+        <Element index="11" value="0.00066492"/>
+        <Element index="12" value="0.000665"/>
+        <Element index="13" value="0.000958966"/>
+        <Element index="14" value="0.000959"/>
+        <Element index="15" value="0.00137553"/>
+        <Element index="16" value="0.001376"/>
+        <Element index="17" value="0.00187553"/>
+        <Element index="18" value="0.001876"/>
+        <Element index="19" value="0.00237553"/>
+        <Element index="20" value="0.002376"/>
+        <Element index="21" value="0.00287553"/>
+        <Element index="22" value="0.002876"/>
+        <Element index="23" value="0.00337553"/>
+        <Element index="24" value="0.003376"/>
+        <Element index="25" value="0.00387553"/>
+        <Element index="26" value="0.003876"/>
+        <Element index="27" value="0.00437553"/>
+        <Element index="28" value="0.004376"/>
+        <Element index="29" value="0.00487553"/>
+        <Element index="30" value="0.004876"/>
+        <Element index="31" value="0.00537553"/>
+        <Element index="32" value="0.005376"/>
+        <Element index="33" value="0.00587553"/>
+        <Element index="34" value="0.005876"/>
+        <Element index="35" value="0.00637553"/>
+        <Element index="36" value="0.006376"/>
+        <Element index="37" value="0.00687553"/>
+        <Element index="38" value="0.006876"/>
+        <Element index="39" value="0.00737553"/>
+        <Element index="40" value="0.007376"/>
+        <Element index="41" value="0.00787553"/>
+        <Element index="42" value="0.007876"/>
+        <Element index="43" value="0.00837553"/>
+        <Element index="44" value="0.008376"/>
+        <Element index="45" value="0.00887553"/>
+        <Element index="46" value="0.008876"/>
+        <Element index="47" value="0.00937553"/>
+        <Element index="48" value="0.009376"/>
+        <Element index="49" value="0.00987553"/>
+        <Element index="50" value="0.009876"/>
+        <Element index="51" value="0.0103755"/>
+        <Element index="52" value="0.010376"/>
+        <Element index="53" value="0.0108755"/>
+        <Element index="54" value="0.010876"/>
+        <Element index="55" value="0.0113755"/>
+        <Element index="56" value="0.011376"/>
+        <Element index="57" value="0.0118755"/>
+        <Element index="58" value="0.011876"/>
+        <Element index="59" value="0.0123755"/>
+        <Element index="60" value="0.012376"/>
+        <Element index="61" value="0.0128755"/>
+        <Element index="62" value="0.012876"/>
+        <Element index="63" value="0.0133755"/>
+        <Element index="64" value="0.013376"/>
+        <Element index="65" value="0.0138755"/>
+        <Element index="66" value="0.013876"/>
+        <Element index="67" value="0.0143755"/>
+        <Element index="68" value="0.014376"/>
+        <Element index="69" value="0.0148755"/>
+        <Element index="70" value="0.014876"/>
+        <Element index="71" value="0.0153755"/>
+        <Element index="72" value="0.015376"/>
+        <Element index="73" value="0.0158755"/>
+        <Element index="74" value="0.015876"/>
+        <Element index="75" value="0.0163755"/>
+        <Element index="76" value="0.016376"/>
+        <Element index="77" value="0.0168755"/>
+        <Element index="78" value="0.016876"/>
+        <Element index="79" value="0.0173755"/>
+        <Element index="80" value="0.017376"/>
+        <Element index="81" value="0.0178755"/>
+        <Element index="82" value="0.017876"/>
+        <Element index="83" value="0.0183755"/>
+        <Element index="84" value="0.018376"/>
+        <Element index="85" value="0.0188755"/>
+        <Element index="86" value="0.018876"/>
+        <Element index="87" value="0.0193755"/>
+        <Element index="88" value="0.019376"/>
+        <Element index="89" value="0.0198755"/>
+        <Element index="90" value="0.019876"/>
+        <Element index="91" value="0.02"/>
       </Property>
       <Property name="Views" id="256.Views" number_of_elements="5">
         <Proxy value="14990"/>
@@ -37015,6 +38199,34 @@
         <Domain name="bool" id="13833.ScalarRangeInitialized.bool"/>
       </Property>
     </Proxy>
+    <Proxy group="transfer_2d_functions" type="TransferFunction2D" id="24838" servers="21">
+      <Property name="AutomaticRescaleRangeMode" id="24838.AutomaticRescaleRangeMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24838.AutomaticRescaleRangeMode.enum">
+          <Entry value="-1" text="Never"/>
+          <Entry value="0" text="Grow and update on &#x27;Apply&#x27;"/>
+          <Entry value="1" text="Grow and update every timestep"/>
+          <Entry value="2" text="Update on &#x27;Apply&#x27;"/>
+          <Entry value="3" text="Clamp and update every timestep"/>
+        </Domain>
+      </Property>
+      <Property name="Boxes" id="24838.Boxes"/>
+      <Property name="Build" id="24838.Build"/>
+      <Property name="OutputDimensions" id="24838.OutputDimensions" number_of_elements="2">
+        <Element index="0" value="10"/>
+        <Element index="1" value="10"/>
+      </Property>
+      <Property name="Range" id="24838.Range" number_of_elements="4">
+        <Element index="0" value="0"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="0"/>
+        <Element index="3" value="1"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="24838.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="24838.ScalarRangeInitialized.bool"/>
+      </Property>
+    </Proxy>
     <Proxy group="transfer_2d_functions" type="TransferFunction2D" id="23134" servers="21">
       <Property name="AutomaticRescaleRangeMode" id="23134.AutomaticRescaleRangeMode" number_of_elements="1">
         <Element index="0" value="0"/>
@@ -37071,6 +38283,34 @@
         <Domain name="bool" id="14450.ScalarRangeInitialized.bool"/>
       </Property>
     </Proxy>
+    <Proxy group="transfer_2d_functions" type="TransferFunction2D" id="24851" servers="21">
+      <Property name="AutomaticRescaleRangeMode" id="24851.AutomaticRescaleRangeMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="24851.AutomaticRescaleRangeMode.enum">
+          <Entry value="-1" text="Never"/>
+          <Entry value="0" text="Grow and update on &#x27;Apply&#x27;"/>
+          <Entry value="1" text="Grow and update every timestep"/>
+          <Entry value="2" text="Update on &#x27;Apply&#x27;"/>
+          <Entry value="3" text="Clamp and update every timestep"/>
+        </Domain>
+      </Property>
+      <Property name="Boxes" id="24851.Boxes"/>
+      <Property name="Build" id="24851.Build"/>
+      <Property name="OutputDimensions" id="24851.OutputDimensions" number_of_elements="2">
+        <Element index="0" value="10"/>
+        <Element index="1" value="10"/>
+      </Property>
+      <Property name="Range" id="24851.Range" number_of_elements="4">
+        <Element index="0" value="0"/>
+        <Element index="1" value="5e-13"/>
+        <Element index="2" value="0"/>
+        <Element index="3" value="1"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="24851.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="1"/>
+        <Domain name="bool" id="24851.ScalarRangeInitialized.bool"/>
+      </Property>
+    </Proxy>
     <Proxy group="transfer_2d_functions" type="TransferFunction2D" id="18385" servers="21">
       <Property name="AutomaticRescaleRangeMode" id="18385.AutomaticRescaleRangeMode" number_of_elements="1">
         <Element index="0" value="0"/>
@@ -37097,6 +38337,34 @@
       <Property name="ScalarRangeInitialized" id="18385.ScalarRangeInitialized" number_of_elements="1">
         <Element index="0" value="0"/>
         <Domain name="bool" id="18385.ScalarRangeInitialized.bool"/>
+      </Property>
+    </Proxy>
+    <Proxy group="transfer_2d_functions" type="TransferFunction2D" id="25045" servers="21">
+      <Property name="AutomaticRescaleRangeMode" id="25045.AutomaticRescaleRangeMode" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="enum" id="25045.AutomaticRescaleRangeMode.enum">
+          <Entry value="-1" text="Never"/>
+          <Entry value="0" text="Grow and update on &#x27;Apply&#x27;"/>
+          <Entry value="1" text="Grow and update every timestep"/>
+          <Entry value="2" text="Update on &#x27;Apply&#x27;"/>
+          <Entry value="3" text="Clamp and update every timestep"/>
+        </Domain>
+      </Property>
+      <Property name="Boxes" id="25045.Boxes"/>
+      <Property name="Build" id="25045.Build"/>
+      <Property name="OutputDimensions" id="25045.OutputDimensions" number_of_elements="2">
+        <Element index="0" value="10"/>
+        <Element index="1" value="10"/>
+      </Property>
+      <Property name="Range" id="25045.Range" number_of_elements="4">
+        <Element index="0" value="0"/>
+        <Element index="1" value="1"/>
+        <Element index="2" value="0"/>
+        <Element index="3" value="1"/>
+      </Property>
+      <Property name="ScalarRangeInitialized" id="25045.ScalarRangeInitialized" number_of_elements="1">
+        <Element index="0" value="0"/>
+        <Domain name="bool" id="25045.ScalarRangeInitialized.bool"/>
       </Property>
     </Proxy>
     <Proxy group="transfer_2d_functions" type="TransferFunction2D" id="18800" servers="21">
@@ -37145,13 +38413,13 @@
         <Element index="1" value="10"/>
       </Property>
       <Property name="Range" id="18810.Range" number_of_elements="4">
-        <Element index="0" value="0"/>
-        <Element index="1" value="1"/>
+        <Element index="0" value="9e-10"/>
+        <Element index="1" value="1.09e-9"/>
         <Element index="2" value="0"/>
         <Element index="3" value="1"/>
       </Property>
       <Property name="ScalarRangeInitialized" id="18810.ScalarRangeInitialized" number_of_elements="1">
-        <Element index="0" value="0"/>
+        <Element index="0" value="1"/>
         <Domain name="bool" id="18810.ScalarRangeInitialized.bool"/>
       </Property>
     </Proxy>
@@ -37367,10 +38635,10 @@
         <Domain name="bool" id="22069.LeftAxisLogScale.bool"/>
       </Property>
       <Property name="LeftAxisRangeMaximum" id="22069.LeftAxisRangeMaximum" number_of_elements="1">
-        <Element index="0" value="10"/>
+        <Element index="0" value="0.5"/>
       </Property>
       <Property name="LeftAxisRangeMinimum" id="22069.LeftAxisRangeMinimum" number_of_elements="1">
-        <Element index="0" value="0"/>
+        <Element index="0" value="-9.5"/>
       </Property>
       <Property name="LeftAxisTitle" id="22069.LeftAxisTitle" number_of_elements="1">
         <Element index="0" value=""/>
@@ -37734,7 +39002,7 @@
         <Element index="1" value="1051"/>
       </Property>
       <Property name="ViewTime" id="22069.ViewTime" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
         <Domain name="range" id="22069.ViewTime.range"/>
       </Property>
     </Proxy>
@@ -37906,7 +39174,7 @@
       <Property name="CenterOfRotation" id="14990.CenterOfRotation" number_of_elements="3">
         <Element index="0" value="0"/>
         <Element index="1" value="0"/>
-        <Element index="2" value="0.00044999999772699084"/>
+        <Element index="2" value="0.000449999966804171"/>
       </Property>
       <Property name="CollectGeometryThreshold" id="14990.CollectGeometryThreshold" number_of_elements="1">
         <Element index="0" value="100"/>
@@ -38205,7 +39473,7 @@
         <Element index="0" value="20"/>
         <Domain name="range" id="14990.RemoteRenderThreshold.range"/>
       </Property>
-      <Property name="Representations" id="14990.Representations" number_of_elements="21">
+      <Property name="Representations" id="14990.Representations" number_of_elements="24">
         <Proxy value="13582"/>
         <Proxy value="13821"/>
         <Proxy value="13840"/>
@@ -38227,6 +39495,9 @@
         <Proxy value="20505"/>
         <Proxy value="23043"/>
         <Proxy value="23188"/>
+        <Proxy value="24846"/>
+        <Proxy value="24859"/>
+        <Proxy value="25053"/>
       </Property>
       <Property name="ReverseMouseWheelZoomDirection" id="14990.ReverseMouseWheelZoomDirection" number_of_elements="1">
         <Element index="0" value="0"/>
@@ -38364,7 +39635,7 @@
         <Element index="1" value="1051"/>
       </Property>
       <Property name="ViewTime" id="14990.ViewTime" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
         <Domain name="range" id="14990.ViewTime.range"/>
       </Property>
       <Property name="VolumeAnisotropy" id="14990.VolumeAnisotropy" number_of_elements="1">
@@ -38386,46 +39657,46 @@
         <Element index="0" value="0"/>
       </Property>
       <Property name="CameraFocalPoint" id="14990.CameraFocalPoint" number_of_elements="3">
-        <Element index="0" value="-0.00008868423336550688"/>
-        <Element index="1" value="-0.00013296352706659734"/>
-        <Element index="2" value="0.00042161621212218184"/>
+        <Element index="0" value="-0.00017819878419084178"/>
+        <Element index="1" value="0.0002967142121616075"/>
+        <Element index="2" value="0.00043155561651331444"/>
       </Property>
       <Property name="CameraFocalPointInfo" id="14990.CameraFocalPointInfo" number_of_elements="3">
-        <Element index="0" value="-0.00008868423336550688"/>
-        <Element index="1" value="-0.00013296352706659734"/>
-        <Element index="2" value="0.00042161621212218184"/>
+        <Element index="0" value="-0.00017819878419084178"/>
+        <Element index="1" value="0.0002967142121616075"/>
+        <Element index="2" value="0.00043155561651331444"/>
       </Property>
       <Property name="CameraParallelScale" id="14990.CameraParallelScale" number_of_elements="1">
-        <Element index="0" value="0.0009025440181764996"/>
+        <Element index="0" value="0.001003114672012553"/>
       </Property>
       <Property name="CameraParallelScaleInfo" id="14990.CameraParallelScaleInfo" number_of_elements="1">
-        <Element index="0" value="0.0009025440181764996"/>
+        <Element index="0" value="0.001003114672012553"/>
       </Property>
       <Property name="CameraPosition" id="14990.CameraPosition" number_of_elements="3">
-        <Element index="0" value="0.001477122423612213"/>
-        <Element index="1" value="0.0021647929480374064"/>
-        <Element index="2" value="0.0008645141724371607"/>
+        <Element index="0" value="-0.000016471407031258818"/>
+        <Element index="1" value="-0.0034792083492054507"/>
+        <Element index="2" value="0.0006636223000571434"/>
       </Property>
       <Property name="CameraPositionInfo" id="14990.CameraPositionInfo" number_of_elements="3">
-        <Element index="0" value="0.001477122423612213"/>
-        <Element index="1" value="0.0021647929480374064"/>
-        <Element index="2" value="0.0008645141724371607"/>
+        <Element index="0" value="-0.000016471407031258818"/>
+        <Element index="1" value="-0.0034792083492054507"/>
+        <Element index="2" value="0.0006636223000571434"/>
       </Property>
       <Property name="CameraViewAngle" id="14990.CameraViewAngle" number_of_elements="1">
-        <Element index="0" value="30"/>
+        <Element index="0" value="18.553758325404377"/>
       </Property>
       <Property name="CameraViewAngleInfo" id="14990.CameraViewAngleInfo" number_of_elements="1">
-        <Element index="0" value="30"/>
+        <Element index="0" value="18.553758325404377"/>
       </Property>
       <Property name="CameraViewUp" id="14990.CameraViewUp" number_of_elements="3">
-        <Element index="0" value="-0.09394045875643864"/>
-        <Element index="1" value="-0.1263329501359667"/>
-        <Element index="2" value="0.9875298354574272"/>
+        <Element index="0" value="0.002696848402301472"/>
+        <Element index="1" value="0.06145870206259166"/>
+        <Element index="2" value="0.9981059838261049"/>
       </Property>
       <Property name="CameraViewUpInfo" id="14990.CameraViewUpInfo" number_of_elements="3">
-        <Element index="0" value="-0.09394045875643864"/>
-        <Element index="1" value="-0.1263329501359667"/>
-        <Element index="2" value="0.9875298354574272"/>
+        <Element index="0" value="0.002696848402301472"/>
+        <Element index="1" value="0.06145870206259166"/>
+        <Element index="2" value="0.9981059838261049"/>
       </Property>
       <Property name="EyeAngle" id="14990.EyeAngle" number_of_elements="1">
         <Element index="0" value="2"/>
@@ -38497,7 +39768,7 @@
         <Element index="1" value="400"/>
       </Property>
       <Property name="ViewTime" id="18181.ViewTime" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
         <Domain name="range" id="18181.ViewTime.range"/>
       </Property>
     </Proxy>
@@ -38565,7 +39836,7 @@
         <Element index="1" value="400"/>
       </Property>
       <Property name="ViewTime" id="18260.ViewTime" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
         <Domain name="range" id="18260.ViewTime.range"/>
       </Property>
     </Proxy>
@@ -38633,7 +39904,7 @@
         <Element index="1" value="400"/>
       </Property>
       <Property name="ViewTime" id="18327.ViewTime" number_of_elements="1">
-        <Element index="0" value="0.000745667"/>
+        <Element index="0" value="0.00937553"/>
         <Domain name="range" id="18327.ViewTime.range"/>
       </Property>
     </Proxy>
@@ -38649,9 +39920,12 @@
       <Item id="19497" name="Result.PVLookupTable" logname="lut-for-Result"/>
       <Item id="13805" name="S_gas.PVLookupTable" logname="lut-for-S_gas"/>
       <Item id="13834" name="S_liq.PVLookupTable" logname="lut-for-S_liq"/>
+      <Item id="24839" name="Separate_14144_p_liq.PVLookupTable" logname="lut-for-Separate_14144_p_liq"/>
       <Item id="23135" name="Viscous.PVLookupTable" logname="lut-for-Viscous"/>
       <Item id="14451" name="bubbleRadius.PVLookupTable" logname="lut-for-bubbleRadius"/>
+      <Item id="24852" name="bubbleVolumeInPore.PVLookupTable" logname="lut-for-bubbleVolumeInPore"/>
       <Item id="18386" name="p_liq.PVLookupTable" logname="lut-for-p_liq"/>
+      <Item id="25046" name="poreInvaded.PVLookupTable" logname="lut-for-poreInvaded"/>
       <Item id="18801" name="processrank.PVLookupTable" logname="lut-for-processrank"/>
       <Item id="18811" name="volumeFluxW.PVLookupTable" logname="lut-for-volumeFluxW"/>
     </ProxyCollection>
@@ -38663,9 +39937,12 @@
       <Item id="19495" name="Result.PiecewiseFunction"/>
       <Item id="13803" name="S_gas.PiecewiseFunction"/>
       <Item id="13832" name="S_liq.PiecewiseFunction"/>
+      <Item id="24837" name="Separate_14144_p_liq.PiecewiseFunction"/>
       <Item id="23133" name="Viscous.PiecewiseFunction"/>
       <Item id="14449" name="bubbleRadius.PiecewiseFunction"/>
+      <Item id="24850" name="bubbleVolumeInPore.PiecewiseFunction"/>
       <Item id="18384" name="p_liq.PiecewiseFunction"/>
+      <Item id="25044" name="poreInvaded.PiecewiseFunction"/>
       <Item id="18799" name="processrank.PiecewiseFunction"/>
       <Item id="18809" name="volumeFluxW.PiecewiseFunction"/>
     </ProxyCollection>
@@ -38966,6 +40243,9 @@
     </ProxyCollection>
     <ProxyCollection name="scalar_bars">
       <Item id="13840" name="ScalarBarWidgetRepresentation1"/>
+      <Item id="24846" name="ScalarBarWidgetRepresentation10"/>
+      <Item id="24859" name="ScalarBarWidgetRepresentation11"/>
+      <Item id="25053" name="ScalarBarWidgetRepresentation12"/>
       <Item id="14160" name="ScalarBarWidgetRepresentation2"/>
       <Item id="14483" name="ScalarBarWidgetRepresentation3"/>
       <Item id="18393" name="ScalarBarWidgetRepresentation4"/>
@@ -39001,9 +40281,12 @@
       <Item id="19496" name="Result.TransferFunction2D" logname="tf2d-for-Result"/>
       <Item id="13804" name="S_gas.TransferFunction2D" logname="tf2d-for-S_gas"/>
       <Item id="13833" name="S_liq.TransferFunction2D" logname="tf2d-for-S_liq"/>
+      <Item id="24838" name="Separate_14144_p_liq.TransferFunction2D" logname="tf2d-for-Separate_14144_p_liq"/>
       <Item id="23134" name="Viscous.TransferFunction2D" logname="tf2d-for-Viscous"/>
       <Item id="14450" name="bubbleRadius.TransferFunction2D" logname="tf2d-for-bubbleRadius"/>
+      <Item id="24851" name="bubbleVolumeInPore.TransferFunction2D" logname="tf2d-for-bubbleVolumeInPore"/>
       <Item id="18385" name="p_liq.TransferFunction2D" logname="tf2d-for-p_liq"/>
+      <Item id="25045" name="poreInvaded.TransferFunction2D" logname="tf2d-for-poreInvaded"/>
       <Item id="18800" name="processrank.TransferFunction2D" logname="tf2d-for-processrank"/>
       <Item id="18810" name="volumeFluxW.TransferFunction2D" logname="tf2d-for-volumeFluxW"/>
     </ProxyCollection>
@@ -39059,10 +40342,7 @@
           <Property source_property="TextAnnotationColor" target_id="13704" target_property="PolarAxisLabelColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="13704" target_property="PolarAxisTitleColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="13704" target_property="SecondaryRadialAxesTextColor" unlink_if_modified="1"/>
-          <Property source_property="ForegroundColor" target_id="13821" target_property="AmbientColor" unlink_if_modified="1"/>
           <Property source_property="SurfaceColor" target_id="13821" target_property="BackfaceDiffuseColor" unlink_if_modified="1"/>
-          <Property source_property="SurfaceColor" target_id="13821" target_property="DiffuseColor" unlink_if_modified="1"/>
-          <Property source_property="EdgeColor" target_id="13821" target_property="EdgeColor" unlink_if_modified="1"/>
           <Property source_property="InteractiveSelectionColor" target_id="13821" target_property="InteractiveSelectionColor" unlink_if_modified="1"/>
           <Property source_property="SelectionColor" target_id="13821" target_property="SelectionColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="13840" target_property="LabelColor" unlink_if_modified="1"/>
@@ -39081,7 +40361,6 @@
           <Property source_property="ForegroundColor" target_id="14144" target_property="AmbientColor" unlink_if_modified="1"/>
           <Property source_property="SurfaceColor" target_id="14144" target_property="BackfaceDiffuseColor" unlink_if_modified="1"/>
           <Property source_property="SurfaceColor" target_id="14144" target_property="DiffuseColor" unlink_if_modified="1"/>
-          <Property source_property="EdgeColor" target_id="14144" target_property="EdgeColor" unlink_if_modified="1"/>
           <Property source_property="InteractiveSelectionColor" target_id="14144" target_property="InteractiveSelectionColor" unlink_if_modified="1"/>
           <Property source_property="SelectionColor" target_id="14144" target_property="SelectionColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="14160" target_property="LabelColor" unlink_if_modified="1"/>
@@ -39139,8 +40418,6 @@
           <Property source_property="EdgeColor" target_id="14977" target_property="EdgeColor" unlink_if_modified="1"/>
           <Property source_property="InteractiveSelectionColor" target_id="14977" target_property="InteractiveSelectionColor" unlink_if_modified="1"/>
           <Property source_property="SelectionColor" target_id="14977" target_property="SelectionColor" unlink_if_modified="1"/>
-          <Property source_property="TextAnnotationColor" target_id="18393" target_property="LabelColor" unlink_if_modified="1"/>
-          <Property source_property="TextAnnotationColor" target_id="18393" target_property="TitleColor" unlink_if_modified="1"/>
           <Property source_property="ForegroundColor" target_id="18582" target_property="GridColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="18582" target_property="XLabelColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="18582" target_property="XTitleColor" unlink_if_modified="1"/>
@@ -39160,8 +40437,6 @@
           <Property source_property="SelectionColor" target_id="18788" target_property="SelectionColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="18808" target_property="LabelColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="18808" target_property="TitleColor" unlink_if_modified="1"/>
-          <Property source_property="TextAnnotationColor" target_id="18818" target_property="LabelColor" unlink_if_modified="1"/>
-          <Property source_property="TextAnnotationColor" target_id="18818" target_property="TitleColor" unlink_if_modified="1"/>
           <Property source_property="ForegroundColor" target_id="19040" target_property="GridColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="19040" target_property="XLabelColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="19040" target_property="XTitleColor" unlink_if_modified="1"/>
@@ -39256,6 +40531,10 @@
           <Property source_property="TextAnnotationColor" target_id="23043" target_property="TitleColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="23188" target_property="LabelColor" unlink_if_modified="1"/>
           <Property source_property="TextAnnotationColor" target_id="23188" target_property="TitleColor" unlink_if_modified="1"/>
+          <Property source_property="TextAnnotationColor" target_id="24846" target_property="LabelColor" unlink_if_modified="1"/>
+          <Property source_property="TextAnnotationColor" target_id="24846" target_property="TitleColor" unlink_if_modified="1"/>
+          <Property source_property="TextAnnotationColor" target_id="25053" target_property="LabelColor" unlink_if_modified="1"/>
+          <Property source_property="TextAnnotationColor" target_id="25053" target_property="TitleColor" unlink_if_modified="1"/>
         </Links>
       </SettingsProxy>
       <SettingsProxy group="settings" type="GeneralSettings">

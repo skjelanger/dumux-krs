@@ -41,8 +41,8 @@ event_styles = {
 }
 
 fields = [
-    ("flux", "Wetting volumetric flux [m³/s]"),
-    ("bubbleVolume", "Bubble volume [m³]")
+    ("flux", "Wetting flux in/out of pore [m³/s]"),
+    ("bubbleVolume", "Bubble volume in pore [m³]")
 ]
 
 # -----------------------------
@@ -92,8 +92,8 @@ events_all_raw = events_all_raw.sort_values("time")
 events_for_state = events_all_raw.copy()
 
 # Filter only the plotted data/events
-df = df[df["step"] > 1].copy()
-events_all = events_all_raw[events_all_raw["step"] > 1].copy()
+df = df[df["step"] > 0].copy()
+events_all = events_all_raw[events_all_raw["step"] > 0].copy()
 
 df = df[df["poreDofIdx"].isin(selected_pores)].copy()
 
@@ -285,8 +285,6 @@ for ax, (field, ylabel) in zip(axes, fields):
                 linewidth=1.7,
                 color=color,
             )
-
-            break
 
     plot_events(ax, events)
     ax.set_ylabel(ylabel)
