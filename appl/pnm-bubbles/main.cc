@@ -476,6 +476,7 @@ int main(int argc, char** argv)
     particleWriter.write(0.0);
 
     // TODO:SET TIMELOOP POIONTER TO PROBLEM
+    const int spawningStep = getParam<int>("Particles.SpawningStep", 2);
 
     // time loop
     timeLoop->start(); do
@@ -504,7 +505,7 @@ int main(int argc, char** argv)
         auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
 
         timeLoopParticles->start();
-        while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= 2)
+        while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= spawningStep)
         {
             currentParticleTime = timeLoopParticles->time();
             particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);

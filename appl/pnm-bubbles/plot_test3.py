@@ -29,7 +29,7 @@ pore_csv = base_path / "pore_body_timeseries.csv"
 event_csv = base_path / "bubble_pore_events.csv"
 
 events_to_plot = [
-    #"created",
+    "created",
     "changed_pore",
     "changed_throat",
     "merged",
@@ -216,7 +216,6 @@ moving_events = (
     .copy()
 )
 
-
 moving_events2 = (
     events_all_raw[
         (events_all_raw["event"].isin(["moving", "changed_throat"]))
@@ -370,23 +369,23 @@ for step in sorted(df["step"].unique()):
 # -----------------------------
 # Analytical flux: gas source
 # -----------------------------
-for _, row in df.iterrows():
-    if row["dt"] <= 0:
-        continue
+# for _, row in df.iterrows():
+#     if row["dt"] <= 0:
+#         continue
 
-    source_volume_flux = (
-        (row["bubbleInjectedGasMass"] / rho_g) - (row["liquidMassSource"] / rho_w)
-    ) / row["dt"]
+#     source_volume_flux = (
+#         (row["bubbleInjectedGasMass"] / rho_g) + (row["liquidMassSource"] / rho_w)
+#     ) / row["dt"]
 
-    if source_volume_flux == 0.0:
-        continue
+#     if source_volume_flux == 0.0:
+#         continue
 
-    pore = int(row["poreDofIdx"])
-    step = row["step"]
+#     pore = int(row["poreDofIdx"])
+#     step = row["step"]
 
-    if pore == bottom_pore:
-        add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
-        add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
+#     if pore == bottom_pore:
+#         add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
+#         add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
 
 # -----------------------------
 # Analytical flux: bubble motion
@@ -494,7 +493,8 @@ fig, axes = plt.subplots(
     3, 1,
     figsize=(9, 6),
     sharex=True,
-    gridspec_kw={"height_ratios": [1.0, 1.0, 0.6]},
+    gridspec_kw={"height_ratios": [1.0, 0.7, 0.7
+    ]},
 )
 
 for ax, (field, ylabel) in zip(axes, fields):
@@ -603,7 +603,7 @@ axes[-1].set_xlim(0, 0.0075)
 
 axes[0].set_ylim(-1.6e-9, 1.6e-9)
 axes[1].set_ylim(0, 11)
-axes[2].set_ylim(0.10, 0.20)
+axes[2].set_ylim(0.0, 0.20)
 
 # -----------------------------
 # Handles

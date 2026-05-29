@@ -70,6 +70,7 @@ ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
 Logging = true
+SpawningStep = 5
 
 [BubbleVelocityModel]
 UseAdvection = true
