@@ -103,7 +103,7 @@ class ParticleAlgorithm
         const Scalar surfaceTension = getParam<Scalar>("SpatialParams.SurfaceTension");
         
         if (gForce == 0.0)
-            detachmentRadius_ = 3e-6;
+            detachmentRadius_ = 10e-6;
         else if (gForce > 0.0)
             detachmentRadius_ = std::pow((3*contactRadius*surfaceTension / (2*gForce*9.81*(rhoL_ - rhoG_))), 1.0/3.0);
         std::cout << "Detachment radius: " << detachmentRadius_ << ".\n";
@@ -338,7 +338,7 @@ private:
                         cloud_->deactivateParticle(*existingParticle);
                         pd.remainingTime = 0.0;
                     }
-                    else
+                    else if (pd.s == 0.0) // if the bubble is exactly at the inlet we can assume it can grow without moving. 
                     {
                         std::cout << "[Throat " << throatIdx << "] " << "Updating bubble " << *existingBubbleId << " with new mass, new radius: " << bubbleRadius << "\n";              
                         pd.elementIdx = throatIdx;
@@ -1189,7 +1189,7 @@ private:
         const Scalar deltaP = p0 - p1;
         const Scalar hydrostatic = rhoL_ * problem_->gAligned(throatIdx) * poreToPoreDistance_(throatIdx);
         const Scalar viscousPressure = problem_->viscousPressureDropInThroatCached(throatIdx);
-        const Scalar drivingPressure = deltaP - hydrostatic + viscousPressure; // positive => driving force from S0 to S1, negative => driving force from S1 to S0
+        const Scalar drivingPressure = deltaP - hydrostatic; //+ viscousPressure; // positive => driving force from S0 to S1, negative => driving force from S1 to S0
 
         std::cout << "[Throat " << throatIdx  << "] deltaP: " << deltaP 
                     << ", hydrostatic: " << hydrostatic 
