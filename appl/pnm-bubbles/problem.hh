@@ -36,7 +36,6 @@ class DrainageProblem : public PorousMediumFlowProblem<TypeTag>
 
     using GlobalPosition = Dune::FieldVector<Scalar, GridView::dimensionworld>;
     using GravityVector  = Dune::FieldVector<Scalar, GridView::dimensionworld>;
-    using Vector = Dune::FieldVector<Scalar, GridView::dimensionworld>;
 
     // copy some indices for convenience
     using Indices = typename GetPropType<TypeTag, Properties::ModelTraits>::Indices;
@@ -370,7 +369,7 @@ public:
 
     void setPrevBubbleVolume() { prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; }
 
-    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const //TODO: can be removed?
+    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const //TODO: used for vtk output.
     {
         Scalar bubbleVolume = 0.0;
 
