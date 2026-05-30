@@ -53,7 +53,6 @@ class ParticleAlgorithm
         double remainingTime; // at which time the particle lives
         double volume; // volume of the bubble
         double velocity;
-        double changedThroatPressureCorrection; // for adjusting bubble velocity when changing throats
     };
 
     struct BubbleCounters
@@ -582,7 +581,6 @@ private:
     {
         auto& pd = data_[particle.id()];
         pd.remainingTime = dt;
-        pd.changedThroatPressureCorrection = 0.0;
         Scalar iteration = 0;            
         Scalar bubbleRadius = sphericalRadius_(pd.volume);
 
@@ -627,7 +625,7 @@ private:
             const Scalar L = poreToPoreDistance_(throatIdx);
 
             // Calculate bubble velocity in the current throat.
-            pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume, pd.changedThroatPressureCorrection);
+            pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume);
             
             const Scalar dsdt = pd.velocity / L; // how much s advances per time
 
@@ -760,8 +758,7 @@ private:
 
             // Bubble has reached the end of the throat. Find next throat and move the bubble.
             bool dissolveCurrentBubble = false;
-            const Scalar changedThroatPressureCorrection = Dumux::BubbleModel::viscousPressure(bubbleRadius, throatRadius_(throatIdx), pd.velocity, muL_);
-            const auto next = pickNextThroat_(throatIdx, localDofIdx, poreDofIdx, pd.volume, changedThroatPressureCorrection, dissolveCurrentBubble);
+            const auto next = pickNextThroat_(throatIdx, localDofIdx, poreDofIdx, pd.volume, dissolveCurrentBubble);
             if (!next && dissolveCurrentBubble)
             {
                 std::cout << "[Throat " << throatIdx << "] " << "Found no next throat, dissolved bubble " << particle.id() << " in " << localDofIdx <<".\n";
@@ -808,7 +805,6 @@ private:
                 nextThroatIdx
             );
 
-            pd.changedThroatPressureCorrection += changedThroatPressureCorrection;
             pd.elementIdx = nextThroatIdx;
             pd.s = entryS;
             updateGlobalBubblePosition_(particle, pd);
@@ -818,7 +814,7 @@ private:
     }
 
     std::optional<std::pair<std::size_t, Scalar>>
-    pickNextThroat_(std::size_t fromThroatIdx, std::size_t localDofIdx, std::size_t poreDofIdx, Scalar bubbleVolume, Scalar changedThroatPressureCorrection, bool& dissolveCurrentBubble)
+    pickNextThroat_(std::size_t fromThroatIdx, std::size_t localDofIdx, std::size_t poreDofIdx, Scalar bubbleVolume, bool& dissolveCurrentBubble)
     {
         const auto& ranked = problem_->rankedThroatsOfPore(poreDofIdx);
 
@@ -872,7 +868,7 @@ private:
             const Scalar bubbleLength = BubbleModel::length(sphericalRadius_(bubbleVolume), r_t);
 
             // signed velocity along the throat's S0 -> S1 direction
-            const Scalar u = bubbleVelocityModel_(tidx, bubbleVolume, changedThroatPressureCorrection);
+            const Scalar u = bubbleVelocityModel_(tidx, bubbleVolume);
 
             Scalar entryS;
             Scalar uAway;
@@ -981,7 +977,7 @@ private:
     void mergeCloseBubbles_() // todo: what about merging of bubbles if one of them is not detached yet...
     {
         // throatIdx -> list of particle ids
-        std::unordered_map<std::size_t, std::vector<std::size_t>> byThroat;
+        std::unordered_map<std::size_t, std::vector<std::size_t>> byThroat; // TODO: can probably be optimized.
         byThroat.reserve(256);
 
         cloud_->forEachActiveParticle([&](auto& p){
@@ -1050,12 +1046,8 @@ private:
 
                 // place merged bubble at volume-weighted position in s
                 keepPd.s = (Vk*oldKeepS + Vd*oldKillS) / Vnew;
-
-                // combined viscous pressure correction
-                const Scalar totalChangedThroatPressureCorrection = (keepPd.changedThroatPressureCorrection + killPd.changedThroatPressureCorrection);
-
                 keepPd.volume = Vnew;
-                keepPd.velocity = bubbleVelocityModel_(throatIdx, keepPd.volume, totalChangedThroatPressureCorrection);
+                keepPd.velocity = bubbleVelocityModel_(throatIdx, keepPd.volume);
 
                 // remainingTime: set the remainingTime from the volume-weighted values
                 keepPd.remainingTime = (Vk * keepPd.remainingTime + Vd*killPd.remainingTime) / Vnew;
@@ -1190,7 +1182,7 @@ private:
 
     // Bubble velocity model: background-water advection + buoyant HR contribution,
     // both reduced by bubble occupancy. Returns signed velocity along problem_->throatDirUp.
-    Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b, Scalar changedThroatPressureCorrection) const
+    Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b) const
     {
         if (!getPorePressure_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: getPorePressure_ callback not set");
@@ -1222,7 +1214,7 @@ private:
         if (useAdvection_)
         {
             const Scalar gij = analyticalThroatConductance_(A_t, throatLength_(throatIdx)); // DuMux uses throatLength for the flux, not poretoporedistance
-            const Scalar dP = getThroatDrivingPressure_(throatIdx) + changedThroatPressureCorrection;
+            const Scalar dP = getThroatDrivingPressure_(throatIdx);
             const Scalar uW = (gij * dP) / A_t;
             uAdv = BubbleModel::advectionVelocity(r_b, r_t, uW);
         }
@@ -1354,9 +1346,6 @@ private:
     std::shared_ptr<const SpatialParams> spatialParams_;
     std::shared_ptr<Problem> problem_;
     std::vector<ParticleData> data_;
-    std::vector<bool> bubblesInThroat_;
-    std::vector<Scalar> viscousPressureDrop_; // [Pa], signed S0 -> S1
-    std::vector<Scalar> conductanceRatio_;
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
     PorePressureCallback getPorePressure_;
