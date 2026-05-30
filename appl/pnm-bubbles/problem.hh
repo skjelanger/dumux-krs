@@ -254,7 +254,6 @@ public:
     // source functions connecting to the particles.hh
     void resetBubbleSources()
     {
-        std::cout << "Resetting bubble sources for next iteration.\n";
         for (auto& entry : bubbleGasSource_)
             entry = {0.0, 0.0};
         for (auto& entry : bubbleLiquidSource_)
@@ -265,7 +264,6 @@ public:
 
     void resetMovedBubbleVolumeInThroat()
     {
-        std::cout << "Resetting bubble volume moved in throat for next iteration.\n";
         for (auto& q : bubbleMovedVolumeInThroat_)
             q = 0.0;
     }
@@ -475,6 +473,57 @@ public:
 
     GasStatistics& gasStats() { return gasStats_; }
     const GasStatistics& gasStats() const { return gasStats_; }
+
+    struct BubbleState
+    {
+        std::vector<std::array<Scalar, 2>> bubbleGasSource;
+        std::vector<std::array<Scalar, 2>> bubbleLiquidSource;
+        std::vector<std::array<Scalar, 2>> bubbleInjectedGasMass;
+        std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV;
+        std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV;
+        std::vector<Scalar> bubbleMovedVolumeInThroat;
+
+        std::vector<bool> bubblesInThroatCached;
+        std::vector<Scalar> viscousPressureDropInThroatCached;
+        std::vector<Scalar> conductanceRatioInThroatCached;
+
+        GasStatistics gasStats;
+        Scalar currentDt = 0.0;
+    };
+
+    BubbleState getBubbleState() const
+    {
+        return BubbleState{
+            bubbleGasSource_,
+            bubbleLiquidSource_,
+            bubbleInjectedGasMass_,
+            bubbleVolumeInSCV_,
+            prevBubbleVolumeInSCV_,
+            bubbleMovedVolumeInThroat_,
+            bubblesInThroatCached_,
+            viscousPressureDropInThroatCached_,
+            conductanceRatioInThroatCached_,
+            gasStats_,
+            currentDt_
+        };
+    }
+
+    void restoreBubbleState(const BubbleState& state)
+    {
+        bubbleGasSource_ = state.bubbleGasSource;
+        bubbleLiquidSource_ = state.bubbleLiquidSource;
+        bubbleInjectedGasMass_ = state.bubbleInjectedGasMass;
+        bubbleVolumeInSCV_ = state.bubbleVolumeInSCV;
+        prevBubbleVolumeInSCV_ = state.prevBubbleVolumeInSCV;
+        bubbleMovedVolumeInThroat_ = state.bubbleMovedVolumeInThroat;
+
+        bubblesInThroatCached_ = state.bubblesInThroatCached;
+        viscousPressureDropInThroatCached_ = state.viscousPressureDropInThroatCached;
+        conductanceRatioInThroatCached_ = state.conductanceRatioInThroatCached;
+
+        gasStats_ = state.gasStats;
+        currentDt_ = state.currentDt;
+    }
 
 private:
 

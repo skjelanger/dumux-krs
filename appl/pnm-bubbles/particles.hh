@@ -67,6 +67,25 @@ class ParticleAlgorithm
         std::size_t exited = 0;
     };
 
+    struct CloudState
+    {
+        Cloud cloud;
+        std::vector<ParticleData> data;
+        BubbleCounters bubbleCounters;
+        bool doActivateParticlesAtInlet;
+        bool bubbleSpawned;
+        std::mt19937 rndGen;
+        Scalar fullDt = 0.0;
+    };
+
+    struct CloudCompareResult
+    {
+        bool sameActiveParticles = true;
+        Scalar maxPositionError = 0.0;
+        Scalar maxVelocityError = 0.0;
+        Scalar maxSError = 0.0;
+    };
+
     public:
     ParticleAlgorithm(std::shared_ptr<const GG1D> gg,
                   std::shared_ptr<const SpatialParams> spatialParams,
@@ -232,6 +251,90 @@ class ParticleAlgorithm
     void setBubblePoreEventCallback(BubblePoreEventCallback cb) { bubblePoreEventCallback_ = std::move(cb); }
 
     Scalar bubbleRadius(const ParticleData& pd) const { return sphericalRadius_(pd.volume); }
+
+    CloudState getCloud() const
+    {
+        return CloudState{
+            *cloud_,
+            data_,
+            bubbleCounters_,
+            doActivateParticlesAtInlet_,
+            bubbleSpawned_,
+            rndGen_,
+            fullDt_
+        };
+    }
+
+    void restoreCloud(const CloudState& state)
+    {
+        *cloud_ = state.cloud;
+        data_ = state.data;
+        bubbleCounters_ = state.bubbleCounters;
+        doActivateParticlesAtInlet_ = state.doActivateParticlesAtInlet;
+        bubbleSpawned_ = state.bubbleSpawned;
+        rndGen_ = state.rndGen;
+        fullDt_ = state.fullDt;
+
+        constructBubbleThroatState_();
+    }
+
+    CloudCompareResult compareClouds(const CloudState& a, const CloudState& b) const
+    {
+        CloudCompareResult result;
+
+        if (a.cloud.size(true) != b.cloud.size(true))
+        {
+            result.sameActiveParticles = false;
+            result.maxPositionError = std::numeric_limits<Scalar>::max();
+            result.maxVelocityError = std::numeric_limits<Scalar>::max();
+            result.maxSError = std::numeric_limits<Scalar>::max();
+            return result;
+        }
+
+        std::vector<bool> activeA(a.data.size(), false);
+        std::vector<bool> activeB(b.data.size(), false);
+
+        particles(a.cloud).begin(); // ensure ADL is visible
+
+        for (const auto& p : particles(a.cloud))
+            activeA[p.id()] = true;
+
+        for (const auto& p : particles(b.cloud))
+            activeB[p.id()] = true;
+
+        for (std::size_t id = 0; id < activeA.size(); ++id)
+        {
+            if (activeA[id] != activeB[id])
+            {
+                result.sameActiveParticles = false;
+                result.maxPositionError = std::numeric_limits<Scalar>::max();
+                result.maxVelocityError = std::numeric_limits<Scalar>::max();
+                result.maxSError = std::numeric_limits<Scalar>::max();
+                return result;
+            }
+
+            if (!activeA[id])
+                continue;
+
+            const auto& pdA = a.data[id];
+            const auto& pdB = b.data[id];
+
+            if (pdA.elementIdx != pdB.elementIdx)
+            {
+                result.sameActiveParticles = false;
+                result.maxPositionError = std::numeric_limits<Scalar>::max();
+                result.maxVelocityError = std::numeric_limits<Scalar>::max();
+                result.maxSError = std::numeric_limits<Scalar>::max();
+                return result;
+            }
+
+            result.maxSError = std::max(result.maxSError, std::abs(pdA.s - pdB.s));
+            result.maxVelocityError = std::max(result.maxVelocityError, std::abs(pdA.velocity - pdB.velocity));
+            result.maxPositionError = std::max(result.maxPositionError, std::abs(pdA.s - pdB.s) * poreToPoreDistance_(pdA.elementIdx));
+        }
+
+        return result;
+    }
 
 private:
     // spawn particles at the inlet during the current dt step
@@ -525,13 +628,13 @@ private:
             pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume);
             const Scalar dsdt = pd.velocity / L; // how much s advances per time
 
-            std::cout << " [ Bubble " << particle.id() << "] "
-                << "throat=" << throatIdx
-                << " scv=" << ((pd.s < 0.5) ? "S0" : "S1")
-                << " s=" << pd.s
-                << " radius=" << sphericalRadius_(pd.volume)
-                << " velocity=" << pd.velocity
-                << '\n';
+            // std::cout << " [ Bubble " << particle.id() << "] "
+            //     << "throat=" << throatIdx
+            //     << " scv=" << ((pd.s < 0.5) ? "S0" : "S1")
+            //     << " s=" << pd.s
+            //     << " radius=" << sphericalRadius_(pd.volume)
+            //     << " velocity=" << pd.velocity
+            //     << '\n';
 
             emitBubblePoreEvent_(
                 BubblePoreEvent::Type::Moving,
@@ -1258,7 +1361,7 @@ private:
     Scalar injectionProbability_;
     Scalar muL_, muG_, rhoL_, rhoG_, drho_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_, detachmentRadius_;
-    Scalar fullDt_;
+    Scalar fullDt_ = 0.0;
     mutable std::mt19937 rndGen_;
     BubbleCounters bubbleCounters_;
 };

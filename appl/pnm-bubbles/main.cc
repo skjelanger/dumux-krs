@@ -476,7 +476,14 @@ int main(int argc, char** argv)
     particleWriter.write(0.0);
 
     // TODO:SET TIMELOOP POIONTER TO PROBLEM
-    const int spawningStep = getParam<int>("Particles.SpawningStep", 2);
+    const int spawningStep = std::max(getParam<int>("Particles.SpawningStep", 2), 1);
+
+    const Scalar omega = getParam<Scalar>("ParticleCoupling.Relaxation", 1.0);
+    const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations", 10);
+    const bool useFixedPointCoupling = maxCouplingIter > 0;
+    const Scalar positionTol = getParam<Scalar>("ParticleCoupling.PositionTolerance", 1e-10);
+    const Scalar velocityTol = getParam<Scalar>("ParticleCoupling.VelocityTolerance", 1e-6);
+    SolutionVector xCoupling = x;
 
     // time loop
     timeLoop->start(); do
@@ -485,39 +492,150 @@ int main(int argc, char** argv)
         const Scalar dtStep = timeLoop->timeStepSize();
         const auto tStart = timeLoop->time();
         const auto tEnd   = tStart + dtStep;        
-        
-        // Set current timestep so that bubble gas sources can calculate injectionr ate
-        problem->setCurrentDt(timeLoop->timeStepSize());  // dt used for THIS solve
 
-        // Store bubble-volume state before particle movement.
-        // The PDE storage term then compares this against the post-move bubble volume.
-        problem->setPrevBubbleVolume();
+        const bool particlesActiveThisStep = timeLoop->timeStepIndex() >= spawningStep;
 
-        // Reset per-step accumulators
-        problem->resetBubbleSources();
-        problem->resetMovedBubbleVolumeInThroat();
-
-        updateThroatWettingFlux();
-
-        // Move particles with substepping over the PDE step
-        const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
-        int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
-        auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
-
-        timeLoopParticles->start();
-        while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= spawningStep)
+        if (!useFixedPointCoupling)
         {
-            currentParticleTime = timeLoopParticles->time();
-            particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
-            std::cout << "Number of particles: " << particleAlgorithm->cloud()->size() << "\n\n";
-            timeLoopParticles->advanceTimeStep();
+            xCoupling = x;
+            gridVariables->update(x);
+
+            problem->setCurrentDt(dtStep);
+            problem->setPrevBubbleVolume();
+
+            std::cout << "Running particle coupling without fixed-point iteration.\n";
+            problem->resetBubbleSources();
+            problem->resetMovedBubbleVolumeInThroat();
+
+            updateThroatWettingFlux();
+
+            const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
+            int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
+
+            auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
+            timeLoopParticles->start();
+
+            while (!timeLoopParticles->finished() && particlesActiveThisStep)
+            {
+                currentParticleTime = timeLoopParticles->time();
+                particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
+                timeLoopParticles->advanceTimeStep();
+            }
+
+            timeLoopParticles->finalize();
+
+            nonLinearSolver.solve(x, *timeLoop);
         }
-        timeLoopParticles->finalize();
+        else // fixed point coupling
+        {
+            xCoupling = x;
 
-        // solving the system
-        nonLinearSolver.solve(x, *timeLoop);
+            auto initialParticleCloud = particleAlgorithm->getCloud();
+            auto initialProblemState = problem->getBubbleState();
 
-        // make the new solution the old solution
+            decltype(initialParticleCloud) previousMovedCloud;
+            bool havePreviousMovedCloud = false;
+            bool couplingConverged = false;
+
+            for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
+            {
+                x = xCoupling;
+                gridVariables->update(x);
+
+                // Always restore to beginning-of-timestep cloud
+                particleAlgorithm->restoreCloud(initialParticleCloud);
+                problem->restoreBubbleState(initialProblemState);
+
+                problem->setCurrentDt(dtStep);
+                problem->setPrevBubbleVolume();
+
+                std::cout << "Resetting bubble sources and moved volumes for next bubble-tracker iteration.\n";
+                problem->resetBubbleSources();
+                problem->resetMovedBubbleVolumeInThroat();
+
+                updateThroatWettingFlux();
+
+                const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
+                int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
+
+                auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
+                timeLoopParticles->start();
+
+                while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= spawningStep)
+                {
+                    currentParticleTime = timeLoopParticles->time();
+                    particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
+                    timeLoopParticles->advanceTimeStep();
+                }
+
+                timeLoopParticles->finalize();
+
+                auto currentMovedCloud = particleAlgorithm->getCloud();
+
+                if (particlesActiveThisStep && havePreviousMovedCloud)
+                {
+
+                    const auto err = particleAlgorithm->compareClouds(currentMovedCloud, previousMovedCloud);
+
+                    std::cout << "\n[Coupling iter " << couplingIter << "] \n"
+                            << " sameActiveParticles: " << err.sameActiveParticles
+                            << ", position error: " << err.maxPositionError
+                            << ", velocity error: " << err.maxVelocityError << "\n";
+
+                    if (err.sameActiveParticles &&
+                        err.maxPositionError < positionTol &&
+                        err.maxVelocityError < velocityTol)
+                    {
+                        std::cout << " Coupling converged after " << couplingIter << " iterations.\n";
+                        couplingConverged = true;
+                        break;
+                    }
+                }
+
+                if (!particlesActiveThisStep)
+                {
+                    couplingConverged = true;
+                    nonLinearSolver.solve(x, *timeLoop);
+                    xCoupling = x;
+                    break;
+                }
+
+                nonLinearSolver.solve(x, *timeLoop);
+
+                // add relaxation to coupling update to improve stability.
+                if (omega < 1.0 && omega > 0.0)
+                {
+                    for (std::size_t dofIdx = 0; dofIdx < x.size(); ++dofIdx)
+                    {
+                        for (int eqIdx = 0; eqIdx < x[dofIdx].size(); ++eqIdx)
+                            xCoupling[dofIdx][eqIdx] =
+                                (1.0 - omega)*xCoupling[dofIdx][eqIdx] + omega*x[dofIdx][eqIdx];
+                    }
+                } 
+                else if (omega == 1.0)
+                    xCoupling = x;
+                else
+                    DUNE_THROW(Dune::InvalidStateException, "Invalid relaxation factor omega: " + std::to_string(omega));
+
+                previousMovedCloud = currentMovedCloud;
+                havePreviousMovedCloud = true;
+            }
+
+            if (!couplingConverged && timeLoop->timeStepIndex() >= spawningStep)
+            {
+                std::cout << "\n WARNING: particle coupling did not converge after " << maxCouplingIter << " iterations\n";
+                throw std::runtime_error("Particle coupling did not converge");
+            }
+
+            if (couplingConverged && particlesActiveThisStep)
+            {
+                x = xCoupling;
+                gridVariables->update(x);
+                nonLinearSolver.solve(x, *timeLoop);
+            }
+        }
+
+        // advance to next timestep
         xOld = x;
         gridVariables->advanceTimeStep();
 

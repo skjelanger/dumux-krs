@@ -94,3 +94,9 @@ FixedVelocity = 0.1
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true
+
+[ParticleCoupling]
+Relaxation = 0.8
+PositionTolerance = 1e-6
+VelocityTolerance = 1e-4
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
