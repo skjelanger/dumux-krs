@@ -118,10 +118,13 @@ class ParticleAlgorithm
 
         // calculate detachment radius
         const Scalar contactRadius = getParam<Scalar>("Component.ContactRadius");
+        const Scalar fixedDetachmentRadius = getParam<Scalar>("Component.FixedDetachmentRadius", 0.0);
         const Scalar gForce = getParam<Scalar>("Problem.gForce");
         const Scalar surfaceTension = getParam<Scalar>("SpatialParams.SurfaceTension");
         
-        if (gForce == 0.0)
+        if (fixedDetachmentRadius != 0.0)
+            detachmentRadius_ = fixedDetachmentRadius;
+        else if (gForce == 0.0)
             detachmentRadius_ = 10e-6;
         else if (gForce > 0.0)
             detachmentRadius_ = std::pow((3*contactRadius*surfaceTension / (2*gForce*9.81*(rhoL_ - rhoG_))), 1.0/3.0);
