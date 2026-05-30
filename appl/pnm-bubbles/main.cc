@@ -437,19 +437,14 @@ int main(int argc, char** argv)
     Dumux::Particles::PoreBodyLogger poreBodyLog("pore_body_timeseries.csv");
     Dumux::Particles::BubbleEventLogger bubblePoreEventLog("bubble_pore_events.csv");
 
-    Scalar currentParticleTime = 0.0;
-
+    std::vector<ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::BubblePoreEvent> bubbleEvents;
     particleAlgorithm->setBubblePoreEventCallback(
         [&](const auto& ev)
         {
-            bubblePoreEventLog.writeRow(
-                currentParticleTime,
-                ev.dt,
-                timeLoop->timeStepIndex(),
-                ev
-            );
+            bubbleEvents.push_back(ev);
         }
     );
+
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm->cloud(), "bubbles");
 
@@ -507,6 +502,8 @@ int main(int argc, char** argv)
             problem->resetBubbleSources();
             problem->resetMovedBubbleVolumeInThroat();
 
+            bubbleEvents.clear();
+
             updateThroatWettingFlux();
 
             const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
@@ -517,7 +514,6 @@ int main(int argc, char** argv)
 
             while (!timeLoopParticles->finished() && particlesActiveThisStep)
             {
-                currentParticleTime = timeLoopParticles->time();
                 particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
                 timeLoopParticles->advanceTimeStep();
             }
@@ -539,6 +535,7 @@ int main(int argc, char** argv)
 
             for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
             {
+                std::cout << "\n[Coupling iter " << couplingIter << "] \n";
                 x = xCoupling;
                 gridVariables->update(x);
 
@@ -553,6 +550,8 @@ int main(int argc, char** argv)
                 problem->resetBubbleSources();
                 problem->resetMovedBubbleVolumeInThroat();
 
+                bubbleEvents.clear();
+
                 updateThroatWettingFlux();
 
                 const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
@@ -560,10 +559,8 @@ int main(int argc, char** argv)
 
                 auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
                 timeLoopParticles->start();
-
                 while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= spawningStep)
                 {
-                    currentParticleTime = timeLoopParticles->time();
                     particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
                     timeLoopParticles->advanceTimeStep();
                 }
@@ -577,8 +574,7 @@ int main(int argc, char** argv)
 
                     const auto err = particleAlgorithm->compareClouds(currentMovedCloud, previousMovedCloud);
 
-                    std::cout << "\n[Coupling iter " << couplingIter << "] \n"
-                            << " sameActiveParticles: " << err.sameActiveParticles
+                    std::cout << " sameActiveParticles: " << err.sameActiveParticles
                             << ", position error: " << err.maxPositionError
                             << ", velocity error: " << err.maxVelocityError << "\n";
 
@@ -639,13 +635,23 @@ int main(int argc, char** argv)
         xOld = x;
         gridVariables->advanceTimeStep();
 
-        // porebody log
+        // logging
         if (particleLogging)
         {
-            updateThroatWettingFlux();
-            const auto bubbleCounts =
-                particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());
+            // log bubble events
+            for (const auto& ev : bubbleEvents)
+            {
+                bubblePoreEventLog.writeRow(
+                    tEnd, // or stored particle time if you include it in event
+                    ev.dt,
+                    timeLoop->timeStepIndex(),
+                    ev
+                );
+            }
 
+            // log pore body data
+            updateThroatWettingFlux();
+            const auto bubbleCounts = particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());
             for (const auto& v : vertices(leafGridView))
             {
                 const auto poreDofIdx = gridGeometry->vertexMapper().index(v);
