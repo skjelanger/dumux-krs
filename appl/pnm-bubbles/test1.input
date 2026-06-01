@@ -2,8 +2,8 @@
 # Simple 1x1x4 pore-network column, where a single bubble is spawned at the bottom, and moves with a fixed velocity
 
 [TimeLoop]
-DtInitial = 1e-6 # [s]
-TEnd = 0.02 # [s]
+DtInitial = 1e-5 # [s]
+TEnd = 0.025 # [s]
 minDt = 5e-5
 MaxTimeStepSize = 5e-4
 
@@ -34,6 +34,7 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
+FixedDetachmentRadius = 50e-6
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -70,6 +71,7 @@ ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
 Logging = true
+SpawningStep = 0
 
 [BubbleVelocityModel]
 UseAdvection = false
@@ -80,3 +82,9 @@ FixedVelocity = 0.05 # set to 0.0 to use buoyancy and advection models.
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true
+
+[ParticleCoupling]
+Relaxation = 0.8
+AbsolutePositionTolerance = 1e-9
+AbsoluteVelocityTolerance = 1e-6
+MaxIterations = 100 # set to 0 if fixed point iteration should not be used.

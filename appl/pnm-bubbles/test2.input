@@ -3,9 +3,9 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.007 # [s]
-minDt = 5e-5
-MaxTimeStepSize = 1e-4
+TEnd = 0.08 # [s]
+minDt = 5e-4
+MaxTimeStepSize = 1e-3
 
 [Grid]
 UpperRight = 1e-4 1e-4 9e-4
@@ -34,6 +34,7 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
+FixedDetachmentRadius = 50e-6 #µm
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -70,13 +71,20 @@ ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 100
 Logging = true
+SpawningStep = 2
 
 [BubbleVelocityModel]
 UseAdvection = true
 UseBuoyancy = true
-FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
+FixedVelocity = 0.05 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true
+
+[ParticleCoupling]
+Relaxation = 0.1
+AbsolutePositionTolerance = 1e-9
+AbsoluteVelocityTolerance = 1e-6
+MaxIterations = 100 # set to 0 if fixed point iteration should not be used.

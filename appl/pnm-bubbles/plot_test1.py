@@ -2,6 +2,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 from matplotlib.lines import Line2D
+from matplotlib.legend_handler import HandlerTuple
+from matplotlib.ticker import FuncFormatter
 
 # -----------------------------
 # Configuration
@@ -18,7 +20,7 @@ selected_pores = [0, 1, 2, 3]
 events_to_plot = [
     "created",
     "changed_pore",
-    "changed_throat",
+    #"changed_throat",
     "merged",
     "dissolved",
     "exited",
@@ -32,7 +34,7 @@ pore_styles = {
 }
 
 event_styles = {
-    "created":        {"color": "k", "label": "Created", "linestyle": "-", "marker": "none"},
+    "created":        {"color": "k", "label": "Created bubble", "linestyle": "-", "marker": "none"},
     "changed_pore":   {"color": "k", "label": "Changed pore", "linestyle": "-.", "marker": "none"},
     "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none"},
     #"merged":         {"color": "k", "label": "Merged", "linestyle": "-.", "marker": ">"},
@@ -92,8 +94,8 @@ events_all_raw = events_all_raw.sort_values("time")
 events_for_state = events_all_raw.copy()
 
 # Filter only the plotted data/events
-df = df[df["step"] > 2].copy()
-events_all = events_all_raw[events_all_raw["step"] > 2].copy()
+df = df[df["step"] > 1].copy()
+events_all = events_all_raw[events_all_raw["step"] > 1].copy()
 
 df = df[df["poreDofIdx"].isin(selected_pores)].copy()
 
@@ -300,11 +302,26 @@ for ax, (field, ylabel) in zip(axes, fields):
     ax.set_ylabel(ylabel)
     #ax.grid(True, alpha=0.25)
 
-axes[-1].set_xlabel("Time [s]")
-axes[-1].set_xlim(0, 0.02)
+# x-axis: s -> ms
+axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 
-axes[0].set_ylim(-1.3e-9, 1.3e-9)
+# # flux axis: m³/s -> mm³/s
+# axes[0].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.2f}"))
+
+# # volume axis: m³ -> mm³
+# axes[1].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.4f}"))
+
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
+axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
+axes[1].set_ylabel(r"Bubble volume in pore [$\mathrm{m}^3$]")
+
+axes[-1].set_xlim(0, 22e-3)
+axes[0].set_ylim(-1.2e-9, 1.2e-9)
 axes[1].set_ylim(0, 6e-13)
+
+# cleanup spines
+for ax in axes:
+    ax.spines[["top", "right"]].set_visible(False)
 
 # -----------------------------
 # Handles
@@ -343,6 +360,7 @@ event_types = [
         color=event_styles[event]["color"],
         alpha=0.9,
         label=event_styles[event]["label"],
+        linewidth=2.0
     )
     for event in plotted_event_types
     if event in event_styles
@@ -351,41 +369,58 @@ event_types = [
 # -----------------------------
 # Legends
 # -----------------------------
-pore_legend = axes[0].legend(
-    handles=pore_handles,
-    title="PNM",
-    loc="upper left",
-    bbox_to_anchor=(0.01, 0.99),
-    ncol=1,
-    fontsize=8,
-    title_fontsize=9,
-)
-axes[0].add_artist(pore_legend)
+combined_handles = []
 
-tracker_legend = axes[0].legend(
-    handles=tracker_handles,
-    title="Bubble-tracker",
+for pore, style in pore_styles.items():
+    if pore not in selected_pores:
+        continue
+
+    marker_handle = Line2D(
+        [0], [0],
+        color=style["color"],
+        marker=style["marker"],
+        linestyle="none",
+        markersize=6.5,
+    )
+
+    line_handle = Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="--",
+        linewidth=2.0,
+    )
+
+    combined_handles.append(
+        ((marker_handle, line_handle), style["label"])
+    )
+
+handles = [h for h, _ in combined_handles]
+labels = [l for _, l in combined_handles]
+
+combined_legend= axes[0].legend(
+    handles[::-1],
+    labels[::-1],
+    handler_map={tuple: HandlerTuple(ndivide=None)},
+    #title="Pores",
     loc="upper right",
-    bbox_to_anchor=(0.99, 0.99),
-    ncol=1,
-    fontsize=8,
-    title_fontsize=9,
+    bbox_to_anchor=(1.0, 0.99),
+    fontsize=10,
+    title_fontsize=10,
+    handlelength=4.0,   # default ~2
 )
-axes[0].add_artist(tracker_legend)
+axes[0].add_artist(combined_legend)
 
 events_legend = axes[0].legend(
     handles=event_types,
-    title="Events",
+    #title="Events",
     loc="lower right",
-    bbox_to_anchor=(0.99, 0.01),
+    bbox_to_anchor=(1.0, 0.01),
     ncol=1,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
+    handlelength=2,   # default ~2
 )
 #axes[0].add_artist(events_legend)
-
-
-#axes[0].set_title("Test 1 - Bubble volume and flux reconstruction", fontsize=10)
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test1.png", dpi=300)
