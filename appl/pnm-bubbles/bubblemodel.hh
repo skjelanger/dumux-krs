@@ -95,8 +95,8 @@ Scalar conductanceRatio(Scalar bubbleRadius,
     if (x <= 0.96)
         return 1.0;
 
-    const Scalar base = 1.0 + 19.01622677 * ((x / 0.90059522) - 1.0);
-    const Scalar fc = 0.03955165 + std::pow(base, -0.92475311);
+    const Scalar base = 1.0 + 22.87515041 * ((x / 0.91185579) - 1.0);
+    const Scalar fc = 0.039465 + std::pow(base, -0.87862069);
     const Scalar curvatureScale = std::pow(bubbleCurvatureRadius / (0.5 * bubbleLength), -1.0);
     const Scalar aspectScale = std::pow(throatRadius / throatLength, -1.0 / 3.0);
 
@@ -114,9 +114,9 @@ Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar uW)
     Scalar fp = 0.0;
 
     if (x < 0.99)
-        fp = 2.0855755 - 0.8032235 * std::pow((x/0.99), 4.0);
+        fp = 2.08631044 - 0.80363421 * std::pow((x/0.99), 3.99999995);
     else
-        fp = 1.0938771 + 0.16232781 * std::pow(x, -4.22428503);
+        fp = 1.09498103 + 0.16247999 * std::pow(x, -4.31844324);
     return fp * uW;
 }
 
