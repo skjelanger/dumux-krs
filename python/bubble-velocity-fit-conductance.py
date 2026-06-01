@@ -16,7 +16,7 @@ from scipy.optimize import curve_fit
 # Only the best fit is plotted.
 # ============================================================
 
-RUN = "P16"
+RUN = "P17"
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
@@ -488,6 +488,7 @@ for mesh_q in MESH_LIST:
             throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=Lt)
             for aw in Aw
         ], dtype=float)
+        print("Ca: ", Ca)
 
         #y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(3) 
 

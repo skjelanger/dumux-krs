@@ -28,7 +28,7 @@ from matplotlib.lines import Line2D
 #
 # ============================================================
 
-RUN = "P16"
+RUN = "P17"
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
@@ -83,12 +83,12 @@ M_RT = 1/3
 #
 # These parameters define the scaled conductance fit.
 # ============================================================
-
+       
 if N_SHAPE ==1:
-    YC = 0.03955165
-    XC = 0.90059522
-    AC = 19.01622677 
-    NC = 0.92475311
+    YC = 0.039465
+    XC = 0.91185579
+    AC = 22.87515041
+    NC = 0.87862069
 elif N_SHAPE==2:
     YC = 4.70585180e-03 
     XC = 9.09830278e-01 
@@ -170,6 +170,20 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
 
     return out
 
+def viscous_pressure_model(Rt_um, Lb_um, Rc_um, Ub):
+    x = 0.5 * np.asarray(Lb_um, dtype=float) / Rt_um
+
+    fx_low = np.exp(-3.23 + 11.289*x - 9.713*x**2 + 6.939*x**3)
+    fx_high = -137.816 + 307.882*x
+
+    fx = np.where(x < 0.99, fx_low, fx_high)
+
+    Lb_m = np.asarray(Lb_um, dtype=float) * 1e-6
+    Rc_m = np.asarray(Rc_um, dtype=float) * 1e-6
+    Ub = np.asarray(Ub, dtype=float)
+
+    pcorr = fx/(Rc_m**2 / (Lb_m * muw * Ub))
+    return pcorr
 
 def load_dataset(mesh_quality: str, G: int, P: int = 0):
     csv_path = (
@@ -340,7 +354,7 @@ for mesh_q in MESH_LIST:
             s=60,
             marker=p_markers.get(P),
             linestyle="None",
-            facecolors="none",
+            facecolors="None",
             edgecolors=mesh_styles[mesh_q]["color"],
             linewidths=2.0,
             **mesh_styles[mesh_q],

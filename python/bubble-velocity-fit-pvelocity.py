@@ -24,7 +24,7 @@ from scipy.optimize import curve_fit
 # Fits are done in log-space.
 # ============================================================
 
-RUN = "P16"
+RUN = "P17"
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 

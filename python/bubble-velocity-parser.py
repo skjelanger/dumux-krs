@@ -9,13 +9,13 @@ import os
 
 # ----------------- user config -----------------
 RUN = "17"
-TYPE = "P"    
+TYPE = "PG"    
 
 # RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
 # mesh_quality = "pill2normal25_quart"
 
-# RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
-# mesh_quality = "pill2short25_quart"
+RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
+mesh_quality = "pill2short25_quart"
 
 # RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2normal40_quart"
@@ -23,15 +23,15 @@ TYPE = "P"
 # RADII = [45, 40, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2short40_quart"
 
-RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
-mesh_quality = "pill2normal50_quart"
+# RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
+# mesh_quality = "pill2normal50_quart"
 
-GRAVITY = [0] # 1, 50
-PRESSURE = [25, -50] # -25, 50
+GRAVITY = [100] # 1, 50, 100
+PRESSURE = [-25, 50] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
 convergeFlux = False
-applyPressureCorrection = False
+applyPressureCorrection = True
 
 if (applyPressureCorrection and convergeFlux):
     print(f"WARNING: Applied pressure correction {appliedPressureCorrection}, while converging flux!")
