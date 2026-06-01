@@ -592,14 +592,16 @@ int main(int argc, char** argv)
 
     // calculate throat conductance from Weishaupt model (2020)
     double throatArea = momentumProblem->domainArea();
+    double analyticalConductance = momentumProblem->poiseuilleConductance();
     if (momentumProblem->isQuarterized())
         throatArea *= 4.0;   // restore full width
+        analytical *= 16.0; //compensating for using radii instead of area in the Poiseuille conductance, 2^4 = 16
 
     std::cout << "Inlet area (full): " << throatArea << " m^2.\n"
             << "Water flux (full): " << flux << " m^3/s.\n"
             << "Average inlet water velocity: " << avg_water_velocity << " m/s\n"
             << "Calculated conductance: " << conductance << ".\n" 
-            << "Analytical conductance: " << momentumProblem->poiseuilleConductance() << ".\n\n";
+            << "Analytical conductance: " << analyticalConductance << ".\n\n";
 
     std::cout << std::scientific << std::setprecision(5); // increase precision for the logs being read by the python code
 

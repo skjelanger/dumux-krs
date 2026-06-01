@@ -136,7 +136,7 @@ public:
         std::cout<< "Domain sizes, xmin: " << gridGeometry->bBoxMin()[0] << ", xmax: " << gridGeometry->bBoxMax()[0] 
             << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
             << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
-        std::cout << "Driving pressure: " << drivingPressure_ << " Pa, potential" << pressureGradient_  << " Pa. gForce "<< gForce_ << ".\n";
+        std::cout << "Driving pressure: " << drivingPressure_ << " Pa, potential " << pressureGradient_  << " Pa. gForce "<< gForce_ << ".\n";
     }
 
     /*!
