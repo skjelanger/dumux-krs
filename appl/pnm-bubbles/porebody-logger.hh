@@ -16,6 +16,7 @@ public:
     {
         out_ << "time,dt,step,poreDofIdx,z,"
             << "wettingFluxIn,wettingFluxOut,wettingFluxNet,"
+            << "nonWettingFluxIn,nonWettingFluxOut,nonWettingFluxNet,"
             << "bubbleVolume,bubbleCount,pW,"
             << "gasMassSource,liquidMassSource,bubbleInjectedGasMass\n";
 
@@ -29,6 +30,8 @@ public:
                 double z,
                 double wettingFluxIn,
                 double wettingFluxOut,
+                double nonWettingFluxIn,
+                double nonWettingFluxOut,
                 double bubbleVolume,
                 std::size_t bubbleCount,
                 double pW,
@@ -44,6 +47,9 @@ public:
             << wettingFluxIn << ","
             << wettingFluxOut << ","
             << wettingFluxIn - wettingFluxOut << ","
+            << nonWettingFluxIn << ","
+            << nonWettingFluxOut << ","
+            << nonWettingFluxIn - nonWettingFluxOut << ","
             << bubbleVolume << ","
             << bubbleCount << ","
             << pW << ","
