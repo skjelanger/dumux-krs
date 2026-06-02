@@ -2,6 +2,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 from matplotlib.lines import Line2D
+from matplotlib.legend_handler import HandlerTuple
+from matplotlib.ticker import FuncFormatter
 
 # -----------------------------
 # Configuration
@@ -16,56 +18,48 @@ event_csv = base_path / "bubble_pore_events.csv"
 selected_pores = [0, 1, 2, 3, 4, 5]
 
 events_to_plot = [
-    "created",
-    "changed_pore",
-    "changed_throat",
-    "merged",
+    #"created",
+    #"changed_pore",
+    #"changed_throat",
+    #"merged",
     "dissolved",
     "exited",
 ]
 
-pore_labels = {
-    0: "Pore 1",
-    1: "Pore 2a",
-    2: "Pore 2b",
-    3: "Pore 3a",
-    4: "Pore 3b",
-    5: "Pore 4",
-}
-
-pore_colors = {
-    0: "C0",
-    1: "C1",
-    2: "C3",
-    3: "C5",
-    5: "C2",
-    4: "C4",
-}
-
-pore_markers = {
-    0: "o",
-    1: "s",
-    2: "^",
-    3: "<",
-    4: ">",
-    5: "v",
+pore_styles = {
+    0: {"label": "Pore 1", "color": "C0", "marker": "o", "markersize": 7},
+    1: {"label": "Pore 2", "color": "C1", "marker": "s", "markersize": 4},
+    2: {"label": "Pore 2a", "color": "C5", "marker": "<", "markersize": 6},
+    3: {"label": "Pore 3", "color": "C2", "marker": "^", "markersize": 6},
+    4: {"label": "Pore 3a", "color": "C6", "marker": ">", "markersize": 6},
+    5: {"label": "Pore 4", "color": "C4", "marker": "v", "markersize": 6},
 }
 
 event_styles = {
-    "created":        {"color": "C5", "label": "Created"},
-    "changed_pore":   {"color": "C3", "label": "Changed pore"},
-    "changed_throat": {"color": "C7", "label": "Changed throat"},
-    "merged":         {"color": "C6", "label": "Merged"},
-    "dissolved":      {"color": "C8", "label": "Dissolved"},
-    "exited":         {"color": "C9", "label": "Exited"},
+    "created":        {"color": "k", "label": "Created bubble", "linestyle": ":",  "marker": "none", "alpha": 0.6},
+    "changed_pore":   {"color": "k", "label": "Changed pore",   "linestyle": "-.", "marker": "none", "alpha": 0.6},
+    "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none", "alpha": 0.6},
+    "merged":         {"color": "k", "label": "Merged",         "linestyle": "-.", "marker": "none", "alpha": 0.2},
+    "dissolved":      {"color": "k", "label": "Invaded",      "linestyle": "--", "marker": "none",    "alpha": 0.6},
+    "exited":         {"color": "k", "label": "Exited",         "linestyle": ":",  "marker": "none", "alpha": 0.6},
+}
+
+bubble_styles = {
+    0: {"label": "Bubble 1", "color": "C0", "marker": "<", "linestyle": "--"},
+    1: {"label": "Bubble 2", "color": "C1", "marker": "^", "linestyle": "--"},
+    2: {"label": "Bubble 3", "color": "C3", "marker": ">", "linestyle": "--"},
+    3: {"label": "Bubble 4", "color": "C4", "marker": "v", "linestyle": "--"},
+    4: {"label": "Bubble 5", "color": "C5", "marker": "d", "linestyle": "--"},
+    5: {"label": "Bubble 6", "color": "C6", "marker": "s", "linestyle": "--"},
+    6: {"label": "Bubble 7", "color": "C7", "marker": "+", "linestyle": "--"},
+    7: {"label": "Bubble 8", "color": "C8", "marker": "x", "linestyle": "--"},
 }
 
 fields = [
-    ("flux", "Wetting volumetric flux [m³/s]"),
+    ("flux", "Non-wetting volumetric flux [m³/s]"),
     ("bubbleVolume", "Bubble volume [m³]"),
-    ("velocity", "Bubble velocity [m/s]"),
+    #("velocity", "Bubble velocity [m/s]"),
 ]
-
 
 # -----------------------------
 # Helpers
@@ -90,12 +84,13 @@ def event_volume_flux(ev):
 
 def plot_events(ax, events):
     for _, ev in events.iterrows():
-        style = event_styles.get(ev["event"], {"color": "black"})
+        style = event_styles.get(ev["event"])
         ax.axvline(
             ev["time"],
-            linestyle=":",
-            linewidth=1.8,
-            alpha=0.9,
+            linewidth=1.4,
+            alpha=0.8,
+            marker=style["marker"],
+            linestyle=style["linestyle"],
             color=style["color"],
         )
 
@@ -121,6 +116,8 @@ df = df[df["poreDofIdx"].isin(selected_pores)].copy()
 events_all = events_all[
     events_all["fromPore"].isin(selected_pores)
     | events_all["toPore"].isin(selected_pores)
+    | (events_all["event"] == "merged")
+    | (events_all["event"] == "dissolved")
 ].copy()
 
 events = events_all[events_all["event"].isin(events_to_plot)].copy()
@@ -131,35 +128,45 @@ plotted_event_types = [
 ]
 
 df["wettingFlux"] = df["wettingFluxIn"] - df["wettingFluxOut"]
-df["analyticalFlux"] = 0.0
-df["analyticalBubbleVolume"] = 0.0
+
+# Existing wetting flux
+df["wettingFlux"] = df["wettingFluxIn"] - df["wettingFluxOut"]
+
+# Continuum non-wetting flux from PNM [m³/s or kg/s depending on logger units]
+# If your logged advectiveFlux is volumetric, use directly:
+df["continuumNonWettingFlux"] = df["nonWettingFluxNet"]
+
+# Bubble-tracker contribution [m³/s]
+df["bubbleFlux"] = 0.0
+
+# Total plotted non-wetting flux
+df["nonWettingFlux"] = df["continuumNonWettingFlux"]
+
 
 bottom_pore = min(selected_pores)
 top_pore = max(selected_pores)
 
 # -----------------------------
-# Analytical flux: gas source
+# Bubble/non-wetting flux: gas source
 # -----------------------------
-for _, row in df.iterrows():
-    if row["dt"] <= 0:
-        continue
+# for _, row in df.iterrows():
+#     if row["dt"] <= 0:
+#         continue
 
-    source_volume_flux = (
-        (row["bubbleInjectedGasMass"] / rho_g) - (row["liquidMassSource"] / rho_w)
-    ) / row["dt"]
+#     source_volume_flux = row["bubbleInjectedGasMass"] / rho_g / row["dt"]
 
-    if source_volume_flux == 0.0:
-        continue
+#     if source_volume_flux == 0.0:
+#         continue
 
-    pore = int(row["poreDofIdx"])
-    step = row["step"]
+#     pore = int(row["poreDofIdx"])
+#     step = row["step"]
 
-    if pore == bottom_pore:
-        add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
-        add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
+#     if pore == bottom_pore:
+#         add_to_pore(df, step, bottom_pore, "bubbleFlux", source_volume_flux)
+#         add_to_pore(df, step, bottom_pore, "nonWettingFlux", source_volume_flux)
 
 # -----------------------------
-# Analytical flux: bubble motion
+# Bubble/non-wetting flux: bubble motion
 # -----------------------------
 movement_events = events_all[events_all["event"] == "changed_pore"]
 
@@ -179,9 +186,12 @@ for _, ev in movement_events.iterrows():
 
     step = ev["step"]
 
-    # Bubble A -> B means water B -> A.
-    add_to_pore(df, step, from_pore, "analyticalFlux", bubble_flux)
-    add_to_pore(df, step, to_pore, "analyticalFlux", -bubble_flux)
+    # Net pore sign convention: positive = entering pore, negative = leaving pore
+    add_to_pore(df, step, from_pore, "bubbleFlux", -bubble_flux)
+    add_to_pore(df, step, to_pore, "bubbleFlux", bubble_flux)
+
+    # add_to_pore(df, step, from_pore, "nonWettingFlux", -bubble_flux)
+    # add_to_pore(df, step, to_pore, "nonWettingFlux", bubble_flux)
 
 # -----------------------------
 # Analytical bubble volume
@@ -258,31 +268,32 @@ for step in plotted_steps:
 # Plot
 # -----------------------------
 fig, axes = plt.subplots(
-    3, 1,
-    figsize=(10, 7),
+    2, 1,
+    figsize=(9, 6),
     sharex=True,
-    gridspec_kw={"height_ratios": [1.0, 0.5, 0.5]},
+    gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
 
 for ax, (field, ylabel) in zip(axes, fields):
     for pore in selected_pores:
         d = df[df["poreDofIdx"] == pore]
-        color = pore_colors[pore]
-        marker = pore_markers[pore]
+        style = pore_styles[pore]
+        color = style["color"]
+        marker = style["marker"]
 
         if field == "flux":
             ax.plot(
                 d["time"],
-                d["wettingFlux"],
+                d["continuumNonWettingFlux"],
                 marker=marker,
-                markersize=5,
+                markersize=style["markersize"],
                 linestyle="none",
                 color=color,
             )
 
             ax.plot(
                 d["time"],
-                d["analyticalFlux"],
+                d["nonWettingFlux"],
                 linestyle="--",
                 linewidth=1.7,
                 color=color,
@@ -293,7 +304,7 @@ for ax, (field, ylabel) in zip(axes, fields):
                 d["time"],
                 d["bubbleVolume"],
                 marker=marker,
-                markersize=5,
+                markersize=6,
                 linestyle="none",
                 color=color,
             )
@@ -312,76 +323,89 @@ for ax, (field, ylabel) in zip(axes, fields):
                 & events_all_raw["velocity"].notna()
             ].copy()
 
-            bubble_markers = ["<", "^", ">", "v", "D", "P", "X"]
+            for bubble_id, dv in velocity_events.groupby("bubbleId"):
+                bubble_id = int(bubble_id)
 
-            for i, (bubble_id, dv) in enumerate(velocity_events.groupby("bubbleId")):
+                style = bubble_styles.get(
+                    bubble_id,
+                    {
+                        "label": f"Bubble {bubble_id + 1}",
+                        "color": f"C{bubble_id % 10}",
+                        "marker": "o",
+                        "linestyle": "--",
+                    },
+                )
+
                 ax.plot(
                     dv["time"],
                     dv["velocity"],
-                    marker=bubble_markers[i % len(bubble_markers)],
+                    marker=style["marker"],
                     markersize=6,
-                    linestyle="--",
+                    linestyle=style["linestyle"],
                     linewidth=1.7,
-                    label=f"Bubble {int(bubble_id)}",
+                    color=style["color"],
+                    label=style["label"],
                 )
-
-            ax.legend(
-                title="Bubbles",
-                loc="upper left",
-                fontsize=8,
-                title_fontsize=9,
-            )
 
             break
 
     plot_events(ax, events)
     ax.set_ylabel(ylabel)
-    ax.grid(True, alpha=0.25)
+    #ax.grid(True, alpha=0.25)
 
-axes[-1].set_xlabel("Time [s]")
-axes[-1].set_xlim(0, 0.04)
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
+axes[0].set_ylabel(r"Non-wetting flux [$\mathrm{m}^3/\mathrm{s}$]")
+axes[1].set_ylabel(r"Bubble volume in pore [$\mathrm{m^3}$]")
 
-axes[0].set_ylim(-2.5e-10, 2.5e-10)
-axes[1].set_ylim(0, 1.5e-13)
-axes[2].set_ylim(0, 0.03)
+axes[-1].set_xlim(0, 0.045)
+# axes[0].set_ylim(0, 7e-14)
+# axes[1].set_ylim(0.04, 0.12)
+
+# axes[0].set_yticks([
+#     0,
+#     2e-14,
+#     4e-14,
+#     6e-14,
+# ])
+
+# cleanup spines
+for ax in axes:
+    ax.spines[["top", "right"]].set_visible(False)
 
 # -----------------------------
-# Legends
+# Handles
 # -----------------------------
-pore_handles = []
-event_handles = []
-
-for pore in selected_pores:
-    color = pore_colors[pore]
-    marker = pore_markers[pore]
-
-    pore_handles.append(
-        Line2D(
-            [0], [0],
-            color=color,
-            linestyle="none",
-            marker=marker,
-            markersize=5.5,
-            label=pore_labels[pore],
-        )
+pore_handles = [
+    Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="none",
+        marker=style["marker"],
+        markersize=6.5,
+        label=style["label"],
     )
+    for pore, style in pore_styles.items()
+    if pore in selected_pores
+]
 
-    event_handles.append(
-        Line2D(
-            [0], [0],
-            color=color,
-            linestyle="--",
-            marker="none",
-            linewidth=2.2,
-            label=pore_labels[pore],
-        )
+tracker_handles = [
+    Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="--",
+        marker="none",
+        linewidth=2.0,
+        label=style["label"],
     )
+    for pore, style in pore_styles.items()
+    if pore in selected_pores
+]
 
 event_types = [
     Line2D(
         [0], [0],
-        linestyle=":",
-        linewidth=2.2,
+        linestyle=event_styles[event]["linestyle"],
+        marker=event_styles[event]["marker"],
         color=event_styles[event]["color"],
         alpha=0.9,
         label=event_styles[event]["label"],
@@ -390,43 +414,91 @@ event_types = [
     if event in event_styles
 ]
 
-pore_legend = axes[0].legend(
-    handles=pore_handles,
-    title="Pore-network",
-    loc="upper left",
-    bbox_to_anchor=(0.01, 0.99),
-    ncol=1,
-    fontsize=8,
-    title_fontsize=9,
-)
+bubble_handles = []
 
-axes[0].add_artist(pore_legend)
+if "velocity_events" in locals() and not velocity_events.empty:
+    for bubble_id in sorted(velocity_events["bubbleId"].dropna().unique()):
+        bubble_id = int(bubble_id)
 
-event_legend = axes[0].legend(
-    handles=event_handles,
-    title="Bubble-network",
+        style = bubble_styles.get(
+            bubble_id,
+            {
+                "label": f"Bubble {bubble_id + 1}",
+                "color": f"C{bubble_id % 10}",
+                "marker": "o",
+                "linestyle": "--",
+            },
+        )
+
+        bubble_handles.append(
+            Line2D(
+                [0], [0],
+                marker=style["marker"],
+                linestyle=style["linestyle"],
+                color=style["color"],
+                linewidth=1.7,
+                markersize=6,
+                label=style["label"],
+            )
+        )
+
+
+# -----------------------------
+# Legends
+# -----------------------------
+combined_handles = []
+
+for pore, style in pore_styles.items():
+    if pore not in selected_pores:
+        continue
+
+    marker_handle = Line2D(
+        [0], [0],
+        color=style["color"],
+        marker=style["marker"],
+        linestyle="none",
+        markersize=6.5,
+    )
+
+    line_handle = Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="--",
+        linewidth=2.0,
+    )
+
+    combined_handles.append(
+        ((marker_handle, line_handle), style["label"])
+    )
+
+handles = [h for h, _ in combined_handles]
+labels = [l for _, l in combined_handles]
+
+combined_legend= axes[1].legend(
+    handles[::-1],
+    labels[::-1],
+    handler_map={tuple: HandlerTuple(ndivide=None)},
+    #title="Pores",
     loc="upper right",
-    bbox_to_anchor=(0.99, 0.99),
-    ncol=1,
-    fontsize=8,
-    title_fontsize=9,
+    bbox_to_anchor=(1.0, 1.1),
+    fontsize=10,
+    title_fontsize=10,
+    handlelength=4.0,   # default ~2
 )
-axes[0].add_artist(event_legend)
-
+axes[1].add_artist(combined_legend)
 
 events_legend = axes[0].legend(
     handles=event_types,
-    title="Events",
+    #title="Events",
     loc="lower right",
-    bbox_to_anchor=(0.99, 0.01),
+    bbox_to_anchor=(1.0, 0.01),
     ncol=1,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
+    handlelength=2,   # default ~2
 )
 axes[0].add_artist(events_legend)
 
-
-axes[0].set_title("Throat fluxes, occupied bubble volume, and bubble velocity")
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test7.png", dpi=300)
 plt.show()
