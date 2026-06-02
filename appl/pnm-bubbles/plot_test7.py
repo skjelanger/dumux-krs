@@ -27,11 +27,11 @@ events_to_plot = [
 ]
 
 pore_styles = {
-    0: {"label": "Pore 1", "color": "C0", "marker": "o", "markersize": 7},
-    1: {"label": "Pore 2", "color": "C1", "marker": "s", "markersize": 4},
-    2: {"label": "Pore 2a", "color": "C5", "marker": "<", "markersize": 6},
+    0: {"label": "Pore 1", "color": "C0", "marker": "o", "markersize": 6},
+    1: {"label": "Pore 2", "color": "C1", "marker": "s", "markersize": 5},
+    2: {"label": "Pore 2a", "color": "C5", "marker": "<", "markersize": 4},
     3: {"label": "Pore 3", "color": "C2", "marker": "^", "markersize": 6},
-    4: {"label": "Pore 3a", "color": "C6", "marker": ">", "markersize": 6},
+    4: {"label": "Pore 3a", "color": "C6", "marker": ">", "markersize": 4},
     5: {"label": "Pore 4", "color": "C4", "marker": "v", "markersize": 6},
 }
 
@@ -491,7 +491,7 @@ events_legend = axes[0].legend(
     handles=event_types,
     #title="Events",
     loc="lower right",
-    bbox_to_anchor=(1.0, 0.01),
+    bbox_to_anchor=(1.0, 0.05),
     ncol=1,
     fontsize=10,
     title_fontsize=10,

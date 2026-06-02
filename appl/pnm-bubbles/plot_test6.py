@@ -274,8 +274,8 @@ for col_idx, (case_name, case) in enumerate(cases.items()):
     ax_count.set_yticks([0, 1, 2,])
     ax_volume.set_ylabel(r"Bubble volume [$\mathrm{m}^3$]" if col_idx == 0 else "")
 
-    ax_count.grid(True, alpha=0.25)
-    ax_volume.grid(True, alpha=0.25)
+    #ax_count.grid(True, alpha=0.25)
+    #ax_volume.grid(True, alpha=0.25)
 
     ax_volume.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
     ax_volume.set_xlabel(r"Time [$\mathrm{ms}$]")

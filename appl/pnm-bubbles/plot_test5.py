@@ -336,7 +336,7 @@ for ax, (field, ylabel) in zip(axes, fields):
 
     plot_events(ax, events)
     ax.set_ylabel(ylabel)
-    ax.grid(True, alpha=0.25)
+    #ax.grid(True, alpha=0.25)
 
 # x-axis: s -> ms
 axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
