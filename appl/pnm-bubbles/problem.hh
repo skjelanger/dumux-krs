@@ -156,8 +156,11 @@ public:
         // If a global phase pressure difference (pn,inlet - pw,outlet) with fixed saturations is specified, use a Dirichlet BC here
         if (isTopBoundaryPore_(scv) )
             bcTypes.setAllDirichlet();
-        else if (isBottomBoundaryPore_(scv) && pressureGradient_!= 0.0)
-            bcTypes.setAllDirichlet();
+        else if (isBottomBoundaryPore_(scv) && pressureGradient_ != 0.0)
+        {
+            bcTypes.setDirichlet(pwIdx);   // pressure fixed
+            bcTypes.setNeumann(snIdx);     // saturation/source free to evolve
+        }
         else 
             bcTypes.setAllNeumann();
 
@@ -686,6 +689,7 @@ private:
         }
 
         // ---------- inlet/outlet detection ----------
+        // TODO: could change to using inlet pores instead of inlet throats. 
         int outlets = 0;
         for (const auto& element : elements(gv))
         {
@@ -699,7 +703,7 @@ private:
                 isOutletThroat_[throatIdx] = true;
                 ++outlets;
             }
-            else if (gg.poreLabel(poreS0) == 4)
+            if (gg.poreLabel(poreS0) == 4)
             {
                 if (poreS0 < rankedThroatsOfPore_.size())
                 {
