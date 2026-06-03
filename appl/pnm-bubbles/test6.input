@@ -1,5 +1,4 @@
-# TEST 1: FLUX AND VOLUME 
-# Simple 1x1x4 pore-network column, where a single bubble is spawned at the bottom, and moves with a fixed velocity
+# TEST 6: Continuous injection
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
