@@ -96,8 +96,31 @@ def bubble_curvature_radius(bubble_radius, throat_radius):
     factor = 0.4718388 * LbRt**(-3.48675645) + 0.49909267
     return factor * throat_radius
 
+def conductance_ratio(bubble_radius, throat_radius, throat_length):
+    if bubble_radius <= 0.0 or throat_radius <= 0.0 or throat_length <= 0.0:
+        return 1.0
+
+    Lb = bubble_length(bubble_radius, throat_radius)
+    Rc = bubble_curvature_radius(bubble_radius, throat_radius)
+
+    if Rc <= 0.0 or Lb <= 0.0:
+        return 1.0
+
+    x = 0.5 * Lb / throat_radius
+
+    if x <= 0.96:
+        return 1.0
+
+    base = 1.0 + 22.87515041 * ((x / 0.91185579) - 1.0)
+    fc = 0.039465 + base**(-0.87862069)
+
+    curvature_scale = (Rc / (0.5 * Lb))**(-1.0)
+    aspect_scale = (throat_radius / throat_length)**(-1.0 / 3.0)
+
+    return curvature_scale * aspect_scale * fc
 
 def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l):
+    return 0.0
     if (
         bubble_radius <= 0.0
         or throat_radius <= 0.0
@@ -267,6 +290,59 @@ for _, ev in moving_events2.iterrows():
             add_to_pore(df, step, pore, "pW_corrected", -dp_visc)
 
 # -----------------------------
+# Conductance ratios per throat and step
+# -----------------------------
+n_throats = len(selected_pores) - 1
+throat_pairs = list(zip(selected_pores[:-1], selected_pores[1:]))
+
+throat_conductance_ratio_by_step = {
+    step: np.ones(n_throats)
+    for step in sorted(df["step"].unique())
+}
+
+def event_current_throat(ev):
+    """
+    Return the throat where the bubble should affect conductance
+    at the end of this logged event.
+    """
+    if ev["event"] == "changed_throat" and not pd.isna(ev["toThroat"]):
+        return int(ev["toThroat"])
+
+    if not pd.isna(ev["fromThroat"]):
+        return int(ev["fromThroat"])
+
+    return None
+
+
+for _, ev in moving_events2.iterrows():
+    step = ev["step"]
+
+    if step not in throat_conductance_ratio_by_step:
+        continue
+
+    throat = event_current_throat(ev)
+    if throat is None:
+        continue
+
+    if throat < 0 or throat >= n_throats:
+        continue
+
+    if pd.isna(ev["radius"]):
+        if pd.isna(ev["volume"]):
+            continue
+        rb = (3.0 * ev["volume"] / (4.0 * np.pi))**(1.0 / 3.0)
+    else:
+        rb = ev["radius"]
+
+    cr = conductance_ratio(
+        bubble_radius=rb,
+        throat_radius=r_t,
+        throat_length=L_t,
+    )
+
+    throat_conductance_ratio_by_step[step][throat] *= cr
+
+# -----------------------------
 # Reconstructed pressure profile
 # -----------------------------
 bottom_pore = min(selected_pores)
@@ -341,28 +417,62 @@ for _, ev in moving_events2.iterrows():
         raise ValueError(f"Unexpected throat connecting pores {p0} and {p1}")
 
 # -----------------------------
-# Analytical flux: pressure difference
+# Reconstructed pressure profile
+# using series conductance redistribution
 # -----------------------------
+P_bottom = 10.0
+P_top = 0.0
+
+df["pW_reconstructed"] = 0.0
 df["analyticalPressureFlux"] = 0.0
 
-pressure_col = "pW"
+n_throats = len(selected_pores) - 1
+throat_pairs = list(zip(selected_pores[:-1], selected_pores[1:]))
 
 for step in sorted(df["step"].unique()):
-    dstep = df[df["step"] == step]
+    conductance_ratios = throat_conductance_ratio_by_step.get(
+        step,
+        np.ones(n_throats)
+    )
 
-    pressure_drops = []
+    # Effective throat conductances
+    g_eff = np.array([
+        gij * conductance_ratios[i]
+        for i in range(n_throats)
+    ], dtype=float)
 
-    for p0, p1 in zip(selected_pores[:-1], selected_pores[1:]):
-        P0 = float(dstep[dstep["poreDofIdx"] == p0][pressure_col].iloc[0])
-        P1 = float(dstep[dstep["poreDofIdx"] == p1][pressure_col].iloc[0])
-        pressure_drops.append(P0 - P1)
+    # Avoid division by zero
+    if np.any(g_eff <= 0.0):
+        raise ValueError(f"Non-positive conductance at step {step}: {g_eff}")
 
-    max_deltaP = max(pressure_drops)
-    Q_net = gij * max_deltaP
+    # Series resistances
+    R = 1.0 / g_eff
+    R_total = np.sum(R)
 
-    for p0, p1 in zip(selected_pores[:-1], selected_pores[1:]):
-        add_to_pore(df, step, p0, "analyticalPressureFlux", -Q_net)
-        add_to_pore(df, step, p1, "analyticalPressureFlux",  Q_net)
+    # Same pressure-driven flux through all throats
+    Q_pressure = (P_bottom - P_top) / R_total
+
+    # Pressure drop over each throat
+    dP = Q_pressure * R
+
+    # Reconstruct pore pressures
+    pore_pressures = {selected_pores[0]: P_bottom}
+
+    P = P_bottom
+    for i, (p0, p1) in enumerate(throat_pairs):
+        P -= dP[i]
+        pore_pressures[p1] = P
+
+    # Write reconstructed pressure to dataframe
+    for pore, Ppore in pore_pressures.items():
+        mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+        df.loc[mask, "pW_reconstructed"] = Ppore
+
+    # Write analytical pressure-driven pore fluxes
+    # Positive Q means flow from pore i -> pore i+1
+    for i, (p0, p1) in enumerate(throat_pairs):
+        add_to_pore(df, step, p0, "analyticalPressureFlux", -Q_pressure)
+        add_to_pore(df, step, p1, "analyticalPressureFlux",  Q_pressure)
 
 # -----------------------------
 # Analytical flux: gas source
@@ -608,7 +718,8 @@ axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
 axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
 axes[1].set_ylabel(r"Pore pressure [$\mathrm{Pa}$]")
 
-axes[-1].set_xlim(0, 18e-3)
+# axes[-1].set_xlim(0, 12e-3)
+axes[-1].set_xlim(0, 70e-3)
 axes[0].set_ylim(-1.2e-9, 1.2e-9)
 axes[1].set_ylim(0, 11)
 

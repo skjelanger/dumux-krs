@@ -2,7 +2,7 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.015 # [s]
+TEnd = 0.07 # [s]
 minDt = 5e-5
 MaxTimeStepSize = 5e-4
 
@@ -33,7 +33,7 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
-FixedDetachmentRadius = 10e-6 #µm
+FixedDetachmentRadius = 80e-6 #µm
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -83,7 +83,8 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.5
+Relaxation = 0.9
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
-MaxIterations = 100 # set to 0 if fixed point iteration should not be used.
+AbsoluteFluxTolerance = 1e-15
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.

@@ -4,7 +4,7 @@
 DtInitial = 1e-5 # [s]
 TEnd = 0.08 # [s]
 minDt = 5e-4
-MaxTimeStepSize = 1e-3
+MaxTimeStepSize = 2e-4
 
 [Grid]
 UpperRight = 1e-4 1e-4 9e-4
@@ -79,11 +79,12 @@ FixedVelocity = 0.05 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
 TransmissibilityInteraction = true
-ViscousPressureCorrection = true
+ViscousPressureCorrection = false
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.1
+Relaxation = 0.9
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
-MaxIterations = 100 # set to 0 if fixed point iteration should not be used.
+AbsoluteFluxTolerance = 1e-19
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.

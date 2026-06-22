@@ -18,8 +18,8 @@ base_path = Path("../../build-cmake/appl/pnm-bubbles")
 cases = {
     "1G": {
         "label": r"$1g$",
-        "pore_csv": base_path / "pore_body_timeseries_test6_1G.csv",
-        "event_csv": base_path / "bubble_pore_events_test6_1G.csv",
+        "pore_csv": base_path / "pore_body_timeseries.csv",
+        "event_csv": base_path / "bubble_pore_events.csv",
     },
     # "10G": {
     #     "label": r"$10g$",

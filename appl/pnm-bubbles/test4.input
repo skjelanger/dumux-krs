@@ -77,7 +77,8 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.5
+Relaxation = 0.9
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
-MaxIterations = 100 # set to 0 if fixed point iteration should not be used.
+AbsoluteFluxTolerance = 1e-15
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.

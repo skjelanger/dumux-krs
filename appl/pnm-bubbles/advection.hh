@@ -78,47 +78,31 @@ public:
         const auto bubblesInThroat = problem.bubblesInThroat(eIdx);
         
         // TRANSMISSIBILITY
+        // Transmissibility is at this stage evaluated as m^3. 
+        // The volume flux is thus m^3 * Pa, which is equivalent to N*m. 
         // For each bubble in the throat, we need to adjust the transmissibility
         if (transmissibilityInteraction && phaseIdx != nPhaseIdx && bubblesInThroat)
         {
             transmissibility *= problem.conductanceRatioInThroatCached(eIdx);
-            if (problem.conductanceRatioInThroatCached(eIdx) > 1.0)
-                std::cout << "[ Advection Throat " << eIdx << "] Adjusted transmissibility by ratio: " << problem.conductanceRatioInThroatCached(eIdx) << ".\n";
+            //std::cout << "Conductance ratio throat " << eIdx << ": " << problem.conductanceRatioInThroatCached(eIdx) << ".\n";
         }
 
-        // VISCOUS PRESSURE DROP
-        // For each bubble in the throat, adjust the viscous pressure drop.
-        Scalar viscousPressureDrop = 0.0;
-        if (viscousPressureCorrection && phaseIdx != nPhaseIdx && bubblesInThroat)
-        {
-            viscousPressureDrop = orientation * problem.viscousPressureDropInThroatCached(eIdx);  // orientation handles orientation of face
-        }
+        // DEFAULT VOLUME FLOW
+        const Scalar dpFlow = transmissibility * (deltaP);
 
-        Scalar volumeFlow = transmissibility * (deltaP + viscousPressureDrop);
-
-        // COMMENT:
-        // Transmissibility is at this stage evaluated as m^3. 
-        // The volume flux is thus at this stage m^3 * Pa, which is equivalent to N*m. 
-        // The docstring with units at the top is thus correct.
-
-        // default implementation of gravity
+        // Default implementation of GRAVITY
+        Scalar gravityFlow = 0.0;
         if (enableGravity)
         {
             const Scalar rho = 0.5*insideVolVars.density(phaseIdx) + 0.5*outsideVolVars.density(phaseIdx);
             const Scalar g = problem.spatialParams().gravity(scvf.center()) * scvf.unitOuterNormal();
-
-            volumeFlow += transmissibility * fluxVarsCache.poreToPoreDistance() * rho * g; // units are then m^3 * m * kg/m^3 * m/s^2 = kg m^2 /s^2 = N*m
+            gravityFlow = transmissibility * fluxVarsCache.poreToPoreDistance() * rho * g; // units are then m^3 * m * kg/m^3 * m/s^2 = kg m^2 /s^2 = N*m
         }
 
-        // If there are no bubbles in the throat, we should return the default volumeFlow.
-        // we should also always return now for the non-wetting phase.
-        if (phaseIdx == nPhaseIdx || !bubblesInThroat)
-            return volumeFlow;
-
-        // FLUX EFFECTS
+        // BUBBLE COUNTER FLUX
         // When a bubble volume moves from one pore to another, we need to specify the required flux to fill the void left behind
-        // this should avoid the solver creating a large pressure spike in the pore to drive the flux (as we now specify it explicitly).
-        if (bubbleCounterFlux)
+        Scalar counterFlow = 0.0;
+        if (bubbleCounterFlux && phaseIdx != nPhaseIdx && bubblesInThroat)
         {
             // flux orientation
             const auto insideLocal  = fvGeometry.scv(scvf.insideScvIdx()).localDofIndex();
@@ -127,18 +111,47 @@ public:
             const auto s1 = problem.localDofIdxS1(eIdx);
 
             // bubble flux measurement
-            const Scalar bubbleVolumeFlux = problem.bubbleMovedVolumeInThroat(eIdx) / problem.currentDt(); // [m^3/s]
-            const Scalar liquidFlux = -bubbleVolumeFlux * muL; // liquid flux should be opposite the bubble [N*m]
+            const Scalar bubbleVolumeFlux = problem.bubbleVolumeMovedInThroat(eIdx) / problem.currentDt(); // [m^3/s]
         
-            if (std::abs(liquidFlux) > 1e-20)
-            {
-               if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1, add flux to correct orientation
-                    volumeFlow += liquidFlux;
-                else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0, subtract flux from "wrong" orientation.
-                    volumeFlow -= liquidFlux;
-                else
-                    DUNE_THROW(Dune::InvalidStateException, "bubbleCounterFlux: face orientation does not match S0/S1");
-            }
+            if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1, add flux to correct orientation
+                counterFlow = -bubbleVolumeFlux * muL; // liquid counter flow should be opposite the bubble [N*m]
+            else if (insideLocal == s1 && outsideLocal == s0) // face is S1 -> S0, subtract flux from "wrong" orientation.
+                counterFlow = -1 *(-bubbleVolumeFlux * muL); // liquid counter flow should be opposite the bubble [N*m]
+            else
+                DUNE_THROW(Dune::InvalidStateException, "bubbleCounterFlux: face orientation does not match S0/S1");
+        }
+
+        // VISCOUS PRESSURE DROP
+        // For each bubble in the throat, adjust the viscous pressure drop.
+        Scalar viscousPressureFlow = 0.0;
+        Scalar prevViscousPressureFlow = 0.0; // TODO: REMOVE
+        if (viscousPressureCorrection && phaseIdx != nPhaseIdx)
+        {
+            const Scalar viscousPressureDrop = problem.viscousPressureDropInThroatCached(eIdx);
+            const Scalar prevViscousPressureDrop = problem.prevViscousPressureDropInThroatCached(eIdx);
+
+            viscousPressureFlow = transmissibility * orientation * viscousPressureDrop;
+            prevViscousPressureFlow = transmissibility * orientation * prevViscousPressureDrop;
+        }
+
+        const Scalar volumeFlow = dpFlow + gravityFlow + counterFlow + viscousPressureFlow;
+
+        // Store wetting volume flux for particles, only during an explicit post-solve collection pass.
+        if (phaseIdx != nPhaseIdx && problem.collectParticleAdvectionFlux())
+        {
+            Scalar bubbleAdvectionFlow = dpFlow + gravityFlow + viscousPressureFlow;
+            const Scalar upwindMobility = bubbleAdvectionFlow >= 0.0 ? insideVolVars.mobility(phaseIdx) : outsideVolVars.mobility(phaseIdx);
+            bubbleAdvectionFlow *= upwindMobility;
+
+            // bubbleAdvectionFlow is oriented inside -> outside. Convert it to S0 -> S1.
+            const Scalar bubbleAdvectionFlowS0ToS1 = orientation * bubbleAdvectionFlow;
+            problem.setParticleAdvectionWettingFlux(eIdx, bubbleAdvectionFlowS0ToS1);
+            // std::cout << "Collecting flow in advection.hh [Throat " << eIdx << "] "
+            //             << ", regular flow: " << dpFlow * upwindMobility
+            //             << ", gravity flow " << gravityFlow * upwindMobility
+            //             << ", counterflux flow: " << counterFlow * upwindMobility
+            //             << ", viscouspressure flow: " << viscousPressureFlow * upwindMobility
+            //             << ", total flow: " << volumeFlow * upwindMobility << ".\n";
         }
 
         return volumeFlow;

@@ -2,8 +2,8 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.05 # [s]
-minDt = 5e-4
+TEnd = 0.03 # [s]
+minDt = 1e-5
 MaxTimeStepSize = 5e-4
 
 [Grid]
@@ -20,8 +20,8 @@ MinThroatLength = 1e-9
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 10.0
-PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
+gForce = 50.0
+PressureGradient = 1.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
@@ -68,7 +68,7 @@ Logging = true
 SpawningStep = 2
 
 [BubbleVelocityModel]
-UseAdvection = false
+UseAdvection = true
 UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
@@ -78,7 +78,8 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.5
+Relaxation = 0.9
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
-MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+AbsoluteFluxTolerance = 1e-15
+MaxIterations = 20 # set to 0 if fixed point iteration should not be used.

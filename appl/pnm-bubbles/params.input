@@ -39,7 +39,7 @@ ParameterRandomNumberSeed = 22
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 50.0
+gForce = 1.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 5.0e-11 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
@@ -96,7 +96,7 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.8
+Relaxation = 0.85
 PositionTolerance = 1e-6
 VelocityTolerance = 1e-4
-MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+MaxIterations = 0 # set to 0 if fixed point iteration should not be used.

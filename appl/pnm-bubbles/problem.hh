@@ -61,11 +61,11 @@ public:
     : ParentType(gridGeometry, spatialParams)
     {
         vtpOutputFrequency_ = getParam<int>("Problem.VtpOutputFrequency");
-        pressureGradient_ = getParam<Scalar>("Problem.PressureGradient", 1e4);
-        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux", 1e-3); // [kg/m²s]
-        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea", 1e-7); // [m²]
-        bubbleSource_ = getParam<bool>("Problem.BubbleSource", false);
-        randomSource_ = getParam<bool>("Problem.RandomSource", false);
+        pressureGradient_ = getParam<Scalar>("Problem.PressureGradient");
+        oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux"); // [kg/m²s]
+        clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea"); // [m²]
+        bubbleSource_ = getParam<bool>("Problem.BubbleSource");
+        randomSource_ = getParam<bool>("Particles.RandomSource");
 
         // Count how many SCVs belong to bottom boundary pores
         bottomScvCount_ = 0;
@@ -109,15 +109,31 @@ public:
         bubbleInjectedGasMass_.assign(numElements, {0.0, 0.0});
         bubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
         prevBubbleVolumeInSCV_.assign(numElements, {0.0, 0.0});
-        bubbleMovedVolumeInThroat_.assign(numElements, 0.0);
+        bubbleVolumeMovedInThroat_.assign(numElements, 0.0);
         bubblesInThroatCached_.assign(numElements, false);
         viscousPressureDropInThroatCached_.assign(numElements, 0.0);
+        prevViscousPressureDropInThroatCached_.assign(numElements, 0.0);
         conductanceRatioInThroatCached_.assign(numElements, 1.0);
 
-        // --- PRINT GRAVITY ONCE (rank 0) ---
+        // get domain height
+        Scalar zMin = std::numeric_limits<Scalar>::max();
+        Scalar zMax = std::numeric_limits<Scalar>::lowest();
+
+        for (const auto& vertex : vertices(gv))
+        {
+            const auto x = vertex.geometry().center();
+            zMin = std::min(zMin, x[2]);
+            zMax = std::max(zMax, x[2]);
+        }
+
+        const Scalar domainHeight = zMax - zMin;
+
+        // Calculate hydrostatic pressure for bottom pores.
         GlobalPosition x(0.0);
         const GravityVector& g = this->spatialParams().gravity(x);
-        hydrostaticPressure_ = g[2];
+        const Scalar rhoW = getParam<Scalar>("1.Component.LiquidDensity");
+        const Scalar gMag = -this->spatialParams().gravity(GlobalPosition(0.0))[2];
+        hydrostaticPressure_ = rhoW * gMag * domainHeight;
 
         if (Dune::MPIHelper::instance().rank() == 0)
         {
@@ -256,6 +272,7 @@ public:
     // source functions connecting to the particles.hh
     void resetBubbleSources()
     {
+        std::cout << "Resetting bubble sources.\n";
         for (auto& entry : bubbleGasSource_)
             entry = {0.0, 0.0};
         for (auto& entry : bubbleLiquidSource_)
@@ -266,7 +283,8 @@ public:
 
     void resetMovedBubbleVolumeInThroat()
     {
-        for (auto& q : bubbleMovedVolumeInThroat_)
+        std::cout << "Resetting bubble moved volumes.\n";
+        for (auto& q : bubbleVolumeMovedInThroat_)
             q = 0.0;
     }
 
@@ -301,6 +319,7 @@ public:
                                 std::vector<Scalar> viscousPressureDrop,
                                 std::vector<Scalar> conductanceRatio)
     {
+        std::cout << "Setting bubble throat state.\n";
         bubblesInThroatCached_ = std::move(bubblesInThroat);
         viscousPressureDropInThroatCached_ = std::move(viscousPressureDrop);
         conductanceRatioInThroatCached_ = std::move(conductanceRatio);
@@ -318,6 +337,19 @@ public:
         if (throatIdx >= viscousPressureDropInThroatCached_.size())
             DUNE_THROW(Dune::InvalidStateException, "viscousPressureDropInThroatCached: throatIdx out of range");
         return viscousPressureDropInThroatCached_[throatIdx];
+    }
+
+    Scalar prevViscousPressureDropInThroatCached(std::size_t throatIdx) const
+    {
+        if (throatIdx >= prevViscousPressureDropInThroatCached_.size())
+            DUNE_THROW(Dune::InvalidStateException, "prevViscousPressureDropInThroatCached: throatIdx out of range");
+        return prevViscousPressureDropInThroatCached_[throatIdx];
+    }
+
+    void setPrevViscousPressureDropInThroatCached()
+    {
+        std::cout << "Setting prev viscous pressure drop in throats.\n";
+        prevViscousPressureDropInThroatCached_ = viscousPressureDropInThroatCached_;
     }
 
     Scalar conductanceRatioInThroatCached(std::size_t throatIdx) const
@@ -345,7 +377,7 @@ public:
         removeBubbleVolume(eIdx, fromlocalDofIdx, volume);
         addBubbleVolume(eIdx, tolocalDofIdx, volume);
 
-        if (eIdx >= bubbleMovedVolumeInThroat_.size())
+        if (eIdx >= bubbleVolumeMovedInThroat_.size())
             return;
 
         const auto s0 = localDofIdxS0(eIdx);
@@ -353,9 +385,9 @@ public:
 
         // Sign convention: S0 -> S1 is positive
         if (fromlocalDofIdx == s0 && tolocalDofIdx == s1)
-            bubbleMovedVolumeInThroat_[eIdx] += volume;
+            bubbleVolumeMovedInThroat_[eIdx] += volume;
         else if (fromlocalDofIdx == s1 && tolocalDofIdx == s0)
-            bubbleMovedVolumeInThroat_[eIdx] -= volume;
+            bubbleVolumeMovedInThroat_[eIdx] -= volume;
         else
             DUNE_THROW(Dune::InvalidStateException, "moveBubbleVolume: invalid local dof indices for throat");
     }
@@ -370,7 +402,11 @@ public:
         return prevBubbleVolumeInSCV_[eIdx][localDofIdx];
     }
 
-    void setPrevBubbleVolume() { prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; }
+    void setPrevBubbleVolume() 
+    { 
+        std::cout << "Setting prev bubble volumes in SCV.\n";
+        prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; 
+    }
 
     Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const //TODO: used for vtk output.
     {
@@ -394,11 +430,11 @@ public:
         return bubbleVolume;
     }
 
-    Scalar bubbleMovedVolumeInThroat(std::size_t eIdx) const
+    Scalar bubbleVolumeMovedInThroat(std::size_t eIdx) const
     {
-        if (eIdx >= bubbleMovedVolumeInThroat_.size())
+        if (eIdx >= bubbleVolumeMovedInThroat_.size())
             return 0.0;
-        return bubbleMovedVolumeInThroat_[eIdx];
+        return bubbleVolumeMovedInThroat_[eIdx];
     }
 
     std::size_t localDofIdxS0(std::size_t throatIdx) const { return localDofIdxS0S1OfThroat_[throatIdx][0]; }
@@ -449,7 +485,7 @@ public:
                 s.bubbleInjectedGasMass += bubbleInjectedGasMass_[eIdx][localDofIdx];
 
                 // Ordinary continuum source: kg/m³/s -> kg over current dt
-                if (!bubbleSource_ && !randomSource_ && isBottomBoundaryPore_(scv))
+                if (!bubbleSource_ && !randomSource_ && isBottomBoundaryPore_(scv)) // TODO: does this have to check if bottom pore? Can we remove it altogeher?
                 {
                     const Scalar m = scvSourceTerm_ * scv.volume() * currentDt_;
                     s.gasMassSource += m;
@@ -483,7 +519,7 @@ public:
         std::vector<std::array<Scalar, 2>> bubbleInjectedGasMass;
         std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV;
         std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV;
-        std::vector<Scalar> bubbleMovedVolumeInThroat;
+        std::vector<Scalar> bubbleVolumeMovedInThroat;
 
         std::vector<bool> bubblesInThroatCached;
         std::vector<Scalar> viscousPressureDropInThroatCached;
@@ -501,7 +537,7 @@ public:
             bubbleInjectedGasMass_,
             bubbleVolumeInSCV_,
             prevBubbleVolumeInSCV_,
-            bubbleMovedVolumeInThroat_,
+            bubbleVolumeMovedInThroat_,
             bubblesInThroatCached_,
             viscousPressureDropInThroatCached_,
             conductanceRatioInThroatCached_,
@@ -512,19 +548,63 @@ public:
 
     void restoreBubbleState(const BubbleState& state)
     {
+        restoreBubbleReplayState(state);
+
+        std::cout << "Restoring bubble state impact on Problem.\n";
+        bubblesInThroatCached_ = state.bubblesInThroatCached;
+        viscousPressureDropInThroatCached_ = state.viscousPressureDropInThroatCached;
+        conductanceRatioInThroatCached_ = state.conductanceRatioInThroatCached;
+    }
+
+    void restoreBubbleReplayState(const BubbleState& state)
+    {
+        std::cout << "Restoring bubble replay state, keeping throat cache.\n";
+
         bubbleGasSource_ = state.bubbleGasSource;
         bubbleLiquidSource_ = state.bubbleLiquidSource;
         bubbleInjectedGasMass_ = state.bubbleInjectedGasMass;
         bubbleVolumeInSCV_ = state.bubbleVolumeInSCV;
         prevBubbleVolumeInSCV_ = state.prevBubbleVolumeInSCV;
-        bubbleMovedVolumeInThroat_ = state.bubbleMovedVolumeInThroat;
-
-        bubblesInThroatCached_ = state.bubblesInThroatCached;
-        viscousPressureDropInThroatCached_ = state.viscousPressureDropInThroatCached;
-        conductanceRatioInThroatCached_ = state.conductanceRatioInThroatCached;
+        bubbleVolumeMovedInThroat_ = state.bubbleVolumeMovedInThroat;
 
         gasStats_ = state.gasStats;
         currentDt_ = state.currentDt;
+    }
+
+    void resizeParticleAdvectionFluxCache(std::size_t numThroats)
+    {
+        particleAdvectionWettingFlux_.assign(numThroats, 0.0);
+    }
+
+    void beginParticleAdvectionFluxCollection() const
+    {
+        collectParticleAdvectionFlux_ = true;
+        std::fill(
+            particleAdvectionWettingFlux_.begin(),
+            particleAdvectionWettingFlux_.end(),
+            0.0
+        );
+    }
+
+    void endParticleAdvectionFluxCollection() const
+    {
+        collectParticleAdvectionFlux_ = false;
+    }
+
+    bool collectParticleAdvectionFlux() const
+    {
+        return collectParticleAdvectionFlux_;
+    }
+
+    void setParticleAdvectionWettingFlux(std::size_t throatIdx, Scalar fluxS0ToS1) const
+    {
+        if (collectParticleAdvectionFlux_)
+            particleAdvectionWettingFlux_[throatIdx] = fluxS0ToS1;
+    }
+
+    Scalar particleAdvectionWettingFlux(std::size_t throatIdx) const
+    {
+        return particleAdvectionWettingFlux_[throatIdx];
     }
 
 private:
@@ -751,12 +831,14 @@ private:
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_, bubbleInjectedGasMass_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)
-    mutable std::vector<Scalar> bubbleMovedVolumeInThroat_; // [m^3] net moved bubble volume during current PDE step
+    mutable std::vector<Scalar> bubbleVolumeMovedInThroat_; // [m^3] net moved bubble volume during current PDE step
+    mutable bool collectParticleAdvectionFlux_ = false;
+    mutable std::vector<Scalar> particleAdvectionWettingFlux_;
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     bool bubbleSource_, randomSource_;
     std::vector<bool> bubblesInThroatCached_;
-    std::vector<Scalar> viscousPressureDropInThroatCached_;
+    std::vector<Scalar> viscousPressureDropInThroatCached_, prevViscousPressureDropInThroatCached_;
     std::vector<Scalar> conductanceRatioInThroatCached_;
     std::vector<GlobalPosition> throatDirUp_;
     std::vector<GlobalPosition> throatX0_;

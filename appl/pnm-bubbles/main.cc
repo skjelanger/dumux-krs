@@ -156,6 +156,7 @@ int main(int argc, char** argv)
     // the problem (boundary conditions)
     using Problem = GetPropType<TypeTag, Properties::Problem>;
     auto problem = std::make_shared<Problem>(gridGeometry, spatialParams);
+    problem->resizeParticleAdvectionFluxCache(leafGridView.size(0));
 
     // the solution vector
     using GridView = typename GridGeometry::GridView;
@@ -163,6 +164,7 @@ int main(int argc, char** argv)
     SolutionVector x(leafGridView.size(GridView::dimension));
     problem->applyInitialSolution(x);
     auto xOld = x;
+    SolutionVector xCoupling = x;
 
     // the grid variables
     using Scalar = GetPropType<TypeTag, Properties::Scalar>;
@@ -173,6 +175,7 @@ int main(int argc, char** argv)
     // find and store throat lengths and pore to pore distances for later use in the particle model
     std::vector<Scalar> throatLength(leafGridView.size(0), 0.0);
     std::vector<Scalar> poreToPoreDistance(leafGridView.size(0), 0.0);
+    std::vector<Scalar> throatArea(leafGridView.size(0), 0.0);
     {
         const auto& curGridVolVars = gridVariables->curGridVolVars();
         const auto& gridFluxVarsCache = gridVariables->gridFluxVarsCache();
@@ -198,8 +201,9 @@ int main(int argc, char** argv)
 
                 throatLength[throatIdx] = cache.throatLength();
                 poreToPoreDistance[throatIdx] = cache.poreToPoreDistance();
+                throatArea[throatIdx] = scvf.area();
 
-                if (throatLength[throatIdx] <= 0.0 || poreToPoreDistance[throatIdx] <= 0.0)
+                if (throatLength[throatIdx] <= 0.0 || poreToPoreDistance[throatIdx] <= 0.0 || throatArea[throatIdx] <= 0.0)
                     DUNE_THROW(Dune::InvalidStateException, "Invalid throat geometry from flux cache");
                 break;
             }
@@ -300,7 +304,7 @@ int main(int argc, char** argv)
     particleAlgorithm->setGetPorePressureCallback([&](std::size_t poreDofIdx)
     {
         // assumes primary variable pressureIdx corresponds to wetting pressure
-        const double pw = x[poreDofIdx][Indices::pressureIdx];
+        const double pw = xCoupling[poreDofIdx][Indices::pressureIdx]; // use xCoupling instead?
         return std::make_pair(pw, 0.0);
     });
 
@@ -315,7 +319,7 @@ int main(int argc, char** argv)
             if (scv.localDofIndex() == localDofIdx)
             {
                 const auto dofIdx = scv.dofIndex();
-                const double sn = x[dofIdx][Indices::saturationIdx];
+                const double sn = xCoupling[dofIdx][Indices::saturationIdx]; // use xCoupling instead
                 const double Vp = scv.volume();
                 return std::make_tuple(sn, Vp);
             }
@@ -338,6 +342,8 @@ int main(int argc, char** argv)
         }
     );
 
+    std::vector<Scalar> wettingFluxForParticles(leafGridView.size(0), 0.0);
+
     std::vector<Scalar> throatWettingFlux(leafGridView.size(0), 0.0);
     std::vector<Scalar> throatNonWettingFlux(leafGridView.size(0), 0.0);
 
@@ -346,7 +352,7 @@ int main(int argc, char** argv)
 
     std::vector<Scalar> poreNonWettingFluxIn(gridGeometry->numDofs(), 0.0);
     std::vector<Scalar> poreNonWettingFluxOut(gridGeometry->numDofs(), 0.0);
-    auto updateThroatPhaseFluxes = [&]()
+    auto updateThroatPhaseFluxes = [&](const SolutionVector& xForFlux)
     {
         using FluxVariables = GetPropType<TypeTag, Properties::FluxVariables>;
         using FluidSystem = GetPropType<TypeTag, Properties::FluidSystem>;
@@ -359,7 +365,6 @@ int main(int argc, char** argv)
 
         std::fill(poreWettingFluxIn.begin(), poreWettingFluxIn.end(), 0.0);
         std::fill(poreWettingFluxOut.begin(), poreWettingFluxOut.end(), 0.0);
-
         std::fill(poreNonWettingFluxIn.begin(), poreNonWettingFluxIn.end(), 0.0);
         std::fill(poreNonWettingFluxOut.begin(), poreNonWettingFluxOut.end(), 0.0);
 
@@ -371,12 +376,26 @@ int main(int argc, char** argv)
         auto elemVolVars = localView(curGridVolVars);
         auto elemFluxVarsCache = localView(gridFluxVarsCache);
 
+        auto addPoreFlux = [](Scalar qS0toS1, std::size_t poreS0, std::size_t poreS1, auto& fluxIn, auto& fluxOut)
+        {
+            if (qS0toS1 >= 0.0)
+            {
+                fluxOut[poreS0] += qS0toS1;
+                fluxIn[poreS1]  += qS0toS1;
+            }
+            else
+            {
+                fluxIn[poreS0]  += -qS0toS1;
+                fluxOut[poreS1] += -qS0toS1;
+            }
+        };
+
         for (const auto& element : elements(gv))
         {
             const auto throatIdx = gridGeometry->elementMapper().index(element);
 
             fvGeometry.bind(element);
-            elemVolVars.bind(element, fvGeometry, x);
+            elemVolVars.bind(element, fvGeometry, xForFlux);
             elemFluxVarsCache.bind(element, fvGeometry, elemVolVars);
 
             const auto localS0 = problem->localDofIdxS0(throatIdx);
@@ -393,18 +412,20 @@ int main(int argc, char** argv)
                 FluxVariables fluxVars;
                 fluxVars.init(*problem, element, fvGeometry, elemVolVars, scvf, elemFluxVarsCache);
 
-                auto wUpwindTerm = [wPhaseIdx](const auto& volVars)
+                // This gives volume flux [m^3/s], because advection.hh returns
+                // the potential flux [N*m], and the upwinded quantity is mobility [1/(Pa*s)].
+                auto wettingVolumeFluxUpwind = [](const auto& volVars)
                 {
                     return volVars.mobility(wPhaseIdx);
                 };
 
-                auto nUpwindTerm = [nPhaseIdx](const auto& volVars)
+                auto nonWettingVolumeFluxUpwind = [](const auto& volVars)
                 {
                     return volVars.mobility(nPhaseIdx);
                 };
 
-                const Scalar qWRaw = fluxVars.advectiveFlux(wPhaseIdx, wUpwindTerm);
-                const Scalar qNRaw = fluxVars.advectiveFlux(nPhaseIdx, nUpwindTerm);
+                const Scalar qWRaw = fluxVars.advectiveFlux(wPhaseIdx, wettingVolumeFluxUpwind);
+                const Scalar qNRaw = fluxVars.advectiveFlux(nPhaseIdx, nonWettingVolumeFluxUpwind);
 
                 const auto insideLocal  = fvGeometry.scv(scvf.insideScvIdx()).localDofIndex();
                 const auto outsideLocal = fvGeometry.scv(scvf.outsideScvIdx()).localDofIndex();
@@ -431,30 +452,36 @@ int main(int argc, char** argv)
                 throatWettingFlux[throatIdx] = qWS0toS1;
                 throatNonWettingFlux[throatIdx] = qNS0toS1;
 
-                auto addPoreFlux = [](Scalar qS0toS1,
-                                    std::size_t poreS0,
-                                    std::size_t poreS1,
-                                    auto& fluxIn,
-                                    auto& fluxOut)
-                {
-                    if (qS0toS1 >= 0.0)
-                    {
-                        fluxOut[poreS0] += qS0toS1;
-                        fluxIn[poreS1]  += qS0toS1;
-                    }
-                    else
-                    {
-                        fluxIn[poreS0]  += -qS0toS1;
-                        fluxOut[poreS1] += -qS0toS1;
-                    }
-                };
-
                 addPoreFlux(qWS0toS1, poreS0, poreS1, poreWettingFluxIn, poreWettingFluxOut);
                 addPoreFlux(qNS0toS1, poreS0, poreS1, poreNonWettingFluxIn, poreNonWettingFluxOut);
+
+                if (std::abs(qWS0toS1) > 1e-7)
+                {
+                    std::cout << "[Flux throat " << throatIdx << " ] "
+                            << " qWRaw=" << qWRaw
+                            << " pS0=" << xForFlux[poreS0][Indices::pressureIdx]
+                            << " pS1=" << xForFlux[poreS1][Indices::pressureIdx]
+                            << " dp=" << xForFlux[poreS0][Indices::pressureIdx] - xForFlux[poreS1][Indices::pressureIdx]
+                            << " viscDrop=" << problem->viscousPressureDropInThroatCached(throatIdx)
+                            << " movedVol=" << problem->bubbleVolumeMovedInThroat(throatIdx)
+                            << " dt=" << problem->currentDt()
+                            << "\n";
+                }
 
                 break;
             }
         }
+    };
+
+    auto prepareWettingFluxForParticles = [&](const SolutionVector& xForFlux)
+    {
+        problem->beginParticleAdvectionFluxCollection();
+
+        updateThroatPhaseFluxes(xForFlux);
+        problem->endParticleAdvectionFluxCollection();
+
+        for (std::size_t throatIdx = 0; throatIdx < wettingFluxForParticles.size(); ++throatIdx)
+            wettingFluxForParticles[throatIdx] = problem->particleAdvectionWettingFlux(throatIdx);
     };
 
     particleAlgorithm->updateInletSourceDistribution();
@@ -473,6 +500,21 @@ int main(int argc, char** argv)
     Dumux::Particles::PoreBodyLogger poreBodyLog("pore_body_timeseries.csv");
     Dumux::Particles::BubbleEventLogger bubblePoreEventLog("bubble_pore_events.csv");
 
+    std::ofstream throatFluxLog;
+    if (particleLogging && mpiHelper.rank() == 0)
+    {
+        throatFluxLog.open("throat_flux_timeseries.csv");
+        throatFluxLog << std::setprecision(17);
+
+        throatFluxLog
+            << "time,dt,step,state,"
+            << "throatIdx,poreS0,poreS1,"
+            << "throatLength,poreToPoreDistance,throatArea,"
+            << "wettingFluxS0ToS1,nonWettingFluxS0ToS1,"
+            << "wettingVelocityS0ToS1,nonWettingVelocityS0ToS1,"
+            << "viscousPressureDrop,movedBubbleVolume\n";
+    }
+
     std::vector<ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::BubblePoreEvent> bubbleEvents;
     particleAlgorithm->setBubblePoreEventCallback(
         [&](const auto& ev)
@@ -480,6 +522,59 @@ int main(int argc, char** argv)
             bubbleEvents.push_back(ev);
         }
     );
+
+    particleAlgorithm->setWettingThroatFluxCallback(
+        [&wettingFluxForParticles](std::size_t throatIdx)
+        {
+            return wettingFluxForParticles[throatIdx];
+        }
+    );
+
+        auto writeThroatFluxRows =
+    [&](Scalar time,
+        Scalar dt,
+        int step,
+        const std::string& state,
+        const std::vector<Scalar>& qW,
+        const std::vector<Scalar>& qN)
+    {
+        if (!particleLogging || mpiHelper.rank() != 0)
+            return;
+
+        throatFluxLog << std::setprecision(17);
+
+        for (const auto& element : elements(leafGridView))
+        {
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+            const auto poreS0 = problem->poreDofIdxS0(throatIdx);
+            const auto poreS1 = problem->poreDofIdxS1(throatIdx);
+
+            const Scalar area = throatArea[throatIdx];
+
+            const Scalar uW = area > 0.0 ? qW[throatIdx] / area : 0.0;
+            const Scalar uN = area > 0.0 ? qN[throatIdx] / area : 0.0;
+
+            throatFluxLog
+                << time << ","
+                << dt << ","
+                << step << ","
+                << state << ","
+                << throatIdx << ","
+                << poreS0 << ","
+                << poreS1 << ","
+                << throatLength[throatIdx] << ","
+                << poreToPoreDistance[throatIdx] << ","
+                << throatArea[throatIdx] << ","
+                << qW[throatIdx] << ","
+                << qN[throatIdx] << ","
+                << uW << ","
+                << uN << ","
+                << problem->viscousPressureDropInThroatCached(throatIdx) << ","
+                << problem->bubbleVolumeMovedInThroat(throatIdx)
+                << "\n";
+        }
+    };
 
     // Particle output
     Dumux::IO::Particles::Writer particleWriter(particleAlgorithm->cloud(), "bubbles");
@@ -512,38 +607,57 @@ int main(int argc, char** argv)
     const Scalar omega = getParam<Scalar>("ParticleCoupling.Relaxation");
     const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations");
     const bool useFixedPointCoupling = maxCouplingIter > 0;
-    const Scalar relVelocityTol = getParam<Scalar>("ParticleCoupling.RelativeVelocityTolerance", 1e-3);
-    const Scalar relPositionTol = getParam<Scalar>("ParticleCoupling.RelativePositionTolerance", 1e-3);
     const Scalar absPositionTol = getParam<Scalar>("ParticleCoupling.AbsolutePositionTolerance");
     const Scalar absVelocityTol = getParam<Scalar>("ParticleCoupling.AbsoluteVelocityTolerance");
+    const Scalar absFluxTol = getParam<Scalar>("ParticleCoupling.AbsoluteFluxTolerance");
 
-    SolutionVector xCoupling = x;
-
-    // time loop
+    const Scalar couplingDtReduction = getParam<Scalar>("ParticleCoupling.TimeStepReduction", 0.5);
+    const int maxCouplingDtRetries = getParam<int>("ParticleCoupling.MaxTimeStepRetries", 8);
+    int couplingDtRetry = 0;
+    
     timeLoop->start(); do
     {
-        // time at beginning of this PDE step
         const Scalar dtStep = timeLoop->timeStepSize();
         const auto tStart = timeLoop->time();
-        const auto tEnd   = tStart + dtStep;        
+        const auto tEndStep = tStart + dtStep;
+
+        // Save accepted state at the beginning of this attempted timestep.
+        const auto xStepStart = x;
+        const auto xCouplingStepStart = xCoupling;
+        const auto wettingFluxForParticlesStepStart = wettingFluxForParticles;
+        const auto particleCloudStepStart = particleAlgorithm->getCloud();
+        const auto problemStateStepStart = problem->getBubbleState();
 
         const bool particlesActiveThisStep = timeLoop->timeStepIndex() >= spawningStep;
 
-        if (!useFixedPointCoupling)
+        problem->setPrevBubbleVolume();
+        problem->setPrevViscousPressureDropInThroatCached();
+
+
+        if (!particlesActiveThisStep)
         {
             xCoupling = x;
             gridVariables->update(x);
 
             problem->setCurrentDt(dtStep);
-            problem->setPrevBubbleVolume();
+            problem->resetBubbleSources();
+            problem->resetMovedBubbleVolumeInThroat();
+            bubbleEvents.clear();
 
-            std::cout << "Running particle coupling without fixed-point iteration.\n";
+            nonLinearSolver.solve(x, *timeLoop);
+        }
+        else if (!useFixedPointCoupling)
+        {
+            xCoupling = x;
+            gridVariables->update(x);
+
+            problem->setCurrentDt(dtStep);
+
+            std::cout << "Running particles without fixed-point iteration.\n";
             problem->resetBubbleSources();
             problem->resetMovedBubbleVolumeInThroat();
 
             bubbleEvents.clear();
-
-            updateThroatPhaseFluxes();
 
             const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
             int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
@@ -571,146 +685,172 @@ int main(int argc, char** argv)
             decltype(initialParticleCloud) previousMovedCloud;
             bool havePreviousMovedCloud = false;
             bool couplingConverged = false;
-            Scalar previousPositionError = std::numeric_limits<Scalar>::max();
-            Scalar previousVelocityError = std::numeric_limits<Scalar>::max();
-            bool havePreviousErrors = false;
 
             for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
             {
-                std::cout << "\n[Coupling iter " << couplingIter << "] \n";
-                x = xCoupling;
-                gridVariables->update(x);
+                std::cout << "\n[Coupling iter " << couplingIter << "]\n";
 
-                // Always restore to beginning-of-timestep cloud
+                const auto inputWettingFluxForParticles = wettingFluxForParticles;
+
                 particleAlgorithm->restoreCloud(initialParticleCloud);
                 problem->restoreBubbleState(initialProblemState);
 
                 problem->setCurrentDt(dtStep);
-                problem->setPrevBubbleVolume();
-
-                std::cout << "Resetting bubble sources and moved volumes for next bubble-tracker iteration.\n";
                 problem->resetBubbleSources();
                 problem->resetMovedBubbleVolumeInThroat();
-
                 bubbleEvents.clear();
 
-                updateThroatPhaseFluxes();
+                //problem->setPrevViscousPressureDropInThroatCached(); // TODO: REMOVE
 
-                const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
-                int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
-
-                auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
-                timeLoopParticles->start();
-                while (!timeLoopParticles->finished() && timeLoop->timeStepIndex() >= spawningStep)
-                {
-                    particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
-                    timeLoopParticles->advanceTimeStep();
-                }
-
-                timeLoopParticles->finalize();
-
+                particleAlgorithm->run(dtStep, dtStep);
                 auto currentMovedCloud = particleAlgorithm->getCloud();
 
-                if (particlesActiveThisStep && havePreviousMovedCloud)
-                {
-
-                    const auto err = particleAlgorithm->compareClouds(currentMovedCloud, previousMovedCloud);
-
-                    const Scalar positionError = err.maxGlobalPositionError;
-                    const Scalar velocityError = err.maxVelocityError;
-
-                    const Scalar relPositionErrorChange =
-                        std::abs(positionError - previousPositionError)
-                        / std::max({std::abs(positionError), std::abs(previousPositionError), Scalar(1e-30)});
-
-                    const Scalar relVelocityErrorChange =
-                        std::abs(velocityError - previousVelocityError)
-                        / std::max({std::abs(velocityError), std::abs(previousVelocityError), Scalar(1e-30)});
-
-                    std::cout << " sameActiveParticles: " << err.sameActiveParticles
-                            << ", global position error: " << positionError
-                            << ", velocity error: " << velocityError
-                            << ", relative position error change: " << relPositionErrorChange
-                            << ", relative velocity error change: " << relVelocityErrorChange << "\n";
-
-                    const bool absoluteConverged =
-                        positionError < absPositionTol &&
-                        velocityError < absVelocityTol;
-
-                    const bool stagnated =
-                        havePreviousErrors &&
-                        relPositionErrorChange < relPositionTol &&
-                        relVelocityErrorChange < relVelocityTol;
-
-                    if (err.sameActiveParticles && (absoluteConverged || stagnated))
-                    {
-                        std::cout << " Coupling converged after " << couplingIter << " iterations.\n";
-                        couplingConverged = true;
-                        break;
-                    }
-
-                    previousPositionError = positionError;
-                    previousVelocityError = velocityError;
-                    havePreviousErrors = true;
-                }
-
-                if (!particlesActiveThisStep)
-                {
-                    couplingConverged = true;
-                    nonLinearSolver.solve(x, *timeLoop);
-                    xCoupling = x;
-                    break;
-                }
-
+                x = xCoupling;
+                gridVariables->update(x);
                 nonLinearSolver.solve(x, *timeLoop);
 
-                // add relaxation to coupling update to improve stability.
+                // Relax pressure solution
                 if (omega < 1.0 && omega > 0.0)
                 {
                     for (std::size_t dofIdx = 0; dofIdx < x.size(); ++dofIdx)
                     {
                         for (int eqIdx = 0; eqIdx < x[dofIdx].size(); ++eqIdx)
+                        {
                             xCoupling[dofIdx][eqIdx] =
-                                (1.0 - omega)*xCoupling[dofIdx][eqIdx] + omega*x[dofIdx][eqIdx];
+                                (1.0 - omega)*xCoupling[dofIdx][eqIdx]
+                                + omega*x[dofIdx][eqIdx];
+                        }
                     }
-                } 
+                }
                 else if (omega == 1.0)
+                {
                     xCoupling = x;
+                }
                 else
-                    DUNE_THROW(Dune::InvalidStateException, "Invalid relaxation factor omega: " + std::to_string(omega));
+                {
+                    DUNE_THROW(Dune::InvalidStateException,
+                        "Invalid relaxation factor omega: " + std::to_string(omega));
+                }
+
+                // Now collect the particle flux from the relaxed pressure field to check convergence (and for the next fixed point iteration)
+                gridVariables->update(xCoupling);
+                prepareWettingFluxForParticles(xCoupling);
+
+                // Compare output flux against the flux used by particles
+                Scalar fluxError = 0.0;
+                for (std::size_t i = 0; i < wettingFluxForParticles.size(); ++i)
+                {
+                    const Scalar diff = std::abs(wettingFluxForParticles[i] - inputWettingFluxForParticles[i]);
+                    fluxError = std::max(fluxError, diff);
+                }
+
+                bool particlesConverged = false;
+                if (havePreviousMovedCloud)
+                {
+                    const auto err = particleAlgorithm->compareClouds(currentMovedCloud, previousMovedCloud);
+
+                    particlesConverged =
+                        err.sameActiveParticles &&
+                        err.maxGlobalPositionError < absPositionTol &&
+                        err.maxVelocityError < absVelocityTol;
+
+                    std::cout << " sameActiveParticles: " << err.sameActiveParticles
+                            << ", global position error: " << err.maxGlobalPositionError
+                            << ", velocity error: " << err.maxVelocityError
+                            << ", flux error: " << fluxError
+                            << "\n";
+                }
+
+                const bool fluxConverged = fluxError < absFluxTol;
+
+                if (havePreviousMovedCloud && particlesConverged && fluxConverged)
+                {
+                    std::cout << " [Coupling] converged after " << couplingIter << " iterations.\n";
+                    couplingConverged = true;
+                    x = xCoupling;
+                    break;
+                }
 
                 previousMovedCloud = currentMovedCloud;
                 havePreviousMovedCloud = true;
             }
 
-            // TODO: possibly adjust timestepping here?
             if (!couplingConverged && timeLoop->timeStepIndex() >= spawningStep)
             {
-                std::cout << "\n WARNING: particle coupling did not converge after " << maxCouplingIter << " iterations\n";
-                throw std::runtime_error("Particle coupling did not converge");
-            }
+                std::cout << "\n WARNING: particle coupling did not converge after "
+                        << maxCouplingIter << " iterations\n";
 
-            // this final solve might be redundant if we already solved in the last iteration.
-            if (couplingConverged && particlesActiveThisStep)
-            {
-                x = xCoupling;
+                const Scalar reducedDt = std::max(minDt, couplingDtReduction * dtStep);
+
+                if (reducedDt >= dtStep || couplingDtRetry >= maxCouplingDtRetries)
+                {
+                    std::cout << " Could not reduce timestep further. "
+                            << "dtStep=" << dtStep
+                            << ", reducedDt=" << reducedDt
+                            << ", minDt=" << minDt
+                            << ", retry=" << couplingDtRetry
+                            << "/" << maxCouplingDtRetries
+                            << "\n";
+
+                    throw std::runtime_error("Particle coupling did not converge");
+                }
+
+                ++couplingDtRetry;
+
+                std::cout << " Retrying same timestep with smaller dt: "
+                        << dtStep << " -> " << reducedDt
+                        << " [retry " << couplingDtRetry
+                        << "/" << maxCouplingDtRetries << "]\n";
+
+                // Restore accepted state from before this attempted timestep.
+                x = xStepStart;
+                xCoupling = xCouplingStepStart;
+
+                wettingFluxForParticles = wettingFluxForParticlesStepStart;
+
+                particleAlgorithm->restoreCloud(particleCloudStepStart);
+                problem->restoreBubbleState(problemStateStepStart);
+
+                problem->resetBubbleSources();
+                problem->resetMovedBubbleVolumeInThroat();
+                bubbleEvents.clear();
+
                 gridVariables->update(x);
-                nonLinearSolver.solve(x, *timeLoop);
+
+                // Retry the same physical time with a smaller timestep.
+                timeLoop->setTimeStepSize(reducedDt);
+                continue;
             }
         }
 
+        // timestep accepted
+        couplingDtRetry = 0;
+
         // advance to next timestep
+        xCoupling = x; // update xCoupling for next iteration (it is used by the callbacks.)
         xOld = x;
         gridVariables->advanceTimeStep();
+        gridVariables->update(x);
+        prepareWettingFluxForParticles(x);
 
         // logging
         if (particleLogging)
         {
+            // log fluxes
+            writeThroatFluxRows(
+                tEndStep,
+                dtStep,
+                timeLoop->timeStepIndex(),
+                "particle",
+                wettingFluxForParticles,
+                throatNonWettingFlux
+            );
+
             // log bubble events
             for (const auto& ev : bubbleEvents)
             {
                 bubblePoreEventLog.writeRow(
-                    tEnd, // or stored particle time if you include it in event
+                    tEndStep,
                     ev.dt,
                     timeLoop->timeStepIndex(),
                     ev
@@ -718,7 +858,6 @@ int main(int argc, char** argv)
             }
 
             // log pore body data
-            updateThroatPhaseFluxes();
             const auto bubbleCounts = particleAlgorithm->bubbleCountInPoreBodies(gridGeometry->numDofs());
             for (const auto& v : vertices(leafGridView))
             {
@@ -730,7 +869,7 @@ int main(int argc, char** argv)
                 const Scalar bubbleVolume = problem->bubbleVolumeInPore(poreDofIdx);
                 const auto sourceSummary = problem->poreMassSourceSummary(poreDofIdx);
                 poreBodyLog.writeRow(
-                    tEnd,
+                    tEndStep,
                     dtStep,
                     timeLoop->timeStepIndex(),
                     poreDofIdx,

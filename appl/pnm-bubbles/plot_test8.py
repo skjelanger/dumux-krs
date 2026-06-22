@@ -67,7 +67,7 @@ pore_styles = {
 }
 
 event_styles = {
-    "created":        {"color": "k", "label": "Created bubble", "linestyle": ":",  "marker": "none", "alpha": 0.6},
+    "created":        {"color": "k", "label": "Created", "linestyle": ":",  "marker": "none", "alpha": 0.6},
     "changed_pore":   {"color": "k", "label": "Changed pore",   "linestyle": "-.", "marker": "none", "alpha": 0.6},
     "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none", "alpha": 0.6},
     "merged":         {"color": "k", "label": "Merged",         "linestyle": "-.", "marker": "none", "alpha": 0.2},
@@ -127,6 +127,14 @@ def plot_events(ax, events):
 # -----------------------------
 df = pd.read_csv(pore_csv)
 events_all_raw = pd.read_csv(event_csv)
+
+events_all_raw["_eventOrder"] = np.arange(len(events_all_raw))
+
+df = df.sort_values(["poreDofIdx", "time"])
+events_all_raw = events_all_raw.sort_values(
+    ["time", "_eventOrder"],
+    kind="mergesort",
+)
 
 df = df.sort_values(["poreDofIdx", "time"])
 events_all_raw = events_all_raw.sort_values("time")
@@ -361,27 +369,10 @@ for _, ev in moving_events2.iterrows():
 
 # -----------------------------
 # Viscous pressure drops per throat and step
+# Use the same final bubble state per step as conductance.
+# Do not require logged event velocity, because dp_visc uses buoyancy velocity only.
 # -----------------------------
-moving_pressure_events = (
-    events_all_raw[
-        (events_all_raw["event"].isin(["moving", "changed_throat"]))
-        & events_all_raw["velocity"].notna()
-        & (events_all_raw["velocity"] > 0.0)
-        & events_all_raw["fromThroat"].notna()
-    ]
-    .sort_values(["step", "time"])
-    .groupby(["step", "bubbleId"], as_index=False)
-    .tail(1)
-    .copy()
-)
-
-# If the bubble exits in this step, do not keep its viscous pressure drop
-# in the end-of-step reconstruction.
-moving_pressure_events = moving_pressure_events[
-    ~moving_pressure_events[["step", "bubbleId"]]
-    .apply(tuple, axis=1)
-    .isin(exit_keys)
-].copy()
+moving_pressure_events = moving_events2.copy()
 
 for _, ev in moving_pressure_events.iterrows():
     step = ev["step"]
@@ -418,8 +409,10 @@ for _, ev in moving_pressure_events.iterrows():
 
 # -----------------------------
 # Analytical flux: pressure-driven background
-# using series conductance redistribution
+# with fixed boundary pressures and buoyancy-viscous pressure boost
 # -----------------------------
+df["pW_dynamic_reconstructed"] = 0.0
+
 for step in sorted(df["step"].unique()):
     conductance_ratios = throat_conductance_ratio_by_step.get(
         step,
@@ -431,20 +424,41 @@ for step in sorted(df["step"].unique()):
     if np.any(g_eff <= 0.0):
         raise ValueError(f"Non-positive conductance at step {step}: {g_eff}")
 
-    R_total = np.sum(1.0 / g_eff)
+    R = 1.0 / g_eff
+    R_total = np.sum(R)
 
     dp_visc = throat_viscous_pressure_by_step.get(
         step,
         np.zeros(n_throats)
     )
 
-    # Positive Q means flow from pore 0 -> pore 1 -> pore 2 -> pore 3.
-    # Viscous pressure from bubbles opposes this upward wetting flow.
-    Q_pressure = (P_bottom - P_top - np.sum(dp_visc)) / R_total
+    # Bubble buoyancy-viscous pressure is an internal driving pressure.
+    # Boundaries remain fixed: pore 0 = 10 Pa, pore 3 = 0 Pa.
+    Q_pressure = (P_bottom - P_top + np.sum(dp_visc)) / R_total
+
+    # Reconstruct internal dynamic pressures.
+    # For throat i:
+    # Q = g_i * ((P_i - P_{i+1}) + dp_visc_i)
+    # so:
+    # P_{i+1} = P_i - Q/g_i + dp_visc_i
+    P_dynamic = {selected_pores[0]: P_bottom}
+
+    P = P_bottom
+    for i, (p0, p1) in enumerate(throat_pairs):
+        P = P - Q_pressure * R[i] + dp_visc[i]
+        P_dynamic[p1] = P
+
+    # Enforce fixed top boundary exactly
+    P_dynamic[selected_pores[-1]] = P_top
+
+    for pore, Pdyn in P_dynamic.items():
+        mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+        df.loc[mask, "pW_dynamic_reconstructed"] = Pdyn
 
     for p0, p1 in throat_pairs:
         add_to_pore(df, step, p0, "analyticalPressureFlux", -Q_pressure)
         add_to_pore(df, step, p1, "analyticalPressureFlux",  Q_pressure)
+
 # -----------------------------
 # Analytical flux: gas source
 # -----------------------------
@@ -566,6 +580,21 @@ for step in plotted_steps:
 df["analyticalFluxTotal"] = df["analyticalPressureFlux"] + df["analyticalFlux"]
 
 # -----------------------------
+# Velocity events for plotting
+# Keep only the last velocity-bearing event per bubble per timestep
+# -----------------------------
+velocity_events = (
+    events_all_raw[
+        (events_all_raw["step"] > 1)
+        & events_all_raw["velocity"].notna()
+    ]
+    .sort_values(["step", "bubbleId", "time", "_eventOrder"], kind="mergesort")
+    .groupby(["step", "bubbleId"], as_index=False, sort=False)
+    .tail(1)
+    .copy()
+)
+
+# -----------------------------
 # Plot
 # -----------------------------
 fig, axes = plt.subplots(
@@ -619,11 +648,6 @@ for ax, (field, ylabel) in zip(axes, fields):
             )
 
         elif field == "velocity":
-            velocity_events = events_all_raw[
-                (events_all_raw["step"] > 1)
-                & events_all_raw["velocity"].notna()
-            ].copy()
-
             for bubble_id, dv in velocity_events.groupby("bubbleId"):
                 bubble_id = int(bubble_id)
 
@@ -655,10 +679,25 @@ for ax, (field, ylabel) in zip(axes, fields):
     # ax.grid(True, alpha=0.25)
 
 axes[-1].set_xlabel("Time [s]")
-# axes[-1].set_xlim(0, 0.12)
+axes[-1].set_xlim(0, 0.15)
 
 axes[0].set_ylim(-1e-10, 1e-10)
-axes[1].set_ylim(0, 0.3)
+axes[1].set_ylim(0, 0.03)
+
+axes[0].set_yticks([
+    -1e-10,
+    -5e-11,
+    0.0,
+    5e-11,
+    1e-10,
+])
+
+axes[1].set_yticks([
+    0.0,
+    0.01,
+    0.02,
+    0.03,
+])
 
 # cleanup spines
 for ax in axes:
@@ -766,30 +805,30 @@ for pore, style in pore_styles.items():
 handles = [h for h, _ in combined_handles]
 labels = [l for _, l in combined_handles]
 
-combined_legend= axes[1].legend(
+combined_legend= axes[0].legend(
     handles[::-1],
     labels[::-1],
     handler_map={tuple: HandlerTuple(ndivide=None)},
     #title="Pores",
-    loc="upper right",
-    bbox_to_anchor=(1.0, 1.1),
+    loc="lower right",
+    bbox_to_anchor=(1.0, 0.05),
     fontsize=10,
     title_fontsize=10,
     handlelength=4.0,   # default ~2
 )
-axes[1].add_artist(combined_legend)
+axes[0].add_artist(combined_legend)
 
-events_legend = axes[0].legend(
+events_legend = axes[1].legend(
     handles=event_types,
     #title="Events",
-    loc="lower right",
-    bbox_to_anchor=(1.0, 0.05),
+    loc="upper right",
+    bbox_to_anchor=(1.0, 1.05),
     ncol=1,
     fontsize=10,
     title_fontsize=10,
     handlelength=2,   # default ~2
 )
-axes[0].add_artist(events_legend)
+axes[1].add_artist(events_legend)
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test8.png", dpi=300)

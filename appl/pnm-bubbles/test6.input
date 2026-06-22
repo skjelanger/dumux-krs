@@ -75,7 +75,7 @@ SpawningStep = 2
 [BubbleVelocityModel]
 UseAdvection = true
 UseBuoyancy = true
-FixedVelocity = 0.05 # set to 0.0 to use buoyancy and advection models.
+FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
 TransmissibilityInteraction = true
@@ -83,7 +83,8 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.1
+Relaxation = 1.0
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
-MaxIterations = 100 # set to 0 if fixed point iteration should not be used.
+AbsoluteFluxTolerance = 1e-15
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.

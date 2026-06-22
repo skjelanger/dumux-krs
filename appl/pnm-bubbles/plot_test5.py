@@ -351,15 +351,22 @@ axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
 axes[0].set_ylabel(r"Bubble volume in pore [$\mathrm{m^3}$]")
 axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]")
 
-axes[-1].set_xlim(0, 18e-3)
+axes[-1].set_xlim(0, 15e-3)
 axes[0].set_ylim(0, 7e-14)
-axes[1].set_ylim(0.04, 0.12)
+axes[1].set_ylim(0.06, 0.13)
 
 axes[0].set_yticks([
     0,
     2e-14,
     4e-14,
     6e-14,
+])
+
+axes[1].set_yticks([
+    0.06,
+    0.08,
+    0.10,
+    0.12,
 ])
 
 # cleanup spines

@@ -304,7 +304,7 @@ for ax, (field, ylabel) in zip(axes, fields):
                 d["time"],
                 d["bubbleVolume"],
                 marker=marker,
-                markersize=6,
+                markersize=style["markersize"],
                 linestyle="none",
                 color=color,
             )
@@ -357,9 +357,9 @@ axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
 axes[0].set_ylabel(r"Non-wetting flux [$\mathrm{m}^3/\mathrm{s}$]")
 axes[1].set_ylabel(r"Bubble volume in pore [$\mathrm{m^3}$]")
 
-axes[-1].set_xlim(0, 0.045)
-# axes[0].set_ylim(0, 7e-14)
-# axes[1].set_ylim(0.04, 0.12)
+axes[-1].set_xlim(0, 0.03)
+axes[0].set_ylim(-2.2e-8, 2.2e-8)
+axes[1].set_ylim(0.0, 1.5e-12)
 
 # axes[0].set_yticks([
 #     0,

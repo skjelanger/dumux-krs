@@ -68,6 +68,45 @@ fields = [
 
 import numpy as np
 
+def event_wetting_velocity(ev):
+    """
+    Return the actual average wetting-phase velocity used by the bubble model.
+
+    Preferred:
+        event csv contains uW / wettingVelocity / wettingPhaseVelocity
+
+    Alternative:
+        event csv contains qW / wettingFlux / wettingVolumeFlux,
+        then uW = qW / throat area.
+    """
+    velocity_columns = [
+        "uW",
+        "wettingVelocity",
+        "wettingPhaseVelocity",
+        "averageWettingVelocity",
+    ]
+
+    for col in velocity_columns:
+        if col in ev and pd.notna(ev[col]):
+            return float(ev[col])
+
+    flux_columns = [
+        "qW",
+        "wettingFlux",
+        "wettingVolumeFlux",
+        "throatWettingFlux",
+    ]
+
+    for col in flux_columns:
+        if col in ev and pd.notna(ev[col]):
+            return float(ev[col]) / throat_area(ev["fromThroat"])
+
+    raise KeyError(
+        "Could not find actual wetting velocity/flux in event CSV. "
+        "Add one of: uW, wettingVelocity, wettingPhaseVelocity, qW, "
+        "wettingFlux, wettingVolumeFlux, throatWettingFlux."
+    )
+
 def bubble_length(bubble_radius, throat_radius):
     if bubble_radius <= 0.0 or throat_radius <= 0.0:
         return 0.0
@@ -144,32 +183,17 @@ def buoyancy_velocity(bubble_radius, throat_radius, u_hr):
     return fg * u_hr
 
 
-def expected_bubble_velocity(rb, throat):
+def expected_bubble_velocity(rb, throat, u_w_actual):
+    rt = 70e-6
+
     ratio = (mu_w + mu_g) / (2.0*mu_w + 3.0*mu_g)
 
     u_hr = (2.0/3.0) * (rb*rb * g * (rho_w - rho_g) / mu_w) * ratio
-    u_buoy = buoyancy_velocity(rb, r_t, u_hr)
+    u_buoy = buoyancy_velocity(rb, rt, u_hr)
 
-    c_visc = viscous_pressure(
-        bubble_radius=rb,
-        throat_radius=r_t,
-        bubble_velocity=1.0,
-        mu_l=mu_w,
-    )
+    u_adv = advection_velocity(rb, rt, u_w_actual)
 
-    # Middle throat: no viscous pressure correction in velocity
-    if throat == 2:
-        c_visc = c_visc * 0.75 # 0.75 is the effective throat resistance?
-
-    Lb = bubble_length(rb, r_t)
-    x = 0.5 * Lb / r_t
-
-    if x < 0.99:
-        fp = 2.0855755 - 0.8032235 * (x / 0.99)**4.0
-    else:
-        fp = 1.0938771 + 0.16232781 * x**(-4.22428503)
-
-    return u_buoy / (1.0 + fp * gij * c_visc / A_t)
+    return u_adv + u_buoy
 
 # -----------------------------
 # Helpers
@@ -582,12 +606,52 @@ for ax, (field, ylabel) in zip(axes, fields):
                 (events_all_raw["step"] > 1)
                 & events_all_raw["velocity"].notna()
                 & events_all_raw["radius"].notna()
+                & events_all_raw["fromThroat"].notna()
             ].copy()
+
+            throat_df = pd.read_csv(base_path / "throat_flux_timeseries.csv")
+            particle_flux = throat_df[throat_df["state"] == "particle"].copy()
+
+            # Match one particle-flux row per event step/throat.
+            # Your CSV currently has no couplingIter column, so if duplicates exist,
+            # keep the last row written for that step/throat.
+            particle_flux = (
+                particle_flux
+                .sort_values(["step", "throatIdx"])
+                .groupby(["step", "throatIdx"], as_index=False)
+                .tail(1)
+            )
+
+            velocity_events = velocity_events.merge(
+                particle_flux[
+                    [
+                        "step",
+                        "throatIdx",
+                        "wettingVelocityS0ToS1",
+                        "wettingFluxS0ToS1",
+                        "throatArea",
+                    ]
+                ],
+                left_on=["step", "fromThroat"],
+                right_on=["step", "throatIdx"],
+                how="left",
+            )
+
+            velocity_events["uW_actual"] = velocity_events["wettingVelocityS0ToS1"]
+
+            missing = velocity_events["uW_actual"].isna()
+            if missing.any():
+                print(
+                    "Warning: missing throat-flux rows for",
+                    missing.sum(),
+                    "velocity events."
+                )
 
             velocity_events["expectedVelocity"] = velocity_events.apply(
                 lambda ev: expected_bubble_velocity(
                     rb=ev["radius"],
                     throat=int(ev["fromThroat"]),
+                    u_w_actual=ev["uW_actual"] if pd.notna(ev["uW_actual"]) else 0.0,
                 ),
                 axis=1,
             )
@@ -610,7 +674,7 @@ for ax, (field, ylabel) in zip(axes, fields):
                     linestyle="--",
                     linewidth=1.7,
                     color="C7",
-                    label=f"Expected bubble {int(bubble_id)}",
+                    label=f"Model bubble {int(bubble_id)}",
                 )
 
             break
@@ -633,13 +697,22 @@ axes[0].set_ylabel(r"Pore pressure (minus hydrostatic) [$\mathrm{Pa}$]")
 axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]")
 
 axes[-1].set_xlim(0, 22e-3)
-# axes[0].set_ylim(-1.2e-9, 1.2e-9)
-axes[1].set_ylim(0.04, 0.05)
+axes[0].set_ylim(-1.0, 1.2)
+axes[1].set_ylim(0.05, 0.057)
+
+axes[0].set_yticks([
+    -1.0,
+    -0.5,
+    0.0,
+    0.5,
+    1.0,
+])
 
 axes[1].set_yticks([
-    0.04,
-    0.045,
-    0.050,
+    0.05,
+    0.052,
+    0.054,
+    0.056,
 ])
 
 # cleanup spines
