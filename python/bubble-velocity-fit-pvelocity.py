@@ -677,7 +677,7 @@ for mesh_q in MESH_LIST:
             print(f"Missing dataset: {mesh_q}_{G_FIXED}G_{ptag(P)}Pa -> {csv_path}")
             continue
 
-        R_um, Ub, Vb, Qw, C = data
+        R_um, Ub, Vb, Qw_actual, C = data
 
         x = occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um)
 
@@ -691,12 +691,17 @@ for mesh_q in MESH_LIST:
             for r in R_um
         ], dtype=float)
 
-        Uw = Qw / At_m2
+        Uw_actual = Qw_actual / At_m2
         half_Lb = 0.5 * Lb
         x_len = half_Lb / Rt_um
 
+        # analytical throat conductance
         gij = throat_conductance_model(x_len, throat_xy_um, Lt)
-        Ua = gij * P / At_m2
+        Qw_analytical = gij * P / At_m2
+        Uw_analytical = Qw_analytical / At_m2
+
+        Uw = Uw_actual # choose either analytical or actual water velocity
+        Qw = Qw_actual
         base_y = np.abs(Ub / Uw)
 
         rows.append({
