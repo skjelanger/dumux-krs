@@ -1,0 +1,796 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+from pathlib import Path
+from matplotlib.lines import Line2D
+from matplotlib.legend_handler import HandlerTuple
+from matplotlib.ticker import FuncFormatter
+
+# -----------------------------
+# Configuration
+# -----------------------------
+rho_g = 1.156
+rho_w = 983.19
+
+mu_w = 4.656e-4
+mu_g = 2.253e-5
+
+g = 9.81 * 10.0  # TEST 8: gForce = 10
+
+# -----------------------------
+# Hydraulic/throat properties for TEST 8
+# -----------------------------
+import numpy as np
+
+mu_w = 4.656e-4
+
+# Test 8 throat constriction:
+# throat 0: pore 0 -> pore 1
+# throat 1: pore 1 -> pore 2
+# throat 2: pore 2 -> pore 3
+throat_radii = np.array([50e-6, 40e-6, 30e-6])
+throat_lengths = np.array([3e-4, 3e-4, 3e-4])
+
+P_bottom = 10.0
+P_top = 0.0
+
+def throat_conductance_square(r, L, mu):
+    A = (2.0 * r) * (2.0 * r)
+    return (0.5623 / 16.0) * (A * A / (mu * L))
+
+throat_base_conductance = np.array([
+    throat_conductance_square(r, L, mu_w)
+    for r, L in zip(throat_radii, throat_lengths)
+])
+
+base_path = Path("../../build-cmake/appl/pnm-bubbles")
+pore_csv = base_path / "pore_body_timeseries.csv"
+event_csv = base_path / "bubble_pore_events.csv"
+
+selected_pores = [0, 1, 2, 3]
+
+events_to_plot = [
+    "created",
+    "changed_pore",
+    "changed_throat",
+    "merged",
+    "dissolved",
+    "exited",
+]
+
+pore_styles = {
+    0: {"label": "Pore 1", "color": "C0", "marker": "o", "markersize": 6},
+    1: {"label": "Pore 2", "color": "C1", "marker": "s", "markersize": 5},
+    2: {"label": "Pore 3", "color": "C2", "marker": "^", "markersize": 6},
+    3: {"label": "Pore 4", "color": "C4", "marker": "v", "markersize": 6},
+
+}
+
+event_styles = {
+    "created":        {"color": "k", "label": "Created bubble", "linestyle": ":",  "marker": "none", "alpha": 0.6},
+    "changed_pore":   {"color": "k", "label": "Changed pore",   "linestyle": "-.", "marker": "none", "alpha": 0.6},
+    "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none", "alpha": 0.6},
+    "merged":         {"color": "k", "label": "Merged",         "linestyle": "-.", "marker": "none", "alpha": 0.2},
+    "dissolved":      {"color": "k", "label": "Invaded",      "linestyle": "--", "marker": "none",    "alpha": 0.6},
+    "exited":         {"color": "k", "label": "Exited",         "linestyle": ":",  "marker": "none", "alpha": 0.6},
+}
+
+bubble_styles = {
+    0: {"label": "Bubble 1", "color": "C0", "marker": "<", "linestyle": "--"},
+    1: {"label": "Bubble 2", "color": "C1", "marker": "^", "linestyle": "--"},
+    2: {"label": "Bubble 3", "color": "C3", "marker": ">", "linestyle": "--"},
+    3: {"label": "Bubble 4", "color": "C4", "marker": "v", "linestyle": "--"},
+}
+
+fields = [
+    ("flux", "Wetting volumetric flux [m³/s]"),
+    ("velocity", "Bubble velocity [m/s]"),
+]
+
+
+# -----------------------------
+# Helpers
+# -----------------------------
+def valid_pore(value):
+    return not pd.isna(value)
+
+
+def add_to_pore(df, step, pore, column, value):
+    if pore not in selected_pores:
+        return
+
+    mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+    df.loc[mask, column] += value
+
+
+def event_volume_flux(ev):
+    if "dt" not in ev or ev["dt"] <= 0:
+        return None
+    return ev["volume"] / ev["dt"]
+
+
+def plot_events(ax, events):
+    for _, ev in events.iterrows():
+        style = event_styles.get(ev["event"])
+        ax.axvline(
+            ev["time"],
+            linewidth=1.4,
+            alpha=0.8,
+            marker=style["marker"],
+            linestyle=style["linestyle"],
+            color=style["color"],
+        )
+
+
+# -----------------------------
+# Load and prepare data
+# -----------------------------
+df = pd.read_csv(pore_csv)
+events_all_raw = pd.read_csv(event_csv)
+
+df = df.sort_values(["poreDofIdx", "time"])
+events_all_raw = events_all_raw.sort_values("time")
+
+# Keep all events for reconstruction
+events_for_state = events_all_raw.copy()
+
+# Filter only the plotted data/events
+df = df[df["step"] > 1].copy()
+events_all = events_all_raw[events_all_raw["step"] > 1].copy()
+
+df = df[df["poreDofIdx"].isin(selected_pores)].copy()
+
+events_all = events_all[
+    events_all["fromPore"].isin(selected_pores)
+    | events_all["toPore"].isin(selected_pores)
+].copy()
+
+events = events_all[events_all["event"].isin(events_to_plot)].copy()
+
+plotted_event_types = [
+    event for event in events_to_plot
+    if event in set(events["event"])
+]
+
+df["wettingFlux"] = df["wettingFluxIn"] - df["wettingFluxOut"]
+df["analyticalFlux"] = 0.0
+df["analyticalBubbleVolume"] = 0.0
+
+bottom_pore = min(selected_pores)
+top_pore = max(selected_pores)
+
+# -----------------------------
+# Conductance ratios per throat and step
+# -----------------------------
+df["analyticalPressureFlux"] = 0.0
+
+throat_pairs = list(zip(selected_pores[:-1], selected_pores[1:]))
+n_throats = len(throat_pairs)
+
+throat_conductance_ratio_by_step = {
+    step: np.ones(n_throats)
+    for step in sorted(df["step"].unique())
+}
+
+throat_viscous_pressure_by_step = {
+    step: np.zeros(n_throats)
+    for step in sorted(df["step"].unique())
+}
+
+
+def bubble_length(bubble_radius, throat_radius):
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        return 0.0
+
+    if bubble_radius < throat_radius * 0.99:
+        return 2.0 * bubble_radius
+
+    x = bubble_radius / throat_radius
+    factor = 1.72997102 - 2.9692941*x + 2.24028309*x*x
+    return 2.0 * factor * throat_radius
+
+
+def bubble_curvature_radius(bubble_radius, throat_radius):
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        return 0.0
+
+    if bubble_radius < throat_radius * 0.99:
+        return bubble_radius
+
+    Lb = bubble_length(bubble_radius, throat_radius)
+    LbRt = 0.5 * Lb / throat_radius
+
+    factor = 0.4718388 * LbRt**(-3.48675645) + 0.49909267
+    return factor * throat_radius
+
+def buoyancy_velocity(bubble_radius, throat_radius, u_hr):
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        return 0.0
+
+    Lb = bubble_length(bubble_radius, throat_radius)
+    x = 0.5 * Lb / throat_radius
+
+    if x < 0.99:
+        fg = 1.33324993 - 2.47410188*x + 1.15133038*x*x
+    else:
+        fg = (1.0 + 77.81412203*((x / 0.81892343) - 1.0))**(-1.51221057)
+
+    return fg * u_hr
+
+
+def buoyancy_rising_velocity(bubble_radius, throat_radius):
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        return 0.0
+
+    viscosity_ratio = (mu_w + mu_g) / (2.0*mu_w + 3.0*mu_g)
+
+    u_hr = (
+        (2.0 / 3.0)
+        * bubble_radius*bubble_radius
+        * g
+        * (rho_w - rho_g)
+        / mu_w
+        * viscosity_ratio
+    )
+
+    return buoyancy_velocity(
+        bubble_radius=bubble_radius,
+        throat_radius=throat_radius,
+        u_hr=u_hr,
+    )
+
+def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l):
+    if (
+        bubble_radius <= 0.0
+        or throat_radius <= 0.0
+        or bubble_velocity <= 0.0
+        or mu_l <= 0.0
+    ):
+        return 0.0
+
+    Lb = bubble_length(bubble_radius, throat_radius)
+    Rc = bubble_curvature_radius(bubble_radius, throat_radius)
+
+    if Rc <= 0.0 or Lb <= 0.0:
+        return 0.0
+
+    x = 0.5 * Lb / throat_radius
+
+    if x < 0.99:
+        pv = np.exp(
+            -3.32256329
+            + 11.28931526*x
+            - 9.71273253*x*x
+            + 6.93893575*x*x*x
+        )
+    else:
+        pv = -137.81638742 + 307.88220629*x
+
+    scale = 1.0 / (Rc*Rc / (Lb * bubble_velocity * mu_l))
+
+    return pv * scale
+
+def conductance_ratio(bubble_radius, throat_radius, throat_length):
+    if bubble_radius <= 0.0 or throat_radius <= 0.0 or throat_length <= 0.0:
+        return 1.0
+
+    Lb = bubble_length(bubble_radius, throat_radius)
+    Rc = bubble_curvature_radius(bubble_radius, throat_radius)
+
+    if Rc <= 0.0 or Lb <= 0.0:
+        return 1.0
+
+    x = 0.5 * Lb / throat_radius
+
+    if x <= 0.96:
+        return 1.0
+
+    base = 1.0 + 22.87515041 * ((x / 0.91185579) - 1.0)
+    fc = 0.039465 + base**(-0.87862069)
+
+    curvature_scale = (Rc / (0.5 * Lb))**(-1.0)
+    aspect_scale = (throat_radius / throat_length)**(-1.0 / 3.0)
+
+    return curvature_scale * aspect_scale * fc
+
+
+def event_current_throat(ev):
+    if ev["event"] == "changed_throat" and not pd.isna(ev["toThroat"]):
+        return int(ev["toThroat"])
+
+    if not pd.isna(ev["fromThroat"]):
+        return int(ev["fromThroat"])
+
+    return None
+
+
+moving_events2 = (
+    events_all_raw[
+        (events_all_raw["event"].isin(["moving", "changed_throat"]))
+        & (
+            events_all_raw["velocity"].notna()
+            | (events_all_raw["event"] == "changed_throat")
+        )
+    ]
+    .sort_values(["step", "time"])
+    .groupby(["step", "bubbleId"], as_index=False)
+    .tail(1)
+    .copy()
+)
+
+exit_keys = set(
+    events_all_raw.loc[
+        events_all_raw["event"] == "exited",
+        ["step", "bubbleId"]
+    ].itertuples(index=False, name=None)
+)
+
+moving_events2 = moving_events2[
+    ~moving_events2[["step", "bubbleId"]]
+    .apply(tuple, axis=1)
+    .isin(exit_keys)
+].copy()
+
+for _, ev in moving_events2.iterrows():
+    step = ev["step"]
+
+    if step not in throat_conductance_ratio_by_step:
+        continue
+
+    throat = event_current_throat(ev)
+    if throat is None:
+        continue
+
+    if throat < 0 or throat >= n_throats:
+        continue
+
+    rb = ev["radius"]
+    if pd.isna(rb):
+        if pd.isna(ev["volume"]):
+            continue
+        rb = (3.0 * ev["volume"] / (4.0 * np.pi))**(1.0 / 3.0)
+
+    cr = conductance_ratio(
+        bubble_radius=rb,
+        throat_radius=throat_radii[throat],
+        throat_length=throat_lengths[throat],
+    )
+
+    throat_conductance_ratio_by_step[step][throat] *= cr
+
+
+# -----------------------------
+# Viscous pressure drops per throat and step
+# -----------------------------
+moving_pressure_events = (
+    events_all_raw[
+        (events_all_raw["event"].isin(["moving", "changed_throat"]))
+        & events_all_raw["velocity"].notna()
+        & (events_all_raw["velocity"] > 0.0)
+        & events_all_raw["fromThroat"].notna()
+    ]
+    .sort_values(["step", "time"])
+    .groupby(["step", "bubbleId"], as_index=False)
+    .tail(1)
+    .copy()
+)
+
+# If the bubble exits in this step, do not keep its viscous pressure drop
+# in the end-of-step reconstruction.
+moving_pressure_events = moving_pressure_events[
+    ~moving_pressure_events[["step", "bubbleId"]]
+    .apply(tuple, axis=1)
+    .isin(exit_keys)
+].copy()
+
+for _, ev in moving_pressure_events.iterrows():
+    step = ev["step"]
+
+    if step not in throat_viscous_pressure_by_step:
+        continue
+
+    throat = event_current_throat(ev)
+    if throat is None:
+        continue
+
+    if throat < 0 or throat >= n_throats:
+        continue
+
+    rb = ev["radius"]
+    if pd.isna(rb):
+        if pd.isna(ev["volume"]):
+            continue
+        rb = (3.0 * ev["volume"] / (4.0 * np.pi))**(1.0 / 3.0)
+
+    u_buoy = buoyancy_rising_velocity(
+        bubble_radius=rb,
+        throat_radius=throat_radii[throat],
+    )
+
+    dp_visc = viscous_pressure(
+        bubble_radius=rb,
+        throat_radius=throat_radii[throat],
+        bubble_velocity=u_buoy,
+        mu_l=mu_w,
+    )
+
+    throat_viscous_pressure_by_step[step][throat] += dp_visc
+
+# -----------------------------
+# Analytical flux: pressure-driven background
+# using series conductance redistribution
+# -----------------------------
+for step in sorted(df["step"].unique()):
+    conductance_ratios = throat_conductance_ratio_by_step.get(
+        step,
+        np.ones(n_throats)
+    )
+
+    g_eff = throat_base_conductance * conductance_ratios
+
+    if np.any(g_eff <= 0.0):
+        raise ValueError(f"Non-positive conductance at step {step}: {g_eff}")
+
+    R_total = np.sum(1.0 / g_eff)
+
+    dp_visc = throat_viscous_pressure_by_step.get(
+        step,
+        np.zeros(n_throats)
+    )
+
+    # Positive Q means flow from pore 0 -> pore 1 -> pore 2 -> pore 3.
+    # Viscous pressure from bubbles opposes this upward wetting flow.
+    Q_pressure = (P_bottom - P_top - np.sum(dp_visc)) / R_total
+
+    for p0, p1 in throat_pairs:
+        add_to_pore(df, step, p0, "analyticalPressureFlux", -Q_pressure)
+        add_to_pore(df, step, p1, "analyticalPressureFlux",  Q_pressure)
+# -----------------------------
+# Analytical flux: gas source
+# -----------------------------
+# for _, row in df.iterrows():
+#     if row["dt"] <= 0:
+#         continue
+
+#     source_volume_flux = (
+#         (row["bubbleInjectedGasMass"] / rho_g) - (row["liquidMassSource"] / rho_w)
+#     ) / row["dt"]
+
+#     if source_volume_flux == 0.0:
+#         continue
+
+#     pore = int(row["poreDofIdx"])
+#     step = row["step"]
+
+#     if pore == bottom_pore:
+#         add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
+#         add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
+
+# -----------------------------
+# Analytical flux: bubble motion
+# -----------------------------
+movement_events = events_all[events_all["event"] == "changed_pore"]
+
+for _, ev in movement_events.iterrows():
+    if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
+        continue
+
+    bubble_flux = event_volume_flux(ev)
+    if bubble_flux is None:
+        continue
+
+    from_pore = int(ev["fromPore"])
+    to_pore = int(ev["toPore"])
+
+    if from_pore == to_pore:
+        continue
+
+    step = ev["step"]
+
+    # Bubble A -> B means water B -> A.
+    add_to_pore(df, step, from_pore, "analyticalFlux", bubble_flux)
+    add_to_pore(df, step, to_pore, "analyticalFlux", -bubble_flux)
+
+# -----------------------------
+# Analytical bubble volume
+# -----------------------------
+first_step = df["step"].min()
+
+current_volume = {}
+for pore in selected_pores:
+    d0 = df[(df["step"] == first_step) & (df["poreDofIdx"] == pore)]
+    current_volume[pore] = 0.0 if d0.empty else float(d0["bubbleVolume"].iloc[0])
+
+plotted_steps = sorted(df["step"].unique())
+skip_source_steps = set(plotted_steps[:1])
+
+for step in plotted_steps:
+    step_rows = df[df["step"] == step]
+    step_events = events_all[events_all["step"] == step]
+
+    if step not in skip_source_steps:
+        for _, row in step_rows.iterrows():
+            pore = int(row["poreDofIdx"])
+            if pore in current_volume:
+                added = row["bubbleInjectedGasMass"] / rho_g
+                current_volume[pore] += added
+
+    for _, ev in step_events.iterrows():
+        event = ev["event"]
+
+        if event == "changed_pore":
+            if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
+                continue
+
+            from_pore = int(ev["fromPore"])
+            to_pore = int(ev["toPore"])
+            volume = ev["volume"]
+
+            if from_pore in current_volume:
+                current_volume[from_pore] -= volume
+            if to_pore in current_volume:
+                current_volume[to_pore] += volume
+
+        elif event in ["dissolved", "exited"]:
+            if not valid_pore(ev["fromPore"]):
+                continue
+
+            from_pore = int(ev["fromPore"])
+            volume = ev["volume"]
+
+            if from_pore in current_volume:
+                current_volume[from_pore] -= volume
+
+        elif event == "merged":
+            if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):
+                continue
+
+            from_pore = int(ev["fromPore"])
+            to_pore = int(ev["toPore"])
+            volume = ev["volume"]
+
+            if from_pore in current_volume:
+                current_volume[from_pore] -= volume
+            if to_pore in current_volume:
+                current_volume[to_pore] += volume
+
+    for pore in current_volume:
+        if abs(current_volume[pore]) < 1e-30:
+            current_volume[pore] = 0.0
+
+    for pore, volume in current_volume.items():
+        mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+        df.loc[mask, "analyticalBubbleVolume"] = volume
+
+
+df["analyticalFluxTotal"] = df["analyticalPressureFlux"] + df["analyticalFlux"]
+
+# -----------------------------
+# Plot
+# -----------------------------
+fig, axes = plt.subplots(
+    2, 1,
+    figsize=(9, 6),
+    sharex=True,
+    gridspec_kw={"height_ratios": [1.0, 0.8]},
+)
+
+for ax, (field, ylabel) in zip(axes, fields):
+    for pore in selected_pores:
+        d = df[df["poreDofIdx"] == pore]
+        style = pore_styles[pore]
+        color = style["color"]
+        marker = style["marker"]
+
+        if field == "flux":
+            ax.plot(
+                d["time"],
+                d["wettingFlux"],
+                marker=marker,
+                markersize=style["markersize"],
+                linestyle="none",
+                color=color,
+            )
+
+            ax.plot(
+                d["time"],
+                d["analyticalFluxTotal"],
+                linestyle="--",
+                linewidth=1.7,
+                color=color,
+            )
+
+        elif field == "bubbleVolume":
+            ax.plot(
+                d["time"],
+                d["bubbleVolume"],
+                marker=marker,
+                markersize=style["markersize"],
+                linestyle="none",
+                color=color,
+            )
+
+            ax.plot(
+                d["time"],
+                d["analyticalBubbleVolume"],
+                linestyle="--",
+                linewidth=1.7,
+                color=color,
+            )
+
+        elif field == "velocity":
+            velocity_events = events_all_raw[
+                (events_all_raw["step"] > 1)
+                & events_all_raw["velocity"].notna()
+            ].copy()
+
+            for bubble_id, dv in velocity_events.groupby("bubbleId"):
+                bubble_id = int(bubble_id)
+
+                style = bubble_styles.get(
+                    bubble_id,
+                    {
+                        "label": f"Bubble {bubble_id + 1}",
+                        "color": f"C{bubble_id % 10}",
+                        "marker": "o",
+                        "linestyle": "--",
+                    },
+                )
+
+                ax.plot(
+                    dv["time"],
+                    dv["velocity"],
+                    marker=style["marker"],
+                    markersize=6,
+                    linestyle=style["linestyle"],
+                    linewidth=1.7,
+                    color=style["color"],
+                    label=style["label"],
+                )
+
+            break
+
+    plot_events(ax, events)
+    ax.set_ylabel(ylabel)
+    # ax.grid(True, alpha=0.25)
+
+axes[-1].set_xlabel("Time [s]")
+# axes[-1].set_xlim(0, 0.12)
+
+axes[0].set_ylim(-1e-10, 1e-10)
+axes[1].set_ylim(0, 0.3)
+
+# cleanup spines
+for ax in axes:
+    ax.spines[["top", "right"]].set_visible(False)
+
+# -----------------------------
+# Handles
+# -----------------------------
+pore_handles = [
+    Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="none",
+        marker=style["marker"],
+        markersize=6.5,
+        label=style["label"],
+    )
+    for pore, style in pore_styles.items()
+    if pore in selected_pores
+]
+
+tracker_handles = [
+    Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="--",
+        marker="none",
+        linewidth=2.0,
+        label=style["label"],
+    )
+    for pore, style in pore_styles.items()
+    if pore in selected_pores
+]
+
+event_types = [
+    Line2D(
+        [0], [0],
+        linestyle=event_styles[event]["linestyle"],
+        marker=event_styles[event]["marker"],
+        color=event_styles[event]["color"],
+        alpha=0.9,
+        label=event_styles[event]["label"],
+    )
+    for event in plotted_event_types
+    if event in event_styles
+]
+
+bubble_handles = []
+
+if "velocity_events" in locals() and not velocity_events.empty:
+    for bubble_id in sorted(velocity_events["bubbleId"].dropna().unique()):
+        bubble_id = int(bubble_id)
+
+        style = bubble_styles.get(
+            bubble_id,
+            {
+                "label": f"Bubble {bubble_id + 1}",
+                "color": f"C{bubble_id % 10}",
+                "marker": "o",
+                "linestyle": "--",
+            },
+        )
+
+        bubble_handles.append(
+            Line2D(
+                [0], [0],
+                marker=style["marker"],
+                linestyle=style["linestyle"],
+                color=style["color"],
+                linewidth=1.7,
+                markersize=6,
+                label=style["label"],
+            )
+        )
+
+
+# -----------------------------
+# Legends
+# -----------------------------
+combined_handles = []
+
+for pore, style in pore_styles.items():
+    if pore not in selected_pores:
+        continue
+
+    marker_handle = Line2D(
+        [0], [0],
+        color=style["color"],
+        marker=style["marker"],
+        linestyle="none",
+        markersize=6.5,
+    )
+
+    line_handle = Line2D(
+        [0], [0],
+        color=style["color"],
+        linestyle="--",
+        linewidth=2.0,
+    )
+
+    combined_handles.append(
+        ((marker_handle, line_handle), style["label"])
+    )
+
+handles = [h for h, _ in combined_handles]
+labels = [l for _, l in combined_handles]
+
+combined_legend= axes[1].legend(
+    handles[::-1],
+    labels[::-1],
+    handler_map={tuple: HandlerTuple(ndivide=None)},
+    #title="Pores",
+    loc="upper right",
+    bbox_to_anchor=(1.0, 1.1),
+    fontsize=10,
+    title_fontsize=10,
+    handlelength=4.0,   # default ~2
+)
+axes[1].add_artist(combined_legend)
+
+events_legend = axes[0].legend(
+    handles=event_types,
+    #title="Events",
+    loc="lower right",
+    bbox_to_anchor=(1.0, 0.05),
+    ncol=1,
+    fontsize=10,
+    title_fontsize=10,
+    handlelength=2,   # default ~2
+)
+axes[0].add_artist(events_legend)
+
+plt.tight_layout()
+plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test8.png", dpi=300)
+plt.show()
