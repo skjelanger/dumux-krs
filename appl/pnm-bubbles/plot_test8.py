@@ -678,7 +678,13 @@ for ax, (field, ylabel) in zip(axes, fields):
     ax.set_ylabel(ylabel)
     # ax.grid(True, alpha=0.25)
 
-axes[-1].set_xlabel("Time [s]")
+# x-axis: s -> ms
+axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
+
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
+axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
+axes[1].set_ylabel(r"Pore pressure [$\mathrm{Pa}$]")
+
 axes[-1].set_xlim(0, 0.15)
 
 axes[0].set_ylim(-1e-10, 1e-10)
