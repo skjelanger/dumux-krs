@@ -301,13 +301,6 @@ int main(int argc, char** argv)
         return inv.invaded(elem);
     });
 
-    particleAlgorithm->setGetPorePressureCallback([&](std::size_t poreDofIdx)
-    {
-        // assumes primary variable pressureIdx corresponds to wetting pressure
-        const double pw = xCoupling[poreDofIdx][Indices::pressureIdx]; // use xCoupling instead?
-        return std::make_pair(pw, 0.0);
-    });
-
     particleAlgorithm->setGetPoreGasInfoCallback([&](std::size_t elementIdx, std::size_t localDofIdx)
     {
         const auto& element = gridGeometry->element(elementIdx);

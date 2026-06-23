@@ -1,15 +1,15 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.5 # [s]
+TEnd = 1.0 # [s]
 minDt = 1e-8
-MaxTimeStepSize = 1e-3
+MaxTimeStepSize = 2e-3
 
 [Grid]
 # Pore inscribed radii ~96-140µm
 # Throat inscribed radii ~65-95µm
 # Throat length ~120-266µm
-UpperRight = 6.5e-4 6.5e-4 6.5e-4
-NumPores = 3 3 3
+UpperRight = 1e-3 1e-3 1e-3
+NumPores = 4 4 4
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -70,7 +70,7 @@ FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
-TotalParticles = 1000
+TotalParticles = 10000
 Logging = false
 
 [BubbleVelocityModel]

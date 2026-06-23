@@ -175,7 +175,7 @@ class ParticleAlgorithm
         constructBubbleThroatState_();
     }
 
-    void injectAndDetach(const double dt, const double fullDt)
+    void injectAndDetach(const double dt, const double fullDt) // TODO: remove?
     {
         data_.resize(cloud_->size(false));
         fullDt_ = fullDt;
@@ -215,7 +215,6 @@ class ParticleAlgorithm
 
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
     void setGetPoreGasInfoCallback(PoreGasInfoCallback cb) { getPoreGasInfo_ = std::move(cb); }
-    void setGetPorePressureCallback(PorePressureCallback cb) { getPorePressure_ = std::move(cb); }
     void setThroatLengthCallback(ThroatGeometryCallback cb) { throatLength_ = std::move(cb); }
     void setPoreToPoreDistanceCallback(ThroatGeometryCallback cb) { poreToPoreDistance_ = std::move(cb); }
     void setWettingThroatFluxCallback(ThroatFluxCallback cb) { getWettingThroatFlux_ = std::move(cb); }
@@ -487,8 +486,8 @@ private:
                             pd.volume = totalGasVolume;
                             pd.remainingTime = 0.0;
                             growthTime = 0.0;
-                            std::cout << "[Throat " << throatIdx << "] " << "Updating bubble " << *existingBubbleId 
-                                                    << " with new mass, new radius: " << sphericalRadius_(pd.volume) << "\n";              
+                            // std::cout << "[Throat " << throatIdx << "] " << "Updating bubble " << *existingBubbleId 
+                            //                         << " with new mass, new radius: " << sphericalRadius_(pd.volume) << "\n";              
                         }
                         else
                         {
@@ -505,7 +504,7 @@ private:
                                         << " grew and detached, new radius:" << sphericalRadius_(pd.volume) << ".\n"; 
                             pd.remainingTime = growthTime - tGrow;
                             pd.detached = true;
-                            pd.velocity = 0.0; //bubbleVelocityModel_(throatIdx, pd.volume);
+                            pd.velocity = 0.0; //bubbleVelocityModel_(throatIdx, pd.volume); Don't think this value matters at this point
                             growthTime -= tGrow;
                         }
 
@@ -779,14 +778,6 @@ private:
             pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume);
             
             const Scalar dsdt = pd.velocity / L; // how much s advances per time
-
-            // std::cout << " [ Bubble " << particle.id() << "] "
-            //     << "throat=" << throatIdx
-            //     << " scv=" << ((pd.s < 0.5) ? "S0" : "S1")
-            //     << " s=" << pd.s
-            //     << " radius=" << sphericalRadius_(pd.volume)
-            //     << " velocity=" << pd.velocity
-            //     << '\n';
 
             emitBubblePoreEvent_(
                 BubblePoreEvent::Type::Moving,
@@ -1399,13 +1390,7 @@ private:
             const Scalar rBubble = sphericalRadius_(pd.volume);
             const Scalar Rt = throatRadius_(throatIdx);
             const Scalar Lt = throatLength_(throatIdx); // conductance ratio must use the throat length, not the poreToPore distance
-
-            const Scalar A_t = (2.0*Rt) * (2.0*Rt);
-            const Scalar qW = getWettingThroatFlux_(throatIdx);
-            const Scalar throatVelocity = qW / A_t;
-
             const Scalar buoyancyVelocity = bubbleBuoyancyVelocity_(throatIdx, pd.volume);
-            const Scalar relativeBubbleVelocity = pd.velocity - throatVelocity;
 
             bubblesInThroat[throatIdx] = true;
             viscousPressureDrop[throatIdx] += Dumux::BubbleModel::viscousPressure(rBubble, Rt, buoyancyVelocity, muL_);
@@ -1579,23 +1564,6 @@ private:
         particle.setPosition(x);
     }
 
-    Scalar getThroatDrivingPressure_(std::size_t throatIdx) const // TODO: Remove?
-    {
-        const auto p0 = getPorePressure_(problem_->poreDofIdxS0(throatIdx)).first;
-        const auto p1 = getPorePressure_(problem_->poreDofIdxS1(throatIdx)).first;
-
-        const Scalar deltaP = p0 - p1;
-        const Scalar hydrostatic = poreToPoreDistance_(throatIdx) * rhoL_ * problem_->gAligned(throatIdx); //Use throat length, not poreToPoreDistance_(throatIdx)
-        const Scalar viscousPressure = problem_->viscousPressureDropInThroatCached(throatIdx);
-        const Scalar drivingPressure = deltaP - hydrostatic;// + viscousPressure; // positive => driving force from S0 to S1, negative => driving force from S1 to S0
-
-        std::cout << "[Throat " << throatIdx  << "] deltaP: " << deltaP 
-                    << ", hydrostatic: " << hydrostatic 
-                    <<", viscousPressure: " << viscousPressure 
-                    << ", drivingPressure: " << drivingPressure <<  ".\n";
-        return drivingPressure;
-    }
-
     Scalar throatRadius_(std::size_t throatIdx) const // TODO: REVIEW THIS FUNCTION
     {
         const auto& element = gridGeometry1D_->element(throatIdx);
@@ -1642,7 +1610,6 @@ private:
     std::vector<ParticleData> data_;
     InvadedCallback isInvaded_;
     PoreGasInfoCallback getPoreGasInfo_;
-    PorePressureCallback getPorePressure_;
     BubblePoreEventCallback bubblePoreEventCallback_;
     ThroatGeometryCallback throatLength_;
     ThroatGeometryCallback poreToPoreDistance_;
