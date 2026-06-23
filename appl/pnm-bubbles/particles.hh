@@ -218,7 +218,6 @@ class ParticleAlgorithm
     void setThroatLengthCallback(ThroatGeometryCallback cb) { throatLength_ = std::move(cb); }
     void setPoreToPoreDistanceCallback(ThroatGeometryCallback cb) { poreToPoreDistance_ = std::move(cb); }
     void setWettingThroatFluxCallback(ThroatFluxCallback cb) { getWettingThroatFlux_ = std::move(cb); }
-    void setRefreshWettingFluxCallback(RefreshWettingFluxCallback cb) { refreshWettingFlux_ = std::move(cb); }
 
     std::shared_ptr<Cloud> cloud() { return cloud_; }
     std::shared_ptr<const Cloud> cloud() const { return cloud_; }
@@ -391,14 +390,7 @@ class ParticleAlgorithm
             const Scalar globalDist = std::sqrt(globalDist2);
 
             result.maxGlobalPositionError = std::max(result.maxGlobalPositionError, globalDist);
-
             result.maxVelocityError = std::max(result.maxVelocityError, std::abs(pdA.velocity - pdB.velocity));
-
-            result.maxVelocityMagnitude = std::max({
-                result.maxVelocityMagnitude,
-                std::abs(pdA.velocity),
-                std::abs(pdB.velocity)
-            });
         }
 
         return result;
@@ -832,6 +824,7 @@ private:
                 pd.s = sNew;
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
+                std::cout << "[Throat " << throatIdx << "] Bubble " << particle.id() << " moved to s position "<< sNew << ".\n";
                 return;
             }
 
@@ -853,10 +846,7 @@ private:
             else if (sNew <= 0.0)
                 pd.s = 0.0;
             else
-            {   
-                std::cout << "sNew value: " << sNew << ".\n";
                 throw std::runtime_error("Something strange happened with ending position of bubble.");
-            }
 
             // check if this is an outlet.
             localDofIdx = (sNew >= 1.0) ? problem_->localDofIdxS1(throatIdx) : problem_->localDofIdxS0(throatIdx); // this has to be S1, since we now are at the end of the throat.
@@ -942,6 +932,9 @@ private:
             // Moving bubble to next throat and start at s=0 (bubble volume was already moved)
             const auto nextThroatIdx = next->first;
             const auto entryS = next->second;
+
+            std::cout << "[Throat " << throatIdx << "] Bubble: " << particle.id()
+                    << " moved to throat " << nextThroatIdx << ".\n";
 
             emitBubblePoreEvent_(
                 BubblePoreEvent::Type::ChangedThroat,
@@ -1071,7 +1064,6 @@ private:
 
         if (bestThroat)
         {
-            std::cout << "[Throat " << fromThroatIdx << "] bubble moved to throat " << bestThroat->first << " with highest uAway = " << bestVelocity << ".\n";
             return bestThroat;
         }
 
@@ -1413,15 +1405,7 @@ private:
         return (2.0/3.0) * (radius*radius * 9.81* drho_ / muL_) * ratio;
     }
 
-    Scalar analyticalThroatConductance_(Scalar throatArea, Scalar throatLength) const
-    {
-        if (throatArea <= 0.0 || throatLength <= 0.0)
-            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: error in analyticalThroatConductance!");
-        return (0.5623/16.0) * (throatArea * throatArea / (muL_ * throatLength));
-    }
-
     // Bubble velocity model: background-water advection + buoyant HR contribution,
-    // both reduced by bubble occupancy. Returns signed velocity along problem_->throatDirUp.
     Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b) const
     {
         if (fixedBubbleVelocity_ != 0.0)
@@ -1614,7 +1598,6 @@ private:
     ThroatGeometryCallback throatLength_;
     ThroatGeometryCallback poreToPoreDistance_;
     ThroatFluxCallback getWettingThroatFlux_;
-    RefreshWettingFluxCallback refreshWettingFlux_;
     bool doActivateParticlesAtInlet_ = true;
     bool randomSource_, singleInjection_;
     std::unordered_set<std::size_t> spawnedInletPores_;

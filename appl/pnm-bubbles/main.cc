@@ -516,6 +516,72 @@ int main(int argc, char** argv)
         }
     );
 
+    std::ofstream gasExitLog;
+    if (mpiHelper.rank() == 0)
+    {
+        gasExitLog.open("gas_exit_timeseries.csv");
+        gasExitLog << std::setprecision(17);
+
+        gasExitLog
+            << "time,dt,step,"
+            << "continuumGasExitRateTop,bubbleGasExitRateTop,totalGasExitRateTop,"
+            << "continuumGasExitMassStep,bubbleGasExitMassStep,totalGasExitMassStep,"
+            << "continuumGasExitedTopMassCumulative,bubbleGasExitedTopMassCumulative,totalGasExitedTopMassCumulative,"
+            << "rawTopWettingFlux,rawTopNonWettingFlux\n";
+    }
+
+    auto writeGasExitRow =
+    [&](Scalar time,
+        Scalar dt,
+        int step,
+        Scalar rawTopWFlux,
+        Scalar rawTopNFlux,
+        Scalar bubbleGasExitMassStep)
+    {
+        if (mpiHelper.rank() != 0)
+            return;
+
+        // BoundaryFlux is assumed positive outward at the "max" z boundary,
+        // consistent with how you were already accumulating topNFlux*dtStep.
+        const Scalar continuumGasExitRateTop = std::max<Scalar>(0.0, rawTopNFlux);
+        const Scalar continuumWaterExitRateTop = std::max<Scalar>(0.0, rawTopWFlux);
+
+        const Scalar continuumGasExitMassStep = continuumGasExitRateTop * dt;
+        const Scalar bubbleGasExitRateTop =
+            dt > 0.0 ? bubbleGasExitMassStep / dt : 0.0;
+
+        auto& stats = problem->gasStats();
+
+        stats.continuumGasExitedTopMass += continuumGasExitMassStep;
+        stats.continuumWaterExitedTopMass += continuumWaterExitRateTop * dt;
+
+        const Scalar totalGasExitRateTop =
+            continuumGasExitRateTop + bubbleGasExitRateTop;
+
+        const Scalar totalGasExitMassStep =
+            continuumGasExitMassStep + bubbleGasExitMassStep;
+
+        const Scalar totalGasExitedTopMass =
+            stats.continuumGasExitedTopMass + stats.bubbleGasExitedTopMass;
+
+        gasExitLog << std::setprecision(17)
+            << time << ","
+            << dt << ","
+            << step << ","
+            << continuumGasExitRateTop << ","
+            << bubbleGasExitRateTop << ","
+            << totalGasExitRateTop << ","
+            << continuumGasExitMassStep << ","
+            << bubbleGasExitMassStep << ","
+            << totalGasExitMassStep << ","
+            << stats.continuumGasExitedTopMass << ","
+            << stats.bubbleGasExitedTopMass << ","
+            << totalGasExitedTopMass << ","
+            << rawTopWFlux << ","
+            << rawTopNFlux
+            << "\n";
+    };
+
     particleAlgorithm->setWettingThroatFluxCallback(
         [&wettingFluxForParticles](std::size_t throatIdx)
         {
@@ -593,9 +659,11 @@ int main(int argc, char** argv)
     }, "bubbleVelocity");
 
     particleWriter.write(0.0);
+    bubbleLog.write(0.0, *particleAlgorithm);
 
     // TODO:SET TIMELOOP POIONTER TO PROBLEM
     const int spawningStep = std::max(getParam<int>("Particles.SpawningStep", 2), 1);
+    const Scalar rhoG = getParam<Scalar>("2.Component.GasDensity");
 
     const Scalar omega = getParam<Scalar>("ParticleCoupling.Relaxation");
     const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations");
@@ -826,6 +894,32 @@ int main(int argc, char** argv)
         gridVariables->update(x);
         prepareWettingFluxForParticles(x);
 
+        // compute bubble exit mass from accepted events
+        Scalar bubbleGasExitMassStep = 0.0;
+        for (const auto& ev : bubbleEvents)
+        {
+            if (ev.type == std::remove_reference_t<decltype(ev)>::Type::Exited)
+                bubbleGasExitMassStep += ev.volume * rhoG;
+        }
+
+        // log gas outflow rates before advancing the time loop
+        const auto [topWFlux, topNFlux] =
+            topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
+
+        writeGasExitRow(
+            tEndStep,
+            dtStep,
+            timeLoop->timeStepIndex(),
+            topWFlux,
+            topNFlux,
+            bubbleGasExitMassStep
+        );
+
+        // log bubble size distribution every accepted timestep
+        if (mpiHelper.rank() == 0)
+            bubbleLog.write(tEndStep, *particleAlgorithm);
+
+
         // logging
         if (particleLogging)
         {
@@ -889,14 +983,13 @@ int main(int argc, char** argv)
         timeLoop->setTimeStepSize(std::min(maxDt, std::max(suggestedDt, minDt)));
 
         // report statistics of this time step
-        std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true)
-            << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
+        std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true) << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
         timeLoop->reportTimeStep();  
 
-        // report fluxes at the top boundary
-        const auto [topWFlux, topNFlux] = topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
-        problem->gasStats().continuumGasExitedTopMass += topNFlux * dtStep;
-        problem->gasStats().continuumWaterExitedTopMass += topWFlux * dtStep;
+        // report fluxes at the top boundary TODO: remove?
+        // const auto [topWFlux, topNFlux] = topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
+        // problem->gasStats().continuumGasExitedTopMass += topNFlux * dtStep;
+        // problem->gasStats().continuumWaterExitedTopMass += topWFlux * dtStep;
 
         // write vtk output
         if (problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
@@ -923,7 +1016,6 @@ int main(int argc, char** argv)
             const auto outputTime = timeLoop->time();
             vtkWriter.write(outputTime);
             particleWriter.write(outputTime);
-            bubbleLog.write(outputTime, *particleAlgorithm);
         }
 
     } while (!timeLoop->finished());

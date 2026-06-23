@@ -1,432 +1,235 @@
-#!/usr/bin/env python3
 import re
-import argparse
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from pathlib import Path
+from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
+from matplotlib.colors import LogNorm
 
-
-# ============================================================
+# -----------------------------
 # Configuration
-# ============================================================
-SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_BASE = (SCRIPT_DIR / "../../build-cmake/appl/pnm-bubbles").resolve()
+# -----------------------------
+base_path = Path("../../build-cmake/appl/pnm-bubbles")
+hist_csv = base_path / "bubble_hist.csv"
 
-CASES = {
-    "1G": {
-        "label": r"$1g$",
-        "file": "bubble_hist.csv",
-        "color": "C0",
-    },
-    "10G": {
-        "label": r"$10g$",
-        "file": "bubble_hist_10G.csv",
-        "color": "C1",
-    },
-    "50G": {
-        "label": r"$50g$",
-        "file": "bubble_hist_50G.csv",
-        "color": "C3",
-    },
-}
+save_path = "/mnt/c/Users/Kristoffer/Pictures/paper2/bubble_hist_timeseries.png"
 
-OUT_DIR = Path("/mnt/c/Users/Kristoffer/Pictures/paper2")
-OUT_PREFIX = "bubble_hist_report"
+use_log_color = False
+show_quantiles = True
 
-TIME_SCALE = 1e3
-TIME_LABEL = r"Time [$\mathrm{ms}$]"
+xlim_ms = None       # e.g. (0, 2000)
+radius_ylim_um = None  # e.g. (1, 60)
 
-RADIUS_SCALE = 1e6
-RADIUS_LABEL = r"Bubble radius [$\mu\mathrm{m}$]"
+# -----------------------------
+# Helpers
+# -----------------------------
+def compute_edges_from_centers(x):
+    x = np.asarray(x, dtype=float)
 
+    if len(x) == 1:
+        return np.array([x[0] - 0.5, x[0] + 0.5])
 
-# ============================================================
-# Matplotlib styling
-# ============================================================
-def set_report_style():
-    plt.rcParams.update({
-        "figure.figsize": (7.0, 4.5),
-        "font.size": 10,
-        "axes.labelsize": 11,
-        "axes.titlesize": 11,
-        "legend.fontsize": 9,
-        "xtick.labelsize": 9,
-        "ytick.labelsize": 9,
-        "lines.linewidth": 1.8,
-        "savefig.dpi": 300,
-        "savefig.bbox": "tight",
-    })
+    mids = 0.5 * (x[:-1] + x[1:])
+
+    edges = np.empty(len(x) + 1, dtype=float)
+    edges[1:-1] = mids
+    edges[0] = x[0] - (mids[0] - x[0])
+    edges[-1] = x[-1] + (x[-1] - mids[-1])
+
+    return edges
 
 
-def clean_axes(ax):
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.grid(True, alpha=0.25)
+def parse_bin_edges(bin_columns):
+    parsed = []
 
+    for col in bin_columns:
+        idx_match = re.search(r"bin\[(\d+)\]", col)
+        edge_match = re.match(r"bin\[\d+\]_(.+?)_to_(.+)", col)
 
-# ============================================================
-# Data loading
-# ============================================================
-def parse_bin_edges(bin_cols):
-    edges_lr = []
-
-    for col in bin_cols:
-        m = re.search(r"_([0-9eE\.\+-]+)_to_([0-9eE\.\+-]+)$", col)
-        if not m:
-            raise RuntimeError(f"Could not parse bin edges from column name: {col}")
-
-        edges_lr.append((float(m.group(1)), float(m.group(2))))
-
-    left_edges = np.array([a for a, _ in edges_lr], dtype=float)
-    right_edges = np.array([b for _, b in edges_lr], dtype=float)
-
-    edges = np.concatenate([left_edges[:1], right_edges])
-    centers = 0.5 * (edges[:-1] + edges[1:])
-    widths = edges[1:] - edges[:-1]
-
-    return edges, centers, widths
-
-
-def load_histogram_csv(path):
-    path = Path(path).resolve()
-
-    if not path.is_file():
-        raise FileNotFoundError(f"Could not find histogram file: {path}")
-
-    df = pd.read_csv(path)
-
-    if "time" not in df.columns:
-        raise RuntimeError(f"{path.name} does not contain a 'time' column.")
-
-    bin_cols = [col for col in df.columns if col.startswith("bin[")]
-    if not bin_cols:
-        raise RuntimeError(f"{path.name} does not contain histogram bin columns.")
-
-    edges, centers, widths = parse_bin_edges(bin_cols)
-    counts = df[bin_cols].to_numpy(dtype=float)
-
-    return {
-        "path": path,
-        "df": df,
-        "bin_cols": bin_cols,
-        "edges": edges,
-        "centers": centers,
-        "widths": widths,
-        "counts": counts,
-    }
-
-
-def load_cases(base_dir, selected_cases):
-    loaded = {}
-
-    for name in selected_cases:
-        case = CASES[name]
-        path = Path(base_dir) / case["file"]
-
-        loaded[name] = load_histogram_csv(path)
-        loaded[name]["label"] = case["label"]
-        loaded[name]["color"] = case["color"]
-
-        print(f"Loaded {name}: {path}")
-
-    return loaded
-
-
-# ============================================================
-# Plot helpers
-# ============================================================
-def time_ms(data):
-    return data["df"]["time"].to_numpy(dtype=float) * TIME_SCALE
-
-
-def radius_um(values):
-    return np.asarray(values, dtype=float) * RADIUS_SCALE
-
-
-def savefig(fig, out_dir, name):
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / name
-    fig.savefig(path)
-    print(f"Saved: {path}")
-
-
-# ============================================================
-# Plot 1: active bubbles
-# ============================================================
-def plot_active_bubbles(loaded, out_dir):
-    fig, ax = plt.subplots(figsize=(7.0, 4.0))
-
-    for name, data in loaded.items():
-        df = data["df"]
-        if "nActive" not in df.columns:
+        if idx_match is None or edge_match is None:
             continue
 
-        ax.plot(
-            time_ms(data),
-            df["nActive"].to_numpy(dtype=float),
-            color=data["color"],
-            label=data["label"],
+        idx = int(idx_match.group(1))
+        lo = float(edge_match.group(1))
+        hi = float(edge_match.group(2))
+
+        parsed.append((idx, col, lo, hi))
+
+    parsed.sort(key=lambda x: x[0])
+
+    sorted_cols = [p[1] for p in parsed]
+    lower_edges = [p[2] for p in parsed]
+    upper_edges = [p[3] for p in parsed]
+
+    if not sorted_cols:
+        raise ValueError("No histogram bin columns could be parsed.")
+
+    radius_edges = np.array(lower_edges + [upper_edges[-1]], dtype=float)
+
+    return sorted_cols, radius_edges
+
+
+# -----------------------------
+# Load data
+# -----------------------------
+df = pd.read_csv(hist_csv)
+df = df.sort_values("time").reset_index(drop=True)
+
+bin_cols = [c for c in df.columns if c.startswith("bin[")]
+bin_cols, radius_edges = parse_bin_edges(bin_cols)
+
+# Use milliseconds everywhere on x-axis
+df["time_ms"] = 1e3 * df["time"]
+time_ms = df["time_ms"].to_numpy()
+time_edges_ms = compute_edges_from_centers(time_ms)
+
+radius_edges_um = 1e6 * radius_edges
+
+# counts shape must be (nBins, nTimes)
+counts = df[bin_cols].to_numpy(dtype=float).T
+
+# -----------------------------
+# Plot
+# -----------------------------
+fig, axes = plt.subplots(
+    2, 1,
+    figsize=(9, 6.4),
+    sharex=True,
+    gridspec_kw={"height_ratios": [0.9, 1.4]},
+)
+
+# -----------------------------
+# 1) Number of active bubbles
+# -----------------------------
+ax = axes[0]
+
+ax.plot(
+    df["time_ms"],
+    df["nActive"],
+    color="C0",
+    linestyle="-",
+    marker="none",
+    markersize=4.5,
+    linewidth=1.7,
+)
+
+ax.set_ylabel("Active bubbles [-]")
+ax.spines[["top", "right"]].set_visible(False)
+
+# -----------------------------
+# 2) Radius distribution heatmap
+# -----------------------------
+ax = axes[1]
+
+counts_masked = np.ma.masked_where(counts <= 0, counts)
+
+if use_log_color and np.nanmax(counts) > 1:
+    mesh = ax.pcolormesh(
+        time_edges_ms,
+        radius_edges_um,
+        counts_masked,
+        shading="auto",
+        cmap="viridis",
+        norm=LogNorm(vmin=1, vmax=np.nanmax(counts)),
+    )
+else:
+    mesh = ax.pcolormesh(
+        time_edges_ms,
+        radius_edges_um,
+        counts,
+        shading="auto",
+        cmap="viridis",
+    )
+
+ax.set_yscale("log")
+ax.set_ylabel(r"Bubble radius [$\mu$m]")
+ax.set_xlabel(r"Time [$\mathrm{ms}$]")
+ax.spines[["top", "right"]].set_visible(False)
+
+# -----------------------------
+# Quantile overlays
+# -----------------------------
+quantile_handles = []
+
+if show_quantiles and {"p10", "p50", "p90"}.issubset(df.columns):
+    ax.plot(
+        df["time_ms"],
+        1e6 * df["p10"],
+        linestyle="--",
+        linewidth=1.4,
+        color="white",
+        alpha=0.95,
+    )
+
+    ax.plot(
+        df["time_ms"],
+        1e6 * df["p50"],
+        linestyle="-",
+        linewidth=2.0,
+        color="white",
+        alpha=0.95,
+    )
+
+    ax.plot(
+        df["time_ms"],
+        1e6 * df["p90"],
+        linestyle="--",
+        linewidth=1.4,
+        color="white",
+        alpha=0.95,
+    )
+
+    quantile_handles = [
+        Line2D([0], [0], color="white", linestyle="-", linewidth=2.0, label="p50"),
+        Line2D([0], [0], color="white", linestyle="--", linewidth=1.5, label="p10 / p90"),
+    ]
+
+# -----------------------------
+# Colorbar
+# -----------------------------
+cbar = fig.colorbar(mesh, ax=ax, pad=0.02)
+cbar.set_label("Bubble count per radius bin [-]")
+
+# -----------------------------
+# Formatting
+# -----------------------------
+axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:.0f}"))
+
+if xlim_ms is not None:
+    axes[-1].set_xlim(*xlim_ms)
+
+if radius_ylim_um is not None:
+    axes[1].set_ylim(*radius_ylim_um)
+
+for ax in axes:
+    ax.spines[["top", "right"]].set_visible(False)
+
+axes[0].legend(
+    handles=[
+        Line2D(
+            [0], [0],
+            color="C0",
+            linestyle="-",
+            marker="o",
+            markersize=5,
+            linewidth=1.7,
+            label="Active bubbles",
         )
+    ],
+    loc="upper right",
+    fontsize=10,
+    handlelength=2.5,
+)
 
-    ax.set_xlabel(TIME_LABEL)
-    ax.set_ylabel(r"Number of active bubbles [-]")
-    clean_axes(ax)
-    ax.legend(frameon=False)
-
-    savefig(fig, out_dir, f"{OUT_PREFIX}_active_bubbles.png")
-
-
-# ============================================================
-# Plot 2: radius statistics
-# ============================================================
-def plot_radius_stats(loaded, out_dir):
-    fig, ax = plt.subplots(figsize=(7.0, 4.2))
-
-    for name, data in loaded.items():
-        df = data["df"]
-        t = time_ms(data)
-        color = data["color"]
-
-        if "rMean" in df.columns:
-            ax.plot(
-                t,
-                radius_um(df["rMean"]),
-                color=color,
-                label=rf"{data['label']} mean",
-            )
-
-        if "p10" in df.columns and "p90" in df.columns:
-            ax.fill_between(
-                t,
-                radius_um(df["p10"]),
-                radius_um(df["p90"]),
-                color=color,
-                alpha=0.18,
-                linewidth=0,
-                label=rf"{data['label']} p10--p90",
-            )
-
-        if "p50" in df.columns:
-            ax.plot(
-                t,
-                radius_um(df["p50"]),
-                color=color,
-                linestyle="--",
-                linewidth=1.4,
-                label=rf"{data['label']} median",
-            )
-
-    ax.set_xlabel(TIME_LABEL)
-    ax.set_ylabel(RADIUS_LABEL)
-    clean_axes(ax)
-    ax.legend(frameon=False, ncol=2)
-
-    savefig(fig, out_dir, f"{OUT_PREFIX}_radius_stats.png")
-
-
-# ============================================================
-# Plot 3: one heatmap per case
-# ============================================================
-def plot_histogram_heatmaps(loaded, out_dir):
-    n_cases = len(loaded)
-    fig, axes = plt.subplots(
-        1,
-        n_cases,
-        figsize=(4.5 * n_cases, 4.2),
-        sharey=True,
+if quantile_handles:
+    axes[1].legend(
+        handles=quantile_handles,
+        loc="upper right",
+        fontsize=10,
+        handlelength=2.5,
     )
 
-    if n_cases == 1:
-        axes = [axes]
-
-    vmax = max(np.log10(data["counts"].T + 1.0).max() for data in loaded.values())
-
-    im = None
-    for ax, (name, data) in zip(axes, loaded.items()):
-        t = time_ms(data)
-        edges_um = radius_um(data["edges"])
-        z = np.log10(data["counts"].T + 1.0)
-
-        im = ax.imshow(
-            z,
-            aspect="auto",
-            origin="lower",
-            extent=[t.min(), t.max(), edges_um[0], edges_um[-1]],
-            vmin=0,
-            vmax=vmax,
-        )
-
-        ax.set_title(data["label"])
-        ax.set_xlabel(TIME_LABEL)
-        ax.set_yscale("log")
-        clean_axes(ax)
-
-    axes[0].set_ylabel(RADIUS_LABEL)
-
-    cbar = fig.colorbar(im, ax=axes, pad=0.02)
-    cbar.set_label(r"$\log_{10}(N+1)$ [-]")
-
-    savefig(fig, out_dir, f"{OUT_PREFIX}_histogram_heatmaps.png")
-
-
-# ============================================================
-# Plot 4: final-time histogram comparison
-# ============================================================
-def plot_final_histograms(loaded, out_dir, target_time=None):
-    fig, ax = plt.subplots(figsize=(7.0, 4.2))
-
-    for name, data in loaded.items():
-        df = data["df"]
-        t = df["time"].to_numpy(dtype=float)
-
-        if target_time is None:
-            idx = len(t) - 1
-        else:
-            idx = int(np.argmin(np.abs(t - target_time)))
-
-        centers_um = radius_um(data["centers"])
-        widths_um = radius_um(data["widths"])
-        counts = data["counts"][idx]
-
-        ax.step(
-            centers_um,
-            counts,
-            where="mid",
-            color=data["color"],
-            label=rf"{data['label']}, $t={t[idx] * TIME_SCALE:.1f}$ ms",
-        )
-
-    ax.set_xscale("log")
-    ax.set_xlabel(RADIUS_LABEL)
-    ax.set_ylabel(r"Count [-]")
-    clean_axes(ax)
-    ax.legend(frameon=False)
-
-    suffix = "final" if target_time is None else f"t_{target_time:g}s"
-    savefig(fig, out_dir, f"{OUT_PREFIX}_histogram_{suffix}.png")
-
-
-# ============================================================
-# Plot 5: compact report figure
-# ============================================================
-def plot_compact_report_figure(loaded, out_dir):
-    fig, axes = plt.subplots(
-        2,
-        1,
-        figsize=(7.2, 6.2),
-        sharex=True,
-        gridspec_kw={"height_ratios": [0.8, 1.0]},
-    )
-
-    ax_n = axes[0]
-    ax_r = axes[1]
-
-    for name, data in loaded.items():
-        df = data["df"]
-        t = time_ms(data)
-        color = data["color"]
-
-        if "nActive" in df.columns:
-            ax_n.plot(
-                t,
-                df["nActive"].to_numpy(dtype=float),
-                color=color,
-                label=data["label"],
-            )
-
-        if "rMean" in df.columns:
-            ax_r.plot(
-                t,
-                radius_um(df["rMean"]),
-                color=color,
-                label=rf"{data['label']} mean",
-            )
-
-        if "p10" in df.columns and "p90" in df.columns:
-            ax_r.fill_between(
-                t,
-                radius_um(df["p10"]),
-                radius_um(df["p90"]),
-                color=color,
-                alpha=0.18,
-                linewidth=0,
-            )
-
-        if "p50" in df.columns:
-            ax_r.plot(
-                t,
-                radius_um(df["p50"]),
-                color=color,
-                linestyle="--",
-                linewidth=1.4,
-            )
-
-    ax_n.set_ylabel(r"Active bubbles [-]")
-    ax_r.set_ylabel(RADIUS_LABEL)
-    ax_r.set_xlabel(TIME_LABEL)
-
-    for ax in axes:
-        clean_axes(ax)
-
-    ax_n.legend(frameon=False, ncol=3)
-
-    savefig(fig, out_dir, f"{OUT_PREFIX}_compact.png")
-
-
-# ============================================================
-# Main
-# ============================================================
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--base-dir",
-        default=str(DEFAULT_BASE),
-        help="Directory containing bubble_hist_*.csv files.",
-    )
-    parser.add_argument(
-        "--cases",
-        nargs="+",
-        default=["1G", "10G", "50G"],
-        choices=list(CASES.keys()),
-        help="Cases to plot.",
-    )
-    parser.add_argument(
-        "--out-dir",
-        default=str(OUT_DIR),
-        help="Output directory for figures.",
-    )
-    parser.add_argument(
-        "--target-time",
-        type=float,
-        default=None,
-        help="Optional target time [s] for single histogram comparison. Default: final time.",
-    )
-    parser.add_argument(
-        "--show",
-        action="store_true",
-        help="Show plots interactively after saving.",
-    )
-
-    args = parser.parse_args()
-
-    set_report_style()
-
-    loaded = load_cases(args.base_dir, args.cases)
-    out_dir = Path(args.out_dir)
-
-    plot_active_bubbles(loaded, out_dir)
-    plot_radius_stats(loaded, out_dir)
-    plot_histogram_heatmaps(loaded, out_dir)
-    plot_final_histograms(loaded, out_dir, target_time=args.target_time)
-    plot_compact_report_figure(loaded, out_dir)
-
-    if args.show:
-        plt.show()
-    else:
-        plt.close("all")
-
-
-if __name__ == "__main__":
-    main()
+plt.tight_layout()
+plt.savefig(save_path, dpi=300, bbox_inches="tight")
+plt.show()
