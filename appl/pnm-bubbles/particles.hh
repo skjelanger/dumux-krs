@@ -41,10 +41,8 @@ class ParticleAlgorithm
     using InvadedCallback = std::function<bool(std::size_t elementIdx)>;
     using PoreGasInfoCallback = std::function<std::tuple<Scalar, Scalar>(std::size_t elementIdx, std::size_t localDofIdx)>;
 
-    using PorePressureCallback = std::function<std::pair<Scalar, Scalar>(std::size_t poreDofIdx)>;
     using ThroatGeometryCallback = std::function<Scalar(std::size_t)>;
     using ThroatFluxCallback = std::function<Scalar(std::size_t)>;
-    using RefreshWettingFluxCallback = std::function<void()>;
 
     // values stored for each particle
     struct ParticleData
@@ -88,9 +86,6 @@ class ParticleAlgorithm
         Scalar maxGlobalPositionError = 0.0;
         Scalar maxPositionError = 0.0;
         Scalar maxVelocityError = 0.0;
-
-        Scalar maxPositionMagnitude = 0.0;
-        Scalar maxVelocityMagnitude = 0.0;
     };
 
     public:
@@ -168,44 +163,6 @@ class ParticleAlgorithm
         // move the particles with the given velocity field through the grid
         std::cout << "\n===== MOVING BUBBLES =====\n";
         cloud_->forEachActiveParticle([&](auto& p){
-            moveParticle_(p);
-        });
-
-        mergeCloseBubbles_();
-        constructBubbleThroatState_();
-    }
-
-    void injectAndDetach(const double dt, const double fullDt) // TODO: remove?
-    {
-        data_.resize(cloud_->size(false));
-        fullDt_ = fullDt;
-
-        // save intial position
-        cloud_->forEachActiveParticle([&](auto& p){
-            auto& pd = data_[p.id()];
-            pd.remainingTime = dt;
-        });
-
-        // activate new particles at the inlet
-        if (doActivateParticlesAtInlet_)
-        {
-            std::cout << "\n===== INJECTING GAS =====\n";
-            activateParticlesAtInlet(dt);
-        }
-
-        constructBubbleThroatState_();
-    }
-
-    void moveParticles()
-    {
-        data_.resize(cloud_->size(false));
-
-        // move the particles with the given velocity field through the grid
-        std::cout << "\n===== MOVING BUBBLES =====\n";
-        cloud_->forEachActiveParticle([&](auto& p){
-            auto& pd = data_[p.id()];
-            pd.initialS = pd.s;
-            pd.initialElementIdx = pd.elementIdx;
             moveParticle_(p);
         });
 
