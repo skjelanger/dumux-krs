@@ -112,7 +112,6 @@ public:
         bubbleVolumeMovedInThroat_.assign(numElements, 0.0);
         bubblesInThroatCached_.assign(numElements, false);
         viscousPressureDropInThroatCached_.assign(numElements, 0.0);
-        prevViscousPressureDropInThroatCached_.assign(numElements, 0.0);
         conductanceRatioInThroatCached_.assign(numElements, 1.0);
 
         // get domain height
@@ -337,19 +336,6 @@ public:
         if (throatIdx >= viscousPressureDropInThroatCached_.size())
             DUNE_THROW(Dune::InvalidStateException, "viscousPressureDropInThroatCached: throatIdx out of range");
         return viscousPressureDropInThroatCached_[throatIdx];
-    }
-
-    Scalar prevViscousPressureDropInThroatCached(std::size_t throatIdx) const
-    {
-        if (throatIdx >= prevViscousPressureDropInThroatCached_.size())
-            DUNE_THROW(Dune::InvalidStateException, "prevViscousPressureDropInThroatCached: throatIdx out of range");
-        return prevViscousPressureDropInThroatCached_[throatIdx];
-    }
-
-    void setPrevViscousPressureDropInThroatCached()
-    {
-        std::cout << "Setting prev viscous pressure drop in throats.\n";
-        prevViscousPressureDropInThroatCached_ = viscousPressureDropInThroatCached_;
     }
 
     Scalar conductanceRatioInThroatCached(std::size_t throatIdx) const
@@ -838,7 +824,7 @@ private:
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     bool bubbleSource_, randomSource_;
     std::vector<bool> bubblesInThroatCached_;
-    std::vector<Scalar> viscousPressureDropInThroatCached_, prevViscousPressureDropInThroatCached_;
+    std::vector<Scalar> viscousPressureDropInThroatCached_;
     std::vector<Scalar> conductanceRatioInThroatCached_;
     std::vector<GlobalPosition> throatDirUp_;
     std::vector<GlobalPosition> throatX0_;

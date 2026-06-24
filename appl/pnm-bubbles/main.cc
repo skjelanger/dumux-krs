@@ -692,8 +692,6 @@ int main(int argc, char** argv)
         const bool particlesActiveThisStep = timeLoop->timeStepIndex() >= spawningStep;
 
         problem->setPrevBubbleVolume();
-        problem->setPrevViscousPressureDropInThroatCached();
-
 
         if (!particlesActiveThisStep)
         {
@@ -760,8 +758,6 @@ int main(int argc, char** argv)
                 problem->resetBubbleSources();
                 problem->resetMovedBubbleVolumeInThroat();
                 bubbleEvents.clear();
-
-                //problem->setPrevViscousPressureDropInThroatCached(); // TODO: REMOVE
 
                 particleAlgorithm->run(dtStep, dtStep);
                 auto currentMovedCloud = particleAlgorithm->getCloud();

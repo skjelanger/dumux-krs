@@ -124,14 +124,10 @@ public:
         // VISCOUS PRESSURE DROP
         // For each bubble in the throat, adjust the viscous pressure drop.
         Scalar viscousPressureFlow = 0.0;
-        Scalar prevViscousPressureFlow = 0.0; // TODO: REMOVE
         if (viscousPressureCorrection && phaseIdx != nPhaseIdx)
         {
             const Scalar viscousPressureDrop = problem.viscousPressureDropInThroatCached(eIdx);
-            const Scalar prevViscousPressureDrop = problem.prevViscousPressureDropInThroatCached(eIdx);
-
             viscousPressureFlow = transmissibility * orientation * viscousPressureDrop;
-            prevViscousPressureFlow = transmissibility * orientation * prevViscousPressureDrop;
         }
 
         const Scalar volumeFlow = dpFlow + gravityFlow + counterFlow + viscousPressureFlow;
