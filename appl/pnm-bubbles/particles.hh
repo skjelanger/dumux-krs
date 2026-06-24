@@ -426,26 +426,47 @@ private:
                     Scalar sourceVolume = gasSourceMass / rhoG_; // m^3
                     Scalar waterSinkMass = gasSourceMass * reactionRatio_; // kg
 
-                    // If the throat is already invaded, we add the gas directly in the gas phase.
-                    if (isInvaded_(throatIdx) || detachmentRadius_ >= poreRadius)
+                    const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdx);
+                    const bool inletThroatInvaded = isInvaded_(throatIdx);
+                    const bool inletPoreInvaded = poreHasInvadedThroat_(poreDofIdx);
+
+                    // If the inlet throat is invaded, or the inlet pore is connected to any invaded throat,
+                    // add the newly produced gas directly to the continuum gas phase.
+                    if (inletThroatInvaded || inletPoreInvaded || detachmentRadius_ >= poreRadius)
                     {
-                        std::cout << "[Throat " << throatIdx << "] " << " already invaded or detachment radius bigger than pore. Dissolving source directly.\n";
+                        std::cout << "[Pore " << poreDofIdx << "] "
+                                << "inletThroatInvaded=" << std::boolalpha << inletThroatInvaded
+                                << ", inletPoreInvaded=" << inletPoreInvaded
+                                << ", detachment radius bigger than pore="
+                                << (detachmentRadius_ >= poreRadius)
+                                << ". Dissolving source directly.\n";
+
                         problem_->addGasMass(throatIdx, localDofIdx, gasSourceMass);
                         problem_->addLiquidMass(throatIdx, localDofIdx, -waterSinkMass);
                         problem_->gasStats().continuumGasMassAdded += gasSourceMass;
 
-                        if (isInvaded_(throatIdx))
-                            dissolveBubblesInThroat_(throatIdx); // iterate over all bubbles, if they are in the invaded throat, we dissolve them.
+                        // dissolve bubbles in the invaded throat or invaded source pore.
+                        if (inletThroatInvaded)
+                            dissolveBubblesInThroat_(throatIdx);
+                        else if (inletPoreInvaded)
+                            dissolveBubblesInPore_(poreDofIdx);
+
                         break;
                     }
 
-                    // If there is a non-wetting phase saturation in the pore, we add the gas directly to the gas phase.
+                    // Fallback: if the local saturation reports gas, also put source into continuum.
                     if (sn > 0.0)
                     {
-                        std::cout << "[Pore " << localDofIdx << "] " << " has non-wetting phase saturation "<< sn <<", dissolving source directly.\n";
+                        std::cout << "[Pore " << poreDofIdx << "] "
+                                << "has non-wetting phase saturation " << sn
+                                << ", dissolving source directly and removing pore-body bubbles.\n";
+
                         problem_->addGasMass(throatIdx, localDofIdx, gasSourceMass);
                         problem_->addLiquidMass(throatIdx, localDofIdx, -waterSinkMass);
                         problem_->gasStats().continuumGasMassAdded += gasSourceMass;
+
+                        dissolveBubblesInPore_(poreDofIdx);
+
                         break;
                     }
 
@@ -1090,39 +1111,257 @@ private:
         return false;
     }
 
-    void dissolveBubblesInThroat_(std::size_t throatIdx)
+    void dissolveBubblesInThroat_(std::size_t throatIdx) // The function is updated so that it could be used for any throat (not just inlet). 
     {
         const auto localDofIdxS0 = problem_->localDofIdxS0(throatIdx);
         const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
-        // iterate over all bubbles, if they are in the invaded throat, we dissolve them.
-        cloud_->forEachActiveParticle([&](auto& particle){
+
+        const auto poreDofIdxS0 = problem_->poreDofIdxS0(throatIdx);
+        const auto poreDofIdxS1 = problem_->poreDofIdxS1(throatIdx);
+
+        struct DissolveCandidate
+        {
+            Particle* particle;
+            std::size_t throatIdx;
+            std::size_t localDofIdx;
+            std::size_t poreDofIdx;
+            bool directlyInInvadedThroat;
+        };
+
+        std::vector<DissolveCandidate> candidates;
+
+        cloud_->forEachActiveParticle([&](auto& particle)
+        {
             const auto id = particle.id();
-            auto& pd = data_[id];
-            if (pd.elementIdx != throatIdx) return;
+            const auto& pd = data_[id];
+
+            const auto bubbleThroatIdx = pd.elementIdx;
+
+            // Case 1:
+            // Bubble is directly associated with the invaded throat - dissolve regardless of detached state.
+            if (bubbleThroatIdx == throatIdx)
+            {
+                const auto localDofIdx = pd.s < 0.5 ? localDofIdxS0 : localDofIdxS1;
+                const auto poreDofIdx = poreDofIdx_(throatIdx, localDofIdx);
+
+                candidates.push_back({
+                    &particle,
+                    throatIdx,
+                    localDofIdx,
+                    poreDofIdx,
+                    true
+                });
+
+                return;
+            }
+
+            // Case 2:
+            // Bubble is associated with another throat - dissolve it if it is non-detached and in one of the two pore bodies connected to the invaded throat.
+            if (pd.detached) 
+                return;
+
+            const auto bubbleLocalDofIdxS0 = problem_->localDofIdxS0(bubbleThroatIdx);
+            const auto bubbleLocalDofIdxS1 = problem_->localDofIdxS1(bubbleThroatIdx);
+
+            const auto bubblePoreDofIdxS0 = problem_->poreDofIdxS0(bubbleThroatIdx);
+            const auto bubblePoreDofIdxS1 = problem_->poreDofIdxS1(bubbleThroatIdx);
+
+            // Check the S0-side pore body of the bubble's own throat.
+            if (bubblePoreDofIdxS0 == poreDofIdxS0 || bubblePoreDofIdxS0 == poreDofIdxS1)
+            {
+                const auto poreRadius = poreRadius_(bubbleThroatIdx, bubbleLocalDofIdxS0);
+
+                if (bubbleIsInPoreBody_(bubbleThroatIdx, bubbleLocalDofIdxS0, pd, poreRadius))
+                {
+                    candidates.push_back({
+                        &particle,
+                        bubbleThroatIdx,
+                        bubbleLocalDofIdxS0,
+                        bubblePoreDofIdxS0,
+                        false
+                    });
+
+                    return;
+                }
+            }
+
+            // Check the S1-side pore body of the bubble's own throat.
+            if (bubblePoreDofIdxS1 == poreDofIdxS0 || bubblePoreDofIdxS1 == poreDofIdxS1)
+            {
+                const auto poreRadius = poreRadius_(bubbleThroatIdx, bubbleLocalDofIdxS1);
+
+                if (bubbleIsInPoreBody_(bubbleThroatIdx, bubbleLocalDofIdxS1, pd, poreRadius))
+                {
+                    candidates.push_back({
+                        &particle,
+                        bubbleThroatIdx,
+                        bubbleLocalDofIdxS1,
+                        bubblePoreDofIdxS1,
+                        false
+                    });
+
+                    return;
+                }
+            }
+        });
+
+        // iterate over candidates and dissolve them
+        for (const auto& c : candidates)
+        {
+            auto& particle = *c.particle;
+            auto& pd = data_[particle.id()];
 
             const Scalar bubbleMass = pd.volume * rhoG_;
+
+            if (c.directlyInInvadedThroat)
+            {
+                std::cout << "[Throat " << c.throatIdx << "] "
+                        << "Found bubble " << particle.id()
+                        << " in invaded throat, dissolving it in scv "
+                        << c.localDofIdx << ".\n";
+            }
+            else
+            {
+                std::cout << "[Pore " << c.poreDofIdx << "] "
+                        << "Found non-detached bubble " << particle.id()
+                        << " in invaded pore body, associated with throat "
+                        << c.throatIdx
+                        << ". Dissolving it in scv "
+                        << c.localDofIdx << ".\n";
+            }
+
+            problem_->addGasMass(c.throatIdx, c.localDofIdx, bubbleMass);
+            problem_->removeBubbleVolume(c.throatIdx, c.localDofIdx, pd.volume);
+
             problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
             bubbleCounters_.dissolvedInvaded++;
-
-            const auto localDofIdx = (pd.s < 0.5) ? localDofIdxS0 : localDofIdxS1;
-
-            std::cout << "[Throat " << throatIdx << "] " << "Found bubble in invaded throat, dissolving it in scv "<< localDofIdx << ".\n";
-            problem_->addGasMass(throatIdx, localDofIdx, bubbleMass);
-            problem_->removeBubbleVolume(throatIdx, localDofIdx, pd.volume);
 
             emitBubblePoreEvent_(
                 BubblePoreEvent::Type::Dissolved,
                 particle,
                 pd,
-                poreDofIdx_(throatIdx, localDofIdx),
-                poreDofIdx_(throatIdx, localDofIdx),
-                throatIdx,
+                c.poreDofIdx,
+                c.poreDofIdx,
+                c.throatIdx,
                 invalidIndex_
             );
 
             cloud_->deactivateParticle(particle);
+
             pd.remainingTime = 0.0;
+            pd.velocity = 0.0;
+            pd.volume = 0.0;
+            pd.detached = false;
+        }
+    }
+
+    bool poreHasInvadedThroat_(std::size_t poreDofIdx) const
+    {
+        if (!isInvaded_)
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: isInvaded_ callback not set");
+
+        const auto& ranked = problem_->rankedThroatsOfPore(poreDofIdx);
+
+        for (const auto throatIdxRaw : ranked)
+        {
+            if (throatIdxRaw < 0)
+                continue;
+
+            const auto throatIdx = static_cast<std::size_t>(throatIdxRaw);
+
+            if (isInvaded_(throatIdx))
+                return true;
+        }
+
+        return false;
+    }
+
+    void dissolveBubblesInPore_(std::size_t poreDofIdx)
+    {
+        struct DissolveCandidate
+        {
+            Particle* particle;
+            std::size_t throatIdx;
+            std::size_t localDofIdx;
+        };
+
+        std::vector<DissolveCandidate> candidates;
+
+        cloud_->forEachActiveParticle([&](auto& particle)
+        {
+            const auto id = particle.id();
+            const auto& pd = data_[id];
+
+            // Only dissolve bubbles that are still sitting in a pore body.
+            // Detached bubbles are handled by throat movement / throat invasion logic.
+            if (pd.detached)
+                return;
+
+            const auto bubbleThroatIdx = pd.elementIdx;
+
+            // Check S0 pore body of the bubble's associated throat.
+            if (problem_->poreDofIdxS0(bubbleThroatIdx) == poreDofIdx)
+            {
+                const auto localDofIdx = problem_->localDofIdxS0(bubbleThroatIdx);
+                const auto poreRadius = poreRadius_(bubbleThroatIdx, localDofIdx);
+
+                if (bubbleIsInPoreBody_(bubbleThroatIdx, localDofIdx, pd, poreRadius))
+                {
+                    candidates.push_back({&particle, bubbleThroatIdx, localDofIdx});
+                    return;
+                }
+            }
+
+            // Check S1 pore body of the bubble's associated throat.
+            if (problem_->poreDofIdxS1(bubbleThroatIdx) == poreDofIdx)
+            {
+                const auto localDofIdx = problem_->localDofIdxS1(bubbleThroatIdx);
+                const auto poreRadius = poreRadius_(bubbleThroatIdx, localDofIdx);
+
+                if (bubbleIsInPoreBody_(bubbleThroatIdx, localDofIdx, pd, poreRadius))
+                {
+                    candidates.push_back({&particle, bubbleThroatIdx, localDofIdx});
+                    return;
+                }
+            }
         });
+
+        for (const auto& c : candidates)
+        {
+            auto& particle = *c.particle;
+            auto& pd = data_[particle.id()];
+
+            const Scalar bubbleMass = pd.volume * rhoG_;
+
+            std::cout << "[Pore " << poreDofIdx << "] "
+                    << "Found non-detached bubble " << particle.id()
+                    << " in invaded pore body, associated with throat "
+                    << c.throatIdx << ". Dissolving it in scv "
+                    << c.localDofIdx << ".\n";
+
+            problem_->addGasMass(c.throatIdx, c.localDofIdx, bubbleMass);
+            problem_->removeBubbleVolume(c.throatIdx, c.localDofIdx, pd.volume);
+
+            problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
+            bubbleCounters_.dissolvedInvaded++;
+
+            emitBubblePoreEvent_(
+                BubblePoreEvent::Type::Dissolved,
+                particle,
+                pd,
+                poreDofIdx,
+                poreDofIdx,
+                c.throatIdx,
+                invalidIndex_
+            );
+
+            cloud_->deactivateParticle(particle);
+
+            pd.remainingTime = 0.0;
+            pd.velocity = 0.0;
+            pd.volume = 0.0;
+            pd.detached = false;
+        }
     }
 
     void mergeCloseBubbles_() // todo: what about merging of bubbles if one of them is not detached yet...
