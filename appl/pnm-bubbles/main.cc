@@ -667,7 +667,6 @@ int main(int argc, char** argv)
 
     const Scalar omega = getParam<Scalar>("ParticleCoupling.Relaxation");
     const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations");
-    const bool useFixedPointCoupling = maxCouplingIter > 0;
     const Scalar absPositionTol = getParam<Scalar>("ParticleCoupling.AbsolutePositionTolerance");
     const Scalar absVelocityTol = getParam<Scalar>("ParticleCoupling.AbsoluteVelocityTolerance");
     const Scalar absFluxTol = getParam<Scalar>("ParticleCoupling.AbsoluteFluxTolerance");
@@ -707,35 +706,6 @@ int main(int argc, char** argv)
             problem->resetBubbleSources();
             problem->resetMovedBubbleVolumeInThroat();
             bubbleEvents.clear();
-
-            nonLinearSolver.solve(x, *timeLoop);
-        }
-        else if (!useFixedPointCoupling)
-        {
-            xCoupling = x;
-            gridVariables->update(x);
-
-            problem->setCurrentDt(dtStep);
-
-            std::cout << "Running particles without fixed-point iteration.\n";
-            problem->resetBubbleSources();
-            problem->resetMovedBubbleVolumeInThroat();
-
-            bubbleEvents.clear();
-
-            const Scalar minParticleDt = getParam<Scalar>("Particles.MinDtParticles");
-            int nSub = std::max(1, static_cast<int>(std::ceil(dtStep / minParticleDt)));
-
-            auto timeLoopParticles = std::make_shared<TimeLoop<double>>(tStart, nSub, tEnd);
-            timeLoopParticles->start();
-
-            while (!timeLoopParticles->finished() && particlesActiveThisStep)
-            {
-                particleAlgorithm->run(timeLoopParticles->timeStepSize(), dtStep);
-                timeLoopParticles->advanceTimeStep();
-            }
-
-            timeLoopParticles->finalize();
 
             nonLinearSolver.solve(x, *timeLoop);
         }
@@ -868,9 +838,6 @@ int main(int argc, char** argv)
                         ++twoBackCouplingAcceptances;
                         std::cout << " [Coupling] converged two-cycle after " << couplingIter << " iterations.\n";
                     }
-
-                    std::cout << " [Coupling counters] exact=" << exactCouplingAcceptances
-                            << ", twoBack=" << twoBackCouplingAcceptances << "\n";
 
                     couplingConverged = true;
                     x = xCoupling;
@@ -1037,11 +1004,6 @@ int main(int argc, char** argv)
         // report statistics of this time step
         std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true) << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
         timeLoop->reportTimeStep();  
-
-        // report fluxes at the top boundary TODO: remove?
-        // const auto [topWFlux, topNFlux] = topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
-        // problem->gasStats().continuumGasExitedTopMass += topNFlux * dtStep;
-        // problem->gasStats().continuumWaterExitedTopMass += topWFlux * dtStep;
 
         // write vtk output
         if (problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))

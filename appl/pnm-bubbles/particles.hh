@@ -87,12 +87,6 @@ class ParticleAlgorithm
         Scalar maxVelocityError = 0.0;
     };
 
-    struct EndpointReferenceState
-    {
-        ParticleData data;
-        bool active = false;
-    };
-
     struct NextThroatChoice
     {
         std::size_t throatIdx;
@@ -273,7 +267,7 @@ class ParticleAlgorithm
     using BubblePoreEventCallback = std::function<void(const BubblePoreEvent&)>;
     void setBubblePoreEventCallback(BubblePoreEventCallback cb) { bubblePoreEventCallback_ = std::move(cb); }
 
-    Scalar bubbleRadius(const ParticleData& pd) const { return sphericalRadius_(pd.volume); }
+    Scalar bubbleRadius(const ParticleData& pd) const { return sphericalRadius_(pd.volume); } // used by bubble-logger.hh
 
     CloudState getCloud() const
     {
