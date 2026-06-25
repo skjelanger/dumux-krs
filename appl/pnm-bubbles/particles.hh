@@ -84,8 +84,20 @@ class ParticleAlgorithm
     {
         bool sameActiveParticles = true;
         Scalar maxGlobalPositionError = 0.0;
-        Scalar maxPositionError = 0.0;
         Scalar maxVelocityError = 0.0;
+    };
+
+    struct EndpointReferenceState
+    {
+        ParticleData data;
+        bool active = false;
+    };
+
+    struct NextThroatChoice
+    {
+        std::size_t throatIdx;
+        Scalar entryS;
+        Scalar uAway;
     };
 
     public:
@@ -297,7 +309,7 @@ class ParticleAlgorithm
         if (a.cloud.size(true) != b.cloud.size(true))
         {
             result.sameActiveParticles = false;
-            result.maxPositionError = std::numeric_limits<Scalar>::max();
+            result.maxGlobalPositionError = std::numeric_limits<Scalar>::max();
             result.maxVelocityError = std::numeric_limits<Scalar>::max();
             return result;
         }
@@ -318,7 +330,7 @@ class ParticleAlgorithm
             if (activeA[id] != activeB[id])
             {
                 result.sameActiveParticles = false;
-                result.maxPositionError = std::numeric_limits<Scalar>::max();
+                result.maxGlobalPositionError = std::numeric_limits<Scalar>::max();
                 result.maxVelocityError = std::numeric_limits<Scalar>::max();
                 return result;
             }
@@ -392,8 +404,8 @@ private:
                     if (inletThroatInvaded || inletPoreInvaded || detachmentRadius_ >= poreRadius)
                     {
                         std::cout << "[Pore " << poreDofIdx << "] "
-                                << "inletThroatInvaded=" << std::boolalpha << inletThroatInvaded
-                                << ", inletPoreInvaded=" << inletPoreInvaded
+                                << "throatInvaded=" << std::boolalpha << inletThroatInvaded
+                                << ", poreInvaded=" << inletPoreInvaded
                                 << ", detachment radius bigger than pore="
                                 << (detachmentRadius_ >= poreRadius)
                                 << ". Dissolving source directly.\n";
@@ -899,20 +911,28 @@ private:
 
             if (!next && !dissolveCurrentBubble)
             {
-                std::cout << "[Throat " << throatIdx << "] " << "Found no next throat - bubble " << particle.id() << " is stuck in " << localDofIdx <<".\n";
+                std::cout << "[Throat " << throatIdx << "] "
+                    << "Found no next throat - bubble " << particle.id()
+                    << " is stuck in localDofIdx " << localDofIdx
+                    << ", pore " << poreDofIdx
+                    << ", s=" << pd.s << ".\n";
+
                 updateGlobalBubblePosition_(particle, pd);
                 pd.remainingTime = 0.0;
-                // pd.velocity = 0.0; // need to set velocity to 0, since it should not make a viscous pressure anymore.
+                pd.velocity = 0.0; // need to set velocity to 0, since it should not make a viscous pressure anymore.
                 // TODO: mark as detached here?
                 return;
             }
 
             // Moving bubble to next throat and start at s=0 (bubble volume was already moved)
-            const auto nextThroatIdx = next->first;
-            const auto entryS = next->second;
+            const auto nextThroatIdx = next->throatIdx;
+            const auto entryS = next->entryS;
+            const auto uAway = next->uAway;
 
-            std::cout << "[Throat " << throatIdx << "] Bubble: " << particle.id()
-                    << " moved to throat " << nextThroatIdx << ".\n";
+            std::cout << "[Throat " << throatIdx << "] Bubble " << particle.id()
+                    << " moved to throat " << nextThroatIdx
+                    << ", entryS=" << entryS
+                    << ", uAway=" << uAway << ".\n";
 
             emitBubblePoreEvent_(
                 BubblePoreEvent::Type::ChangedThroat,
@@ -932,7 +952,7 @@ private:
         }
     }
 
-    std::optional<std::pair<std::size_t, Scalar>>
+    std::optional<NextThroatChoice>
     pickNextThroat_(std::size_t fromThroatIdx, std::size_t localDofIdx, std::size_t poreDofIdx, Scalar bubbleVolume, bool& dissolveCurrentBubble)
     {
         const auto& ranked = problem_->rankedThroatsOfPore(poreDofIdx);
@@ -942,16 +962,16 @@ private:
 
         // 1) dissolve if the pore is too small to accomodate the bubble without deformation
         if (sphericalRadius_(bubbleVolume) >= poreRadius_(fromThroatIdx, localDofIdx)) {
-            std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx << " is too small for bubble radius " << sphericalRadius_(bubbleVolume) << ".\n";
+            std::cout << "[Throat " << fromThroatIdx << "] " << " pore "<< poreDofIdx 
+                      << " is too small for bubble radius " << sphericalRadius_(bubbleVolume) << ".\n";
             bubbleCounters_.dissolvedTooBig++;
             dissolveCurrentBubble = true;
             return std::nullopt;
         }
 
         // Find best throat
-        std::optional<std::pair<std::size_t, Scalar>> bestThroat;
-        Scalar bestVelocity = -std::numeric_limits<Scalar>::max();
-        bool bestTooSmall = false;      
+        std::optional<NextThroatChoice> bestThroat;
+        bool bestTooSmall = false;   
         for (std::size_t i = 0; i < ranked.size(); ++i)
         {
             const auto tidx = static_cast<std::size_t>(ranked[i]);
@@ -982,22 +1002,17 @@ private:
             if (uAway <= 0.0)
                 continue;
 
-            if (!bestThroat || uAway > bestVelocity) 
+            if (!bestThroat || uAway > bestThroat->uAway)
             {
-                bestThroat = std::make_pair(tidx, entryS);
-                bestVelocity = uAway;
-                if (bubbleLength >= L_t)
-                    bestTooSmall = true;
-                else
-                    bestTooSmall = false;
+                bestThroat = NextThroatChoice{tidx, entryS, uAway};
+                bestTooSmall = bubbleLength >= L_t;
             }
         }
 
         // 2) Dissolve if best throat is too small.
         if (bestThroat && bestTooSmall)
         {
-            const auto bestThroatIdx = bestThroat->first;
-
+            const auto bestThroatIdx = bestThroat->throatIdx;
             const Scalar bubbleRadius = sphericalRadius_(bubbleVolume);
             const Scalar bestThroatRadius = throatRadius_(bestThroatIdx);
             const Scalar bestThroatLength = poreToPoreDistance_(bestThroatIdx);
@@ -1046,8 +1061,6 @@ private:
         }
 
         // No eligible throats found
-        std::cout << "[Throat " << fromThroatIdx << "]" << " No eligible throats for bubble radius: " << sphericalRadius_(bubbleVolume) << ", in pore " << poreDofIdx <<
-                    ", best too small: " << bestTooSmall << ".\n";
         bubbleCounters_.stuck++;
         return std::nullopt;
     }

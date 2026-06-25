@@ -674,7 +674,12 @@ int main(int argc, char** argv)
 
     const Scalar couplingDtReduction = getParam<Scalar>("ParticleCoupling.TimeStepReduction", 0.5);
     const int maxCouplingDtRetries = getParam<int>("ParticleCoupling.MaxTimeStepRetries", 8);
+    const int minTwoBackSteps = getParam<int>("ParticleCoupling.MinTwoBackSteps", 4);
     int couplingDtRetry = 0;
+
+    std::size_t exactCouplingAcceptances = 0;
+    std::size_t twoBackCouplingAcceptances = 0;
+    std::size_t couplingDtReductions = 0;
     
     timeLoop->start(); do
     {
@@ -742,7 +747,14 @@ int main(int argc, char** argv)
             auto initialProblemState = problem->getBubbleState();
 
             decltype(initialParticleCloud) previousMovedCloud;
+            decltype(initialParticleCloud) twoBackMovedCloud;
+
+            std::vector<Scalar> previousWettingFluxForParticles;
+            std::vector<Scalar> twoBackWettingFluxForParticles;
+
             bool havePreviousMovedCloud = false;
+            bool haveTwoBackMovedCloud = false;
+
             bool couplingConverged = false;
 
             for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
@@ -797,38 +809,83 @@ int main(int argc, char** argv)
                 Scalar fluxError = 0.0;
                 for (std::size_t i = 0; i < wettingFluxForParticles.size(); ++i)
                 {
-                    const Scalar diff = std::abs(wettingFluxForParticles[i] - inputWettingFluxForParticles[i]);
+                    const Scalar diff =std::abs(wettingFluxForParticles[i] - inputWettingFluxForParticles[i]);
                     fluxError = std::max(fluxError, diff);
                 }
 
-                bool particlesConverged = false;
+                Scalar twoBackFluxError = 0.0;
+                if (haveTwoBackMovedCloud)
+                {
+                    for (std::size_t i = 0; i < wettingFluxForParticles.size(); ++i)
+                    {
+                        const Scalar diff = std::abs(wettingFluxForParticles[i] - twoBackWettingFluxForParticles[i]);
+                        twoBackFluxError = std::max(twoBackFluxError, diff);
+                    }
+                }
+
+                bool exactParticleConverged = false;
                 if (havePreviousMovedCloud)
                 {
                     const auto err = particleAlgorithm->compareClouds(currentMovedCloud, previousMovedCloud);
-
-                    particlesConverged =
-                        err.sameActiveParticles &&
-                        err.maxGlobalPositionError < absPositionTol &&
-                        err.maxVelocityError < absVelocityTol;
-
-                    std::cout << " sameActiveParticles: " << err.sameActiveParticles
-                            << ", global position error: " << err.maxGlobalPositionError
-                            << ", velocity error: " << err.maxVelocityError
-                            << ", flux error: " << fluxError
-                            << "\n";
+                    exactParticleConverged =
+                        err.sameActiveParticles
+                        && err.maxGlobalPositionError < absPositionTol
+                        && err.maxVelocityError < absVelocityTol
+                        && fluxError < absFluxTol;
+                    std::cout << " Convergence check:"
+                        << " SameActiveParticles: " << std::boolalpha << err.sameActiveParticles
+                        << ", global position error: " << err.maxGlobalPositionError
+                        << ", velocity error: " << err.maxVelocityError
+                        << ", flux error: " << fluxError << ".\n";
                 }
 
-                const bool fluxConverged = fluxError < absFluxTol;
-
-                if (havePreviousMovedCloud && particlesConverged && fluxConverged)
+                bool twoBackConverged = false;
+                if (haveTwoBackMovedCloud && !exactParticleConverged && couplingIter > minTwoBackSteps)
                 {
-                    std::cout << " [Coupling] converged after " << couplingIter << " iterations.\n";
+                    const auto cycleErr = particleAlgorithm->compareClouds(currentMovedCloud, twoBackMovedCloud);
+                    twoBackConverged =
+                        cycleErr.sameActiveParticles
+                        && cycleErr.maxGlobalPositionError < absPositionTol
+                        && cycleErr.maxVelocityError < absVelocityTol
+                        && twoBackFluxError < absFluxTol;
+
+                    std::cout << " Two-state convergence check:"
+                            << " SameActiveParticles: " << std::boolalpha << cycleErr.sameActiveParticles
+                            << ", cycle position error=" << cycleErr.maxGlobalPositionError
+                            << ", cycle velocity error=" << cycleErr.maxVelocityError
+                            << ", flux error=" << twoBackFluxError << ".\n";
+                }
+
+                if (exactParticleConverged || twoBackConverged)
+                {
+                    if (exactParticleConverged)
+                    {
+                        ++exactCouplingAcceptances;
+                        std::cout << " [Coupling] converged exact after " << couplingIter << " iterations.\n";
+                    }
+                    else
+                    {
+                        ++twoBackCouplingAcceptances;
+                        std::cout << " [Coupling] converged two-cycle after " << couplingIter << " iterations.\n";
+                    }
+
+                    std::cout << " [Coupling counters] exact=" << exactCouplingAcceptances
+                            << ", twoBack=" << twoBackCouplingAcceptances << "\n";
+
                     couplingConverged = true;
                     x = xCoupling;
                     break;
                 }
 
+                if (havePreviousMovedCloud)
+                {
+                    twoBackMovedCloud = previousMovedCloud;
+                    twoBackWettingFluxForParticles = previousWettingFluxForParticles;
+                    haveTwoBackMovedCloud = true;
+                }
+
                 previousMovedCloud = currentMovedCloud;
+                previousWettingFluxForParticles = wettingFluxForParticles;
                 havePreviousMovedCloud = true;
             }
 
@@ -853,11 +910,10 @@ int main(int argc, char** argv)
                 }
 
                 ++couplingDtRetry;
+                ++couplingDtReductions;
 
-                std::cout << " Retrying same timestep with smaller dt: "
-                        << dtStep << " -> " << reducedDt
-                        << " [retry " << couplingDtRetry
-                        << "/" << maxCouplingDtRetries << "]\n";
+                std::cout << " Retrying same timestep with smaller dt: " << dtStep << " -> " << reducedDt
+                        << " [retry " << couplingDtRetry << "/" << maxCouplingDtRetries << "]\n";
 
                 // Restore accepted state from before this attempted timestep.
                 x = xStepStart;
@@ -1015,6 +1071,12 @@ int main(int argc, char** argv)
         }
 
     } while (!timeLoop->finished());
+
+    std::cout << "\n========== PARTICLE COUPLING COUNTERS ==========\n";
+    std::cout << "Exact fixed-point acceptances:   " << exactCouplingAcceptances << "\n";
+    std::cout << "Two-back/two-cycle acceptances:  " << twoBackCouplingAcceptances << "\n";
+    std::cout << "Coupling timestep reductions:    " << couplingDtReductions << "\n";
+    std::cout << "===============================================\n";
 
     // check that the masses are balanced.
     printMassBalance<TypeTag>(*problem, *gridVariables, x);

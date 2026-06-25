@@ -1,33 +1,33 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 1.0 # [s]
-minDt = 1e-8
-MaxTimeStepSize = 2e-3
+TEnd = 2.0 # [s]
+minDt = 1e-5
+MaxTimeStepSize = 5e-3
 
 [Grid]
 # Pore inscribed radii ~96-140µm
 # Throat inscribed radii ~65-95µm
 # Throat length ~120-266µm
-UpperRight = 1e-3 1e-3 1e-3
-NumPores = 4 4 4
+UpperRight = 1.2e-3 1.2e-3 1.2e-3
+NumPores = 5 5 5
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
-MeanPoreInscribedRadius = 12e-5
-StandardDeviationPoreInscribedRadius = 1e-5
+MeanPoreInscribedRadius = 70e-6
+StandardDeviationPoreInscribedRadius = 20e-6
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
-DeletionProbability = 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66 0.66
+DeletionProbability = 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60
 Sanitize = true
-DeletionRandomNumberSeed = 33
+DeletionRandomNumberSeed = 32
 ParameterRandomNumberSeed = 22
 
 [Problem]
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 10.0
+gForce = 50.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 5.0e-11 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
@@ -35,7 +35,7 @@ BubbleSource = true
 
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
-ContactRadius = 10e-9 # m
+ContactRadius = 100e-9 # m
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -71,7 +71,7 @@ InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 10000
-Logging = false
+Logging = true
 
 [BubbleVelocityModel]
 UseAdvection = true
@@ -85,7 +85,8 @@ BubbleCounterFlux = true
 
 [ParticleCoupling]
 Relaxation = 1.0
-AbsolutePositionTolerance = 1e-7
-AbsoluteVelocityTolerance = 1e-6
+AbsolutePositionTolerance = 1e-9
+AbsoluteVelocityTolerance = 1e-7
 AbsoluteFluxTolerance = 1e-15
-MaxIterations = 20 # set to 0 if fixed point iteration should not be used.
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+MinTwoBackSteps = 4 
