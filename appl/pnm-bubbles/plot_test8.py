@@ -76,8 +76,8 @@ event_styles = {
 }
 
 bubble_styles = {
-    0: {"label": "Bubble 1", "color": "C0", "marker": "<", "linestyle": "--"},
-    1: {"label": "Bubble 2", "color": "C1", "marker": "^", "linestyle": "--"},
+    0: {"label": "Bubble 1", "color": "C1", "marker": "<", "linestyle": "--"},
+    1: {"label": "Bubble 2", "color": "C0", "marker": "^", "linestyle": "--"},
     2: {"label": "Bubble 3", "color": "C3", "marker": ">", "linestyle": "--"},
     3: {"label": "Bubble 4", "color": "C4", "marker": "v", "linestyle": "--"},
 }
@@ -816,25 +816,34 @@ combined_legend= axes[0].legend(
     labels[::-1],
     handler_map={tuple: HandlerTuple(ndivide=None)},
     #title="Pores",
-    loc="lower right",
-    bbox_to_anchor=(1.0, 0.05),
+    loc="upper right",
+    bbox_to_anchor=(1.0, 1.05),
     fontsize=10,
     title_fontsize=10,
     handlelength=4.0,   # default ~2
 )
 axes[0].add_artist(combined_legend)
 
-events_legend = axes[1].legend(
+events_legend = axes[0].legend(
     handles=event_types,
     #title="Events",
-    loc="upper right",
-    bbox_to_anchor=(1.0, 1.05),
+    loc="lower right",
+    bbox_to_anchor=(1.0, 0.0),
     ncol=1,
     fontsize=10,
     title_fontsize=10,
     handlelength=2,   # default ~2
 )
-axes[1].add_artist(events_legend)
+axes[0].add_artist(events_legend)
+
+bubble_legend = axes[1].legend(
+    handles=bubble_handles,
+    #title="Bubbles",
+    loc="upper right",
+    bbox_to_anchor=(1.0, 0.99),
+    fontsize=10,
+    title_fontsize=10,
+)
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test8.png", dpi=300)

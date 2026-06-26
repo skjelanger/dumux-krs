@@ -18,10 +18,6 @@ hist_csv = base_path / "bubble_hist.csv"
 # Rolling window for effective exit rates
 window_steps = 20
 
-# Optional axis limits
-rate_ylim = None # e.g. (1e-14, 1e-8)
-volume_ylim = None
-
 styles = {
     "continuum": {
         "label": "Continuum gas",
@@ -229,12 +225,9 @@ ax.plot(
     linewidth=2.0,
 )
 
-ax.set_ylabel(
-    rf"Rolling average gas exit rate [$\mathrm{{kg}}/\mathrm{{s}}$]"
-)
+ax.set_ylabel( rf"Rolling average gas exit rate [$\mathrm{{kg}}/\mathrm{{s}}$]")
 
-if rate_ylim is not None:
-    ax.set_ylim(*rate_ylim)
+ax.set_ylim(1e-11, 1e-9)
 
 # -----------------------------
 # 2) Total active bubble volume
@@ -250,15 +243,14 @@ ax.plot(
 )
 
 ax.set_ylabel(r"Active bubble volume [$\mathrm{m^3}$]")
-ax.set_xlabel(r"Time [$\mathrm{ms}$]")
+ax.set_xlabel(r"Time [$\mathrm{s}$]")
 
-if volume_ylim is not None:
-    ax.set_ylim(*volume_ylim)
+ax.set_ylim(0, 1e-11)
 
 # -----------------------------
 # Formatting
 # -----------------------------
-axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
+axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:.1f}"))
 
 # Log formatting for first axis
 axes[0].set_yscale("log")
