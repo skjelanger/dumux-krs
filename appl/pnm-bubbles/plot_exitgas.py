@@ -16,7 +16,7 @@ gas_exit_csv = base_path / "gas_exit_timeseries.csv"
 hist_csv = base_path / "bubble_hist.csv"
 
 # Rolling window for effective exit rates
-window_steps = 20
+window_steps = 1000
 
 styles = {
     "continuum": {
@@ -227,7 +227,7 @@ ax.plot(
 
 ax.set_ylabel( rf"Rolling average gas exit rate [$\mathrm{{kg}}/\mathrm{{s}}$]")
 
-ax.set_ylim(1e-11, 1e-9)
+ax.set_ylim(1e-12, 1e-9)
 
 # -----------------------------
 # 2) Total active bubble volume
@@ -304,7 +304,7 @@ rate_handles = [
 axes[0].legend(
     handles=rate_handles,
     loc="upper right",
-    bbox_to_anchor=(1.0, 1.05),
+    bbox_to_anchor=(1.0, 1.15),
     fontsize=10,
     handlelength=3.0,
 )

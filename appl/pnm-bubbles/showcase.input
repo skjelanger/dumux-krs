@@ -1,8 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
 TEnd = 2.0 # [s]
-minDt = 1e-5
-MaxTimeStepSize = 5e-3
+minDt = 1e-7
+MaxTimeStepSize = 2e-4
 
 [Grid]
 # Pore inscribed radii ~96-140µm
@@ -27,7 +27,7 @@ ParameterRandomNumberSeed = 22
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 50.0
+gForce = 100.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 5.0e-11 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
