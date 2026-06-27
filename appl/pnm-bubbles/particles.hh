@@ -83,6 +83,9 @@ class ParticleAlgorithm
     struct CloudCompareResult
     {
         bool sameActiveParticles = true;
+        bool sameThroats = true;
+        bool sameDetachedState = true;
+
         Scalar maxGlobalPositionError = 0.0;
         Scalar maxVelocityError = 0.0;
     };
@@ -334,6 +337,12 @@ class ParticleAlgorithm
 
             const auto& pdA = a.data[id];
             const auto& pdB = b.data[id];
+
+            if (pdA.elementIdx != pdB.elementIdx)
+                result.sameThroats = false;
+
+            if (pdA.detached != pdB.detached)
+                result.sameDetachedState = false;
 
             const auto globalPosition = [&](const ParticleData& pd)
             {

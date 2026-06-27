@@ -799,11 +799,15 @@ int main(int argc, char** argv)
                     const auto err = particleAlgorithm->compareClouds(currentMovedCloud, previousMovedCloud);
                     exactParticleConverged =
                         err.sameActiveParticles
+                        && err.sameThroats
+                        && err.sameDetachedState
                         && err.maxGlobalPositionError < absPositionTol
                         && err.maxVelocityError < absVelocityTol
                         && fluxError < absFluxTol;
                     std::cout << " Convergence check:"
                         << " SameActiveParticles: " << std::boolalpha << err.sameActiveParticles
+                        << ", sameThroats: " << err.sameThroats
+                        << ", sameDetachedState: " << err.sameDetachedState
                         << ", global position error: " << err.maxGlobalPositionError
                         << ", velocity error: " << err.maxVelocityError
                         << ", flux error: " << fluxError << ".\n";
@@ -815,15 +819,19 @@ int main(int argc, char** argv)
                     const auto cycleErr = particleAlgorithm->compareClouds(currentMovedCloud, twoBackMovedCloud);
                     twoBackConverged =
                         cycleErr.sameActiveParticles
+                        && cycleErr.sameThroats
+                        && cycleErr.sameDetachedState
                         && cycleErr.maxGlobalPositionError < absPositionTol
                         && cycleErr.maxVelocityError < absVelocityTol
                         && twoBackFluxError < absFluxTol;
 
                     std::cout << " Two-state convergence check:"
-                            << " SameActiveParticles: " << std::boolalpha << cycleErr.sameActiveParticles
-                            << ", cycle position error=" << cycleErr.maxGlobalPositionError
-                            << ", cycle velocity error=" << cycleErr.maxVelocityError
-                            << ", flux error=" << twoBackFluxError << ".\n";
+                        << " SameActiveParticles: " << std::boolalpha << cycleErr.sameActiveParticles
+                        << ", sameThroats: " << cycleErr.sameThroats
+                        << ", sameDetachedState: " << cycleErr.sameDetachedState
+                        << ", cycle position error=" << cycleErr.maxGlobalPositionError
+                        << ", cycle velocity error=" << cycleErr.maxVelocityError
+                        << ", flux error=" << twoBackFluxError << ".\n";
                 }
 
                 if (exactParticleConverged || twoBackConverged)
