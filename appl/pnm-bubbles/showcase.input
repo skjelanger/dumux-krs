@@ -2,12 +2,17 @@
 DtInitial = 1e-5 # [s]
 TEnd = 2.0 # [s]
 minDt = 1e-7
-MaxTimeStepSize = 2e-4
+MaxTimeStepSize = 1e-3
+
+[Output]
+VtkTimeInterval = 1e-2
+LoggingTimeInterval = 1e-2
+ParticleLogging = false
+DebugFluxOutput = false
+DebugParticles = false
+DebugCoupling = false
 
 [Grid]
-# Pore inscribed radii ~96-140µm
-# Throat inscribed radii ~65-95µm
-# Throat length ~120-266µm
 UpperRight = 1.2e-3 1.2e-3 1.2e-3
 NumPores = 5 5 5
 PoreGeometry = Cube
@@ -54,7 +59,7 @@ TargetSteps = 4
 MaxRelativeShift = 1e-9
 
 [InvasionState]
-Verbosity = true
+Verbosity = false
 #AccuracyCriterion = 0.99
 
 [SpatialParams]
@@ -71,7 +76,6 @@ InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 10000
-Logging = true
 
 [BubbleVelocityModel]
 UseAdvection = true

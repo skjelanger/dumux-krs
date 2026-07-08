@@ -67,6 +67,8 @@ public:
         bubbleSource_ = getParam<bool>("Problem.BubbleSource");
         randomSource_ = getParam<bool>("Particles.RandomSource");
 
+        debugOutput_ = getParam<bool>("Particles.DebugOutput", false);
+
         // Count how many SCVs belong to bottom boundary pores
         bottomScvCount_ = 0;
         bottomScvVolume_ = 0;
@@ -271,7 +273,8 @@ public:
     // source functions connecting to the particles.hh
     void resetBubbleSources()
     {
-        std::cout << "Resetting bubble sources.\n";
+        if (debugOutput_)
+            std::cout << "Resetting bubble sources.\n";
         for (auto& entry : bubbleGasSource_)
             entry = {0.0, 0.0};
         for (auto& entry : bubbleLiquidSource_)
@@ -282,7 +285,8 @@ public:
 
     void resetMovedBubbleVolumeInThroat()
     {
-        std::cout << "Resetting bubble moved volumes.\n";
+        if (debugOutput_)
+            std::cout << "Resetting bubble moved volumes.\n";
         for (auto& q : bubbleVolumeMovedInThroat_)
             q = 0.0;
     }
@@ -318,7 +322,8 @@ public:
                                 std::vector<Scalar> viscousPressureDrop,
                                 std::vector<Scalar> conductanceRatio)
     {
-        std::cout << "Setting bubble throat state.\n";
+        if (debugOutput_)
+            std::cout << "Setting bubble throat state.\n";
         bubblesInThroatCached_ = std::move(bubblesInThroat);
         viscousPressureDropInThroatCached_ = std::move(viscousPressureDrop);
         conductanceRatioInThroatCached_ = std::move(conductanceRatio);
@@ -390,7 +395,8 @@ public:
 
     void setPrevBubbleVolume() 
     { 
-        std::cout << "Setting prev bubble volumes in SCV.\n";
+        if (debugOutput_)
+            std::cout << "Setting prev bubble volumes in SCV.\n";
         prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; 
     }
 
@@ -536,7 +542,8 @@ public:
     {
         restoreBubbleReplayState(state);
 
-        std::cout << "Restoring bubble state impact on Problem.\n";
+        if (debugOutput_)
+            std::cout << "Restoring bubble state impact on Problem.\n";
         bubblesInThroatCached_ = state.bubblesInThroatCached;
         viscousPressureDropInThroatCached_ = state.viscousPressureDropInThroatCached;
         conductanceRatioInThroatCached_ = state.conductanceRatioInThroatCached;
@@ -544,7 +551,8 @@ public:
 
     void restoreBubbleReplayState(const BubbleState& state)
     {
-        std::cout << "Restoring bubble replay state, keeping throat cache.\n";
+        if (debugOutput_)
+            std::cout << "Restoring bubble replay state, keeping throat cache.\n";
 
         bubbleGasSource_ = state.bubbleGasSource;
         bubbleLiquidSource_ = state.bubbleLiquidSource;
@@ -640,10 +648,7 @@ private:
             const Scalar L = t.two_norm();
 
             if (L < 1e-16)
-            {
-                std::cout << "VERY short throat detected!\n";
-                continue;
-            }
+                DUNE_THROW(Dune::InvalidStateException, "Very short throat detected..");
 
             GlobalPosition tHat = t;
             tHat /= L;
@@ -783,8 +788,7 @@ private:
             }
         }
 
-        std::cout << "[Problem] Inlet throats: " << inletThroats_.size()
-                << ", outlets: " << outlets << "\n";
+        std::cout << "[Problem] Inlet throats: " << inletThroats_.size() << ", outlets: " << outlets << "\n";
     }
 
     bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
@@ -823,6 +827,7 @@ private:
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
     bool bubbleSource_, randomSource_;
+    bool debugOutput_ = false;
     std::vector<bool> bubblesInThroatCached_;
     std::vector<Scalar> viscousPressureDropInThroatCached_;
     std::vector<Scalar> conductanceRatioInThroatCached_;
