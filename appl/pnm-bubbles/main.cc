@@ -7,7 +7,7 @@
 /*!
  * \file
  *
- * \brief Test for the two-phase pore-network model
+ * \brief Pore-network model with discrete bubbles.
  */
 #include <config.h>
 
@@ -215,6 +215,9 @@ int main(int argc, char** argv)
     const auto maxDt = getParam<Scalar>("TimeLoop.MaxTimeStepSize");
     const auto minDt = getParam<Scalar>("TimeLoop.minDt");
     auto dt = getParam<Scalar>("TimeLoop.DtInitial");
+
+    const bool debugFluxOutput = getParam<bool>("Output.DebugFluxOutput");
+    const bool debugCoupling = getParam<bool>("Output.DebugCoupling");
 
     // check if we are about to restart a previously interrupted simulation
     Scalar restartTime = 0;
@@ -448,10 +451,10 @@ int main(int argc, char** argv)
                 addPoreFlux(qWS0toS1, poreS0, poreS1, poreWettingFluxIn, poreWettingFluxOut);
                 addPoreFlux(qNS0toS1, poreS0, poreS1, poreNonWettingFluxIn, poreNonWettingFluxOut);
 
-                if (std::abs(qWS0toS1) > 1e-7)
+                if (std::abs(qWS0toS1) > 1e-7 &&  debugFluxOutput)
                 {
-                    std::cout << "[Flux throat " << throatIdx << " ] "
-                            << " qWRaw=" << qWRaw
+                    std::cout << " Flux throat " << throatIdx
+                            << ": qWRaw=" << qWRaw
                             << " pS0=" << xForFlux[poreS0][Indices::pressureIdx]
                             << " pS1=" << xForFlux[poreS1][Indices::pressureIdx]
                             << " dp=" << xForFlux[poreS0][Indices::pressureIdx] - xForFlux[poreS1][Indices::pressureIdx]
@@ -489,7 +492,7 @@ int main(int argc, char** argv)
         true         // quantiles
     );
     
-    const bool particleLogging = getParam<bool>("Particles.Logging");
+    const bool particleLogging = getParam<bool>("Output.ParticleLogging");
     Dumux::Particles::PoreBodyLogger poreBodyLog("pore_body_timeseries.csv");
     Dumux::Particles::BubbleEventLogger bubblePoreEventLog("bubble_pore_events.csv");
 
@@ -530,6 +533,9 @@ int main(int argc, char** argv)
             << "rawTopWettingFlux,rawTopNonWettingFlux\n";
     }
 
+    const Scalar loggingTimeInterval = getParam<Scalar>("Output.LoggingTimeInterval");
+    Scalar nextGasExitWriteTime = restartTime + loggingTimeInterval;
+
     auto writeGasExitRow =
     [&](Scalar time,
         Scalar dt,
@@ -555,14 +561,19 @@ int main(int argc, char** argv)
         stats.continuumGasExitedTopMass += continuumGasExitMassStep;
         stats.continuumWaterExitedTopMass += continuumWaterExitRateTop * dt;
 
-        const Scalar totalGasExitRateTop =
-            continuumGasExitRateTop + bubbleGasExitRateTop;
+        const Scalar totalGasExitRateTop = continuumGasExitRateTop + bubbleGasExitRateTop;
+        const Scalar totalGasExitMassStep = continuumGasExitMassStep + bubbleGasExitMassStep;
+        const Scalar totalGasExitedTopMass = stats.continuumGasExitedTopMass + stats.bubbleGasExitedTopMass;
 
-        const Scalar totalGasExitMassStep =
-            continuumGasExitMassStep + bubbleGasExitMassStep;
+        const Scalar eps = 1e-12 * std::max<Scalar>(1.0, std::abs(time));
 
-        const Scalar totalGasExitedTopMass =
-            stats.continuumGasExitedTopMass + stats.bubbleGasExitedTopMass;
+        const bool writeGasExitRowNow =
+            loggingTimeInterval <= 0.0
+            || time + eps >= nextGasExitWriteTime
+            || time + eps >= tEnd;
+
+        if (!writeGasExitRowNow)
+            return;
 
         gasExitLog << std::setprecision(17)
             << time << ","
@@ -580,6 +591,12 @@ int main(int argc, char** argv)
             << rawTopWFlux << ","
             << rawTopNFlux
             << "\n";
+
+        if (loggingTimeInterval > 0.0)
+        {
+            while (nextGasExitWriteTime <= time + eps)
+                nextGasExitWriteTime += loggingTimeInterval;
+        }
     };
 
     particleAlgorithm->setWettingThroatFluxCallback(
@@ -658,12 +675,32 @@ int main(int argc, char** argv)
         return pd.velocity;
     }, "bubbleVelocity");
 
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        const auto& pd = particleAlgorithm->data()[p.id()];
+        return static_cast<double>(pd.elementIdx);
+    }, "bubbleElementIdx");
+
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        const auto& pd = particleAlgorithm->data()[p.id()];
+        return pd.s;
+    }, "bubbleS");
+
+    particleWriter.addParticleData([&](const Particle& p) -> double {
+        const auto& pd = particleAlgorithm->data()[p.id()];
+        return pd.detached ? 1.0 : 0.0;
+    }, "bubbleDetached");
+
     particleWriter.write(0.0);
     bubbleLog.write(0.0, *particleAlgorithm);
 
+    // Write VTK/particle output only every fixed physical time interval.
+    const Scalar vtkTimeInterval = getParam<Scalar>("Output.VtkTimeInterval");
+    Scalar nextVtkWriteTime = restartTime + vtkTimeInterval;
+
+    Scalar nextBubbleHistogramWriteTime = restartTime + loggingTimeInterval;
+
     // TODO:SET TIMELOOP POIONTER TO PROBLEM
     const int spawningStep = std::max(getParam<int>("Particles.SpawningStep", 2), 1);
-    const Scalar rhoG = getParam<Scalar>("2.Component.GasDensity");
 
     const Scalar omega = getParam<Scalar>("ParticleCoupling.Relaxation");
     const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations");
@@ -692,6 +729,26 @@ int main(int argc, char** argv)
         const auto wettingFluxForParticlesStepStart = wettingFluxForParticles;
         const auto particleCloudStepStart = particleAlgorithm->getCloud();
         const auto problemStateStepStart = problem->getBubbleState();
+        const Scalar bubbleGasExitedTopMassStepStart = problemStateStepStart.gasStats.bubbleGasExitedTopMass;
+
+        bool restartTimestepWithReducedDt = false;
+        Scalar restartDt = dtStep;
+
+        auto restoreAcceptedStepStart = [&]()
+        {
+            x = xStepStart;
+            xCoupling = xCouplingStepStart;
+            wettingFluxForParticles = wettingFluxForParticlesStepStart;
+
+            particleAlgorithm->restoreCloud(particleCloudStepStart);
+            problem->restoreBubbleState(problemStateStepStart);
+
+            problem->resetBubbleSources();
+            problem->resetMovedBubbleVolumeInThroat();
+            bubbleEvents.clear();
+
+            gridVariables->update(x);
+        };
 
         const bool particlesActiveThisStep = timeLoop->timeStepIndex() >= spawningStep;
 
@@ -707,7 +764,24 @@ int main(int argc, char** argv)
             problem->resetMovedBubbleVolumeInThroat();
             bubbleEvents.clear();
 
+            const Scalar dtBeforeNewton = timeLoop->timeStepSize();
+
             nonLinearSolver.solve(x, *timeLoop);
+
+            const Scalar dtAfterNewton = timeLoop->timeStepSize();
+
+            if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
+            {
+                std::cout << "\n[Newton] reduced timestep internally: "
+                        << dtBeforeNewton << " -> " << dtAfterNewton
+                        << ". Restarting timestep.\n";
+
+                restoreAcceptedStepStart();
+                timeLoop->setTimeStepSize(std::max(minDt, dtAfterNewton));
+
+                continue;
+            }
+
         }
         else // fixed point coupling
         {
@@ -716,14 +790,17 @@ int main(int argc, char** argv)
             auto initialParticleCloud = particleAlgorithm->getCloud();
             auto initialProblemState = problem->getBubbleState();
 
-            decltype(initialParticleCloud) previousMovedCloud;
-            decltype(initialParticleCloud) twoBackMovedCloud;
+            decltype(initialParticleCloud) previousMovedCloud;   // m - 1
+            decltype(initialParticleCloud) twoBackMovedCloud;    // m - 2
+            decltype(initialParticleCloud) threeBackMovedCloud;  // m - 3
 
             std::vector<Scalar> previousWettingFluxForParticles;
             std::vector<Scalar> twoBackWettingFluxForParticles;
+            std::vector<Scalar> threeBackWettingFluxForParticles;
 
             bool havePreviousMovedCloud = false;
             bool haveTwoBackMovedCloud = false;
+            bool haveThreeBackMovedCloud = false;
 
             bool couplingConverged = false;
 
@@ -744,9 +821,26 @@ int main(int argc, char** argv)
                 particleAlgorithm->run(dtStep, dtStep);
                 auto currentMovedCloud = particleAlgorithm->getCloud();
 
+                const Scalar dtBeforeNewton = timeLoop->timeStepSize();
+
                 x = xCoupling;
                 gridVariables->update(x);
+
                 nonLinearSolver.solve(x, *timeLoop);
+
+                const Scalar dtAfterNewton = timeLoop->timeStepSize();
+
+                if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
+                {
+                    std::cout << "\n[Newton] reduced timestep internally: "
+                            << dtBeforeNewton << " -> " << dtAfterNewton
+                            << ". Restarting full particle coupling timestep.\n";
+
+                    restartTimestepWithReducedDt = true;
+                    restartDt = std::max(minDt, dtAfterNewton);
+
+                    break; // leave coupling-iteration loop
+                }
 
                 // Relax pressure solution
                 if (omega < 1.0 && omega > 0.0)
@@ -767,8 +861,7 @@ int main(int argc, char** argv)
                 }
                 else
                 {
-                    DUNE_THROW(Dune::InvalidStateException,
-                        "Invalid relaxation factor omega: " + std::to_string(omega));
+                    DUNE_THROW(Dune::InvalidStateException, "Invalid relaxation factor omega: " + std::to_string(omega));
                 }
 
                 // Now collect the particle flux from the relaxed pressure field to check convergence (and for the next fixed point iteration)
@@ -793,6 +886,21 @@ int main(int argc, char** argv)
                     }
                 }
 
+                Scalar previousThreeBackFluxError = 0.0;
+                if (havePreviousMovedCloud && haveThreeBackMovedCloud)
+                {
+                    for (std::size_t i = 0; i < wettingFluxForParticles.size(); ++i)
+                    {
+                        const Scalar diff = std::abs(
+                            previousWettingFluxForParticles[i]
+                            - threeBackWettingFluxForParticles[i]
+                        );
+
+                        previousThreeBackFluxError =
+                            std::max(previousThreeBackFluxError, diff);
+                    }
+                }
+
                 bool exactParticleConverged = false;
                 if (havePreviousMovedCloud)
                 {
@@ -804,34 +912,63 @@ int main(int argc, char** argv)
                         && err.maxGlobalPositionError < absPositionTol
                         && err.maxVelocityError < absVelocityTol
                         && fluxError < absFluxTol;
-                    std::cout << " Convergence check:"
-                        << " SameActiveParticles: " << std::boolalpha << err.sameActiveParticles
-                        << ", sameThroats: " << err.sameThroats
-                        << ", sameDetachedState: " << err.sameDetachedState
-                        << ", global position error: " << err.maxGlobalPositionError
-                        << ", velocity error: " << err.maxVelocityError
-                        << ", flux error: " << fluxError << ".\n";
+
+                    if (debugCoupling)
+                        std::cout << "Convergence check:"
+                            << "\n   m   vs m-1:"
+                            << " sameActive=" << std::boolalpha << err.sameActiveParticles
+                            << ", sameThroats=" << err.sameThroats
+                            << ", sameDetached=" << err.sameDetachedState
+                            << ", posError=" << err.maxGlobalPositionError
+                            << ", velError=" << err.maxVelocityError
+                            << ", fluxError=" << fluxError << ".\n";
                 }
 
                 bool twoBackConverged = false;
-                if (haveTwoBackMovedCloud && !exactParticleConverged && couplingIter > minTwoBackSteps)
+                if (haveTwoBackMovedCloud
+                    && haveThreeBackMovedCloud
+                    && !exactParticleConverged
+                    && couplingIter > minTwoBackSteps)
                 {
-                    const auto cycleErr = particleAlgorithm->compareClouds(currentMovedCloud, twoBackMovedCloud);
-                    twoBackConverged =
-                        cycleErr.sameActiveParticles
-                        && cycleErr.sameThroats
-                        && cycleErr.sameDetachedState
-                        && cycleErr.maxGlobalPositionError < absPositionTol
-                        && cycleErr.maxVelocityError < absVelocityTol
+                    // Check m == m - 2
+                    const auto currentVsTwoBackErr = particleAlgorithm->compareClouds(currentMovedCloud, twoBackMovedCloud);
+                    const bool currentMatchesTwoBack =
+                        currentVsTwoBackErr.sameActiveParticles
+                        && currentVsTwoBackErr.sameThroats
+                        && currentVsTwoBackErr.sameDetachedState
+                        && currentVsTwoBackErr.maxGlobalPositionError < absPositionTol
+                        && currentVsTwoBackErr.maxVelocityError < absVelocityTol
                         && twoBackFluxError < absFluxTol;
 
-                    std::cout << " Two-state convergence check:"
-                        << " SameActiveParticles: " << std::boolalpha << cycleErr.sameActiveParticles
-                        << ", sameThroats: " << cycleErr.sameThroats
-                        << ", sameDetachedState: " << cycleErr.sameDetachedState
-                        << ", cycle position error=" << cycleErr.maxGlobalPositionError
-                        << ", cycle velocity error=" << cycleErr.maxVelocityError
-                        << ", flux error=" << twoBackFluxError << ".\n";
+                    // Check m - 1 == m - 3
+                    const auto previousVsThreeBackErr = particleAlgorithm->compareClouds(previousMovedCloud, threeBackMovedCloud);
+                    const bool previousMatchesThreeBack =
+                        previousVsThreeBackErr.sameActiveParticles
+                        && previousVsThreeBackErr.sameThroats
+                        && previousVsThreeBackErr.sameDetachedState
+                        && previousVsThreeBackErr.maxGlobalPositionError < absPositionTol
+                        && previousVsThreeBackErr.maxVelocityError < absVelocityTol
+                        && previousThreeBackFluxError < absFluxTol;
+
+                    twoBackConverged = currentMatchesTwoBack && previousMatchesThreeBack;
+
+                    if (debugCoupling)
+                        std::cout << " Two-state convergence check:"
+                            << "\n   m   vs m-2:"
+                            << " sameActive=" << std::boolalpha << currentVsTwoBackErr.sameActiveParticles
+                            << ", sameThroats=" << currentVsTwoBackErr.sameThroats
+                            << ", sameDetached=" << currentVsTwoBackErr.sameDetachedState
+                            << ", posError=" << currentVsTwoBackErr.maxGlobalPositionError
+                            << ", velError=" << currentVsTwoBackErr.maxVelocityError
+                            << ", fluxError=" << twoBackFluxError
+                            << "\n   m-1 vs m-3:"
+                            << " sameActive=" << previousVsThreeBackErr.sameActiveParticles
+                            << ", sameThroats=" << previousVsThreeBackErr.sameThroats
+                            << ", sameDetached=" << previousVsThreeBackErr.sameDetachedState
+                            << ", posError=" << previousVsThreeBackErr.maxGlobalPositionError
+                            << ", velError=" << previousVsThreeBackErr.maxVelocityError
+                            << ", fluxError=" << previousThreeBackFluxError
+                            << ".\n";
                 }
 
                 if (exactParticleConverged || twoBackConverged)
@@ -839,17 +976,28 @@ int main(int argc, char** argv)
                     if (exactParticleConverged)
                     {
                         ++exactCouplingAcceptances;
-                        std::cout << " [Coupling] converged exact after " << couplingIter << " iterations.\n";
+                        std::cout << " Coupling converged exact after " << couplingIter << " iterations.\n";
                     }
                     else
                     {
                         ++twoBackCouplingAcceptances;
-                        std::cout << " [Coupling] converged two-cycle after " << couplingIter << " iterations.\n";
+                        std::cout << " Coupling converged two-cycle after " << couplingIter << " iterations.\n";
                     }
 
                     couplingConverged = true;
                     x = xCoupling;
                     break;
+                }
+
+                // Shift history:
+                // previous  = m - 1
+                // twoBack   = m - 2
+                // threeBack = m - 3
+                if (haveTwoBackMovedCloud)
+                {
+                    threeBackMovedCloud = twoBackMovedCloud;
+                    threeBackWettingFluxForParticles = twoBackWettingFluxForParticles;
+                    haveThreeBackMovedCloud = true;
                 }
 
                 if (havePreviousMovedCloud)
@@ -864,10 +1012,19 @@ int main(int argc, char** argv)
                 havePreviousMovedCloud = true;
             }
 
+            if (restartTimestepWithReducedDt)
+            {
+                restoreAcceptedStepStart();
+                timeLoop->setTimeStepSize(restartDt);
+
+                std::cout << "Newton retrying same physical time with dt=" << restartDt << ".\n";
+
+                continue; // restart outer time-loop iteration
+            }
+
             if (!couplingConverged && timeLoop->timeStepIndex() >= spawningStep)
             {
-                std::cout << "\n WARNING: particle coupling did not converge after "
-                        << maxCouplingIter << " iterations\n";
+                std::cout << "\n WARNING: particle coupling did not converge after " << maxCouplingIter << " iterations\n";
 
                 const Scalar reducedDt = std::max(minDt, couplingDtReduction * dtStep);
 
@@ -888,7 +1045,7 @@ int main(int argc, char** argv)
                 ++couplingDtReductions;
 
                 std::cout << " Retrying same timestep with smaller dt: " << dtStep << " -> " << reducedDt
-                        << " [retry " << couplingDtRetry << "/" << maxCouplingDtRetries << "]\n";
+                        << " (retry " << couplingDtRetry << "/" << maxCouplingDtRetries << ")\n";
 
                 // Restore accepted state from before this attempted timestep.
                 x = xStepStart;
@@ -922,16 +1079,12 @@ int main(int argc, char** argv)
         prepareWettingFluxForParticles(x);
 
         // compute bubble exit mass from accepted events
-        Scalar bubbleGasExitMassStep = 0.0;
-        for (const auto& ev : bubbleEvents)
-        {
-            if (ev.type == std::remove_reference_t<decltype(ev)>::Type::Exited)
-                bubbleGasExitMassStep += ev.volume * rhoG;
-        }
+        const Scalar bubbleGasExitMassStep = std::max<Scalar>(
+            0.0,
+            problem->gasStats().bubbleGasExitedTopMass - bubbleGasExitedTopMassStepStart
+        );
 
-        // log gas outflow rates before advancing the time loop
-        const auto [topWFlux, topNFlux] =
-            topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
+        const auto [topWFlux, topNFlux] = topBoundaryFlux<TypeTag>(*problem, *gridVariables, x);
 
         writeGasExitRow(
             tEndStep,
@@ -942,9 +1095,26 @@ int main(int argc, char** argv)
             bubbleGasExitMassStep
         );
 
-        // log bubble size distribution every accepted timestep
-        if (mpiHelper.rank() == 0)
-            bubbleLog.write(tEndStep, *particleAlgorithm);
+        // log bubble size distribution
+        {
+            const Scalar outputTime = tEndStep;
+            const Scalar eps = 1e-12 * std::max<Scalar>(1.0, std::abs(outputTime));
+
+            const bool bubbleHistogramDue =
+                loggingTimeInterval > 0.0
+                && (
+                    outputTime + eps >= nextBubbleHistogramWriteTime
+                    || outputTime + eps >= tEnd
+                );
+
+            if (mpiHelper.rank() == 0 && bubbleHistogramDue)
+            {
+                bubbleLog.write(outputTime, *particleAlgorithm);
+
+                while (nextBubbleHistogramWriteTime <= outputTime + eps)
+                    nextBubbleHistogramWriteTime += loggingTimeInterval;
+            }
+        }
 
 
         // logging
@@ -1010,34 +1180,48 @@ int main(int argc, char** argv)
         timeLoop->setTimeStepSize(std::min(maxDt, std::max(suggestedDt, minDt)));
 
         // report statistics of this time step
-        std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true) << ", total="  << particleAlgorithm->cloud()->size(false) << "\n";
+        std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true) << ".\n";
         timeLoop->reportTimeStep();  
 
-        // write vtk output
-        if (problem->shouldWriteOutput(timeLoop->timeStepIndex(), *gridVariables))
+        // write VTK output only every fixed physical output interval
         {
-            const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
-
-            for (std::size_t dof = 0; dof < bubbleVolumeField.size(); ++dof)
-            {
-                bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
-                poreInvadedField[dof] = 0.0;
-            }
-
-            for (const auto& element : elements(leafGridView))
-            {
-                const auto throatIdx = gridGeometry->elementMapper().index(element);
-
-                if (inv.invaded(element))
-                {
-                    poreInvadedField[problem->poreDofIdxS0(throatIdx)] = 1.0;
-                    poreInvadedField[problem->poreDofIdxS1(throatIdx)] = 1.0;
-                }
-            }
-
             const auto outputTime = timeLoop->time();
-            vtkWriter.write(outputTime);
-            particleWriter.write(outputTime);
+            const Scalar eps = 1e-12 * std::max<Scalar>(1.0, std::abs(outputTime));
+
+            const bool vtkOutputDue =
+                vtkTimeInterval > 0.0
+                && (
+                    outputTime + eps >= nextVtkWriteTime
+                    || timeLoop->finished() // always write final state
+                );
+
+            if (vtkOutputDue)
+            {
+                const auto& inv = gridVariables->gridFluxVarsCache().invasionState();
+
+                for (std::size_t dof = 0; dof < bubbleVolumeField.size(); ++dof)
+                {
+                    bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
+                    poreInvadedField[dof] = 0.0;
+                }
+
+                for (const auto& element : elements(leafGridView))
+                {
+                    const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+                    if (inv.invaded(element))
+                    {
+                        poreInvadedField[problem->poreDofIdxS0(throatIdx)] = 1.0;
+                        poreInvadedField[problem->poreDofIdxS1(throatIdx)] = 1.0;
+                    }
+                }
+
+                vtkWriter.write(outputTime);
+                particleWriter.write(outputTime);
+
+                while (nextVtkWriteTime <= outputTime + eps)
+                    nextVtkWriteTime += vtkTimeInterval;
+            }
         }
 
     } while (!timeLoop->finished());
@@ -1061,8 +1245,8 @@ int main(int argc, char** argv)
     std::cout << "Bubbles stuck:                " << c.stuck << "\n";
     std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
     std::cout << "Bubbles stuckInlet:           " << c.stuckInlet << "\n";
-
     std::cout << "Bubbles exited:               " << c.exited << "\n";
+    std::cout << "Bubbles active final: " << particleAlgorithm->cloud()->size() << "\n";
     std::cout << "Multi-throat jumping bubbles: " << c.multipleThroatJumps << "\n";
     std::cout << "=====================================\n";
 
