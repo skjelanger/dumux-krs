@@ -602,7 +602,7 @@ private:
 
                         emitBubblePoreEvent_(
                             BubblePoreEvent::Type::Detached,
-                            *existingParticle,
+                            particle,
                             pd,
                             poreDofIdx,
                             poreDofIdx,
