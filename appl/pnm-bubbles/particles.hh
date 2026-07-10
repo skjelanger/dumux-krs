@@ -169,7 +169,7 @@ class ParticleAlgorithm
         // activate new particles at the inlet
         if (doActivateParticlesAtInlet_)
         {
-            std::cout << "\n INJECTING GAS\n";
+            std::cout << "\n INJECTING GAS";
             activateParticlesAtInlet(dt);
         }
 
@@ -253,6 +253,7 @@ class ParticleAlgorithm
             ChangedPore,
             Created,
             Growth,
+            Detached,
             Dissolved,
             Exited,
             Merged,
@@ -495,6 +496,16 @@ private:
                             pd.detached = true;
                             pd.velocity = 0.0; //bubbleVelocityModel_(throatIdx, pd.volume); Don't think this value matters at this point
                             growthTime -= tGrow;
+
+                            emitBubblePoreEvent_(
+                                BubblePoreEvent::Type::Detached,
+                                *existingParticle,
+                                pd,
+                                poreDofIdx,
+                                poreDofIdx,
+                                throatIdx,
+                                throatIdx
+                            );
                         }
 
                         const Scalar bubbleRadius = sphericalRadius_(pd.volume);
@@ -588,6 +599,16 @@ private:
                         pd.detached = true;
                         pd.velocity = 0.0; //bubbleVelocityModel_(throatIdx, pd.volume);
                         growthTime -= tGrow;
+
+                        emitBubblePoreEvent_(
+                            BubblePoreEvent::Type::Detached,
+                            *existingParticle,
+                            pd,
+                            poreDofIdx,
+                            poreDofIdx,
+                            throatIdx,
+                            throatIdx
+                        );
                     }
 
                     const Scalar bubbleLength = BubbleModel::length(bubbleRadius, r_t);
@@ -687,7 +708,18 @@ private:
                     bubbleRadius = bubbleRadiusDist(rndGen_);
                 pd.volume = sphericalVolume_(bubbleRadius);
                 if (pd.volume >= detachmentVolume_)
+                {
                     pd.detached = true;
+                    emitBubblePoreEvent_(
+                        BubblePoreEvent::Type::Detached,
+                        particle,
+                        pd,
+                        poreDofIdx_(throatIdx, localDofIdx),
+                        poreDofIdx_(throatIdx, localDofIdx),
+                        throatIdx,
+                        throatIdx
+                    );
+                }
                 problem_->addBubbleVolume(throatIdx, localDofIdx, pd.volume);
 
                 const Scalar bubbleMass = pd.volume * rhoG_;

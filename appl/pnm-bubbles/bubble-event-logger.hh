@@ -54,6 +54,7 @@ private:
         {
             case EventType::ChangedThroat: return "changed_throat";
             case EventType::ChangedPore:   return "changed_pore";
+            case EventType::Detached:       return "detached";
             case EventType::Growth:       return "growth";
             case EventType::Created:       return "created";
             case EventType::Merged:       return "merged";
