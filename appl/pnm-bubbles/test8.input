@@ -1,10 +1,21 @@
 # TEST 8: Throat constriction
 
 [TimeLoop]
-DtInitial = 1e-5 # [s]
-TEnd = 0.14 # [s]
+DtInitial = 1e-4 # [s]
+TEnd = 0.16 # [s]
 minDt = 1e-5
-MaxTimeStepSize = 8e-4
+MaxTimeStepSize = 2e-3
+
+[Output]
+VtkTimeInterval = 2e-3
+LoggingTimeInterval = 2e-3
+ParticleLogging = true
+DebugFluxOutput = true
+DebugParticles = true
+DebugCoupling = true
+
+[SteadyState]
+Enable = false
 
 [Grid]
 File = ../../../appl/pnm-bubbles/network_test8.dgf
@@ -58,14 +69,12 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 RandomSource = false
 FixedBubbleSize = 47e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
-Logging = true
 SpawningStep = 5
 
 [BubbleVelocityModel]

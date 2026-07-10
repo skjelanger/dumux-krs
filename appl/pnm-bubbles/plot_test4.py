@@ -33,7 +33,8 @@ event_csv = base_path / "bubble_pore_events.csv"
 selected_pores = [0, 1, 2, 3, 4, 5]
 
 events_to_plot = [
-    "created",
+    #"created",
+    "detached",
     #"changed_pore",
     "changed_throat",
     "merged",
@@ -52,6 +53,7 @@ pore_styles = {
 
 event_styles = {
     "created":        {"color": "k", "label": "Created bubble", "linestyle": "-", "marker": "none"},
+    "detached":        {"color": "k", "label": "Detached", "linestyle": "-", "marker": "none"},
     "changed_pore":   {"color": "k", "label": "Changed pore", "linestyle": "-.", "marker": "none"},
     "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none"},
     #"merged":         {"color": "k", "label": "Merged", "linestyle": "-.", "marker": ">"},
@@ -532,7 +534,7 @@ for step in plotted_steps:
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(9, 6),
+    figsize=(7, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -660,11 +662,11 @@ for ax, (field, ylabel) in zip(axes, fields):
                 ax.plot(
                     dv["time"],
                     dv["velocity"],
-                    marker="o",
+                    marker="+",
                     markersize=6,
                     linestyle="none",
                     linewidth=1.7,
-                    color="C7",
+                    color="C9",
                     label=f"Bubble {int(bubble_id)}",
                 )
 
@@ -673,7 +675,7 @@ for ax, (field, ylabel) in zip(axes, fields):
                     dv["expectedVelocity"],
                     linestyle="--",
                     linewidth=1.7,
-                    color="C7",
+                    color="C9",
                     label=f"Model bubble {int(bubble_id)}",
                 )
 
@@ -693,11 +695,11 @@ axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 # axes[1].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.4f}"))
 
 axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
-axes[0].set_ylabel(r"Pore pressure (minus hydrostatic) [$\mathrm{Pa}$]")
+axes[0].set_ylabel(r"Viscous pressure [$\mathrm{Pa}$]")
 axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]")
 
-axes[-1].set_xlim(0, 22e-3)
-axes[0].set_ylim(-1.0, 1.2)
+axes[-1].set_xlim(0, 20e-3)
+axes[0].set_ylim(-1.1, 1.3)
 axes[1].set_ylim(0.05, 0.057)
 
 axes[0].set_yticks([
@@ -762,17 +764,27 @@ event_types = [
 ]
 
 bubble_handles = []
+bubble_labels = []
 for bubble_id in sorted(velocity_events["bubbleId"].unique()):
-    bubble_handles.append(
-        Line2D(
-            [0], [0],
-            marker="o",
-            linestyle="none",
-            color="C7",
-            markersize=6,
-            label=f"Bubble {int(bubble_id+1)}",
-        )
+    measured_handle = Line2D(
+        [0], [0],
+        color="C9",
+        marker="+",
+        linestyle="none",
+        markersize=7,
+        markeredgewidth=1.5,
     )
+
+    model_handle = Line2D(
+        [0], [0],
+        color="C9",
+        marker="none",
+        linestyle="--",
+        linewidth=1.7,
+    )
+
+    bubble_handles.append((measured_handle, model_handle))
+    bubble_labels.append(f"Bubble {int(bubble_id) + 1}")
 
 # -----------------------------
 # Legends
@@ -811,32 +823,40 @@ combined_legend= axes[0].legend(
     handler_map={tuple: HandlerTuple(ndivide=None)},
     #title="Pores",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.99),
+    bbox_to_anchor=(1.0, 1.1),
     fontsize=10,
     title_fontsize=10,
     handlelength=4.0,   # default ~2
 )
 axes[0].add_artist(combined_legend)
 
-events_legend = axes[0].legend(
+events_legend = axes[1].legend(
     handles=event_types,
     #title="Events",
-    loc="lower right",
-    bbox_to_anchor=(1.0, 0.01),
+    loc="upper right",
+    bbox_to_anchor=(1.0, 1.1),
     ncol=1,
     fontsize=10,
     title_fontsize=10,
     handlelength=2,   # default ~2
 )
-axes[0].add_artist(events_legend)
+axes[1].add_artist(events_legend)
 
 bubble_legend = axes[1].legend(
     handles=bubble_handles,
-    #title="Bubbles",
+    labels=bubble_labels,
+    handler_map={
+        tuple: HandlerTuple(
+            ndivide=None,
+            pad=0.3,
+        )
+    },
+    # title="Bubbles",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.99),
+    bbox_to_anchor=(1.0, 0.6),
     fontsize=10,
     title_fontsize=10,
+    handlelength=4.0,
 )
 #axes[1].add_artist(bubble_legend)
 

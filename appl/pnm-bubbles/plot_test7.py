@@ -269,7 +269,7 @@ for step in plotted_steps:
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(9, 6),
+    figsize=(7, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -353,12 +353,15 @@ for ax, (field, ylabel) in zip(axes, fields):
     ax.set_ylabel(ylabel)
     #ax.grid(True, alpha=0.25)
 
+
+axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
+
 axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
 axes[0].set_ylabel(r"Non-wetting flux [$\mathrm{m}^3/\mathrm{s}$]")
 axes[1].set_ylabel(r"Bubble volume in pore [$\mathrm{m^3}$]")
 
 axes[-1].set_xlim(0, 0.03)
-axes[0].set_ylim(-2.2e-8, 2.2e-8)
+axes[0].set_ylim(-1e-8, 1e-8)
 axes[1].set_ylim(0.0, 1.5e-12)
 
 # axes[0].set_yticks([
@@ -474,7 +477,7 @@ for pore, style in pore_styles.items():
 handles = [h for h, _ in combined_handles]
 labels = [l for _, l in combined_handles]
 
-combined_legend= axes[1].legend(
+combined_legend= axes[0].legend(
     handles[::-1],
     labels[::-1],
     handler_map={tuple: HandlerTuple(ndivide=None)},
@@ -485,19 +488,19 @@ combined_legend= axes[1].legend(
     title_fontsize=10,
     handlelength=4.0,   # default ~2
 )
-axes[1].add_artist(combined_legend)
+axes[0].add_artist(combined_legend)
 
-events_legend = axes[0].legend(
+events_legend = axes[1].legend(
     handles=event_types,
     #title="Events",
-    loc="lower right",
-    bbox_to_anchor=(1.0, 0.05),
+    loc="upper right",
+    bbox_to_anchor=(1.0, 1.1),
     ncol=1,
     fontsize=10,
     title_fontsize=10,
     handlelength=2,   # default ~2
 )
-axes[0].add_artist(events_legend)
+axes[1].add_artist(events_legend)
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test7.png", dpi=300)

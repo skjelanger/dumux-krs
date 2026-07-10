@@ -50,9 +50,10 @@ event_csv = base_path / "bubble_pore_events.csv"
 selected_pores = [0, 1, 2, 3]
 
 events_to_plot = [
-    "created",
+    #"created",
+    "detached",
     "changed_pore",
-    "changed_throat",
+    #"changed_throat",
     "merged",
     "dissolved",
     "exited",
@@ -67,19 +68,20 @@ pore_styles = {
 }
 
 event_styles = {
-    "created":        {"color": "k", "label": "Created", "linestyle": ":",  "marker": "none", "alpha": 0.6},
-    "changed_pore":   {"color": "k", "label": "Changed pore",   "linestyle": "-.", "marker": "none", "alpha": 0.6},
-    "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none", "alpha": 0.6},
-    "merged":         {"color": "k", "label": "Merged",         "linestyle": "-.", "marker": "none", "alpha": 0.2},
-    "dissolved":      {"color": "k", "label": "Invaded",      "linestyle": "--", "marker": "none",    "alpha": 0.6},
-    "exited":         {"color": "k", "label": "Exited",         "linestyle": ":",  "marker": "none", "alpha": 0.6},
+    "created":        {"color": "k", "label": "Created bubble", "linestyle": "-", "marker": "none"},
+    "detached":        {"color": "k", "label": "Detached", "linestyle": "-", "marker": "none"},
+    "changed_pore":   {"color": "k", "label": "Changed pore", "linestyle": "-.", "marker": "none"},
+    "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none"},
+    "merged":         {"color": "k", "label": "Merged", "linestyle": "-.", "marker": "none"},
+    #"dissolved":      {"color": "k", "label": "Dissolved", "linestyle": "--", "marker": "d"},
+    "exited":         {"color": "k", "label": "Exited", "linestyle": ":", "marker": "none"},
 }
 
 bubble_styles = {
-    0: {"label": "Bubble 1", "color": "C1", "marker": "<", "linestyle": "--"},
-    1: {"label": "Bubble 2", "color": "C0", "marker": "^", "linestyle": "--"},
-    2: {"label": "Bubble 3", "color": "C3", "marker": ">", "linestyle": "--"},
-    3: {"label": "Bubble 4", "color": "C4", "marker": "v", "linestyle": "--"},
+    0: {"label": "Bubble 1", "color": "C8", "marker": "<", "linestyle": "--"},
+    1: {"label": "Bubble 2", "color": "C9", "marker": "^", "linestyle": "--"},
+    2: {"label": "Bubble 3", "color": "C7", "marker": ">", "linestyle": "--"},
+    3: {"label": "Bubble 4", "color": "C10", "marker": "v", "linestyle": "--"},
 }
 
 fields = [
@@ -599,7 +601,7 @@ velocity_events = (
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(9, 6),
+    figsize=(7, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -683,11 +685,11 @@ axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 
 axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
 axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
-axes[1].set_ylabel(r"Pore pressure [$\mathrm{Pa}$]")
+axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]")
 
-axes[-1].set_xlim(0, 0.15)
+axes[-1].set_xlim(0, 0.16)
 
-axes[0].set_ylim(-1e-10, 1e-10)
+axes[0].set_ylim(-1.3e-10, 1.3e-10)
 axes[1].set_ylim(0, 0.03)
 
 axes[0].set_yticks([
@@ -752,9 +754,11 @@ event_types = [
 ]
 
 bubble_handles = []
-
+bubble_labels = []
 if "velocity_events" in locals() and not velocity_events.empty:
-    for bubble_id in sorted(velocity_events["bubbleId"].dropna().unique()):
+    for bubble_id in sorted(
+        velocity_events["bubbleId"].dropna().unique()
+    ):
         bubble_id = int(bubble_id)
 
         style = bubble_styles.get(
@@ -767,18 +771,24 @@ if "velocity_events" in locals() and not velocity_events.empty:
             },
         )
 
-        bubble_handles.append(
-            Line2D(
-                [0], [0],
-                marker=style["marker"],
-                linestyle=style["linestyle"],
-                color=style["color"],
-                linewidth=1.7,
-                markersize=6,
-                label=style["label"],
-            )
+        marker_handle = Line2D(
+            [0], [0],
+            color=style["color"],
+            marker=style["marker"],
+            linestyle="none",
+            markersize=6,
         )
 
+        line_handle = Line2D(
+            [0], [0],
+            color=style["color"],
+            marker="none",
+            linestyle=style["linestyle"],
+            linewidth=1.7,
+        )
+
+        bubble_handles.append((marker_handle, line_handle))
+        bubble_labels.append(style["label"])
 
 # -----------------------------
 # Legends
@@ -824,25 +834,33 @@ combined_legend= axes[0].legend(
 )
 axes[0].add_artist(combined_legend)
 
-events_legend = axes[0].legend(
+events_legend = axes[1].legend(
     handles=event_types,
     #title="Events",
-    loc="lower right",
-    bbox_to_anchor=(1.0, 0.0),
+    loc="upper right",
+    bbox_to_anchor=(1.0, 1.1),
     ncol=1,
     fontsize=10,
     title_fontsize=10,
     handlelength=2,   # default ~2
 )
-axes[0].add_artist(events_legend)
+axes[1].add_artist(events_legend)
 
 bubble_legend = axes[1].legend(
     handles=bubble_handles,
-    #title="Bubbles",
+    labels=bubble_labels,
+    handler_map={
+        tuple: HandlerTuple(
+            ndivide=None,
+            pad=0.3,
+        )
+    },
+    # title="Bubbles",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.99),
+    bbox_to_anchor=(1.0, 0.6),
     fontsize=10,
     title_fontsize=10,
+    handlelength=4.0,
 )
 
 plt.tight_layout()

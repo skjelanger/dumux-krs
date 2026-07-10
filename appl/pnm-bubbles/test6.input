@@ -6,6 +6,17 @@ TEnd = 0.08 # [s]
 minDt = 5e-4
 MaxTimeStepSize = 1e-3
 
+[Output]
+VtkTimeInterval = 1e-3
+LoggingTimeInterval = 1e-3
+ParticleLogging = true
+DebugFluxOutput = true
+DebugParticles = true
+DebugCoupling = true
+
+[SteadyState]
+Enable = false
+
 [Grid]
 UpperRight = 1e-4 1e-4 9e-4
 NumPores = 1 1 4
@@ -62,14 +73,12 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 RandomSource = false
 FixedBubbleSize = 30e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 1000
-Logging = true
 SpawningStep = 2
 
 [BubbleVelocityModel]

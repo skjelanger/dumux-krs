@@ -204,7 +204,7 @@ if missing:
 fig, axes = plt.subplots(
     2,
     1,
-    figsize=(9, 6),
+    figsize=(7, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -246,7 +246,8 @@ plot_events(ax_volume, events)
 
 ax_count.set_ylabel("Number of bubbles [-]")
 ax_count.yaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:.0f}"))
-ax_count.set_yticks([0, 1, 2])
+ax_count.set_yticks([0, 1, 2, 3, 4])
+ax_count.set_ylim(0, 4)
 
 ax_volume.set_ylabel(r"Bubble volume [$\mathrm{m}^3$]")
 ax_volume.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
@@ -295,7 +296,7 @@ combined_legend = axes[0].legend(
     labels[::-1],
     handler_map={tuple: HandlerTuple(ndivide=None)},
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.99),
+    bbox_to_anchor=(1.0, 1.1),
     fontsize=10,
     title_fontsize=10,
     handlelength=4.0,
