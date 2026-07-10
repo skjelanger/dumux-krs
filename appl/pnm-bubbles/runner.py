@@ -12,7 +12,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
-
+import csv
 
 # ---------------------------------------------------------------------
 # User settings
@@ -25,8 +25,14 @@ EXECUTABLE = Path("../../build-cmake/appl/pnm-bubbles/pnm_bubbles").resolve()
 # Base input file to modify for each run.
 BASE_INPUT = Path("showcase.input").resolve()
 
+STEADY_RUN = True
+print("Steady run: ", STEADY_RUN)
+
 # Where all batch runs are written.
-CAMPAIGN_DIR = Path("campaign_runs").resolve()
+if STEADY_RUN:
+    CAMPAIGN_DIR = Path("campaign_steady_runs").resolve()
+else:
+    CAMPAIGN_DIR = Path("campaign_runs").resolve()
 
 # Ryzen 7 7700 has 8 physical cores / 16 threads.
 # If each simulation is single-core, 8 is reasonable.
@@ -40,21 +46,23 @@ ENV_OVERRIDES = {
     "MKL_NUM_THREADS": "1",
 }
 
-
 # ---------------------------------------------------------------------
 # Parameter sweep
 # ---------------------------------------------------------------------
 
-G_VALUES = [10, 50, 100]
+G_VALUES = [300] # 1, 20, 40, 60, 80, 100
 MEAN_PORE_RADII = [60e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
-RANDOM_SEEDS = [32]
-MAX_DTS = [1.0e-5, 2.5e-5, 5e-5, 1e-4, 2e-4, 4e-4, 8e-4]
+RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
+MAX_DTS = [1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4] # [1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
 
 # Set this true if you want to overwrite previous run directories.
 OVERWRITE_EXISTING_RUNS = False
+RERUN_INCOMPLETE_EXISTING_RUNS = False
 
+print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
+print("Rerun incomplete existing runs: ", RERUN_INCOMPLETE_EXISTING_RUNS)
 # ---------------------------------------------------------------------
 # Input-file editing helpers
 # ---------------------------------------------------------------------
@@ -145,9 +153,33 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
 
     deletion_string = deletion_probability_string(base_text, case["deletion_probability"])
     text = set_param(text, "Grid", "DeletionProbability", deletion_string)
-
     text = set_param(text, "Grid", "DeletionRandomNumberSeed", case["random_seed"])
     text = set_param(text, "Grid", "ParameterRandomNumberSeed", case["random_seed"])
+
+    text = set_param(text, "Output", "ParticleLogging", "false")
+
+    text = set_param(text, "Output", "DebugFluxOutput", "false")
+    text = set_param(text, "Output", "DebugParticles", "false")
+    text = set_param(text, "Output", "DebugCoupling", "false")
+    text = set_param(text, "InvasionState", "Verbosity", "false")
+
+    if STEADY_RUN:
+        text = set_param(text, "SteadyState", "Enable", "true")
+        text = set_param(text, "SteadyState", "MinTime", "0.5")
+        text = set_param(text, "SteadyState", "NoInvasionTime", "0.25")
+        text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
+        text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
+        text = set_param(text, "SteadyState", "ResetOnViolation", "true")
+
+        text = set_param(text, "Output", "VtkTimeInterval", "1e-1")
+        text = set_param(text, "Output", "LoggingTimeInterval", "1e-1")
+
+        text = set_param(text, "TimeLoop", "TEnd", "10.0")
+    else:
+        text = set_param(text, "SteadyState", "Enable", "false")
+        text = set_param(text, "Output", "VtkTimeInterval", "1e-2")
+        text = set_param(text, "Output", "LoggingTimeInterval", "1e-2")
+        text = set_param(text, "TimeLoop", "TEnd", "2.0")
 
     return text
 
@@ -168,6 +200,7 @@ STAT_PATTERNS = {
     "bubbles_dissolved_too_big": r"Bubbles dissolvedTooBig:\s+([0-9]+)",
     "bubbles_stuck_inlet": r"Bubbles stuckInlet:\s+([0-9]+)",
     "bubbles_exited": r"Bubbles exited:\s+([0-9]+)",
+    "bubbles_active_final": r"Bubbles active final:\s+([0-9]+)",
     "multi_throat_jumping_bubbles": r"Multi-throat jumping bubbles:\s+([0-9]+)",
 
     "gas_produced_total_kg": r"Gas produced total:\s+([0-9eE+\-.]+)\s+kg",
@@ -179,6 +212,53 @@ STAT_PATTERNS = {
     "continuum_water_exited_top_kg": r"Continuum water exited top:\s+([0-9eE+\-.]+)\s+kg",
     "total_gas_exited_top_kg": r"Total gas exited top:\s+([0-9eE+\-.]+)\s+kg",
     "gas_still_in_active_bubbles_kg": r"Gas still in active bubbles:\s+([0-9eE+\-.]+)\s+kg",
+
+    "steady_state_reached": r"Steady state reached:\s+([0-9]+)",
+    "steady_state_time_s": r"Steady state time:\s+([0-9eE+\-.]+)\s+s",
+    "steady_measurement_duration_s": r"Steady measurement duration:\s+([0-9eE+\-.]+)\s+s",
+    "last_invasion_time_s": r"Last invasion time:\s+([0-9eE+\-.]+)\s+s",
+    "invasion_state_changes": r"Invasion state changes:\s+([0-9]+)",
+    "steady_measurement_valid": r"Steady measurement valid:\s+([0-9]+)",
+    "final_simulation_time_s": r"Final simulation time:\s+([0-9eE+\-.]+)\s+s",
+    "first_steady_state_time_s": r"First steady state time:\s+([0-9eE+\-.]+)\s+s",
+    "steady_state_violated": r"Steady state violated:\s+([0-9]+)",
+    "steady_state_violations": r"Steady state violations:\s+([0-9]+)",
+    "steady_stop_triggered": r"Steady stop triggered:\s+([0-9]+)",
+    "steady_stop_time_s": r"Steady stop time:\s+([0-9eE+\-.]+)\s+s",
+    "reported_runtime_s": (r"Simulation took\s+([0-9eE+\-.]+)\s+seconds"),
+
+    "steady_exact_fixed_point_acceptances": r"Steady exact fixed-point acceptances:\s+([0-9]+)",
+    "steady_two_back_acceptances": r"Steady two-back/two-cycle acceptances:\s+([0-9]+)",
+    "steady_coupling_timestep_reductions": r"Steady coupling timestep reductions:\s+([0-9]+)",
+
+    "steady_bubbles_created": r"Steady bubbles created:\s+([0-9]+)",
+    "steady_bubbles_merged": r"Steady bubbles merged:\s+([0-9]+)",
+    "steady_bubbles_dissolved_invaded": r"Steady bubbles dissolvedInvaded:\s+([0-9]+)",
+    "steady_bubbles_dissolved_too_big": r"Steady bubbles dissolvedTooBig:\s+([0-9]+)",
+    "steady_bubbles_dissolved_total": r"Steady bubbles dissolved total:\s+([0-9]+)",
+    "steady_bubbles_stuck": r"Steady bubbles stuck:\s+([0-9]+)",
+    "steady_bubbles_stuck_inlet": r"Steady bubbles stuckInlet:\s+([0-9]+)",
+    "steady_bubbles_exited": r"Steady bubbles exited:\s+([0-9]+)",
+    "steady_bubbles_active_final": r"Steady bubbles active final:\s+([0-9]+)",
+    "steady_multi_throat_jumping_bubbles": r"Steady multi-throat jumping bubbles:\s+([0-9]+)",
+
+    "steady_bubbles_created_rate": r"Steady bubbles created rate:\s+([0-9eE+\-.]+)\s+1/s",
+    "steady_bubbles_exited_rate": r"Steady bubbles exited rate:\s+([0-9eE+\-.]+)\s+1/s",
+    "steady_bubbles_dissolved_rate": r"Steady bubbles dissolved rate:\s+([0-9eE+\-.]+)\s+1/s",
+
+    "steady_gas_produced_total_kg": r"Steady gas produced total:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_gas_produced_as_bubbles_kg": r"Steady gas produced as bubbles:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_gas_produced_into_continuum_kg": r"Steady gas produced into continuum:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_bubble_gas_dissolved_internally_kg": r"Steady bubble gas dissolved internally:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_bubble_gas_exited_top_kg": r"Steady bubble gas exited top:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_continuum_gas_exited_top_kg": r"Steady continuum gas exited top:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_continuum_water_exited_top_kg": r"Steady continuum water exited top:\s+([0-9eE+\-.]+)\s+kg",
+    "steady_total_gas_exited_top_kg": r"Steady total gas exited top:\s+([0-9eE+\-.]+)\s+kg",
+
+    "steady_gas_produced_rate_kg_s": r"Steady gas produced rate:\s+([0-9eE+\-.]+)\s+kg/s",
+    "steady_total_gas_exited_top_rate_kg_s": r"Steady total gas exited top rate:\s+([0-9eE+\-.]+)\s+kg/s",
+    "steady_bubble_gas_exited_top_rate_kg_s": r"Steady bubble gas exited top rate:\s+([0-9eE+\-.]+)\s+kg/s",
+    "steady_continuum_gas_exited_top_rate_kg_s": r"Steady continuum gas exited top rate:\s+([0-9eE+\-.]+)\s+kg/s",
 }
 
 
@@ -229,21 +309,143 @@ def parse_last_gas_exit_row(run_dir: Path) -> dict[str, Any]:
 # Run one case
 # ---------------------------------------------------------------------
 
+def existing_run_is_complete(
+    parsed: dict[str, Any],
+) -> bool:
+    """
+    Return True when stdout contains the final statistics expected from
+    a completed simulation.
+
+    This checks that the run finished, not whether the steady-state
+    measurement is scientifically valid.
+    """
+    required_final_values = [
+        "gas_produced_total_kg",
+        "final_simulation_time_s",
+        "reported_runtime_s",
+    ]
+
+    return all(
+        parsed.get(name) is not None
+        for name in required_final_values
+    )
+
 def run_case(case: dict[str, Any]) -> dict[str, Any]:
     run_dir = Path(case["run_dir"])
 
+    rerunning_incomplete = False
+
     if run_dir.exists():
+
+        # -------------------------------------------------------------
+        # Overwrite every existing run when explicitly requested.
+        # -------------------------------------------------------------
+
         if OVERWRITE_EXISTING_RUNS:
             shutil.rmtree(run_dir)
-        else:
-            return {
-                **case,
-                "status": "skipped_existing",
-                "returncode": None,
-                "runtime_s": 0.0,
-            }
 
-    run_dir.mkdir(parents=True, exist_ok=True)
+        # -------------------------------------------------------------
+        # Otherwise inspect the existing output.
+        # -------------------------------------------------------------
+
+        else:
+            stdout_path = run_dir / "stdout.log"
+            stderr_path = run_dir / "stderr.log"
+
+            stdout_text = ""
+
+            if stdout_path.exists():
+                stdout_text = stdout_path.read_text(
+                    errors="replace"
+                )
+
+                parsed = parse_stdout(stdout_text)
+
+                if existing_run_is_complete(parsed):
+                    summary = {
+                        **case,
+                        "status": "existing_parsed",
+                        "returncode": None,
+
+                        # Keep the original simulation runtime in the CSV.
+                        "runtime_s": parsed.get(
+                            "reported_runtime_s"
+                        ),
+
+                        "stdout_log": str(stdout_path),
+                        "stderr_log": str(stderr_path),
+                        "error_tail": "",
+                    }
+
+                    summary.update(parsed)
+
+                    # Ensure runtime_s remains the historical runtime used by the plotting script.
+                    summary["runtime_s"] = parsed.get("reported_runtime_s")
+
+                    summary.update(parse_last_gas_exit_row(run_dir))
+
+                    return summary
+
+            # ---------------------------------------------------------
+            # Existing directory is incomplete or failed.
+            # ---------------------------------------------------------
+
+            if RERUN_INCOMPLETE_EXISTING_RUNS:
+                print("Removing incomplete existing run: ", f"{case['run_name']}")
+
+                shutil.rmtree(run_dir)
+
+                rerunning_incomplete = True
+
+            else:
+                stderr_text = ""
+
+                if stderr_path.exists():
+                    stderr_text = stderr_path.read_text(
+                        errors="replace"
+                    )
+
+                summary = {
+                    **case,
+                    "status": (
+                        "existing_incomplete_or_failed"
+                    ),
+                    "returncode": None,
+                    "runtime_s": None,
+                    "stdout_log": str(stdout_path),
+                    "stderr_log": str(stderr_path),
+                    "error_tail": "\n".join(
+                        (
+                            stdout_text
+                            + "\n"
+                            + stderr_text
+                        ).splitlines()[-40:]
+                    ),
+                }
+
+                if stdout_text:
+                    summary.update(
+                        parse_stdout(stdout_text)
+                    )
+
+                    # Do not allow a missing parsed runtime to replace
+                    # runtime_s with an invalid value.
+                    summary["runtime_s"] = (
+                        summary.get(
+                            "reported_runtime_s"
+                        )
+                    )
+
+                return summary
+
+    # -----------------------------------------------------------------
+    # Run a new case, or rerun an incomplete existing case.
+    # -----------------------------------------------------------------
+
+    run_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     base_text = BASE_INPUT.read_text()
     modified_text = make_modified_input(base_text, case)
@@ -271,7 +473,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
             text=True,
         )
 
-    runtime_s = time.time() - start
+    wall_runtime_s = time.time() - start
 
     stdout_text = stdout_path.read_text(errors="replace")
     stderr_text = stderr_path.read_text(errors="replace")
@@ -280,13 +482,24 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         **case,
         "status": "ok" if completed.returncode == 0 else "failed",
         "returncode": completed.returncode,
-        "runtime_s": runtime_s,
+        "wall_runtime_s": wall_runtime_s,
+        "runtime_s": None,
         "stdout_log": str(stdout_path),
         "stderr_log": str(stderr_path),
+        "error_tail": "",
     }
 
     summary.update(parse_stdout(stdout_text))
     summary.update(parse_last_gas_exit_row(run_dir))
+
+    # Prefer the executable-reported runtime so runtime_s has the same
+    # meaning for both new and previously existing runs.
+    if summary.get("reported_runtime_s") is not None:
+        summary["runtime_s"] = summary["reported_runtime_s"]
+    else:
+        # Fall back to Python wall-clock timing if the executable did not
+        # print its runtime.
+        summary["runtime_s"] = wall_runtime_s
 
     if completed.returncode != 0:
         summary["error_tail"] = "\n".join((stdout_text + "\n" + stderr_text).splitlines()[-40:])
@@ -332,21 +545,92 @@ def make_cases() -> list[dict[str, Any]]:
     return cases
 
 
+def read_summary_csv(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+
+    with path.open("r", newline="") as f:
+        reader = csv.DictReader(f)
+        return list(reader)
+
+
+def row_key(row: dict[str, Any]) -> str:
+    """
+    Unique identity of a run.
+
+    run_name is best because it contains:
+      g, mean radius, std radius, deletion probability, seed, max_dt.
+    """
+    key = row.get("run_name", "")
+
+    if key is None or str(key).strip() == "":
+        key = row.get("run_dir", "")
+
+    return str(key)
+
+
+def merge_summary_rows(
+    old_rows: list[dict[str, Any]],
+    new_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """
+    Keep old rows, append new rows, and replace rows with the same run_name.
+    """
+    rows_by_key: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+
+    def insert_or_replace(row: dict[str, Any]) -> None:
+        key = row_key(row)
+
+        if key not in rows_by_key:
+            order.append(key)
+
+        rows_by_key[key] = row
+
+    for row in old_rows:
+        insert_or_replace(row)
+
+    for row in new_rows:
+        insert_or_replace(row)
+
+    return [rows_by_key[key] for key in order]
+
+
 def write_summary_csv(rows: list[dict[str, Any]], path: Path) -> None:
     if not rows:
         return
 
-    keys = sorted({key for row in rows for key in row.keys()})
+    # Always include these columns even if no current row uses them.
+    forced_keys = {
+        "error_tail",
+        "bubbles_active_final",
+    }
 
-    with path.open("w") as f:
-        f.write(",".join(keys) + "\n")
+    keys = sorted({key for row in rows for key in row.keys()} | forced_keys)
+
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+
+    with tmp_path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=keys)
+        writer.writeheader()
+
         for row in rows:
-            values = []
+            cleaned_row = {}
+
             for key in keys:
                 value = row.get(key, "")
-                value_str = str(value).replace("\n", " ").replace(",", ";")
-                values.append(value_str)
-            f.write(",".join(values) + "\n")
+
+                if value is None:
+                    value = ""
+
+                value_str = str(value)
+                value_str = value_str.replace("\r", " ").replace("\n", " ")
+
+                cleaned_row[key] = value_str
+
+            writer.writerow(cleaned_row)
+
+    tmp_path.replace(path)
 
 
 def main() -> None:
@@ -366,6 +650,27 @@ def main() -> None:
     print(f"Number of cases: {len(cases)}")
     print(f"Parallel workers: {MAX_WORKERS}")
 
+    summary_path = CAMPAIGN_DIR / "campaign_summary.csv"
+    partial_summary_path = CAMPAIGN_DIR / "campaign_summary_partial.csv"
+
+    completed_results = read_summary_csv(summary_path)
+    partial_results = read_summary_csv(partial_summary_path)
+
+    # Rows from the partial summary are inserted last. Therefore, newer
+    # partial results replace older completed-summary rows with the same run_name.
+    old_results = merge_summary_rows(
+        completed_results,
+        partial_results,
+    )
+
+    print(
+        f"Loaded {len(completed_results)} completed-summary rows, "
+        f"{len(partial_results)} partial-summary rows, "
+        f"and {len(old_results)} unique merged rows."
+    )
+
+    print(f"Loaded {len(old_results)} existing summary rows.")
+
     all_results: list[dict[str, Any]] = []
 
     with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
@@ -375,17 +680,33 @@ def main() -> None:
             result = future.result()
             all_results.append(result)
 
+            status = str(result.get("status", "unknown"))
+
+            # Existing directories are only parsed during this invocation,
+            # so their current runner cost is displayed as zero.
+            if status.startswith("existing_") or status.startswith("skipped_existing_"):
+                runtime_text = "0.0s"
+            else:
+                runtime_value = result.get("runtime_s")
+
+                if runtime_value is None:
+                    runtime_text = "n/a"
+                else:
+                    runtime_text = f"{float(runtime_value):.1f}s"
+
             print(
                 f"[{len(all_results):4d}/{len(cases):4d}] "
-                f"{result['status']:>16s} "
-                f"{result['run_name']} "
-                f"runtime={result.get('runtime_s', 0.0):.1f}s"
+                f"{str(result.get('status', 'unknown')):>16s} "
+                f"{result.get('run_name', '<unknown run>')} "
+                f"runtime={runtime_text}"
             )
 
             # Update summary continuously, so you keep partial results if interrupted.
-            write_summary_csv(all_results, CAMPAIGN_DIR / "campaign_summary_partial.csv")
+            merged_partial = merge_summary_rows(old_results, all_results)
+            write_summary_csv(merged_partial, partial_summary_path)
 
-    write_summary_csv(all_results, CAMPAIGN_DIR / "campaign_summary.csv")
+    merged_final = merge_summary_rows(old_results, all_results)
+    write_summary_csv(merged_final, summary_path)
 
     print(f"\nDone. Summary written to:")
     print(CAMPAIGN_DIR / "campaign_summary.csv")
