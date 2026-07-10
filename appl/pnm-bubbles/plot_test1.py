@@ -250,7 +250,7 @@ for step in sorted(df["step"].unique()):
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(9, 6),
+    figsize=(7, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -403,7 +403,7 @@ combined_legend= axes[0].legend(
     handler_map={tuple: HandlerTuple(ndivide=None)},
     #title="Pores",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.99),
+    bbox_to_anchor=(1.0, 1.1),
     fontsize=10,
     title_fontsize=10,
     handlelength=4.0,   # default ~2

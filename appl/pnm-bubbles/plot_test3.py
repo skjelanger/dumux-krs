@@ -27,7 +27,7 @@ pore_csv = base_path / "pore_body_timeseries.csv"
 event_csv = base_path / "bubble_pore_events.csv"
 
 events_to_plot = [
-    "created",
+    "detached",
     #"changed_pore",
     "changed_throat",
     "merged",
@@ -44,7 +44,7 @@ pore_styles = {
 }
 
 event_styles = {
-    "created":        {"color": "k", "label": "Created bubble", "linestyle": "-", "marker": "none"},
+    "detached":        {"color": "k", "label": "Detached", "linestyle": "-", "marker": "none"},
     "changed_pore":   {"color": "k", "label": "Changed pore", "linestyle": "-.", "marker": "none"},
     "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none"},
     #"merged":         {"color": "k", "label": "Merged", "linestyle": "-.", "marker": ">"},
@@ -599,7 +599,7 @@ df["analyticalFluxTotal"] = ( df["analyticalFlux"] + df["analyticalPressureFlux"
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(9, 6),
+    figsize=(7, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -719,7 +719,7 @@ axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
 axes[1].set_ylabel(r"Pore pressure [$\mathrm{Pa}$]")
 
 # axes[-1].set_xlim(0, 12e-3)
-axes[-1].set_xlim(0, 70e-3)
+axes[-1].set_xlim(0, 60e-3)
 axes[0].set_ylim(-1.2e-9, 1.2e-9)
 axes[1].set_ylim(0, 11)
 
@@ -813,7 +813,7 @@ combined_legend= axes[0].legend(
     handler_map={tuple: HandlerTuple(ndivide=None)},
     #title="Pores",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.99),
+    bbox_to_anchor=(1.0, 1.1),
     fontsize=10,
     title_fontsize=10,
     handlelength=4.0,   # default ~2

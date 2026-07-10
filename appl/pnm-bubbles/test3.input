@@ -1,10 +1,21 @@
-# TEST 3: Bubbl advection
+# TEST 3: Bubble advection
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.07 # [s]
+TEnd = 0.06 # [s]
 minDt = 5e-5
-MaxTimeStepSize = 5e-4
+MaxTimeStepSize = 2e-3
+
+[Output]
+VtkTimeInterval = 2e-3
+LoggingTimeInterval = 2e-3
+ParticleLogging = true
+DebugFluxOutput = true
+DebugParticles = true
+DebugCoupling = true
+
+[SteadyState]
+Enable = false
 
 [Grid]
 UpperRight = 1e-4 1e-4 9e-4
@@ -26,7 +37,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = false
 gForce = 0.0
 PressureGradient = 10.0 # [Pa], set value at bottom of pore-network, if value is 0.0, then bottom boundary is not dirichlet.
-OxygenFlux = 1.0e-10 # [kg/m^2s]
+OxygenFlux = 2.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
@@ -62,14 +73,12 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 RandomSource = false
 FixedBubbleSize = 60e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
-Logging = true
 SpawningStep = 5
 
 [BubbleVelocityModel]
