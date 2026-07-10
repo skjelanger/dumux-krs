@@ -1,16 +1,24 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 2.0 # [s]
+TEnd = 5.0 # [s]
 minDt = 1e-7
-MaxTimeStepSize = 1e-3
+MaxTimeStepSize = 3e-5
 
 [Output]
-VtkTimeInterval = 1e-2
+VtkTimeInterval = 3e-5
 LoggingTimeInterval = 1e-2
 ParticleLogging = false
 DebugFluxOutput = false
 DebugParticles = false
 DebugCoupling = false
+
+[SteadyState]
+Enable = true
+MinTime = 0.5
+NoInvasionTime = 0.25
+MeasurementTime = 1.0
+StopAfterMeasurement = true
+ResetOnViolation = true
 
 [Grid]
 UpperRight = 1.2e-3 1.2e-3 1.2e-3

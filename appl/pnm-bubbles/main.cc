@@ -37,6 +37,11 @@
 #include <dumux/porenetwork/common/boundaryflux.hh>
 #include <dumux/assembly/fvlocalresidual.hh>
 
+#include <array>
+#include <cstdint>
+#include <type_traits>
+#include <iomanip>
+
 #include "particles.hh"
 #include "bubble-logger.hh"
 #include "porebody-logger.hh"
@@ -108,6 +113,18 @@ std::array<double, 2> topBoundaryFlux(
         topFlux[FluidSystem::phase1Idx]
     };
 }
+
+struct InvasionSignature
+{
+    std::size_t count = 0;
+    std::uint64_t hash = 1469598103934665603ull;
+
+    bool operator!=(const InvasionSignature& other) const
+    {
+        return count != other.count || hash != other.hash;
+    }
+};
+
 } // end anonymous namespace
 
 
@@ -215,6 +232,23 @@ int main(int argc, char** argv)
     const auto maxDt = getParam<Scalar>("TimeLoop.MaxTimeStepSize");
     const auto minDt = getParam<Scalar>("TimeLoop.minDt");
     auto dt = getParam<Scalar>("TimeLoop.DtInitial");
+
+    const bool steadyStateEnable = getParam<bool>("SteadyState.Enable", false);
+
+    Scalar steadyMinTime = 0.0;
+    Scalar steadyNoInvasionTime = 0.0;
+    Scalar steadyMeasurementTime = 0.0;
+    bool steadyStopAfterMeasurement = false;
+    bool steadyResetOnViolation = true;
+
+    if (steadyStateEnable)
+    {
+        steadyMinTime = getParam<Scalar>("SteadyState.MinTime", 0.5);
+        steadyNoInvasionTime = getParam<Scalar>("SteadyState.NoInvasionTime", 0.25);
+        steadyMeasurementTime = getParam<Scalar>("SteadyState.MeasurementTime", 0.5);
+        steadyStopAfterMeasurement = getParam<bool>("SteadyState.StopAfterMeasurement", true);
+        steadyResetOnViolation = getParam<bool>("SteadyState.ResetOnViolation", true);
+    }
 
     const bool debugFluxOutput = getParam<bool>("Output.DebugFluxOutput");
     const bool debugCoupling = getParam<bool>("Output.DebugCoupling");
@@ -716,6 +750,83 @@ int main(int argc, char** argv)
     std::size_t exactCouplingAcceptances = 0;
     std::size_t twoBackCouplingAcceptances = 0;
     std::size_t couplingDtReductions = 0;
+
+    auto computeInvasionSignature = [&]() -> InvasionSignature
+    {
+        InvasionSignature sig;
+
+        const auto& invState = gridVariables->gridFluxVarsCache().invasionState();
+
+        for (const auto& element : elements(leafGridView))
+        {
+            if (!invState.invaded(element))
+                continue;
+
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+
+            ++sig.count;
+
+            sig.hash ^= static_cast<std::uint64_t>(throatIdx)
+                + 0x9e3779b97f4a7c15ULL
+                + (sig.hash << 6)
+                + (sig.hash >> 2);
+        }
+
+        return sig;
+    };
+
+    using BubbleCountersType = std::remove_cvref_t<decltype(particleAlgorithm->bubbleCounters())>;
+
+    using GasStatsType = std::remove_cvref_t<decltype(problem->gasStats())>;
+
+    bool steadyStateReached = false;
+    Scalar steadyStateTime = -1.0;
+    Scalar lastInvasionTime = restartTime;
+
+    std::size_t invasionStateChanges = 0;
+    std::size_t steadyStateViolations = 0;
+
+    bool steadyStateViolated = false;
+    bool stopBecauseSteadyState = false;
+    bool steadyMeasurementValid = false;
+    Scalar steadyStopTime = -1.0;
+    Scalar firstSteadyStateTime = -1.0;
+
+    InvasionSignature previousInvasionSignature;
+    if (steadyStateEnable)
+        previousInvasionSignature = computeInvasionSignature();
+
+    BubbleCountersType steadyCountersStart{};
+    GasStatsType steadyGasStatsStart{};
+
+    std::size_t steadyExactCouplingAcceptancesStart = 0;
+    std::size_t steadyTwoBackCouplingAcceptancesStart = 0;
+    std::size_t steadyCouplingDtReductionsStart = 0;
+    std::size_t steadyActiveBubblesStart = 0;
+
+    auto startSteadyMeasurement = [&](Scalar time, const InvasionSignature& signature)
+    {
+        steadyStateReached = true;
+        steadyMeasurementValid = true;
+        steadyStateTime = time;
+
+        if (firstSteadyStateTime < 0.0)
+            firstSteadyStateTime = time;
+
+        steadyCountersStart = particleAlgorithm->bubbleCounters();
+        steadyGasStatsStart = problem->gasStats();
+
+        steadyExactCouplingAcceptancesStart = exactCouplingAcceptances;
+        steadyTwoBackCouplingAcceptancesStart = twoBackCouplingAcceptances;
+        steadyCouplingDtReductionsStart = couplingDtReductions;
+        steadyActiveBubblesStart = particleAlgorithm->cloud()->size(true);
+
+        std::cout << "\n========== STEADY STATE DETECTED ==========\n";
+        std::cout << "Steady state time: " << steadyStateTime << " s\n";
+        std::cout << "Last invasion time: " << lastInvasionTime << " s\n";
+        std::cout << "Invaded throats: " << signature.count << "\n";
+        std::cout << "===========================================\n";
+    };
     
     timeLoop->start(); do
     {
@@ -1095,8 +1206,83 @@ int main(int argc, char** argv)
             bubbleGasExitMassStep
         );
 
-        // log bubble size distribution
+        // Steady-state detection based on invasion-state changes.
+        // A structural steady state is reached when the invasion state has not changed for SteadyState.NoInvasionTime.
+        if (steadyStateEnable)
         {
+            const auto currentInvasionSignature = computeInvasionSignature();
+
+            const bool invasionChanged = currentInvasionSignature != previousInvasionSignature;
+
+            if (invasionChanged)
+            {
+                ++invasionStateChanges;
+                lastInvasionTime = tEndStep;
+                previousInvasionSignature = currentInvasionSignature;
+
+                std::cout << " Invasion state changed at t=" << tEndStep << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
+
+                if (steadyStateReached && steadyMeasurementValid)
+                {
+                    steadyStateViolated = true;
+                    steadyMeasurementValid = false;
+                    ++steadyStateViolations;
+
+                    std::cout << "\n========== STEADY STATE VIOLATED ==========\n";
+                    std::cout << "Violation time: " << tEndStep << " s\n";
+                    std::cout << "Previous steady state time: " << steadyStateTime << " s\n";
+                    std::cout << "Invaded throats now: " << currentInvasionSignature.count << "\n";
+                    std::cout << "===========================================\n";
+
+                    if (steadyResetOnViolation)
+                    {
+                        steadyStateReached = false;
+                        steadyStateTime = -1.0;
+
+                        steadyCountersStart = BubbleCountersType{};
+                        steadyGasStatsStart = GasStatsType{};
+
+                        steadyExactCouplingAcceptancesStart = 0;
+                        steadyTwoBackCouplingAcceptancesStart = 0;
+                        steadyCouplingDtReductionsStart = 0;
+                        steadyActiveBubblesStart = 0;
+                    }
+                }
+            }
+
+            const bool oldEnough = tEndStep >= steadyMinTime;
+
+            const bool noRecentInvasion = (tEndStep - lastInvasionTime) >= steadyNoInvasionTime;
+
+            if (!steadyStateReached && oldEnough && noRecentInvasion)
+            {
+                startSteadyMeasurement(tEndStep, currentInvasionSignature);
+            }
+
+            if (
+                steadyStateReached
+                && steadyMeasurementValid
+                && steadyStopAfterMeasurement
+                && steadyMeasurementTime > 0.0
+                && (tEndStep - steadyStateTime) >= steadyMeasurementTime
+            )
+            {
+                stopBecauseSteadyState = true;
+                steadyStopTime = tEndStep;
+
+                std::cout << "\n========== STEADY STATE STOP ==========\n";
+                std::cout << "Stopping after steady-state measurement.\n";
+                std::cout << "Steady state time: " << steadyStateTime << " s\n";
+                std::cout << "Stop time: " << steadyStopTime << " s\n";
+                std::cout << "Measurement duration: " << steadyStopTime - steadyStateTime << " s\n";
+                std::cout << "=======================================\n";
+            }
+        }
+
+        // logging
+        if (particleLogging)
+        {
+            // log bubble size distribution
             const Scalar outputTime = tEndStep;
             const Scalar eps = 1e-12 * std::max<Scalar>(1.0, std::abs(outputTime));
 
@@ -1110,16 +1296,10 @@ int main(int argc, char** argv)
             if (mpiHelper.rank() == 0 && bubbleHistogramDue)
             {
                 bubbleLog.write(outputTime, *particleAlgorithm);
-
                 while (nextBubbleHistogramWriteTime <= outputTime + eps)
                     nextBubbleHistogramWriteTime += loggingTimeInterval;
             }
-        }
 
-
-        // logging
-        if (particleLogging)
-        {
             // log fluxes
             writeThroatFluxRows(
                 tEndStep,
@@ -1224,6 +1404,9 @@ int main(int argc, char** argv)
             }
         }
 
+        if (stopBecauseSteadyState)
+            break;
+
     } while (!timeLoop->finished());
 
     std::cout << "\n========== PARTICLE COUPLING COUNTERS ==========\n";
@@ -1246,7 +1429,7 @@ int main(int argc, char** argv)
     std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
     std::cout << "Bubbles stuckInlet:           " << c.stuckInlet << "\n";
     std::cout << "Bubbles exited:               " << c.exited << "\n";
-    std::cout << "Bubbles active final: " << particleAlgorithm->cloud()->size() << "\n";
+    std::cout << "Bubbles active final: " << particleAlgorithm->cloud()->size(true) << "\n";
     std::cout << "Multi-throat jumping bubbles: " << c.multipleThroatJumps << "\n";
     std::cout << "=====================================\n";
 
@@ -1256,23 +1439,104 @@ int main(int argc, char** argv)
     std::cout << "Gas produced total:              " << s.bubbleGasMassAdded + s.continuumGasMassAdded << " kg\n";
     std::cout << "Gas produced as bubbles:         " << s.bubbleGasMassAdded << " kg\n";
     std::cout << "Gas produced into continuum:     " << s.continuumGasMassAdded << " kg\n";
-
     std::cout << "Bubble gas dissolved internally: " << s.dissolvedBubbleGasMass << " kg\n";
-
     std::cout << "Bubble gas exited top:           " << s.bubbleGasExitedTopMass << " kg\n";
     std::cout << "Continuum gas exited top:        " << s.continuumGasExitedTopMass << " kg\n";
     std::cout << "Continuum water exited top:      " << s.continuumWaterExitedTopMass << " kg\n";
-
     std::cout << "Total gas exited top:            " << s.bubbleGasExitedTopMass + s.continuumGasExitedTopMass << " kg\n";
-
-    std::cout << "Gas still in active bubbles:     "
-            << s.bubbleGasMassAdded
-                - s.bubbleGasExitedTopMass
-                - s.dissolvedBubbleGasMass
-            << " kg\n";
+    std::cout << "Gas still in active bubbles:     " << s.bubbleGasMassAdded - s.bubbleGasExitedTopMass - s.dissolvedBubbleGasMass << " kg\n";
 
     std::cout << "====================================\n";
 
+    if (steadyStateEnable)
+    {
+        std::cout << "\n========== STEADY STATE STATISTICS ==========\n";
+        std::cout << "Steady state reached: " << (steadyStateReached ? 1 : 0) << "\n";
+        std::cout << "Steady measurement valid: " << (steadyMeasurementValid ? 1 : 0) << "\n";
+        std::cout << "Steady state time: " << steadyStateTime << " s\n";
+        std::cout << "Final simulation time: " << timeLoop->time() << " s\n";
+        std::cout << "First steady state time: " << firstSteadyStateTime << " s\n";
+        std::cout << "Last invasion time: " << lastInvasionTime << " s\n";
+        std::cout << "Invasion state changes: " << invasionStateChanges << "\n";
+        std::cout << "Steady state violated: " << (steadyStateViolated ? 1 : 0) << "\n";
+        std::cout << "Steady state violations: " << steadyStateViolations << "\n";
+        std::cout << "Steady stop triggered: " << (stopBecauseSteadyState ? 1 : 0) << "\n";
+        std::cout << "Steady stop time: " << steadyStopTime << " s\n";
+
+        if (steadyStateReached && steadyMeasurementValid)
+        {
+            const Scalar finalStatisticsTime = timeLoop->time();
+            const Scalar steadyDuration = std::max<Scalar>(0.0, finalStatisticsTime - steadyStateTime);
+
+            const auto& cFinal = particleAlgorithm->bubbleCounters();
+            const auto& sFinal = problem->gasStats();
+
+            const auto steadyCreated = cFinal.created - steadyCountersStart.created;
+            const auto steadyMerged = cFinal.merged - steadyCountersStart.merged;
+            const auto steadyDissolvedInvaded = cFinal.dissolvedInvaded - steadyCountersStart.dissolvedInvaded;
+            const auto steadyDissolvedTooBig = cFinal.dissolvedTooBig - steadyCountersStart.dissolvedTooBig;
+            const auto steadyDissolvedTotal = steadyDissolvedInvaded + steadyDissolvedTooBig;
+            const auto steadyStuck = cFinal.stuck - steadyCountersStart.stuck;
+            const auto steadyStuckInlet = cFinal.stuckInlet - steadyCountersStart.stuckInlet;
+            const auto steadyExited = cFinal.exited - steadyCountersStart.exited;
+            const auto steadyMultiThroatJumps = cFinal.multipleThroatJumps - steadyCountersStart.multipleThroatJumps;
+            const auto steadyExactAcceptances = exactCouplingAcceptances - steadyExactCouplingAcceptancesStart;
+            const auto steadyTwoBackAcceptances = twoBackCouplingAcceptances - steadyTwoBackCouplingAcceptancesStart;
+            const auto steadyDtReductions = couplingDtReductions - steadyCouplingDtReductionsStart;
+            const Scalar steadyBubbleGasProduced = sFinal.bubbleGasMassAdded - steadyGasStatsStart.bubbleGasMassAdded;
+            const Scalar steadyContinuumGasProduced = sFinal.continuumGasMassAdded - steadyGasStatsStart.continuumGasMassAdded;
+            const Scalar steadyGasProducedTotal = steadyBubbleGasProduced + steadyContinuumGasProduced;
+            const Scalar steadyDissolvedBubbleGas = sFinal.dissolvedBubbleGasMass - steadyGasStatsStart.dissolvedBubbleGasMass;
+            const Scalar steadyBubbleGasExitedTop = sFinal.bubbleGasExitedTopMass - steadyGasStatsStart.bubbleGasExitedTopMass;
+            const Scalar steadyContinuumGasExitedTop = sFinal.continuumGasExitedTopMass - steadyGasStatsStart.continuumGasExitedTopMass;
+            const Scalar steadyContinuumWaterExitedTop = sFinal.continuumWaterExitedTopMass - steadyGasStatsStart.continuumWaterExitedTopMass;
+            const Scalar steadyTotalGasExitedTop = steadyBubbleGasExitedTop + steadyContinuumGasExitedTop;
+
+            std::cout << "Steady measurement duration: " << steadyDuration << " s\n";
+
+            std::cout << "Steady exact fixed-point acceptances: " << steadyExactAcceptances << "\n";
+            std::cout << "Steady two-back/two-cycle acceptances: " << steadyTwoBackAcceptances << "\n";
+            std::cout << "Steady coupling timestep reductions: " << steadyDtReductions << "\n";
+
+            std::cout << "Steady bubbles created: " << steadyCreated << "\n";
+            std::cout << "Steady bubbles merged: " << steadyMerged << "\n";
+            std::cout << "Steady bubbles dissolvedInvaded: " << steadyDissolvedInvaded << "\n";
+            std::cout << "Steady bubbles dissolvedTooBig: " << steadyDissolvedTooBig << "\n";
+            std::cout << "Steady bubbles dissolved total: " << steadyDissolvedTotal << "\n";
+            std::cout << "Steady bubbles stuck: " << steadyStuck << "\n";
+            std::cout << "Steady bubbles stuckInlet: " << steadyStuckInlet << "\n";
+            std::cout << "Steady bubbles exited: " << steadyExited << "\n";
+            std::cout << "Steady bubbles active final: " << particleAlgorithm->cloud()->size(true) << "\n";
+            std::cout << "Steady bubbles active at start: " << steadyActiveBubblesStart << "\n";
+            std::cout << "Steady multi-throat jumping bubbles: " << steadyMultiThroatJumps << "\n";
+
+            if (steadyDuration > 0.0)
+            {
+                std::cout << "Steady bubbles created rate: " << steadyCreated / steadyDuration << " 1/s\n";
+                std::cout << "Steady bubbles exited rate: " << steadyExited / steadyDuration << " 1/s\n";
+                std::cout << "Steady bubbles dissolved rate: " << steadyDissolvedTotal / steadyDuration << " 1/s\n";
+            }
+
+            std::cout << "Steady gas produced total: " << steadyGasProducedTotal << " kg\n";
+            std::cout << "Steady gas produced as bubbles: " << steadyBubbleGasProduced << " kg\n";
+            std::cout << "Steady gas produced into continuum: " << steadyContinuumGasProduced << " kg\n";
+            std::cout << "Steady bubble gas dissolved internally: " << steadyDissolvedBubbleGas << " kg\n";
+            std::cout << "Steady bubble gas exited top: " << steadyBubbleGasExitedTop << " kg\n";
+            std::cout << "Steady continuum gas exited top: " << steadyContinuumGasExitedTop << " kg\n";
+            std::cout << "Steady continuum water exited top: " << steadyContinuumWaterExitedTop << " kg\n";
+            std::cout << "Steady total gas exited top: " << steadyTotalGasExitedTop << " kg\n";
+
+            if (steadyDuration > 0.0)
+            {
+                std::cout << "Steady gas produced rate: " << steadyGasProducedTotal / steadyDuration << " kg/s\n";
+                std::cout << "Steady total gas exited top rate: " << steadyTotalGasExitedTop / steadyDuration << " kg/s\n";
+                std::cout << "Steady bubble gas exited top rate: " << steadyBubbleGasExitedTop / steadyDuration << " kg/s\n";
+                std::cout << "Steady continuum gas exited top rate: " << steadyContinuumGasExitedTop / steadyDuration << " kg/s\n";
+            }
+        }
+
+        std::cout << "=============================================\n";
+    }
     ////////////////////////////////////////////////////////////
     // finalize, print dumux message to say goodbye
     ////////////////////////////////////////////////////////////
