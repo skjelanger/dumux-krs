@@ -29,11 +29,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
-    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
-    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
-    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
-    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+    "pill2normal25_quart": "$R_t=25µm,\, L_t=200µm$",
+    "pill2short25_quart": "$R_t=25µm,\, L_t=100µm$",
+    "pill2normal40_quart": "$R_t=40µm,\, L_t=200µm$",
+    "pill2short40_quart": "$R_t=40µm,\, L_t=100µm$",
+    "pill2normal50_quart": "$R_t=50µm,\, L_t=200µm$",
 }
 
 mesh_styles = {
@@ -743,15 +743,16 @@ ax.axvline(
 # Formatting
 # ============================================================
 
-ax.set_title(f"Throat conductance")
+ax.set_title(f"Relative throat conductance")
 ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 if N_FIT == 3:
-    ax.set_ylabel( r"Relative conductance $\left(C_w/C_r\right)\left(R_c / (0.5\, L_b)^3\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right)\left(R_c / (0.5\, L_b)^3\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 elif N_FIT == 1:
-    ax.set_ylabel( r"Relative conductance $\left(C_w/C_r\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
 ax.set_ylim(5e-2, 1)
+ax.set_xlim(0, 2.75)
 # ax.set_xscale("log")
 
 
@@ -792,7 +793,7 @@ p_handles = [
 
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.67)
+p_bbox = (0.98, 0.60)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
@@ -800,8 +801,8 @@ mesh_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -813,8 +814,8 @@ p_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 p_legend._legend_box.align = "left"
@@ -843,7 +844,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
-    fontsize=8
+    fontsize=10
 )
 
 ax.add_artist(lines_legend)
@@ -856,11 +857,11 @@ fit_text = (
 )
 
 ax.text(
-    0.04,
-    0.04,
+    0.03,
+    0.03,
     fit_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="left",
     bbox=dict(
@@ -876,11 +877,11 @@ ca_text = (
 )
 
 ax.text(
-    0.04,
-    0.3,
+    0.03,
+    0.36,
     ca_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
@@ -898,7 +899,7 @@ ax.text(
     0.01,
     run_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="right",
 )

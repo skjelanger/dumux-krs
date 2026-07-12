@@ -37,11 +37,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
-    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
-    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
-    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
-    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+    "pill2normal25_quart": "$R_t=25µm,\, L_t=200µm$",
+    "pill2short25_quart": "$R_t=25µm,\, L_t=100µm$",
+    "pill2normal40_quart": "$R_t=40µm,\, L_t=200µm$",
+    "pill2short40_quart": "$R_t=40µm,\, L_t=100µm$",
+    "pill2normal50_quart": "$R_t=50µm,\, L_t=200µm$",
 }
 
 mesh_styles = {
@@ -968,8 +968,8 @@ ax.set_title(f"Bubble advection velocity")
 ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel(r"Relative velocity $U_b/U_w$ [-]")
 ax.grid(True)
-ax.set_xlim(0.0,2.8)
-ax.set_ylim(1.0,2.2)
+ax.set_xlim(0.0,2.75)
+ax.set_ylim(1.0,2.15)
 
 def unique_by_label(handles):
     out = {}
@@ -1008,7 +1008,7 @@ p_handles = [
 
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.67)
+p_bbox = (0.98, 0.6)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
@@ -1016,8 +1016,8 @@ mesh_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -1029,8 +1029,8 @@ p_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 p_legend._legend_box.align = "left"
@@ -1059,7 +1059,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
-    fontsize=8
+    fontsize=10
 )
 
 ax.add_artist(lines_legend)
@@ -1077,10 +1077,10 @@ fit_text = (
 
 ax.text(
     0.02,
-    0.04,
+    0.02,
     fit_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="left",
     bbox=dict(
@@ -1095,10 +1095,10 @@ uw_text = (r"$U_w=Q_w/A_t$")
 
 ax.text(
     0.02,
-    0.42,
+    0.50,
     uw_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
@@ -1116,7 +1116,7 @@ ax.text(
     0.01,
     run_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="right",
 )

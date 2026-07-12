@@ -40,11 +40,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
-    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
-    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
-    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
-    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+    "pill2normal25_quart": "$R_t=25µm,\, L_t=200µm$",
+    "pill2short25_quart": "$R_t=25µm,\, L_t=100µm$",
+    "pill2normal40_quart": "$R_t=40µm,\, L_t=200µm$",
+    "pill2short40_quart": "$R_t=40µm,\, L_t=100µm$",
+    "pill2normal50_quart": "$R_t=50µm,\, L_t=200µm$",
 }
 
 mesh_styles = {
@@ -643,9 +643,9 @@ print(f"\nExported combined dataset to:\n{export_path}")
 # Labels / layout
 # ----------------------------
 mesh_label_str = ", ".join(MESH_LIST)
-ax.set_title(f"Pressure correction")
-ax.set_xlabel(r"Relative length $\left(0.5L_b/R_t\right)$ [-]")
-ax.set_ylabel(r"Pressure correction $P \cdot \left(R_c^2/ (L_b \mu_w U_b)\right) $ [-]")
+ax.set_title(f"Viscous pressure drop")
+ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
+ax.set_ylabel(r"Viscous pressure $P \cdot \left(R_c^2/ (L_b \mu_w U_b)\right) $ [-]")
 #ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
 
 ax.set_xlim(1e-1, 3)
@@ -709,7 +709,7 @@ g_handles = [
 
 # gravity and throat handles
 mesh_bbox = (0.02, 0.98)
-g_bbox = (0.02, 0.67)
+g_bbox = (0.02, 0.60)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
@@ -717,8 +717,8 @@ mesh_legend = ax.legend(
     loc="upper left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -730,8 +730,8 @@ g_legend = ax.legend(
     loc="upper left",
     bbox_to_anchor=g_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 g_legend._legend_box.align = "left"
@@ -760,7 +760,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
-    fontsize=8
+    fontsize=10
 )
 
 ax.add_artist(lines_legend)
@@ -773,7 +773,7 @@ ax.text(
     0.01,
     run_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="right",
 )
@@ -795,7 +795,7 @@ ax.text(
     0.08,
     fit_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="right",
     bbox=dict(

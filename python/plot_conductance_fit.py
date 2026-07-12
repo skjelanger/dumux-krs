@@ -41,11 +41,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
-    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
-    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
-    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
-    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+    "pill2normal25_quart": "$R_t=25µm,\, L_t=200µm$",
+    "pill2short25_quart": "$R_t=25µm,\, L_t=100µm$",
+    "pill2normal40_quart": "$R_t=40µm,\, L_t=200µm$",
+    "pill2short40_quart": "$R_t=40µm,\, L_t=100µm$",
+    "pill2normal50_quart": "$R_t=50µm,\, L_t=200µm$",
 }
 
 mesh_styles = {
@@ -387,10 +387,10 @@ for mesh_q in MESH_LIST:
 # Formatting
 # ============================================================
 ax.set_xlim(0,2.5)
-ax.set_ylim(0.2, 1.2)
-ax.set_title(f"Throat conductance")
+ax.set_ylim(0.18, 1.08)
+ax.set_title(f"Relative throat conductance")
 ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
-ax.set_ylabel(r"Relative conductance $\left|C_w/C_r\right|$ [-]")
+ax.set_ylabel(r"Relative conductance $\left|C_w/C_a\right|$ [-]")
 ax.grid(True)
 
 def unique_by_label(handles):
@@ -438,8 +438,8 @@ mesh_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -451,8 +451,8 @@ p_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
-    fontsize=8,
-    title_fontsize=9,
+    fontsize=10,
+    title_fontsize=10,
 )
 
 p_legend._legend_box.align = "left"
@@ -481,7 +481,7 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
-    fontsize=8
+    fontsize=10
 )
 
 ax.add_artist(lines_legend)
@@ -494,11 +494,11 @@ fit_text = (
     rf"\left(R_t/L_t\right)^{{{M_RT:.3g}}}$"
 )
 ax.text(
-    0.04,
-    0.04,
+    0.03,
+    0.03,
     fit_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="left",
     bbox=dict(
@@ -514,11 +514,11 @@ ca_text = (
 )
 
 ax.text(
-    0.04,
-    0.3,
+    0.03,
+    0.38,
     ca_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="top",
     horizontalalignment="left",
     bbox=dict(
@@ -536,7 +536,7 @@ ax.text(
     0.01,
     run_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="right",
 )
