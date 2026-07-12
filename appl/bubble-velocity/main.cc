@@ -594,8 +594,10 @@ int main(int argc, char** argv)
     double throatArea = momentumProblem->domainArea();
     double analyticalConductance = momentumProblem->poiseuilleConductance();
     if (momentumProblem->isQuarterized())
+    {
         throatArea *= 4.0;   // restore full width
-        analytical *= 16.0; //compensating for using radii instead of area in the Poiseuille conductance, 2^4 = 16
+        analyticalConductance *= 16.0; //compensating for using radii instead of area in the Poiseuille conductance, 2^4 = 16
+    }
 
     std::cout << "Inlet area (full): " << throatArea << " m^2.\n"
             << "Water flux (full): " << flux << " m^3/s.\n"

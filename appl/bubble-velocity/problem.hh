@@ -114,7 +114,7 @@ public:
 
         // geometry factors
         const auto throatArea = domainSize_[0] * domainSize_[1];
-        const auto bubbleCrossArea = M_PI * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
+        // const auto bubbleCrossArea = M_PI * std::min(bubbleRadius_, domainSize_[0]/2) * std::min(bubbleRadius_, domainSize_[1]/2);
 
         // hadamard rybzynski velocity
         hadamardVelocity_ = (2.0/3.0)*bubbleRadius_*bubbleRadius_ * gForce_ * (-9.81) * (liquidDensity_-gasDensity_)/(liquidViscosity_);
@@ -157,7 +157,7 @@ public:
                 else
                     values.setAllDirichlet(); // Dirichlet for momentum on walls
             }
-            else if (isBottom_(globalPos) || isBubble_(globalPos))
+            else if (isBottom_(globalPos)) // add  || isBubble_(globalPos) for free-slip on bubble.
                 values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
             else if (isTop_(globalPos))
                 values.setAllNeumann();
