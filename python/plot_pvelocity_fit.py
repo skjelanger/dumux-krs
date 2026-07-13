@@ -33,9 +33,9 @@ from matplotlib.lines import Line2D
 #   "UHR" : Hadamard-Rybczynski velocity
 # ============================================================
 
-RUN = "P16"
+RUN = "P17"
 G_FIXED = 0
-P_LIST = [50]
+P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
     "pill2normal25_quart",

@@ -7,7 +7,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
-
 # ---------------------------------------------------------------------
 # User settings
 # ---------------------------------------------------------------------
@@ -15,8 +14,9 @@ import pandas as pd
 SUMMARY_CSV = Path("campaign_steady_runs/campaign_summary.csv")
 OUT_DIR = Path("campaign_steady_runs/plots_steady_collapsed_vs_g")
 
+X_LIM = (0.5e-5, 1e-3)
 VALID_STATUSES = {"ok", "existing_parsed"}
-PLOT_G_VALUES = [1, 20, 40, 60, 80, 100]
+PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 200, 300]
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
@@ -29,9 +29,8 @@ DT_FILTER_RELATIVE_TOLERANCE = 1e-12
 # Every accepted (seed, max_dt) simulation is one statistical datapoint.
 #
 # "seed_balanced":
-# First average accepted timestep values within each seed, then calculate
-# the mean and SEM across seeds.
-AGGREGATION_MODE = "all_points"
+# First average accepted timestep values within each seed, then calculate the mean and SEM across seeds.
+AGGREGATION_MODE = "seed_balanced"
 
 MIN_OBSERVATIONS_PER_GRAVITY = 2
 PLOT_RUNTIME = False
@@ -261,16 +260,8 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
 
     df = df.copy()
 
-    df["random_seed_int"] = (
-        df["random_seed"]
-        .round()
-        .astype(int)
-    )
-
-    df["min_throat_length_m"] = (
-        df["random_seed_int"]
-        .map(MIN_THROAT_LENGTH_BY_SEED_M)
-    )
+    df["random_seed_int"] = (df["random_seed"].round().astype(int))
+    df["min_throat_length_m"] = (df["random_seed_int"].map(MIN_THROAT_LENGTH_BY_SEED_M))
 
     unknown_seed_mask = df["min_throat_length_m"].isna()
 
@@ -282,10 +273,7 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
             ].unique()
         )
 
-        raise RuntimeError(
-            "No minimum throat length is defined for seeds: "
-            f"{unknown_seeds}"
-        )
+        raise RuntimeError(f"No minimum throat length is defined for seeds: {unknown_seeds}")
 
     gravity_acceleration = 9.81 * df["g_force"]
 
@@ -302,31 +290,13 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
 
     viscosity_ratio = ((mu_l + mu_g) / (2.0 * mu_l + 3.0 * mu_g))
 
-    bubble_rise_velocity = (
-        (2.0 / 3.0)
-        * (
-            detachment_radius**2
-            * gravity_acceleration
-            * delta_rho
-            / mu_l
-        )
-        * viscosity_ratio
-    )
+    uHR = ((2.0 / 3.0) * (detachment_radius**2 * gravity_acceleration* delta_rho/ mu_l) * viscosity_ratio)
 
-    df["estimated_max_dt"] = (
-        df["min_throat_length_m"]
-        / (2.0 * bubble_rise_velocity)
-    )
+    df["estimated_max_dt"] = (df["min_throat_length_m"] / (2*uHR))
 
-    allowed_limit = (
-        df["estimated_max_dt"]
-        * (1.0 + DT_FILTER_RELATIVE_TOLERANCE)
-    )
+    allowed_limit = (df["estimated_max_dt"] * (1.0 + DT_FILTER_RELATIVE_TOLERANCE))
 
-    too_large_mask = (
-        df["max_dt"]
-        > allowed_limit
-    )
+    too_large_mask = (df["max_dt"]> allowed_limit)
 
     before = len(df)
     df = df.loc[~too_large_mask].copy()
@@ -365,18 +335,12 @@ def load_data() -> pd.DataFrame:
     )
 
     for column in df.columns:
-        df[column] = normalize_text_column(
-            df[column]
-        )
+        df[column] = normalize_text_column(df[column])
 
-    df = df.loc[
-        df["status"].isin(VALID_STATUSES)
-    ].copy()
+    df = df.loc[df["status"].isin(VALID_STATUSES)].copy()
 
     if df.empty:
-        raise RuntimeError(
-            "No rows have an accepted campaign status."
-        )
+        raise RuntimeError("No rows have an accepted campaign status.")
 
     text_columns = {
         "status",
@@ -389,9 +353,7 @@ def load_data() -> pd.DataFrame:
 
     for column in df.columns:
         if column not in text_columns:
-            df[column] = to_numeric_column(
-                df[column]
-            )
+            df[column] = to_numeric_column(df[column])
 
     required_filter_columns = [
         "run_name",
@@ -431,9 +393,7 @@ def load_data() -> pd.DataFrame:
         ].copy()
 
     if df.empty:
-        raise RuntimeError(
-            "No rows remain after gravity filtering."
-        )
+        raise RuntimeError("No rows remain after gravity filtering.")
 
     check_unique_simulations(df)
     check_fixed_campaign_parameters(df)
@@ -476,10 +436,7 @@ def load_data() -> pd.DataFrame:
         )
 
     before = len(df)
-
-    df = df.loc[
-        valid_steady_mask
-    ].copy()
+    df = df.loc[valid_steady_mask].copy()
 
     print("\nSteady-state validation:")
     print(f"  Retained: {len(df)}/{before} rows")
@@ -490,10 +447,7 @@ def load_data() -> pd.DataFrame:
     if FILTER_ESTIMATED_MAX_DT:
         df = filter_by_estimated_max_dt(df)
     else:
-        print(
-            "\nEstimated maximum timestep filtering "
-            "is disabled."
-        )
+        print("\nEstimated maximum timestep filtering is disabled.")
 
     required_metric_columns = [
         "steady_measurement_duration_s",
@@ -527,9 +481,7 @@ def load_data() -> pd.DataFrame:
             "steady dissolved bubble count",
         )
 
-    df = df.loc[
-        df["steady_measurement_duration_s"] > 0
-    ].copy()
+    df = df.loc[df["steady_measurement_duration_s"] > 0].copy()
 
     if df.empty:
         raise RuntimeError("No rows have a positive steady-state duration.")
@@ -660,65 +612,24 @@ def aggregate_by_gravity(
     ]
 
     if not metric_columns:
-        raise RuntimeError(
-            "No metric columns are available."
-        )
+        raise RuntimeError("No metric columns are available.")
 
     if AGGREGATION_MODE == "all_points":
-        analysis_df = df[
-            [
-                "g_force",
-                *metric_columns,
-            ]
-        ].copy()
-
-        observation_name = (
-            "accepted simulation rows"
-        )
+        analysis_df = df[["g_force", *metric_columns]].copy()
+        observation_name = ("accepted simulation rows")
 
     elif AGGREGATION_MODE == "seed_balanced":
-        analysis_df = (
-            df.groupby(
-                [
-                    "g_force",
-                    "random_seed",
-                ],
-                dropna=False,
-            )[metric_columns]
-            .mean()
-            .reset_index()
-        )
-
+        analysis_df = (df.groupby(["g_force", "random_seed"],dropna=False)[metric_columns].mean().reset_index())
         observation_name = "per-seed means"
 
     else:
         raise ValueError(f"Unknown AGGREGATION_MODE: {AGGREGATION_MODE}")
 
-    grouped = analysis_df.groupby(
-        "g_force",
-        dropna=False,
-    )
+    grouped = analysis_df.groupby("g_force", dropna=False)
+    statistics = grouped[metric_columns].agg(["mean", "std","count"])
 
-    statistics = grouped[
-        metric_columns
-    ].agg(
-        [
-            "mean",
-            "std",
-            "count",
-        ]
-    )
-
-    statistics.columns = [
-        f"{metric}_{statistic}"
-        for metric, statistic
-        in statistics.columns
-    ]
-
-    statistics = (
-        statistics
-        .reset_index()
-    )
+    statistics.columns = [f"{metric}_{statistic}" for metric, statistic in statistics.columns]
+    statistics = (statistics.reset_index())
 
     for metric in metric_columns:
         statistics[
@@ -805,9 +716,7 @@ def aggregate_by_gravity(
     print(f"  Dropped gravity values: {before - len(result)}")
 
     if result.empty:
-        raise RuntimeError(
-            "No gravity values have enough observations."
-        )
+        raise RuntimeError("No gravity values have enough observations.")
 
     return result
 
@@ -820,13 +729,8 @@ def mean_sem_text(
     row: pd.Series,
     metric: str,
 ) -> str:
-    mean_value = row.get(
-        f"{metric}_mean"
-    )
-
-    sem_value = row.get(
-        f"{metric}_sem"
-    )
+    mean_value = row.get(f"{metric}_mean")
+    sem_value = row.get(f"{metric}_sem")
 
     if pd.isna(mean_value):
         return ""
@@ -834,10 +738,7 @@ def mean_sem_text(
     if pd.isna(sem_value):
         return format_number(mean_value)
 
-    return (
-        f"{format_number(mean_value)} "
-        f"± {format_number(sem_value)}"
-    )
+    return (f"{format_number(mean_value)} ± {format_number(sem_value)}")
 
 
 def print_gravity_summary(
@@ -855,9 +756,7 @@ def print_gravity_summary(
                     row["raw_datapoint_count"]
                 ),
                 "observations": int(
-                    row[
-                        "statistical_observation_count"
-                    ]
+                    row["statistical_observation_count"]
                 ),
                 "seeds": int(
                     row["unique_seed_count"]
@@ -894,15 +793,8 @@ def print_gravity_summary(
             }
         )
 
-    print(
-        "\nMean ± SEM after acceptable-timestep filtering:"
-    )
-
-    print(
-        pd.DataFrame(rows)
-        .to_string(index=False)
-    )
-
+    print("\nMean ± SEM after acceptable-timestep filtering:")
+    print(pd.DataFrame(rows).to_string(index=False))
 
 # ---------------------------------------------------------------------
 # Plotting
@@ -1001,19 +893,14 @@ def save_metric_vs_gravity(
         label="Mean ± SEM",
     )
 
-    ax.set_xlabel(
-        r"Gravity multiplier $G$ [-]"
-    )
-
+    ax.set_xlabel(r"Gravity multiplier $G$ [-]")
     ax.set_ylabel(ylabel)
     ax.set_title(title)
-
-    ax.set_xticks(
-        plot_df["g_force"]
-        .tolist()
-    )
-
+    ax.set_xticks(plot_df["g_force"].tolist())
     ax.set_yscale(yscale)
+
+    # if X_LIM is not None:
+    #     ax.set_xlim(*X_LIM)
 
     if ylim is not None:
         ax.set_ylim(*ylim)
@@ -1033,7 +920,6 @@ def save_metric_vs_gravity(
     )
 
     plt.close(fig)
-
     print(f"Wrote {output_path}")
 
 
@@ -1059,7 +945,7 @@ def save_combined_bubble_rates(
         ),
     ]
 
-    fig, ax = plt.subplots(figsize=(7.4, 5.2))
+    fig, ax = plt.subplots(figsize=(7, 5))
     plotted = False
 
     for metric, label in metrics:
@@ -1195,42 +1081,6 @@ def main() -> None:
         filename=("02_steady_bubble_production_ratio_vs_g.png"),
         ylim=(0.0, 1.0),
     )
-
-    # save_metric_vs_gravity(
-    #     df=gravity_df,
-    #     metric=("steady_bubbles_created_rate_for_plot"),
-    #     ylabel=("Steady bubble creation rate [1/s]"),
-    #     title=("Mean steady-state bubble creation rate"),
-    #     filename=("03a_steady_bubble_creation_rate_vs_g.png"),
-    #     ylim=(0.0, None),
-    # )
-
-    # save_metric_vs_gravity(
-    #     df=gravity_df,
-    #     metric=("steady_bubbles_merged_rate_for_plot"),
-    #     ylabel=("Steady bubble merge rate [1/s]"),
-    #     title=("Mean steady-state bubble merge rate"),
-    #     filename=("03b_steady_bubble_merge_rate_vs_g.png"),
-    #     ylim=(0.0, None),
-    # )
-
-    # save_metric_vs_gravity(
-    #     df=gravity_df,
-    #     metric=("steady_bubbles_exited_rate_for_plot"),
-    #     ylabel=("Steady bubble exit rate [1/s]"),
-    #     title=("Mean steady-state bubble exit rate"),
-    #     filename=("03c_steady_bubble_exit_rate_vs_g.png"),
-    #     ylim=(0.0, None),
-    # )
-
-    # save_metric_vs_gravity(
-    #     df=gravity_df,
-    #     metric=("steady_bubbles_dissolved_rate_for_plot"),
-    #     ylabel=("Steady bubble dissolution rate [1/s]"),
-    #     title=("Mean steady-state bubble dissolution rate"),
-    #     filename=("03d_steady_bubble_dissolution_rate_vs_g.png"),
-    #     ylim=(0.0, None),
-    # )
 
     save_combined_bubble_rates(gravity_df)
 

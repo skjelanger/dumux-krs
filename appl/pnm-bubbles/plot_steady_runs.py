@@ -10,22 +10,37 @@ from matplotlib.lines import Line2D
 SUMMARY_CSV = Path("campaign_steady_runs/campaign_summary.csv")
 OUT_DIR = Path("campaign_steady_runs/plots_steady_by_g")
 
-X_LIM = (1e-5, 1e-3)
+X_LIM = (0.5e-5, 1e-3)
 VALID_STATUSES = {"ok", "existing_parsed"}
-PLOT_G_VALUES = [1, 20, 40, 60, 80, 100]
+PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 200, 300]
 
 AVERAGE_RANDOM_SEEDS = True
 MIN_SEEDS_PER_POINT = 2
 
 # "std" shows seed-to-seed variability.
 # "sem" shows uncertainty in the estimated mean.
-ERROR_BAR_MODE = "std"  # "std" or "sem"
+ERROR_BAR_MODE = "sem"  # "std" or "sem"
 
 # Require the currently valid steady measurement window.
 # This should be true for the steady-state plots.
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EPS = 1e-3
 
+FILTER_ESTIMATED_MAX_DT = True
+
+MIN_THROAT_LENGTH_BY_SEED_M = {
+    30: 8.41567e-05,
+    31: 6.41290e-05,
+    32: 8.11061e-05,
+    33: 1.09624e-04,
+    34: 7.55666e-05,
+    35: 8.43252e-05,
+    36: 8.05802e-05,
+    37: 6.05475e-05,
+    38: 1.14482e-04,
+    39: 9.05467e-05,
+    40: 9.05903e-05,
+}
 
 # ---------------------------------------------------------------------
 # Data loading / cleanup
@@ -65,6 +80,142 @@ def require_columns(df: pd.DataFrame, columns: list[str], context: str) -> None:
             f"Missing required columns for {context}: {missing}\n"
             "Update the runner STAT_PATTERNS and rerun/refresh the campaign summary."
         )
+
+def filter_by_estimated_max_dt(
+    df: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    Remove rows whose configured max_dt exceeds the estimated
+    seed- and gravity-dependent allowable timestep.
+    """
+
+    muL = 4.656e-4       # Liquid dynamic viscosity [Pa s]
+    muG = 2.253e-5       # Gas dynamic viscosity [Pa s]
+    rhoL = 983.19        # Liquid density [kg/m^3]
+    rhoG = 1.156         # Gas density [kg/m^3]
+    sigma = 0.0662       # Surface tension [N/m]
+
+    contact_radius = 100e-9  # [m]
+
+    delta_rho = rhoL - rhoG
+
+    # --------------------------------------------------------------
+    # Assign each row its seed-specific minimum throat length
+    # --------------------------------------------------------------
+
+    require_columns(
+        df,
+        ["random_seed"],
+        "seed-specific maximum timestep calculation",
+    )
+
+    if df["random_seed"].isna().any():
+        bad_rows = df.loc[
+            df["random_seed"].isna(),
+            [
+                "run_name",
+                "g_force",
+                "max_dt",
+                "random_seed",
+            ],
+        ]
+
+        print("\nRows with missing random seeds:")
+
+        print(bad_rows.to_string(index=False))
+
+        raise RuntimeError("Cannot calculate a seed-specific maximum timestep because one or more rows have no random seed.")
+
+    # Random seeds must be whole numbers.
+    non_integer_seed = (df["random_seed"] != df["random_seed"].round())
+
+    if non_integer_seed.any():
+        bad_rows = df.loc[
+            non_integer_seed,
+            [
+                "run_name",
+                "random_seed",
+            ],
+        ]
+
+        print("\nRows with non-integer random seeds:")
+        print(bad_rows.to_string(index=False))
+        raise RuntimeError("Random-seed values must be integers.")
+
+    df = df.copy()
+
+    df["random_seed_int"] = (df["random_seed"].round().astype(int))
+    df["min_throat_length_m"] = (df["random_seed_int"].map(MIN_THROAT_LENGTH_BY_SEED_M))
+    unknown_seed_mask = (df["min_throat_length_m"].isna())
+
+    if unknown_seed_mask.any():
+        unknown_seeds = sorted(
+            df.loc[
+                unknown_seed_mask,
+                "random_seed_int",
+            ]
+            .unique()
+            .tolist()
+        )
+
+        raise RuntimeError(f"No minimum throat length is defined for random seeds: {unknown_seeds}")
+
+    # --------------------------------------------------------------
+    # Calculate bubble-rise velocity
+    # --------------------------------------------------------------
+
+    gravity_acceleration = (9.81 * df["g_force"])
+    detachment_radius = (3.0 * contact_radius * sigma / (2.0 * gravity_acceleration * delta_rho)) ** (1.0 / 3.0)
+    viscosity_ratio = ((muL + muG) / (2.0 * muL + 3.0 * muG))
+    uHR = ((2.0 / 3.0) * (detachment_radius**2 * gravity_acceleration * delta_rho / muL) * viscosity_ratio)
+
+    # --------------------------------------------------------------
+    # Calculate and apply the allowable timestep
+    # --------------------------------------------------------------
+
+    df["estimated_max_dt"] = (df["min_throat_length_m"] / (2*uHR))
+
+    too_large = (df["max_dt"] > df["estimated_max_dt"])
+
+    if too_large.any():
+        print(
+            "\nDropping rows whose max_dt exceeds the seed- and "
+            "gravity-dependent estimated allowable max_dt:"
+        )
+
+        print(
+            df.loc[
+                too_large,
+                [
+                    "run_name",
+                    "g_force",
+                    "random_seed_int",
+                    "min_throat_length_m",
+                    "max_dt",
+                    "estimated_max_dt",
+                ],
+            ]
+            .sort_values(
+                [
+                    "g_force",
+                    "random_seed_int",
+                    "max_dt",
+                ]
+            )
+            .to_string(
+                index=False
+            )
+        )
+
+    before_dt_filter = len(df)
+    df = df.loc[~too_large].copy()
+
+    print(f"Dropped {before_dt_filter - len(df)} rows because max_dt exceeded the seed- and gravity-dependent estimated maximum timestep.")
+
+    if df.empty:
+        raise RuntimeError("No rows remain after applying the estimated maximum timestep filter." )
+
+    return df
 
 
 def load_data() -> pd.DataFrame:
@@ -132,57 +283,113 @@ def load_data() -> pd.DataFrame:
     dedup_cols = [col for col in dedup_cols if col in df.columns]
 
     before = len(df)
-    df = df.drop_duplicates(subset=dedup_cols, keep="last")
-    after = len(df)
+    case_key_cols = [
+        "g_force",
+        "max_dt",
+        "mean_pore_radius",
+        "std_pore_radius",
+        "deletion_probability",
+        "random_seed",
+    ]
 
-    if after < before:
-        print(f"Dropped {before - after} duplicate rows.")
+    require_columns(
+        df,
+        case_key_cols,
+        "unique simulation identity",
+    )
+
+    duplicate_mask = df.duplicated(
+        subset=case_key_cols,
+        keep=False,
+    )
+
+    if duplicate_mask.any():
+        duplicate_rows = (
+            df.loc[
+                duplicate_mask,
+                [
+                    "run_name",
+                    *case_key_cols,
+                    "status",
+                ],
+            ]
+            .sort_values(case_key_cols)
+        )
+
+        print("\nDuplicate simulation identities found:")
+
+        print(duplicate_rows.to_string(index=False))
+
+        raise RuntimeError(f"Found {duplicate_mask.sum()} rows belonging to duplicated simulation identities.")
+
+    print("Duplicate check passed - every simulation identity is unique.")
+
+    duplicate_run_name_mask = df.duplicated(
+        subset=["run_name"],
+        keep=False,
+    )
+
+    if duplicate_run_name_mask.any():
+        print(
+            df.loc[
+                duplicate_run_name_mask,
+                [
+                    "run_name",
+                    *case_key_cols,
+                ],
+            ].to_string(index=False)
+        )
+
+        raise RuntimeError("Duplicate run_name values found.")
 
     # ------------------------------------------------------------------
     # Keep only successful steady-state measurements
     # ------------------------------------------------------------------
 
     before_steady_filter = len(df)
-    print("max 0", df['steady_measurement_duration_s'].max())
+    print("Maximum 'steady_measurement_duration_s': ", df['steady_measurement_duration_s'].max())
 
-    df = df[df["steady_state_reached"] == 1].copy()
-
-    print("max 1", df['steady_measurement_duration_s'].max())
-
+    valid_steady_mask = df["steady_state_reached"] == 1
 
     if REQUIRE_VALID_STEADY_MEASUREMENT:
-        df = df[df["steady_measurement_duration_s"] >= 1-EPS].copy()
-        df = df[df["steady_measurement_duration_s"] <= 1+EPS].copy()
+        valid_steady_mask &= df["steady_measurement_valid"] == 1
 
-    if df.empty:
-        raise RuntimeError(
-            "No rows have a valid steady-state measurement. "
-            "Check steady_state_reached and steady_measurement_valid in campaign_summary.csv."
+        valid_steady_mask &= (
+            df["steady_measurement_duration_s"]
+            .between(1.0 - EPS, 1.0 + EPS)
         )
 
-    print(
-        f"Kept {len(df)}/{before_steady_filter} rows with "
-        "valid steady-state measurement time."
-    )
+    invalid_steady_rows = df.loc[
+        ~valid_steady_mask,
+        [
+            "run_name",
+            "steady_state_reached",
+            "steady_measurement_valid",
+            "steady_measurement_duration_s",
+        ],
+    ]
 
-    # Remove timesteps which is larger than the estimated maximum timestep for steady-state convergence.
-    muL = 4.656e-4
-    muG = 2.253e-5
-    rhoL = 983.19
-    rhoG = 1.156
-    sigma = 0.0662
-    contact_radius = 100e-9
+    if not invalid_steady_rows.empty:
+        print("\nRows rejected by steady-state validation:")
+        print(invalid_steady_rows.to_string(index=False))
 
-    # detachment_radius = (3.0 * contact_radius * sigma / (2.0 * G * (rhoL - rhoG)) ) ** (1.0 / 3.0)
-    ratio = (muL + muG) / (2*muL + 3*muG)
-    # uHR = (2.0/3.0) * (detachment_radius * detachment_radius * 9.81 * (rhoL-rhoG) / muL) * ratio
+    df = df.loc[valid_steady_mask].copy()
 
-    df = df[df['g_force'] * (2.0/3.0) * (((3.0 * contact_radius * sigma / (2.0 * df['g_force'] * (rhoL - rhoG)) ) ** (1.0 / 3.0))**2 * 9.81 * (rhoL-rhoG) / muL) * ratio  > df['max_dt']]
-    
-    print(
-        f"Kept {len(df)}/{before_steady_filter} rows with "
-        "valid maxDt."
-    )
+    if df.empty:
+        raise RuntimeError("No rows have a valid steady-state measurement. Check steady_state_reached and steady_measurement_valid in campaign_summary.csv.")
+
+    print(f"Kept {len(df)}/{before_steady_filter} rows with valid steady-state measurement time.")
+
+    # ------------------------------------------------------------------
+    # Optional seed- and gravity-dependent max_dt filtering
+    # ------------------------------------------------------------------
+
+    if FILTER_ESTIMATED_MAX_DT:
+        print("\nEstimated maximum timestep filtering is ENABLED.")
+        df = filter_by_estimated_max_dt(df)
+
+    else:
+        print("\nEstimated maximum timestep filtering is DISABLED. All valid steady-state rows are retained.")
 
     # ------------------------------------------------------------------
     # Required steady-state columns
@@ -200,6 +407,7 @@ def load_data() -> pd.DataFrame:
             "steady_two_back_acceptances",
             "steady_coupling_timestep_reductions",
             "steady_bubbles_created",
+            "steady_bubbles_merged",
             "steady_bubbles_exited",
             "steady_bubbles_active_final",
         ],
@@ -260,6 +468,11 @@ def load_data() -> pd.DataFrame:
     # ------------------------------------------------------------------
     # Steady-state bubble fate quantities
     # ------------------------------------------------------------------
+    
+    df["steady_bubbles_merged_rate_for_plot"] = safe_divide(
+        df["steady_bubbles_merged"],
+        df["steady_measurement_duration_s"],
+    )
 
     if "steady_bubbles_dissolved_total" in df.columns:
         df["steady_bubbles_dissolved_total_for_plot"] = df[
@@ -408,17 +621,24 @@ def average_over_random_seeds(df: pd.DataFrame) -> pd.DataFrame:
     metric_cols = [
         "bubble_exit_ratio",
         "bubble_production_ratio",
+
         "steady_bubbles_created_rate_for_plot",
+        "steady_bubbles_merged_rate_for_plot",
         "steady_bubbles_exited_rate_for_plot",
         "steady_bubbles_dissolved_rate_for_plot",
+
         "steady_bubbles_active_for_plot",
+
         "steady_bubbles_created",
+        "steady_bubbles_merged",
         "steady_bubbles_exited",
         "steady_bubbles_dissolved_total_for_plot",
+
         "coupling_acceptances_total",
         "two_back_acceptance_ratio",
         "steady_coupling_timestep_reductions",
         "steady_coupling_timestep_reductions_rate",
+
         "steady_measurement_duration_s",
         "steady_state_time_s",
         "runtime_s",
@@ -487,12 +707,9 @@ def print_compact_averaged_summary(df: pd.DataFrame) -> None:
                 "duration [s]": format_mean_error(row, "steady_measurement_duration_s"),
                 "exit ratio": format_mean_error(row, "bubble_exit_ratio"),
                 "prod ratio": format_mean_error(row, "bubble_production_ratio"),
-                "exit rate [1/s]": format_mean_error(
-                    row, "steady_bubbles_exited_rate_for_plot"
-                ),
-                "diss rate [1/s]": format_mean_error(
-                    row, "steady_bubbles_dissolved_rate_for_plot"
-                ),
+                "exit rate [1/s]": format_mean_error(row, "steady_bubbles_exited_rate_for_plot"),
+                "merge rate [1/s]": format_mean_error(row, "steady_bubbles_merged_rate_for_plot"),
+                "diss rate [1/s]": format_mean_error(row, "steady_bubbles_dissolved_rate_for_plot"),
                 "two-cycle": format_mean_error(row, "two_back_acceptance_ratio"),
                 "runtime [s]": format_mean_error(row, "runtime_s"),
             }
@@ -615,7 +832,7 @@ def save_single_metric_by_g(
     gravity_styles = make_gravity_styles(df)
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 
-    fig, ax = plt.subplots(figsize=(7.0, 5.0))
+    fig, ax = plt.subplots(figsize=(7, 5))
 
     for i, (g, g_style) in enumerate(gravity_styles.items()):
         sub = df[df["g_force"] == g].sort_values("max_dt")
@@ -648,7 +865,11 @@ def save_single_metric_by_g(
         )
 
     ax.set_xscale("log")
-    ax.set_yscale("log")
+
+    if yscale == "log":
+        ax.set_yscale("log")
+    elif yscale == "linear":
+        ax.set_yscale("linear")
 
     if X_LIM is not None:
         ax.set_xlim(*X_LIM)
@@ -801,7 +1022,7 @@ def main() -> None:
         ylabel="Steady bubble gas exited / steady total gas exited [-]",
         title="Steady-state ratio of gas leaving as bubbles",
         filename="01_steady_bubble_exit_ratio_by_g.png",
-        ylim=(0.0, 1.0),
+        ylim=(1e-4, 1.0),
     )
 
     # ------------------------------------------------------------------
@@ -813,7 +1034,7 @@ def main() -> None:
         ylabel="Steady bubble gas produced / steady total gas produced [-]",
         title="Steady-state ratio of gas produced as bubbles",
         filename="02_steady_bubble_production_ratio_by_g.png",
-        ylim=(0.0, 1.0),
+        ylim=(1e-2, 1.0),
     )
 
     # ------------------------------------------------------------------
@@ -827,6 +1048,7 @@ def main() -> None:
         title="Steady-state bubble creation rate",
         filename="03a_steady_bubbles_created_rate_by_g.png",
         yscale="log",
+        ylim=(1.0, 10000.0),
     )
 
     save_single_metric_by_g(
@@ -836,6 +1058,7 @@ def main() -> None:
         title="Steady-state bubble exit rate",
         filename="03b_steady_bubbles_exited_rate_by_g.png",
         yscale="log",
+        ylim=(1e-1, 2000.0),
     )
 
     save_single_metric_by_g(
@@ -845,6 +1068,7 @@ def main() -> None:
         title="Steady-state bubble dissolution rate",
         filename="03c_steady_bubbles_dissolved_rate_by_g.png",
         yscale="log",
+        ylim=(10.0, 2000.0),
     )
 
     save_single_metric_by_g(
@@ -854,6 +1078,17 @@ def main() -> None:
         title="Active bubbles during steady-state window",
         filename="03d_steady_bubbles_active_by_g.png",
         yscale="log",
+        ylim=(1.0, 100.0),
+    )
+
+    save_single_metric_by_g(
+        df=df,
+        y_col="steady_bubbles_merged_rate_for_plot",
+        ylabel="Steady bubble merge rate [1/s]",
+        title="Steady-state bubble merging rate",
+        filename="03e_steady_bubbles_merged_rate_by_g.png",
+        yscale="linear",
+        ylim=None,
     )
 
     # ------------------------------------------------------------------
@@ -866,7 +1101,7 @@ def main() -> None:
         ylabel="Steady two-cycle acceptances / steady total acceptances [-]",
         title="Steady-state fraction of coupling acceptances that were two-cycle",
         filename="04a_steady_two_cycle_acceptance_fraction_by_g.png",
-        ylim=(0.0, 1.0),
+        ylim=(1e-4, 0.2),
     )
 
     save_single_metric_by_g(
@@ -875,7 +1110,8 @@ def main() -> None:
         ylabel="Steady coupling timestep reductions rate [1/s]",
         title="Steady-state coupling timestep reduction rate",
         filename="04b_steady_coupling_timestep_reduction_rate_by_g.png",
-        yscale="log",
+        yscale="linear",
+        ylim=(0.0, 4.0),
     )
 
     # ------------------------------------------------------------------
@@ -889,6 +1125,7 @@ def main() -> None:
         title="Time when steady state was detected",
         filename="05a_steady_state_detection_time_by_g.png",
         yscale="linear",
+        ylim=(1e-1, 5.0),
     )
 
     save_single_metric_by_g(
@@ -898,6 +1135,7 @@ def main() -> None:
         title="Steady-state measurement duration",
         filename="05b_steady_measurement_duration_by_g.png",
         yscale="linear",
+        ylim=(1e-1, 5.0),
     )
 
     # ------------------------------------------------------------------
@@ -910,6 +1148,7 @@ def main() -> None:
         title="Runtime to steady-state stop/end",
         filename="06_runtime_by_g.png",
         yscale="log",
+        ylim=(1.0, 10000),
     )
 
     compact_path = OUT_DIR / "campaign_summary_steady_sorted_with_derived_quantities.csv"

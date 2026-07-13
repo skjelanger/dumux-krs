@@ -34,7 +34,7 @@ from matplotlib.lines import Line2D
 # model on top of the original scatter data.
 # ============================================================
 
-RUN = "G16"
+RUN = "G17"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 
