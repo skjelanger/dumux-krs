@@ -312,10 +312,10 @@ def fmt_coeff(v):
         return f"{v:.2f}"
 
     elif av >= 1:
-        return f"{v:.3f}"
+        return f"{v:.2f}"
 
     elif av >= 0.1:
-        return f"{v:.3f}"
+        return f"{v:.2f}"
 
     elif av >= 0.01:
         return f"{v:.4f}"
@@ -648,7 +648,7 @@ ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]")
 ax.set_ylabel(r"Viscous pressure $P \cdot \left(R_c^2/ (L_b \mu_w U_b)\right) $ [-]")
 #ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
 
-ax.set_xlim(1e-1, 3)
+ax.set_xlim(1e-1, 3.5)
 ax.set_ylim(8e-2, 1e3)
 ax.grid(True)
 ax.set_xscale("log")
@@ -725,7 +725,7 @@ mesh_legend = ax.legend(
         #"Throat geometry\n"
         r"$\quad L_t\,[\mu\mathrm{m}]\quad R_t\,[\mu\mathrm{m}]$"
     ),
-    loc="upper right",
+    loc="upper left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=10,
@@ -737,7 +737,7 @@ ax.add_artist(mesh_legend)
 
 g_legend = ax.legend(
     handles=g_handles,
-    title="Gravity strength",
+    title="Gravity",
     loc="upper left",
     bbox_to_anchor=g_bbox,
     borderaxespad=0.0,
@@ -792,19 +792,19 @@ ax.text(
 )
 
 fit_text = (
-    rf"$x < {XCUT:.2g}$: {best_low['name']}"
+    rf"Low branch, $x < {XCUT:.2g}$"
     "\n"
     + format_fit_equation(best_low["name"], best_low["popt"])
     + f"\nRMSE = {best_low['rmse']:.2g}"
     "\n\n"
-    rf"$x > {XCUT:.2g}$: {best_high['name']}"
+    rf"High branch, $x > {XCUT:.2g}$"
     "\n"
     + format_fit_equation(best_high["name"], best_high["popt"])
     + f"\nRMSE = {best_high['rmse']:.2g}"
 )
 
 ax.text(
-    0.96,
+    0.98,
     0.08,
     fit_text,
     transform=ax.transAxes,
