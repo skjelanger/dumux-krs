@@ -40,11 +40,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t=25µm,\, L_t=200µm$",
-    "pill2short25_quart": "$R_t=25µm,\, L_t=100µm$",
-    "pill2normal40_quart": "$R_t=40µm,\, L_t=200µm$",
-    "pill2short40_quart": "$R_t=40µm,\, L_t=100µm$",
-    "pill2normal50_quart": "$R_t=50µm,\, L_t=200µm$",
+    "pill2normal25_quart": "$25µm,\, 200µm$",
+    "pill2short25_quart": "$25µm,\, 100µm$",
+    "pill2normal40_quart": "$40µm,\, 200µm$",
+    "pill2short40_quart": "$40µm,\, 100µm$",
+    "pill2normal50_quart": "$50µm,\, 200µm$",
 }
 
 mesh_styles = {
@@ -332,7 +332,7 @@ def signed_term(v, term):
 def format_fit_equation(name, popt):
     if name == "exponential":
         a, b = popt
-        return rf"$f(x)={a:.3g}e^{{{b:.3g}x}}$"
+        return rf"$f(x)={a:.2g}e^{{{b:.2g}x}}$"
 
     if name == "linear":
         a, b = popt
@@ -375,7 +375,7 @@ def format_fit_equation(name, popt):
 # ----------------------------
 # Plot
 # ----------------------------
-fig, ax = plt.subplots(figsize=(7, 5))
+fig, ax = plt.subplots(figsize=(6, 5))
 
 plotted_gravities = set()
 plotted_meshes = set()
@@ -680,18 +680,25 @@ def unique_by_label(handles):
     return list(out.values())
 
 
-mesh_handles = [
-    Line2D(
-        [0], [0],
-        color=mesh_styles[k]["color"],
-        linestyle="None",
-        marker="o",
-        markersize=7,
-        label=mesh_labels.get(k, k),
+# pressure and throat handles
+mesh_handles = []
+for k in MESH_LIST:
+    if k not in plotted_meshes:
+        continue
+
+    Lt = throat_L_um_for_mesh(k)
+    Rt = throat_xy_um_for_mesh(k)
+
+    mesh_handles.append(
+        Line2D(
+            [0], [0],
+            color=mesh_styles[k]["color"],
+            linestyle="None",
+            marker="o",
+            markersize=7,
+            label=rf"${Lt:.0f}\qquad {Rt:.0f}$",
+        )
     )
-    for k in MESH_LIST
-    if k in plotted_meshes
-]
 
 g_handles = [
     Line2D(
@@ -710,11 +717,15 @@ g_handles = [
 # gravity and throat handles
 mesh_bbox = (0.02, 0.98)
 g_bbox = (0.02, 0.60)
+l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat geometry",
-    loc="upper left",
+    title=(
+        #"Throat geometry\n"
+        r"$\quad L_t\,[\mu\mathrm{m}]\quad R_t\,[\mu\mathrm{m}]$"
+    ),
+    loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=10,
@@ -760,6 +771,8 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
+    bbox_to_anchor=l_bbox,
+    borderaxespad=0.0,
     fontsize=10
 )
 
@@ -779,15 +792,15 @@ ax.text(
 )
 
 fit_text = (
-    rf"$x < {XCUT:.3g}$: {best_low['name']}"
+    rf"$x < {XCUT:.2g}$: {best_low['name']}"
     "\n"
     + format_fit_equation(best_low["name"], best_low["popt"])
-    + f"\nRMSE = {best_low['rmse']:.3g}"
+    + f"\nRMSE = {best_low['rmse']:.2g}"
     "\n\n"
-    rf"$x > {XCUT:.3g}$: {best_high['name']}"
+    rf"$x > {XCUT:.2g}$: {best_high['name']}"
     "\n"
     + format_fit_equation(best_high["name"], best_high["popt"])
-    + f"\nRMSE = {best_high['rmse']:.3g}"
+    + f"\nRMSE = {best_high['rmse']:.2g}"
 )
 
 ax.text(

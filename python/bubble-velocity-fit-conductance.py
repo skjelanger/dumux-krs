@@ -29,11 +29,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t=25µm,\, L_t=200µm$",
-    "pill2short25_quart": "$R_t=25µm,\, L_t=100µm$",
-    "pill2normal40_quart": "$R_t=40µm,\, L_t=200µm$",
-    "pill2short40_quart": "$R_t=40µm,\, L_t=100µm$",
-    "pill2normal50_quart": "$R_t=50µm,\, L_t=200µm$",
+    "pill2normal25_quart": "$25µm,\, 200µm$",
+    "pill2short25_quart": "$25µm,\, 100µm$",
+    "pill2normal40_quart": "$40µm,\, 200µm$",
+    "pill2short40_quart": "$40µm,\, 100µm$",
+    "pill2normal50_quart": "$50µm,\, 200µm$",
 }
 
 mesh_styles = {
@@ -336,50 +336,50 @@ def make_log_fit_func(func):
 def format_fit_equation(name, popt):
     if name == "linear":
         A, B = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}x$"
+        return rf"$f(x)={A:.2g}+{B:.2g}x$"
 
     if name == "quadratic":
         A, B, C = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}x+{C:.3g}x^2$"
+        return rf"$f(x)={A:.2g}+{B:.2g}x+{C:.2g}x^2$"
 
     if name == "power law":
         A, n = popt
-        return rf"$f(x)={A:.3g}x^{{{n:.3g}}}$"
+        return rf"$f(x)={A:.2g}x^{{{n:.2g}}}$"
 
     if name == "exponential":
         A, B = popt
-        return rf"$f(x)={A:.3g}\exp({B:.3g}x)$"
+        return rf"$f(x)={A:.2g}\exp({B:.2g}x)$"
 
     if name == "exponential offset":
         A, B, C = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}\exp({C:.3g}x)$"
+        return rf"$f(x)={A:.2g}+{B:.2g}\exp({C:.2g}x)$"
 
     if name == "inverse":
         A, B = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}/x$"
+        return rf"$f(x)={A:.2g}+{B:.2g}/x$"
 
     if name == "inverse power":
         A, B, n = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}/x^{{{n:.3g}}}$"
+        return rf"$f(x)={A:.2g}+{B:.2g}/x^{{{n:.2g}}}$"
 
     if name == "logarithm":
         A, B = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}\log(x)$"
+        return rf"$f(x)={A:.2g}+{B:.2g}\log(x)$"
 
     if name == "hyperbola shifted":
         A, B, C = popt
-        return rf"$f(x)={A:.3g}+{B:.3g}/(x+{C:.3g})$"
+        return rf"$f(x)={A:.2g}+{B:.2g}/(x+{C:.2g})$"
 
     if name == "u-shape":
         ymin, A, xc, n = popt
-        return rf"$f(x)={ymin:.3g}+{A:.3g}|x-{xc:.3g}|^{{{n:.3g}}}$"
+        return rf"$f(x)={ymin:.2g}+{A:.2g}|x-{xc:.2g}|^{{{n:.2g}}}$"
 
     if name == "stretched exponential":
         xc, lam, n = popt
         return (
             r"$f(x)=\exp[-((x-x_c)/\lambda)^n]$"
             "\n"
-            rf"$x_c={xc:.3g}$, $\lambda={lam:.3g}$, $n={n:.3g}$"
+            rf"$x_c={xc:.2g}$, $\lambda={lam:.2g}$, $n={n:.2g}$"
         )
 
     if name == "curved power":
@@ -387,7 +387,7 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=\exp[-n\log(1+(x/x_c-1))^q]$"
             "\n"
-            rf"$x_c={xc:.3g}$, $n={n:.3g}$, $q={q:.3g}$"
+            rf"$x_c={xc:.2g}$, $n={n:.2g}$, $q={q:.2g}$"
         )
 
     if name == "rational tail":
@@ -395,7 +395,7 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=[1+A(x/x_c-1)]^{-n}$"
             "\n"
-            rf"$x_c={xc:.3g}$, $A={A:.3g}$, $n={n:.3g}$"
+            rf"$x_c={xc:.2g}$, $A={A:.2g}$, $n={n:.2g}$"
         )
 
     if name == "rational tail offset":
@@ -403,8 +403,8 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=y_0+[1+A(x/x_c-1)]^{-n}$"
             "\n"
-            rf"$y_0={y0:.3g}$, $x_c={xc:.3g}$, "
-            rf"$A={A:.3g}$, $n={n:.3g}$"
+            rf"$y_0={y0:.2g}$, $x_c={xc:.2g}$, "
+            rf"$A={A:.2g}$, $n={n:.2g}$"
         )
 
     if name == "logistic decay":
@@ -412,9 +412,9 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=y_{\min}+\frac{y_{\max}-y_{\min}}{1+\exp((x-x_c)/w)}$"
             "\n"
-            rf"$y_{{\min}}={ymin:.3g}$, $y_{{\max}}={ymax:.3g}$"
+            rf"$y_{{\min}}={ymin:.2g}$, $y_{{\max}}={ymax:.2g}$"
             "\n"
-            rf"$x_c={xc:.3g}$, $w={w:.3g}$"
+            rf"$x_c={xc:.2g}$, $w={w:.2g}$"
         )
 
     if name == "smooth broken power":
@@ -432,8 +432,8 @@ def format_fit_equation(name, popt):
         return (
             r"$f(x)=y_0+A(1+(x/x_c-1))^{-n}$"
             "\n"
-            rf"$y_0={y0:.3g}$, $x_c={xc:.3g}$, "
-            rf"$A={A:.3g}$, $n={n:.3g}$"
+            rf"$y_0={y0:.2g}$, $x_c={xc:.2g}$, "
+            rf"$A={A:.2g}$, $n={n:.2g}$"
         )
         
 
@@ -444,7 +444,7 @@ def format_fit_equation(name, popt):
 # Load and plot data
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(7, 5))
+fig, ax = plt.subplots(figsize=(6, 5))
 
 plotted_meshes = set()
 plotted_pressures = set()
@@ -746,13 +746,13 @@ ax.axvline(
 ax.set_title(f"Relative throat conductance")
 ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 if N_FIT == 3:
-    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right)\left(R_c / (0.5\, L_b)^3\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C/C_a\right)\left(R_c / (0.5\, L_b)^3\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 elif N_FIT == 1:
-    ax.set_ylabel( r"Relative conductance $\left(C_w/C_a\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
+    ax.set_ylabel( r"Relative conductance $\left(C/C_a\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
 ax.set_ylim(5e-2, 1)
-ax.set_xlim(0, 2.75)
+ax.set_xlim(0, 2.5)
 # ax.set_xscale("log")
 
 
@@ -765,18 +765,24 @@ def unique_by_label(handles):
     return list(out.values())
 
 # pressure and throat handles
-mesh_handles = [
-    Line2D(
-        [0], [0],
-        color=mesh_styles[k]["color"],
-        linestyle="None",
-        marker="o",
-        markersize=7,
-        label=mesh_labels.get(k, k),
+mesh_handles = []
+for k in MESH_LIST:
+    if k not in plotted_meshes:
+        continue
+
+    Lt = throat_L_um_for_mesh(k)
+    Rt = throat_xy_um_for_mesh(k)
+
+    mesh_handles.append(
+        Line2D(
+            [0], [0],
+            color=mesh_styles[k]["color"],
+            linestyle="None",
+            marker="o",
+            markersize=7,
+            label=rf"${Lt:.0f}\qquad {Rt:.0f}$",
+        )
     )
-    for k in MESH_LIST
-    if k in plotted_meshes
-]
 
 p_handles = [
     Line2D(
@@ -794,10 +800,14 @@ p_handles = [
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
 p_bbox = (0.98, 0.60)
+l_bbox = (0.52, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Throat geometry",
+    title=(
+        #"Throat geometry\n"
+        r"$\quad L_t\,[\mu\mathrm{m}]\quad R_t\,[\mu\mathrm{m}]$"
+    ),
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
@@ -844,6 +854,8 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
+    bbox_to_anchor=l_bbox,
+    borderaxespad=0.0,
     fontsize=10
 )
 
@@ -853,7 +865,7 @@ ax.add_artist(lines_legend)
 fit_text = (
     f"High branch, $x > x_c$\n" +
     format_fit_equation(best["name"], best["popt"]) +
-    f"\nlog-RMSE = {best['rmse_log']:.3g}"
+    f"\nlog-RMSE = {best['rmse_log']:.2g}"
 )
 
 ax.text(
@@ -878,7 +890,7 @@ ca_text = (
 
 ax.text(
     0.03,
-    0.36,
+    0.34,
     ca_text,
     transform=ax.transAxes,
     fontsize=10.0,
