@@ -832,7 +832,7 @@ def save_single_metric_by_g(
     gravity_styles = make_gravity_styles(df)
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 
-    fig, ax = plt.subplots(figsize=(7, 5))
+    fig, ax = plt.subplots(figsize=(6,5))
 
     for i, (g, g_style) in enumerate(gravity_styles.items()):
         sub = df[df["g_force"] == g].sort_values("max_dt")
@@ -928,7 +928,7 @@ def save_combined_metric_by_g(
     gravity_styles = make_gravity_styles(df)
     quantity_colors = make_quantity_colors(valid_columns)
 
-    fig, ax = plt.subplots(figsize=(7.4, 5.0))
+    fig, ax = plt.subplots(figsize=(6,5))
 
     for col, _label in quantity_pairs:
         plot_y_col = mean_col(col)

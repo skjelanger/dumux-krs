@@ -330,7 +330,7 @@ def format_equation(name, popt):
 # Load and plot data
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(7, 5))
+fig, ax = plt.subplots(figsize=(6, 5))
 
 plotted_meshes = set()
 all_x = []
@@ -429,34 +429,51 @@ ax.axvline(
     label=rf"$x_c={XCUT:.3f}$",
 )
 
-ax.set_title("Curvature radius")
+#ax.set_title("Curvature radius")
 ax.set_xlabel("Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel("Relative curvature radius $R_c/R_t$ [-]")
 ax.set_xlim(0.1, 2.5)
 ax.set_ylim(0.0, 1.2)
 ax.grid(True)
 
-# throat legends
-legend_handles = [
-    Line2D(
-        [0], [0],
-        color=mesh_styles[m]["color"],
-        marker='o',
-        linestyle="None",
-        markersize=7,
-        label=mesh_labels.get(m, m),
-    )
-    for m in MESH_LIST
-    if m in plotted_meshes
-]
+mesh_bbox = (0.98, 0.98)
+l_bbox = (0.5, 0.98)
 
-t_legend = ax.legend(
-    handles=legend_handles,
-    loc="best",
-    title="Throat radius",
+# pressure and throat handles
+mesh_handles = []
+for k in MESH_LIST:
+    if k not in plotted_meshes:
+        continue
+
+    Lt = throat_L_um_for_mesh(k)
+    Rt = throat_xy_um_for_mesh(k)
+
+    mesh_handles.append(
+        Line2D(
+            [0], [0],
+            color=mesh_styles[k]["color"],
+            linestyle="None",
+            marker="o",
+            markersize=7,
+            label=rf"${Lt:.0f}\qquad {Rt:.0f}$",
+        )
+    )
+
+mesh_legend = ax.legend(
+    handles=mesh_handles,
+    title=(
+        #"Throat geometry\n"
+        r"$\quad L_t\,[\mu\mathrm{m}]\quad R_t\,[\mu\mathrm{m}]$"
+    ),
+    loc="upper right",
+    bbox_to_anchor=mesh_bbox,
+    borderaxespad=0.0,
+    fontsize=10,
+    title_fontsize=10,
 )
 
-ax.add_artist(t_legend)
+mesh_legend._legend_box.align = "left"
+ax.add_artist(mesh_legend)
 
 # fit legends
 fit_handles = [
@@ -480,7 +497,9 @@ lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
     loc="upper center",
-    fontsize=8
+    bbox_to_anchor=l_bbox,
+    borderaxespad=0.0,
+    fontsize=10
 )
 
 ax.add_artist(lines_legend)
@@ -497,7 +516,7 @@ ax.text(
     0.04,
     fit_text,
     transform=ax.transAxes,
-    fontsize=8.0,
+    fontsize=10.0,
     verticalalignment="bottom",
     horizontalalignment="right",
     bbox=dict(

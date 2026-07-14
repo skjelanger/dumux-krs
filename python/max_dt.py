@@ -43,7 +43,7 @@ def hadamard_rybczynski_velocity(Rb, G):
 uHR = hadamard_rybczynski_velocity(detachment_radius, G)
 
 # maximum time-step size: distance / velocity
-max_dt = Lmin / uHR
+max_dt = Lmin / (2*uHR)
 
 print("")
 print("=== Maximum timestep estimate ===")

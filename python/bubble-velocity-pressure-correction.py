@@ -649,7 +649,7 @@ ax.set_ylabel(r"Viscous pressure $P \cdot \left(R_c^2/ (L_b \mu_w U_b)\right) $ 
 #ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
 
 ax.set_xlim(1e-1, 3.5)
-ax.set_ylim(8e-2, 1e3)
+ax.set_ylim(10e-2, 1e3)
 ax.grid(True)
 ax.set_xscale("log")
 ax.set_yscale("log")
@@ -782,13 +782,13 @@ ax.add_artist(lines_legend)
 run_text = (f"run {RUN}")
 
 ax.text(
-    0.96,
+    0.35,
     0.01,
     run_text,
     transform=ax.transAxes,
     fontsize=10.0,
     verticalalignment="bottom",
-    horizontalalignment="right",
+    horizontalalignment="left",
 )
 
 fit_text = (
@@ -805,7 +805,7 @@ fit_text = (
 
 ax.text(
     0.98,
-    0.08,
+    0.03,
     fit_text,
     transform=ax.transAxes,
     fontsize=10.0,

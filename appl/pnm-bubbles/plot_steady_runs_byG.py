@@ -7,6 +7,20 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from matplotlib.ticker import (
+    AutoMinorLocator,
+    LogLocator,
+    ScalarFormatter,
+)
+
+plt.rcParams.update({
+    "font.size": 10,
+    "axes.labelsize": 10,
+    "xtick.labelsize": 10,
+    "ytick.labelsize": 10,
+    "legend.fontsize": 10,
+})
+
 # ---------------------------------------------------------------------
 # User settings
 # ---------------------------------------------------------------------
@@ -55,6 +69,17 @@ MIN_THROAT_LENGTH_BY_SEED_M = {
 # ---------------------------------------------------------------------
 
 METRIC_COLUMNS = [
+    # Gas exit rates
+    "bubble_gas_exit_rate",
+    "continuum_gas_exit_rate",
+    "total_gas_exit_rate",
+
+    # Gas production rates
+    "bubble_gas_production_rate",
+    "continuum_gas_production_rate",
+    "total_gas_production_rate",
+
+    # Existing quantities
     "bubble_exit_ratio",
     "bubble_production_ratio",
     "steady_bubbles_created_rate_for_plot",
@@ -428,12 +453,7 @@ def load_data() -> pd.DataFrame:
         ]
 
         print("\nRows rejected by steady-state validation:")
-
-        print(
-            invalid_rows[
-                columns_to_print
-            ].to_string(index=False)
-        )
+        print(invalid_rows[columns_to_print].to_string(index=False))
 
     before = len(df)
     df = df.loc[valid_steady_mask].copy()
@@ -553,6 +573,51 @@ def load_data() -> pd.DataFrame:
 
     # Recalculate all bubble-event rates directly
     duration = df["steady_measurement_duration_s"]
+
+    # -------------------------------------------------------------
+    # Gas exit rates
+    # -------------------------------------------------------------
+
+    df["bubble_gas_exit_rate"] = safe_divide(
+        df["steady_bubble_gas_exited_top_kg"],
+        duration,
+    )
+
+    df["total_gas_exit_rate"] = safe_divide(
+        df["steady_total_gas_exited_top_kg"],
+        duration,
+    )
+
+    df["continuum_gas_exit_rate"] = safe_divide(
+        (
+            df["steady_total_gas_exited_top_kg"]
+            - df["steady_bubble_gas_exited_top_kg"]
+        ),
+        duration,
+    )
+
+
+    # -------------------------------------------------------------
+    # Gas production rates
+    # -------------------------------------------------------------
+
+    df["bubble_gas_production_rate"] = safe_divide(
+        df["steady_gas_produced_as_bubbles_kg"],
+        duration,
+    )
+
+    df["total_gas_production_rate"] = safe_divide(
+        df["steady_gas_produced_total_kg"],
+        duration,
+    )
+
+    df["continuum_gas_production_rate"] = safe_divide(
+        (
+            df["steady_gas_produced_total_kg"]
+            - df["steady_gas_produced_as_bubbles_kg"]
+        ),
+        duration,
+    )
 
     df[
         "steady_bubbles_created_rate_for_plot"
@@ -801,8 +866,8 @@ def print_gravity_summary(
 # ---------------------------------------------------------------------
 
 def style_axes(ax) -> None:
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
+    # ax.spines["top"].set_visible(False)
+    # ax.spines["right"].set_visible(False)
 
     ax.tick_params(
         top=False,
@@ -839,45 +904,21 @@ def save_metric_vs_gravity(
         count_column,
     ]
 
-    missing = [
-        column
-        for column in required
-        if column not in df.columns
-    ]
-
+    missing = [column for column in required if column not in df.columns]
     if missing:
-        print(
-            f"Skipping {filename}: "
-            f"missing columns {missing}"
-        )
-
+        print(f"Skipping {filename}: missing columns {missing}")
         return
 
     plot_df = (
-        df.loc[
-            df[
-                count_column
-            ] >= MIN_OBSERVATIONS_PER_GRAVITY
-        ]
-        .dropna(
-            subset=[
-                "g_force",
-                mean_column,
-            ]
-        )
-        .sort_values("g_force")
-        .copy()
+        df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY]
+        .dropna(subset=["g_force",mean_column,]).sort_values("g_force").copy()
     )
 
     if plot_df.empty:
-        print(
-            f"Skipping {filename}: "
-            "no valid datapoints."
-        )
-
+        print(f"Skipping {filename}: no valid datapoints.")
         return
 
-    fig, ax = plt.subplots(figsize=(7.0, 5.0))
+    fig, ax = plt.subplots(figsize=(6,5))
 
     ax.errorbar(
         plot_df["g_force"],
@@ -895,7 +936,7 @@ def save_metric_vs_gravity(
 
     ax.set_xlabel(r"Gravity multiplier $G$ [-]")
     ax.set_ylabel(ylabel)
-    ax.set_title(title)
+    #ax.set_title(title)
     ax.set_xticks(plot_df["g_force"].tolist())
     ax.set_yscale(yscale)
 
@@ -906,8 +947,7 @@ def save_metric_vs_gravity(
         ax.set_ylim(*ylim)
 
     style_axes(ax)
-
-    ax.legend(frameon=True)
+    ax.legend(frameon=True, loc="upper left")
 
     fig.tight_layout()
 
@@ -922,6 +962,102 @@ def save_metric_vs_gravity(
     plt.close(fig)
     print(f"Wrote {output_path}")
 
+def save_combined_gas_rates(
+    df: pd.DataFrame,
+    metrics: list[tuple[str, str]],
+    ylabel: str,
+    filename: str,
+) -> None:
+
+    styles = {
+        "Bubble": {
+            "marker": "o",
+            "linestyle": "--",
+        },
+        "Continuum": {
+            "marker": "s",
+            "linestyle": "--",
+        },
+        "Total": {
+            "marker": "^",
+            "linestyle": "--",
+        },
+    }
+
+    fig, ax = plt.subplots(figsize=(6,5))
+    plotted = False
+
+    for metric, label in metrics:
+        mean_column = (f"{metric}_mean")
+        sem_column = (f"{metric}_sem")
+        count_column = (f"{metric}_count")
+
+        required_columns = [
+            mean_column,
+            sem_column,
+            count_column,
+        ]
+
+        if any(column not in df.columns for column in required_columns):
+            print(f"Skipping {label}: missing aggregated columns.")
+            continue
+
+        plot_df = (
+            df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY]
+            .dropna(subset=["g_force",mean_column,]).sort_values("g_force").copy()
+        )
+
+        if plot_df.empty:
+            continue
+
+        ax.errorbar(
+            plot_df["g_force"],
+            plot_df[mean_column],
+            yerr=(plot_df[sem_column].fillna(0.0)),
+            label=label,
+            linestyle=(styles[label]["linestyle"]),
+            marker=(styles[label]["marker"]),
+            markersize=6,
+            linewidth=1.8,
+            capsize=3,
+            #markerfacecolor="white",
+            markeredgewidth=1.5,
+        )
+
+        plotted = True
+
+    if not plotted:
+        plt.close(fig)
+        print(f"Skipping {filename}: no valid gas-rate data.")
+        return
+
+    ax.set_xlabel(r"Gravity multiplier $G$ [-]")
+    ax.set_ylabel(ylabel)
+
+    ax.set_xticks(
+        sorted(
+            df["g_force"]
+            .dropna()
+            .unique()
+        )
+    )
+
+    ax.set_ylim(bottom=0.0)
+    style_axes(ax)
+    handles, labels = ax.get_legend_handles_labels()
+    ax.legend(handles[::-1], labels[::-1], loc="lower right")
+
+    fig.tight_layout()
+    output_path = (OUT_DIR / filename)
+
+    fig.savefig(
+        output_path,
+        dpi=300,
+        bbox_inches="tight",
+    )
+
+    plt.close(fig)
+    print(f"Wrote {output_path}")
 
 def save_combined_bubble_rates(
     df: pd.DataFrame,
@@ -941,11 +1077,11 @@ def save_combined_bubble_rates(
         ),
         (
             "steady_bubbles_dissolved_rate_for_plot",
-            "Dissolved",
+            "Transferred",
         ),
     ]
 
-    fig, ax = plt.subplots(figsize=(7, 5))
+    fig, ax = plt.subplots(figsize=(6,5))
     plotted = False
 
     for metric, label in metrics:
@@ -1004,8 +1140,8 @@ def save_combined_bubble_rates(
         return
 
     ax.set_xlabel(r"Gravity multiplier $G$ [-]")
-    ax.set_ylabel("Steady-state bubble event rate [1/s]")
-    ax.set_title("Steady-state bubble event rates")
+    ax.set_ylabel("Bubble event rate [1/s]")
+    #ax.set_title("Steady-state bubble event rates")
 
     ax.set_xticks(
         sorted(
@@ -1017,7 +1153,7 @@ def save_combined_bubble_rates(
 
     ax.set_ylim(bottom=0.0)
     style_axes(ax)
-    ax.legend(title="Bubble event", frameon=True,)
+    ax.legend(loc="upper left")
 
     fig.tight_layout()
 
@@ -1067,19 +1203,42 @@ def main() -> None:
     save_metric_vs_gravity(
         df=gravity_df,
         metric="bubble_exit_ratio",
-        ylabel=("Steady bubble gas exited / steady total gas exited [-]"),
-        title=("Mean steady-state bubble gas exit fraction"),
-        filename=("01_steady_bubble_exit_ratio_vs_g.png"),
+        ylabel=("Bubble gas exit ratio [-]"),
+        title=("Bubble gas exit fraction"),
+        filename=("01a_steady_bubble_exit_ratio_vs_g.png"),
         ylim=(0.0, 1.0),
     )
 
     save_metric_vs_gravity(
         df=gravity_df,
         metric="bubble_production_ratio",
-        ylabel=("Steady bubble gas produced / steady total gas produced [-]"),
-        title=("Mean steady-state bubble gas production fraction"),
-        filename=("02_steady_bubble_production_ratio_vs_g.png"),
+        ylabel=("Bubble gas production ratio [-]"),
+        title=("Bubble gas production fraction"),
+        filename=("02a_steady_bubble_production_ratio_vs_g.png"),
         ylim=(0.0, 1.0),
+    )
+
+    save_combined_gas_rates(
+        df=gravity_df,
+        metrics=[
+            ("bubble_gas_exit_rate", "Bubble"),
+            ("continuum_gas_exit_rate", "Continuum"),
+            ("total_gas_exit_rate", "Total"),
+        ],
+
+        ylabel=(r"Gas exit rate [$\mathrm{kg/s}$]"),
+        filename=("01b_steady_gas_exit_rates_vs_g.png"),
+    )
+
+    save_combined_gas_rates(
+        df=gravity_df,
+        metrics=[
+            ("bubble_gas_production_rate", "Bubble",),
+            ("continuum_gas_production_rate", "Continuum",),
+            ("total_gas_production_rate", "Total",),
+        ],
+        ylabel=(r"Gas production rate [$\mathrm{kg/s}$]"),
+        filename=("02b_steady_gas_production_rates_vs_g.png"),
     )
 
     save_combined_bubble_rates(gravity_df)
@@ -1087,7 +1246,7 @@ def main() -> None:
     save_metric_vs_gravity(
         df=gravity_df,
         metric=("steady_bubbles_active_for_plot"),
-        ylabel=("Active bubbles at end of steady-state measurement [-]"),
+        ylabel=("Active bubbles [-]"),
         title=("Mean active bubble count at end of steady-state measurement"),
         filename=("04_steady_active_bubbles_vs_g.png"),
         ylim=(0.0, None),
@@ -1096,7 +1255,7 @@ def main() -> None:
     save_metric_vs_gravity(
         df=gravity_df,
         metric=("two_back_acceptance_ratio"),
-        ylabel=("Two-cycle acceptances / total coupling acceptances [-]"),
+        ylabel=("Two-cycle acceptance ratio [-]"),
         title=("Mean steady-state two-cycle acceptance fraction"),
         filename=("05a_steady_two_cycle_fraction_vs_g.png"),
         ylim=(0.0, 1.0),
@@ -1105,7 +1264,7 @@ def main() -> None:
     save_metric_vs_gravity(
         df=gravity_df,
         metric=("steady_coupling_timestep_reductions_rate"),
-        ylabel=("Coupling timestep reduction rate [1/s]"),
+        ylabel=("Timestep reduction rate [1/s]"),
         title=("Mean steady-state coupling timestep reduction rate"),
         filename=("05b_steady_coupling_dt_reduction_rate_vs_g.png"),
         ylim=(0.0, None),
@@ -1117,7 +1276,7 @@ def main() -> None:
         ylabel=("Steady-state detection time [s]"),
         title=("Mean steady-state detection time"),
         filename=("06_steady_state_detection_time_vs_g.png"),
-        ylim=(0.0, None),
+        ylim=(0.0, 2.0),
     )
 
     if PLOT_RUNTIME:
