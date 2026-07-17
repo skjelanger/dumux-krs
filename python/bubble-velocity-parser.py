@@ -9,13 +9,13 @@ import os
 
 # ----------------- user config -----------------
 RUN = "18"
-TYPE = "G"    
+TYPE = "P"    
 
 # RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
 # mesh_quality = "pill2normal25_quart"
 
-# RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
-# mesh_quality = "pill2short25_quart"
+RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
+mesh_quality = "pill2short25_quart"
 
 # RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2normal40_quart"
@@ -26,11 +26,11 @@ TYPE = "G"
 # RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2normal50_quart"
 
-GRAVITY = [50, 100] # 1, 50, 100
-PRESSURE = [0] # -50, -25, 25, 50
+GRAVITY = [0] # 1, 50, 100
+PRESSURE = [25, 50] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = True
+convergeFlux = False
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
@@ -326,7 +326,7 @@ def main():
                 for R in RADII:
                     print(f"\n=== Running: {R} um, {G} G, {P} Pa, {mesh_quality}. ===")
                     t1 = time.perf_counter()
-                    name = f"bubblevelocity_{mesh_quality}_r{R:02d}_{G}G_{pTag}Pa"
+                    name = f"bubblevelocity_{TYPE}{RUN}_{mesh_quality}_r{R:02d}_{G}G_{pTag}Pa"
 
                     gc.collect()
                     time.sleep(3)

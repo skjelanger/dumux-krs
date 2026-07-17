@@ -26,7 +26,7 @@ from scipy.optimize import curve_fit
 # ----------------------------
 # Configuration
 # ----------------------------
-RUN = "G17"
+RUN = "G18"
 P_FIXED = 0
 G_LIST = [1,50,100]
 XCUT = 0.99 #1.0 - 0.01
@@ -649,7 +649,7 @@ ax.set_ylabel(r"Viscous pressure $P \cdot \left(R_c^2/ (L_b \mu_w U_b)\right) $ 
 #ax.set_ylabel(r"Pressure correction $\left(P/ (\rho_w G L_t)\right)\left(L_t/R_t\right) $ [-]")
 
 ax.set_xlim(1e-1, 3.5)
-ax.set_ylim(10e-2, 1e3)
+ax.set_ylim(10e-2, 3e3)
 ax.grid(True)
 ax.set_xscale("log")
 ax.set_yscale("log")
@@ -820,5 +820,5 @@ ax.text(
 )
 
 plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/pressure_correction.png')
+plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_viscouspressure.png')
 plt.show()

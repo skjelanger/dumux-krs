@@ -179,7 +179,7 @@ public:
         DirichletValues values(0.0);
         
         if constexpr (ParentType::isMomentumProblem()) {
-            if (velocityWalls_ ) // removed  && !isBubble(globalPos) as it should never really happen
+            if (velocityWalls_ && !isBubble(globalPos)) // added !isBubble(globalPos) as it is needed for the no-slip bubble.
                 values[2] = wallVelocity_; // fixed z-velocity on walls and top boundary           
         }
         return values;

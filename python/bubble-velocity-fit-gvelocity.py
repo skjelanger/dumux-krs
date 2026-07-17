@@ -23,7 +23,7 @@ from scipy.optimize import curve_fit
 #
 # ============================================================
 
-RUN = "G17"
+RUN = "G18"
 P_FIXED = 0
 G_LIST = [1,50,100]
 
@@ -914,7 +914,7 @@ ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel(r"Relative velocity $U_b/U_{HR}$ [-]")
 ax.grid(True)
 ax.set_yscale("log")
-ax.set_ylim(1.2e-4,1.5)
+ax.set_ylim(1.0e-4,1.0)
 ax.set_xlim(0.0, 2.5)
 
 def unique_by_label(handles):

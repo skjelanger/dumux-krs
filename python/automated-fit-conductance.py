@@ -15,9 +15,9 @@ from scipy.optimize import curve_fit
 # Configuration
 # ============================================================
 
-RUN = "P16"
+RUN = "P18"
 G_FIXED = 0
-P_LIST = [-25, 50]
+P_LIST = [-50, -25, 25, 50]
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -472,7 +472,7 @@ def fit_score(
     mask = (
         np.isfinite(x_data)
         & np.isfinite(y_data)
-        & (x_data >= 1.0)
+        & (x_data >= 0.0)
         & (y_data > 0.0)
     )
 
@@ -708,7 +708,7 @@ for i, exponents in enumerate(filtered_combos, start=1):
 
     ok, score, fit_info = fit_score(
         scatter_data,
-        x_min=1.0,
+        x_min=0.0,
         x_max=2.2,
         max_rmse_log=0.02,
         min_points=5,
@@ -724,7 +724,7 @@ for i, exponents in enumerate(filtered_combos, start=1):
         keep=True,
     )
 
-    continue
+    #continue
     fig, ax = plt.subplots(figsize=(8, 5.5))
 
     ax.set_xlabel(r"Relative bubble length $\phi_L = (0.5 L_b)/R_t$")
@@ -738,7 +738,7 @@ for i, exponents in enumerate(filtered_combos, start=1):
         x = np.asarray(dset["x"], dtype=float)
         y = np.asarray(dset["y"], dtype=float)
 
-        mask = np.isfinite(x) & np.isfinite(y) & (y > 0.0) & (x >= 1.0)
+        mask = np.isfinite(x) & np.isfinite(y) & (y > 0.0) & (x >= 0.0)
 
         if not np.any(mask):
             continue

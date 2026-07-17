@@ -16,7 +16,7 @@ from scipy.optimize import curve_fit
 # Only the best fit is plotted.
 # ============================================================
 
-RUN = "P17"
+RUN = "P18"
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
@@ -751,7 +751,7 @@ elif N_FIT == 1:
     ax.set_ylabel( r"Relative conductance $\left(C/C_a\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
 ax.grid(True)
 ax.set_yscale("log")
-ax.set_ylim(5e-2, 1)
+ax.set_ylim(5e-3, 1)
 ax.set_xlim(0, 2.5)
 # ax.set_xscale("log")
 

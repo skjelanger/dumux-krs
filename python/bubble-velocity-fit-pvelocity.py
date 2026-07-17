@@ -24,7 +24,7 @@ from scipy.optimize import curve_fit
 # Fits are done in log-space.
 # ============================================================
 
-RUN = "P17"
+RUN = "P18"
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
@@ -921,7 +921,7 @@ ax.axvline(
     color="k",
     linestyle=":",
     linewidth=1.5,
-    label=rf"$x_c=\pi/6 (1-0.01)^3={XCUT:.3f}$",
+    label=rf"$x_c=\pi/6 (1-0.01)^3={XCUT:.2f}$",
 )
 
 # low fit
@@ -969,7 +969,7 @@ ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
 ax.set_ylabel(r"Relative velocity $U_b/U_w$ [-]")
 ax.grid(True)
 ax.set_xlim(0.0,2.5)
-ax.set_ylim(1.0,2.15)
+ax.set_ylim(0.0,2.15)
 
 def unique_by_label(handles):
     out = {}
@@ -1014,7 +1014,7 @@ p_handles = [
 
 # pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.6)
+p_bbox = (0.98, 0.4)
 l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(

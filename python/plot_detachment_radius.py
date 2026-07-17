@@ -154,7 +154,7 @@ ax.set_xlabel(
 )
 
 ax.set_ylabel(
-    r"Detachment radius $r_d$ [$\mathrm{\mu m}$]",
+    r"Detachment radius $R_d$ [$\mathrm{\mu m}$]",
     fontsize=AXIS_LABEL_FONTSIZE,
 )
 
