@@ -82,3 +82,5 @@ dist
 # ignore generated data
 python/bubble-velocity-data/
 appl/bubble-velocity/mesh/
+appl/pnm-bubbles/campaign_runs
+appl/pnm-bubbles/campaign_steady_runs
