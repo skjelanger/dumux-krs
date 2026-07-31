@@ -30,9 +30,9 @@ REFERENCE_CONTACT_RADIUS = 0.1e-6
 SHOW_REFERENCE_PORE_RADIUS = True
 REFERENCE_PORE_RADIUS = 70e-6
 
-LEGEND_FONTSIZE = 10
-AXIS_LABEL_FONTSIZE = 10
-TICK_FONTSIZE = 10
+LEGEND_FONTSIZE = 12
+AXIS_LABEL_FONTSIZE = 12
+TICK_FONTSIZE = 12
 
 # ---------------------------------------------------------------------
 # Detachment-radius model
@@ -48,8 +48,8 @@ def detachment_radius(contact_radius, gravity_multiplier):
 # ---------------------------------------------------------------------
 
 def style_axes(ax):
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
+    # ax.spines["top"].set_visible(False)
+    # ax.spines["right"].set_visible(False)
 
     ax.tick_params(
         axis="both",
@@ -110,13 +110,13 @@ if SHOW_REFERENCE_CONTACT_RADIUS:
     )
 
     ax.text(
-        REFERENCE_CONTACT_RADIUS * 1e6 * 1.10,
+        REFERENCE_CONTACT_RADIUS * 1e6 * 0.7,
         ax.get_ylim()[0] * 1.15,
         fr"$R_{{\mathrm{{contact}}}}={REFERENCE_CONTACT_RADIUS * 1e6:g}\,\mathrm{{\mu m}}$",
         rotation=90,
         verticalalignment="bottom",
         horizontalalignment="left",
-        fontsize=10,
+        fontsize=12,
     )
 
 if SHOW_REFERENCE_PORE_RADIUS:
@@ -135,13 +135,16 @@ if SHOW_REFERENCE_PORE_RADIUS:
         rotation=0,
         verticalalignment="bottom",
         horizontalalignment="left",
-        fontsize=10,
+        fontsize=12,
     )
 
 ax.set_xlim(
     CONTACT_RADIUS_MIN * 1e6,
     CONTACT_RADIUS_MAX * 1e6,
 )
+
+ax.tick_params(axis="both", which="major", labelsize=12)
+ax.tick_params(axis="both", which="minor", labelsize=12)
 
 ax.set_ylim(
     3,

@@ -9,11 +9,24 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from scipy.optimize import curve_fit
 
+
 # ============================================================
 # Conductance fit comparison
-# Fits and RMSE are done in log(y)-space.
-# All candidate functions are fitted and printed.
-# Only the best fit is plotted.
+#
+# Fits and RMSE are evaluated in log(y)-space.
+#
+# Sequential continuous fitting:
+#   1. Fit each candidate low branch to x <= X_SPLIT.
+#   2. Evaluate the fitted low branch at X_SPLIT:
+#          y_cut = f_low(X_SPLIT)
+#   3. Fit every high-branch candidate to x > X_SPLIT,
+#      using y_cut as its fixed amplitude.
+#   4. Rank all low/high combinations by total log-RMSE.
+#
+# Every accepted combination therefore satisfies:
+#   f_low(X_SPLIT) = f_high(X_SPLIT) exactly.
+#
+# Only the best combination is plotted.
 # ============================================================
 
 RUN = "P18"
@@ -29,11 +42,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$25µm,\, 200µm$",
-    "pill2short25_quart": "$25µm,\, 100µm$",
-    "pill2normal40_quart": "$40µm,\, 200µm$",
-    "pill2short40_quart": "$40µm,\, 100µm$",
-    "pill2normal50_quart": "$50µm,\, 200µm$",
+    "pill2normal25_quart": r"$25µm,\, 200µm$",
+    "pill2short25_quart": r"$25µm,\, 100µm$",
+    "pill2normal40_quart": r"$40µm,\, 200µm$",
+    "pill2short40_quart": r"$40µm,\, 100µm$",
+    "pill2normal50_quart": r"$50µm,\, 200µm$",
 }
 
 mesh_styles = {
@@ -45,39 +58,50 @@ mesh_styles = {
 }
 
 p_markers = {
-    0:    "o",
-    -50:  "s",
-    -25:  "^",
-    25:   "v",
-    50:   "D",
+    0: "o",
+    -50: "s",
+    -25: "^",
+    25: "v",
+    50: "D",
 }
 
 MODEL_COLOR = "C3"
 MODEL_ALPHA = 0.8
 MODEL_LW = 2.0
 
-N_FIT = 1
-XCUT = 0.96
-muw = 4.656e-4
+XCUT = 0.99
+X_SPLIT = XCUT
+MUW = 4.656e-4
+MAXFEV = 200000
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 
+# ============================================================
+# IO helpers
+# ============================================================
+
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
+    if (
+        "pill2normal25_quart" in mesh_quality
+        or "pill2short25_quart" in mesh_quality
+    ):
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    elif (
+        "pill2normal40_quart" in mesh_quality
+        or "pill2short40_quart" in mesh_quality
+    ):
         return 40.0
     elif "pill2normal50_quart" in mesh_quality:
         return 50.0
-    else:
-        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+    raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
@@ -85,17 +109,21 @@ def throat_L_um_for_mesh(mesh_quality: str) -> float:
         return 200.0
     elif "short" in mesh_quality:
         return 100.0
-    else:
-        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+
+    raise RuntimeError(f"Throat length not found for {mesh_quality}")
 
 
 def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
     summary_path = (
-        MESH_BASE_DIR / mesh_quality / f"mesh_summary_{mesh_quality}.csv"
+        MESH_BASE_DIR
+        / mesh_quality
+        / f"mesh_summary_{mesh_quality}.csv"
     ).resolve()
 
     if not summary_path.exists():
-        raise FileNotFoundError(f"Mesh summary not found: {summary_path}")
+        raise FileNotFoundError(
+            f"Mesh summary not found: {summary_path}"
+        )
 
     out = {}
 
@@ -107,17 +135,27 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
                 r_key = int(round(float(row["R_um"])))
                 L_um = float(row["bubble_length_um"])
                 Rc_um = float(row["curvature_radius_um"])
-                #print(f"loaded curvature radius {Rc_um} for bubble {r_key}")
             except Exception:
                 continue
 
             try:
-                Aw_um2 = float(row["cross_section_area_z0"]) * 4.0 * 1e12
+                Aw_um2 = (
+                    float(row["cross_section_area_z0"])
+                    * 4.0
+                    * 1e12
+                )
             except Exception:
                 try:
-                    Aw_um2 = float(row["wetting_area_z0"]) * 4.0 * 1e12
+                    Aw_um2 = (
+                        float(row["wetting_area_z0"])
+                        * 4.0
+                        * 1e12
+                    )
                 except Exception:
-                    Aw_um2 = float(row["wetting_area_zmid"]) * 1e12
+                    Aw_um2 = (
+                        float(row["wetting_area_zmid"])
+                        * 1e12
+                    )
 
             out[r_key] = {
                 "bubble_length_um": L_um,
@@ -126,7 +164,9 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
             }
 
     if not out:
-        raise RuntimeError(f"No valid mesh summary data found in: {summary_path}")
+        raise RuntimeError(
+            f"No valid mesh summary data found in: {summary_path}"
+        )
 
     return out
 
@@ -153,6 +193,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
             try:
                 gf = float(row.get("gForce", G))
                 dpf = float(row.get("drivingPressure", P))
+
                 if abs(gf - G) > 1e-9 or abs(dpf - P) > 1e-9:
                     continue
             except Exception:
@@ -167,11 +208,22 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
                 continue
 
             try:
-                vb_val = float(row["bubbleVolume"]) * (1e6) ** 3
+                vb_val = (
+                    float(row["bubbleVolume"])
+                    * (1e6)**3
+                )
             except Exception:
-                vb_val = (4.0 / 3.0) * np.pi * r_val**3
+                vb_val = (
+                    (4.0 / 3.0)
+                    * np.pi
+                    * r_val**3
+                )
 
-            if not np.isfinite(r_val) or not np.isfinite(ub_val) or not np.isfinite(c_val):
+            if (
+                not np.isfinite(r_val)
+                or not np.isfinite(ub_val)
+                or not np.isfinite(c_val)
+            ):
                 continue
 
             r.append(r_val)
@@ -194,7 +246,11 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     ), csv_path
 
 
-def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
+def occupied_fraction_from_summary(
+    R_um,
+    summary_lookup,
+    throat_xy_um,
+):
     R_um = np.asarray(R_um, dtype=float)
     x = np.full_like(R_um, np.nan, dtype=float)
 
@@ -203,20 +259,33 @@ def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
     for i, r in enumerate(R_um):
         row = summary_lookup[int(round(float(r)))]
         Lb = row["bubble_length_um"]
-        x[i] = 0.5 * Lb / Rt
+        x[i] = 0.5*Lb/Rt
 
     return x
 
 
-def throat_conductance(P_pa, Aw_um, throat_xy_um, throat_length_um):
-    throat_length = throat_length_um * 1e-6
-    throat_xy_m = throat_xy_um * 1e-6
-    delta_m = throat_xy_m * 0.01
-    At = (2.0 * throat_xy_m) ** 2 #- (2 * throat_xy_m * delta_m - delta_m**2)
+def throat_conductance(
+    P_pa,
+    Aw_um,
+    throat_xy_um,
+    throat_length_um,
+):
+    throat_length = throat_length_um*1e-6
+    throat_xy_m = throat_xy_um*1e-6
+    At = (2.0*throat_xy_m)**2
 
-    gij = (0.5623 * At**2) / (16.0 * throat_length * muw)
+    gij = (
+        0.5623
+        * At**2
+        / (16.0*throat_length*MUW)
+    )
+
     return gij
 
+
+# ============================================================
+# Fit helpers
+# ============================================================
 
 def rmse_log(y_true, y_pred):
     y_true = np.asarray(y_true, dtype=float)
@@ -232,212 +301,1220 @@ def rmse_log(y_true, y_pred):
     if np.count_nonzero(mask) == 0:
         return np.inf
 
-    return float(np.sqrt(np.mean((np.log(y_true[mask]) - np.log(y_pred[mask])) ** 2)))
+    return float(
+        np.sqrt(
+            np.mean(
+                (
+                    np.log(y_true[mask])
+                    - np.log(y_pred[mask])
+                )**2
+            )
+        )
+    )
 
-
-# ============================================================
-# Fit functions
-# ============================================================
-
-def fit_stretched_exp_tail(x, xc, lam, n):
-    x = np.asarray(x, dtype=float)
-    z = np.maximum(x - xc, 0.0)
-    return np.exp(-((z / lam) ** n))
-
-def fit_curved_power_tail(x, xc, n, q):
-    x = np.asarray(x, dtype=float)
-    x_safe = np.maximum(x, 1e-12)
-    z = np.maximum(x_safe / xc - 1.0, 0.0)
-    return np.exp(-n * np.log1p(z) ** q)
-
-def fit_rational_tail(x, xc, A, n):
-    x = np.asarray(x, dtype=float)
-    z = np.maximum(x / xc - 1.0, 0.0)
-    return 1.0 / (1.0 + A * z) ** n
-
-def fit_linear(x, A, B):
-    return A + B * np.asarray(x, dtype=float)
-
-def fit_quadratic(x, A, B, C):
-    x = np.asarray(x, dtype=float)
-    return A + B*x + C*x**2
-
-def fit_power_law(x, A, n):
-    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
-    return A * x**n
-
-def fit_exponential(x, A, B):
-    x = np.asarray(x, dtype=float)
-    return A * np.exp(B*x)
-
-def fit_exp_offset(x, A, B, C):
-    x = np.asarray(x, dtype=float)
-    return A + B * np.exp(C*x)
-
-def fit_inverse(x, A, B):
-    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
-    return A + B/x
-
-def fit_inverse_power(x, A, B, n):
-    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
-    return A + B/(x**n)
-
-def fit_logarithm(x, A, B):
-    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
-    return A + B*np.log(x)
-
-def fit_hyperbola_shifted(x, A, B, C):
-    x = np.asarray(x, dtype=float)
-    return A + B/(x + C)
-
-def fit_u_shape(x, ymin, A, xc, n):
-    x = np.asarray(x, dtype=float)
-    return ymin + A*np.abs(x - xc)**n
-
-def fit_exp_tail_amp(x, y0, A, xc, lam, n):
-    x = np.asarray(x, dtype=float)
-    z = np.maximum(x - xc, 0.0)
-    lam = np.maximum(lam, 1e-12)
-    return y0 + A * np.exp(-((z / lam) ** n))
-
-def fit_rational_tail_offset(x, y0, xc, A, n):
-    x = np.asarray(x, dtype=float)
-    z = np.maximum(x / xc - 1.0, 0.0)
-    return y0 + 1.0 / (1.0 + A * z) ** n
-
-def fit_logistic_decay(x, ymin, ymax, xc, w):
-    x = np.asarray(x, dtype=float)
-    w = np.maximum(w, 1e-12)
-    return ymin + (ymax - ymin) / (1.0 + np.exp((x - xc) / w))
-
-def fit_broken_power_offset(x, y0, xc, A, n):
-    x = np.asarray(x, dtype=float)
-    z = np.maximum(x / xc - 1.0, 0.0)
-    return y0 + A * (1.0 + z) ** (-n)
-
-def fit_smooth_broken_power(x, A, xc, p, q, s):
-    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
-    s = np.maximum(s, 1e-12)
-    return A * x**p * (1.0 + (x / xc)**s)**((q - p) / s)
-
-def fit_smooth_3_to_half(x, A, xc, s):
-    x = np.maximum(np.asarray(x, dtype=float), 1e-12)
-    p = 3.0
-    q = 0.5
-    return A * x**p * (1.0 + (x / xc)**s)**((q - p) / s)
 
 def make_log_fit_func(func):
     def wrapped(x, *params):
         y = func(x, *params)
-        y_safe = np.maximum(y, 1e-300)
-        return np.log(y_safe)
+        return np.log(np.maximum(y, 1e-300))
+
     return wrapped
 
-def format_fit_equation(name, popt):
-    if name == "linear":
-        A, B = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}x$"
 
-    if name == "quadratic":
-        A, B, C = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}x+{C:.2g}x^2$"
+def valid_fit_data(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
 
-    if name == "power law":
-        A, n = popt
-        return rf"$f(x)={A:.2g}x^{{{n:.2g}}}$"
+    mask = (
+        np.isfinite(x)
+        & np.isfinite(y)
+        & (x > 0.0)
+        & (y > 0.0)
+    )
 
-    if name == "exponential":
-        A, B = popt
-        return rf"$f(x)={A:.2g}\exp({B:.2g}x)$"
+    return x[mask], y[mask]
 
-    if name == "exponential offset":
-        A, B, C = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}\exp({C:.2g}x)$"
 
-    if name == "inverse":
-        A, B = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}/x$"
+def low_scaled_coordinate(x):
+    x = np.asarray(x, dtype=float)
+    return np.clip(x/X_SPLIT, 0.0, 1.0)
 
-    if name == "inverse power":
-        A, B, n = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}/x^{{{n:.2g}}}$"
 
-    if name == "logarithm":
-        A, B = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}\log(x)$"
+def high_scaled_coordinate(x):
+    x = np.asarray(x, dtype=float)
+    return np.maximum(x/X_SPLIT - 1.0, 0.0)
 
-    if name == "hyperbola shifted":
-        A, B, C = popt
-        return rf"$f(x)={A:.2g}+{B:.2g}/(x+{C:.2g})$"
 
-    if name == "u-shape":
-        ymin, A, xc, n = popt
-        return rf"$f(x)={ymin:.2g}+{A:.2g}|x-{xc:.2g}|^{{{n:.2g}}}$"
+def estimate_low_endpoint_guesses(x_low, y_low):
+    order = np.argsort(x_low)
+    count = min(12, len(x_low))
+
+    y_zero_guess = float(
+        np.median(y_low[order[:count]])
+    )
+    y_cut_guess = float(
+        np.median(y_low[order[-count:]])
+    )
+
+    y_zero_guess = np.clip(
+        y_zero_guess,
+        1e-8,
+        10.0,
+    )
+    y_cut_guess = np.clip(
+        y_cut_guess,
+        1e-10,
+        10.0,
+    )
+
+    return y_zero_guess, y_cut_guess
+
+
+def estimate_high_decay_ratio(
+    x_high,
+    y_high,
+    y_cut,
+):
+    order = np.argsort(x_high)
+    count = min(12, len(x_high))
+
+    y_far = float(
+        np.median(y_high[order[-count:]])
+    )
+
+    ratio = np.clip(
+        y_far/y_cut,
+        1e-6,
+        0.999999,
+    )
+
+    z_max = max(
+        float(np.max(x_high)/X_SPLIT - 1.0),
+        1e-6,
+    )
+
+    return ratio, z_max
+
+
+# ============================================================
+# Low-branch candidate functions
+#
+# All candidate functions are positive and monotonic decreasing
+# for parameters inside their specified bounds.
+# ============================================================
+
+def low_anchored_linear(
+    x,
+    y_cut,
+    delta_y,
+):
+    s = low_scaled_coordinate(x)
+
+    return (
+        y_cut
+        + delta_y*(1.0 - s)
+    )
+
+
+def low_anchored_quadratic(
+    x,
+    y_cut,
+    delta_y,
+):
+    s = low_scaled_coordinate(x)
+
+    return (
+        y_cut
+        + delta_y*(1.0 - s**2)
+    )
+
+
+def low_anchored_quartic(
+    x,
+    y_cut,
+    delta_y,
+):
+    s = low_scaled_coordinate(x)
+
+    return (
+        y_cut
+        + delta_y*(1.0 - s**4)
+    )
+
+
+def low_anchored_power(
+    x,
+    y_cut,
+    delta_y,
+    p,
+):
+    s = low_scaled_coordinate(x)
+
+    return (
+        y_cut
+        + delta_y*(1.0 - s**p)
+    )
+
+
+def low_stretched_exponential(
+    x,
+    y0,
+    A,
+    p,
+):
+    s = low_scaled_coordinate(x)
+
+    return y0*np.exp(-A*s**p)
+
+
+def low_rational_power(
+    x,
+    y0,
+    A,
+    p,
+    q,
+):
+    s = low_scaled_coordinate(x)
+
+    return (
+        y0
+        / (1.0 + A*s**p)**q
+    )
+
+
+def low_two_term_log_decay(
+    x,
+    y0,
+    A,
+    D,
+):
+    """
+    Fixed exponents 2 and 4 give zero slope at x = 0:
+
+        f_L = y0 exp(-A s^2 - D s^4)
+    """
+    s = low_scaled_coordinate(x)
+
+    return y0*np.exp(
+        -A*s**2
+        -D*s**4
+    )
+
+
+def p0_anchored_linear(
+    y_zero_guess,
+    y_cut_guess,
+):
+    return (
+        y_cut_guess,
+        max(
+            y_zero_guess - y_cut_guess,
+            1e-5,
+        ),
+    )
+
+
+def p0_anchored_quadratic(
+    y_zero_guess,
+    y_cut_guess,
+):
+    return (
+        y_cut_guess,
+        max(
+            y_zero_guess - y_cut_guess,
+            1e-5,
+        ),
+    )
+
+
+def p0_anchored_quartic(
+    y_zero_guess,
+    y_cut_guess,
+):
+    return (
+        y_cut_guess,
+        max(
+            y_zero_guess - y_cut_guess,
+            1e-5,
+        ),
+    )
+
+
+def p0_anchored_power(
+    y_zero_guess,
+    y_cut_guess,
+):
+    return (
+        y_cut_guess,
+        max(
+            y_zero_guess - y_cut_guess,
+            1e-5,
+        ),
+        3.0,
+    )
+
+
+def p0_stretched_exponential(
+    y_zero_guess,
+    y_cut_guess,
+):
+    A_guess = max(
+        np.log(
+            y_zero_guess/y_cut_guess
+        ),
+        1e-4,
+    )
+
+    return (
+        y_zero_guess,
+        A_guess,
+        3.0,
+    )
+
+
+def p0_rational_power(
+    y_zero_guess,
+    y_cut_guess,
+):
+    A_guess = max(
+        y_zero_guess/y_cut_guess - 1.0,
+        1e-4,
+    )
+
+    return (
+        y_zero_guess,
+        A_guess,
+        3.0,
+        1.0,
+    )
+
+
+def p0_two_term_log(
+    y_zero_guess,
+    y_cut_guess,
+):
+    total_decay = max(
+        np.log(
+            y_zero_guess/y_cut_guess
+        ),
+        1e-4,
+    )
+
+    return (
+        y_zero_guess,
+        0.5*total_decay,
+        0.5*total_decay,
+    )
+
+
+LOW_MODEL_SPECS = [
+    {
+        "name": "anchored linear decay",
+        "func": low_anchored_linear,
+        "param_names": (
+            "y_cut",
+            "delta_y",
+        ),
+        "p0_builder": p0_anchored_linear,
+        "lower": (
+            1e-10,
+            0.0,
+        ),
+        "upper": (
+            10.0,
+            10.0,
+        ),
+    },
+    {
+        "name": "anchored quadratic decay",
+        "func": low_anchored_quadratic,
+        "param_names": (
+            "y_cut",
+            "delta_y",
+        ),
+        "p0_builder": p0_anchored_quadratic,
+        "lower": (
+            1e-10,
+            0.0,
+        ),
+        "upper": (
+            10.0,
+            10.0,
+        ),
+    },
+    {
+        "name": "anchored quartic decay",
+        "func": low_anchored_quartic,
+        "param_names": (
+            "y_cut",
+            "delta_y",
+        ),
+        "p0_builder": p0_anchored_quartic,
+        "lower": (
+            1e-10,
+            0.0,
+        ),
+        "upper": (
+            10.0,
+            10.0,
+        ),
+    },
+    {
+        "name": "anchored power decay",
+        "func": low_anchored_power,
+        "param_names": (
+            "y_cut",
+            "delta_y",
+            "p",
+        ),
+        "p0_builder": p0_anchored_power,
+        "lower": (
+            1e-10,
+            0.0,
+            1.01,
+        ),
+        "upper": (
+            10.0,
+            10.0,
+            50.0,
+        ),
+    },
+    {
+        "name": "stretched exponential",
+        "func": low_stretched_exponential,
+        "param_names": (
+            "y0",
+            "A",
+            "p",
+        ),
+        "p0_builder": p0_stretched_exponential,
+        "lower": (
+            1e-10,
+            0.0,
+            1.01,
+        ),
+        "upper": (
+            10.0,
+            100.0,
+            30.0,
+        ),
+    },
+    # {
+    #     "name": "rational power decay",
+    #     "func": low_rational_power,
+    #     "param_names": (
+    #         "y0",
+    #         "A",
+    #         "p",
+    #         "q",
+    #     ),
+    #     "p0_builder": p0_rational_power,
+    #     "lower": (
+    #         1e-10,
+    #         0.0,
+    #         1.01,
+    #         0.05,
+    #     ),
+    #     "upper": (
+    #         10.0,
+    #         1e4,
+    #         30.0,
+    #         40.0,
+    #     ),
+    # },
+    {
+        "name": "two-term log decay",
+        "func": low_two_term_log_decay,
+        "param_names": (
+            "y0",
+            "A",
+            "D",
+        ),
+        "p0_builder": p0_two_term_log,
+        "lower": (
+            1e-10,
+            0.0,
+            0.0,
+        ),
+        "upper": (
+            10.0,
+            100.0,
+            100.0,
+        ),
+    },
+]
+
+
+# ============================================================
+# High-branch candidate functions
+#
+# All candidates:
+#   f_H(X_SPLIT) = y_cut exactly
+#   f_H(infinity) = 0
+# ============================================================
+
+def high_rational_tail(
+    x,
+    y_cut,
+    B,
+    n,
+):
+    z = high_scaled_coordinate(x)
+
+    return (
+        y_cut
+        / (1.0 + B*z)**n
+    )
+
+
+def high_rational_tail_n1(
+    x,
+    y_cut,
+    B,
+):
+    z = high_scaled_coordinate(x)
+
+    return y_cut/(1.0 + B*z)
+
+
+def high_stretched_exponential(
+    x,
+    y_cut,
+    lam,
+    n,
+):
+    z = high_scaled_coordinate(x)
+
+    return (
+        y_cut
+        * np.exp(
+            -(z/lam)**n
+        )
+    )
+
+
+def high_exponential_tail(
+    x,
+    y_cut,
+    k,
+):
+    z = high_scaled_coordinate(x)
+
+    return y_cut*np.exp(-k*z)
+
+
+def high_power_tail(
+    x,
+    y_cut,
+    n,
+):
+    z = high_scaled_coordinate(x)
+
+    return (
+        y_cut
+        / (1.0 + z)**n
+    )
+
+
+def p0_high_rational(
+    x_high,
+    y_high,
+    y_cut,
+):
+    ratio, z_max = estimate_high_decay_ratio(
+        x_high,
+        y_high,
+        y_cut,
+    )
+
+    B_guess = max(
+        (ratio**(-1.0) - 1.0)/z_max,
+        1e-4,
+    )
+
+    return (
+        B_guess,
+        1.0,
+    )
+
+
+def p0_high_rational_n1(
+    x_high,
+    y_high,
+    y_cut,
+):
+    ratio, z_max = estimate_high_decay_ratio(
+        x_high,
+        y_high,
+        y_cut,
+    )
+
+    B_guess = max(
+        (ratio**(-1.0) - 1.0)/z_max,
+        1e-4,
+    )
+
+    return (B_guess,)
+
+
+def p0_high_stretched(
+    x_high,
+    y_high,
+    y_cut,
+):
+    ratio, z_max = estimate_high_decay_ratio(
+        x_high,
+        y_high,
+        y_cut,
+    )
+
+    lam_guess = max(
+        z_max/(-np.log(ratio)),
+        1e-4,
+    )
+
+    return (
+        lam_guess,
+        1.0,
+    )
+
+
+def p0_high_exponential(
+    x_high,
+    y_high,
+    y_cut,
+):
+    ratio, z_max = estimate_high_decay_ratio(
+        x_high,
+        y_high,
+        y_cut,
+    )
+
+    k_guess = max(
+        -np.log(ratio)/z_max,
+        1e-4,
+    )
+
+    return (k_guess,)
+
+
+def p0_high_power(
+    x_high,
+    y_high,
+    y_cut,
+):
+    ratio, z_max = estimate_high_decay_ratio(
+        x_high,
+        y_high,
+        y_cut,
+    )
+
+    n_guess = max(
+        -np.log(ratio)
+        / np.log1p(z_max),
+        0.05,
+    )
+
+    return (n_guess,)
+
+
+HIGH_MODEL_SPECS = [
+    {
+        "name": "rational power tail",
+        "func": high_rational_tail,
+        "param_names": (
+            "B",
+            "n",
+        ),
+        "p0_builder": p0_high_rational,
+        "lower": (
+            1e-8,
+            0.05,
+        ),
+        "upper": (
+            1e4,
+            50.0,
+        ),
+    },
+    {
+        "name": "rational tail n=1",
+        "func": high_rational_tail_n1,
+        "param_names": (
+            "B",
+        ),
+        "p0_builder": p0_high_rational_n1,
+        "lower": (
+            1e-8,
+        ),
+        "upper": (
+            1e4,
+        ),
+    },
+    {
+        "name": "stretched exponential tail",
+        "func": high_stretched_exponential,
+        "param_names": (
+            "lambda",
+            "n",
+        ),
+        "p0_builder": p0_high_stretched,
+        "lower": (
+            1e-5,
+            0.05,
+        ),
+        "upper": (
+            100.0,
+            40.0,
+        ),
+    },
+    {
+        "name": "exponential tail",
+        "func": high_exponential_tail,
+        "param_names": (
+            "k",
+        ),
+        "p0_builder": p0_high_exponential,
+        "lower": (
+            1e-8,
+        ),
+        "upper": (
+            1e3,
+        ),
+    },
+    {
+        "name": "power tail",
+        "func": high_power_tail,
+        "param_names": (
+            "n",
+        ),
+        "p0_builder": p0_high_power,
+        "lower": (
+            0.05,
+        ),
+        "upper": (
+            50.0,
+        ),
+    },
+]
+
+
+# ============================================================
+# Sequential fitting
+# ============================================================
+
+def fit_low_candidate(
+    spec,
+    x_low,
+    y_low,
+):
+    x_low, y_low = valid_fit_data(
+        x_low,
+        y_low,
+    )
+
+    if len(x_low) < 4:
+        return {
+            "failed": True,
+            "name": spec["name"],
+            "error": "not enough valid low-branch data",
+        }
+
+    (
+        y_zero_guess,
+        y_cut_guess,
+    ) = estimate_low_endpoint_guesses(
+        x_low,
+        y_low,
+    )
+
+    p0 = tuple(
+        spec["p0_builder"](
+            y_zero_guess,
+            y_cut_guess,
+        )
+    )
+
+    try:
+        popt, pcov = curve_fit(
+            make_log_fit_func(spec["func"]),
+            x_low,
+            np.log(y_low),
+            p0=p0,
+            bounds=(
+                spec["lower"],
+                spec["upper"],
+            ),
+            maxfev=MAXFEV,
+        )
+    except Exception as error:
+        return {
+            "failed": True,
+            "name": spec["name"],
+            "error": str(error),
+        }
+
+    x_check = np.linspace(
+        0.0,
+        X_SPLIT,
+        1000,
+    )
+
+    y_check = spec["func"](
+        x_check,
+        *popt,
+    )
+
+    if (
+        np.any(~np.isfinite(y_check))
+        or np.any(y_check <= 0.0)
+    ):
+        return {
+            "failed": True,
+            "name": spec["name"],
+            "error": (
+                "fitted low branch is non-positive "
+                "on [0, X_SPLIT]"
+            ),
+        }
+
+    y_cut = float(
+        spec["func"](
+            np.array([X_SPLIT]),
+            *popt,
+        )[0]
+    )
+
+    y_zero = float(
+        spec["func"](
+            np.array([0.0]),
+            *popt,
+        )[0]
+    )
+
+    y_pred_low = spec["func"](
+        x_low,
+        *popt,
+    )
+
+    rmse_low = rmse_log(
+        y_low,
+        y_pred_low,
+    )
+
+    return {
+        "failed": False,
+        "name": spec["name"],
+        "spec": spec,
+        "popt": np.asarray(
+            popt,
+            dtype=float,
+        ),
+        "pcov": pcov,
+        "y_cut": y_cut,
+        "y_zero": y_zero,
+        "x_low": x_low,
+        "y_low": y_low,
+        "y_pred_low": y_pred_low,
+        "rmse_low": rmse_low,
+    }
+
+
+def fit_high_candidate(
+    spec,
+    x_high,
+    y_high,
+    y_cut,
+):
+    x_high, y_high = valid_fit_data(
+        x_high,
+        y_high,
+    )
+
+    if len(x_high) < 4:
+        return {
+            "failed": True,
+            "name": spec["name"],
+            "error": "not enough valid high-branch data",
+        }
+
+    def anchored_high(x, *params):
+        return spec["func"](
+            x,
+            y_cut,
+            *params,
+        )
+
+    p0 = tuple(
+        spec["p0_builder"](
+            x_high,
+            y_high,
+            y_cut,
+        )
+    )
+
+    try:
+        popt, pcov = curve_fit(
+            make_log_fit_func(anchored_high),
+            x_high,
+            np.log(y_high),
+            p0=p0,
+            bounds=(
+                spec["lower"],
+                spec["upper"],
+            ),
+            maxfev=MAXFEV,
+        )
+    except Exception as error:
+        return {
+            "failed": True,
+            "name": spec["name"],
+            "error": str(error),
+        }
+
+    y_pred_high = anchored_high(
+        x_high,
+        *popt,
+    )
+
+    rmse_high = rmse_log(
+        y_high,
+        y_pred_high,
+    )
+
+    continuity_value = float(
+        anchored_high(
+            np.array([X_SPLIT]),
+            *popt,
+        )[0]
+    )
+
+    return {
+        "failed": False,
+        "name": spec["name"],
+        "spec": spec,
+        "popt": np.asarray(
+            popt,
+            dtype=float,
+        ),
+        "pcov": pcov,
+        "x_high": x_high,
+        "y_high": y_high,
+        "y_pred_high": y_pred_high,
+        "rmse_high": rmse_high,
+        "continuity_value": continuity_value,
+    }
+
+
+def fit_all_sequential_combinations(
+    x_low,
+    y_low,
+    x_high,
+    y_high,
+):
+    x_low_valid, y_low_valid = valid_fit_data(
+        x_low,
+        y_low,
+    )
+    x_high_valid, y_high_valid = valid_fit_data(
+        x_high,
+        y_high,
+    )
+
+    print()
+    print("=" * 175)
+    print("Sequential continuous conductance fits")
+    print(f"Low points      : {len(x_low_valid)}")
+    print(f"High points     : {len(x_high_valid)}")
+    print(f"Low candidates  : {len(LOW_MODEL_SPECS)}")
+    print(f"High candidates : {len(HIGH_MODEL_SPECS)}")
+    print(
+        "Combinations    : "
+        f"{len(LOW_MODEL_SPECS) * len(HIGH_MODEL_SPECS)}"
+    )
+    print("=" * 175)
+
+    pair_results = []
+
+    for low_spec in LOW_MODEL_SPECS:
+        low_result = fit_low_candidate(
+            low_spec,
+            x_low_valid,
+            y_low_valid,
+        )
+
+        if low_result["failed"]:
+            print(
+                f"LOW {low_spec['name']:28s} FAILED: "
+                f"{low_result['error']}"
+            )
+            continue
+
+        print()
+        print(
+            f"LOW {low_result['name']:28s} "
+            f"RMSE={low_result['rmse_low']:.8g}  "
+            f"f(0)={low_result['y_zero']:.8g}  "
+            f"f(xc)={low_result['y_cut']:.8g}  "
+            f"params="
+            f"{np.array2string(low_result['popt'], precision=8)}"
+        )
+
+        for high_spec in HIGH_MODEL_SPECS:
+            high_result = fit_high_candidate(
+                high_spec,
+                x_high_valid,
+                y_high_valid,
+                low_result["y_cut"],
+            )
+
+            if high_result["failed"]:
+                print(
+                    f"    HIGH {high_spec['name']:30s} FAILED: "
+                    f"{high_result['error']}"
+                )
+                continue
+
+            y_true_all = np.concatenate([
+                low_result["y_low"],
+                high_result["y_high"],
+            ])
+
+            y_pred_all = np.concatenate([
+                low_result["y_pred_low"],
+                high_result["y_pred_high"],
+            ])
+
+            rmse_all = rmse_log(
+                y_true_all,
+                y_pred_all,
+            )
+
+            mean_rmse = 0.5*(
+                low_result["rmse_low"]
+                + high_result["rmse_high"]
+            )
+
+            continuity_error = (
+                high_result["continuity_value"]
+                - low_result["y_cut"]
+            )
+
+            pair_result = {
+                "low": low_result,
+                "high": high_result,
+                "low_name": low_result["name"],
+                "high_name": high_result["name"],
+                "y_zero": low_result["y_zero"],
+                "y_cut": low_result["y_cut"],
+                "rmse_low": low_result["rmse_low"],
+                "rmse_high": high_result["rmse_high"],
+                "rmse_all": rmse_all,
+                "mean_rmse": mean_rmse,
+                "continuity_error": continuity_error,
+                "n_parameters": (
+                    len(low_result["popt"])
+                    + len(high_result["popt"])
+                ),
+            }
+
+            pair_results.append(pair_result)
+
+            print(
+                f"    HIGH {high_result['name']:30s} "
+                f"total={rmse_all:.8g}  "
+                f"low={low_result['rmse_low']:.8g}  "
+                f"high={high_result['rmse_high']:.8g}  "
+                f"mean={mean_rmse:.8g}  "
+                f"k={pair_result['n_parameters']}  "
+                f"continuity_error={continuity_error:.3e}  "
+                f"params="
+                f"{np.array2string(high_result['popt'], precision=8)}"
+            )
+
+    pair_results.sort(
+        key=lambda item: item["rmse_all"]
+    )
+
+    if pair_results:
+        best = pair_results[0]
+
+        print("-" * 175)
+        print(
+            "BEST: "
+            f"low={best['low_name']}, "
+            f"high={best['high_name']}  "
+            f"total={best['rmse_all']:.8g}  "
+            f"low={best['rmse_low']:.8g}  "
+            f"high={best['rmse_high']:.8g}"
+        )
+
+    return pair_results
+
+
+# ============================================================
+# Equation formatting
+# ============================================================
+
+def format_low_equation(low_result):
+    name = low_result["name"]
+    pars = low_result["popt"]
+
+    if name == "anchored linear decay":
+        y_cut, delta_y = pars
+
+        return (
+            r"$f_L(x)=y_c+\Delta y[1-x/x_c]$"
+            "\n"
+            rf"$y_c={y_cut:.3g}$, "
+            rf"$\Delta y={delta_y:.3g}$"
+        )
+
+    if name == "anchored quadratic decay":
+        y_cut, delta_y = pars
+
+        return (
+            r"$f_L(x)=y_c+\Delta y[1-(x/x_c)^2]$"
+            "\n"
+            rf"$y_c={y_cut:.3g}$, "
+            rf"$\Delta y={delta_y:.3g}$"
+        )
+
+    if name == "anchored quartic decay":
+        y_cut, delta_y = pars
+
+        return (
+            r"$f_L(x)=y_c+\Delta y[1-(x/x_c)^4]$"
+            "\n"
+            rf"$y_c={y_cut:.3g}$, "
+            rf"$\Delta y={delta_y:.3g}$"
+        )
+
+    if name == "anchored power decay":
+        y_cut, delta_y, p = pars
+
+        return (
+            r"$f_L(x)=y_c+\Delta y[1-(x/x_c)^p]$"
+            "\n"
+            rf"$y_c={y_cut:.3g}$, "
+            rf"$\Delta y={delta_y:.3g}$, "
+            rf"$p={p:.3g}$"
+        )
 
     if name == "stretched exponential":
-        xc, lam, n = popt
+        y0, A, p = pars
+
         return (
-            r"$f(x)=\exp[-((x-x_c)/\lambda)^n]$"
+            r"$f_L(x)=y_0\exp[-A(x/x_c)^p]$"
             "\n"
-            rf"$x_c={xc:.2g}$, $\lambda={lam:.2g}$, $n={n:.2g}$"
+            rf"$y_0={y0:.3g}$, "
+            rf"$A={A:.3g}$, "
+            rf"$p={p:.3g}$"
         )
 
-    if name == "curved power":
-        xc, n, q = popt
+    if name == "rational power decay":
+        y0, A, p, q = pars
+
         return (
-            r"$f(x)=\exp[-n\log(1+(x/x_c-1))^q]$"
+            r"$f_L(x)=y_0[1+A(x/x_c)^p]^{-q}$"
             "\n"
-            rf"$x_c={xc:.2g}$, $n={n:.2g}$, $q={q:.2g}$"
+            rf"$y_0={y0:.3g}$, "
+            rf"$A={A:.3g}$, "
+            rf"$p={p:.3g}$, "
+            rf"$q={q:.3g}$"
         )
 
-    if name == "rational tail":
-        xc, A, n = popt
+    if name == "two-term log decay":
+        y0, A, D = pars
+
         return (
-            r"$f(x)=[1+A(x/x_c-1)]^{-n}$"
+            r"$f_L(x)=y_0\exp[-A(x/x_c)^2-D(x/x_c)^4]$"
             "\n"
-            rf"$x_c={xc:.2g}$, $A={A:.2g}$, $n={n:.2g}$"
+            rf"$y_0={y0:.3g}$, "
+            rf"$A={A:.3g}$, "
+            rf"$D={D:.3g}$"
         )
 
-    if name == "rational tail offset":
-        y0, xc, A, n = popt
+    return (
+        low_result["name"]
+        + "\n"
+        + np.array2string(
+            pars,
+            precision=4,
+        )
+    )
+
+
+def format_high_equation(
+    high_result,
+    y_cut,
+):
+    name = high_result["name"]
+    pars = high_result["popt"]
+
+    if name == "rational power tail":
+        B, n = pars
+
         return (
-            r"$f(x)=y_0+[1+A(x/x_c-1)]^{-n}$"
+            r"$f_H(x)=\frac{f_L(x_c)}"
+            r"{[1+B(x/x_c-1)]^n}$"
             "\n"
-            rf"$y_0={y0:.2g}$, $x_c={xc:.2g}$, "
-            rf"$A={A:.2g}$, $n={n:.2g}$"
+            rf"$f_L(x_c)={y_cut:.3g}$, "
+            rf"$B={B:.3g}$, "
+            rf"$n={n:.3g}$"
         )
 
-    if name == "logistic decay":
-        ymin, ymax, xc, w = popt
+    if name == "rational tail n=1":
+        B, = pars
+
         return (
-            r"$f(x)=y_{\min}+\frac{y_{\max}-y_{\min}}{1+\exp((x-x_c)/w)}$"
+            r"$f_H(x)=\frac{f_L(x_c)}"
+            r"{1+B(x/x_c-1)}$"
             "\n"
-            rf"$y_{{\min}}={ymin:.2g}$, $y_{{\max}}={ymax:.2g}$"
-            "\n"
-            rf"$x_c={xc:.2g}$, $w={w:.2g}$"
+            rf"$f_L(x_c)={y_cut:.3g}$, "
+            rf"$B={B:.3g}$"
         )
 
-    if name == "smooth broken power":
-        A, xc, p, q, s = popt
+    if name == "stretched exponential tail":
+        lam, n = pars
+
         return (
-            r"$f(x)=Ax^p(1+(x/x_c)^s)^{(q-p)/s}$"
+            r"$f_H(x)=f_L(x_c)"
+            r"\exp[-((x/x_c-1)/\lambda)^n]$"
             "\n"
-            rf"$A={A:.4g}$, $x_c={xc:.4g}$"
-            "\n"
-            rf"$p={p:.4g}$, $q={q:.4g}$, $s={s:.4g}$"
+            rf"$f_L(x_c)={y_cut:.3g}$, "
+            rf"$\lambda={lam:.3g}$, "
+            rf"$n={n:.3g}$"
         )
 
-    if name == "broken power offset":
-        y0, xc, A, n = popt
-        return (
-            r"$f(x)=y_0+A(1+(x/x_c-1))^{-n}$"
-            "\n"
-            rf"$y_0={y0:.2g}$, $x_c={xc:.2g}$, "
-            rf"$A={A:.2g}$, $n={n:.2g}$"
-        )
-        
+    if name == "exponential tail":
+        k, = pars
 
-    return f"{name}\nparams = {np.array2string(popt, precision=4)}"
+        return (
+            r"$f_H(x)=f_L(x_c)"
+            r"\exp[-k(x/x_c-1)]$"
+            "\n"
+            rf"$f_L(x_c)={y_cut:.3g}$, "
+            rf"$k={k:.3g}$"
+        )
+
+    if name == "power tail":
+        n, = pars
+
+        return (
+            r"$f_H(x)=f_L(x_c)(x/x_c)^{-n}$"
+            "\n"
+            rf"$f_L(x_c)={y_cut:.3g}$, "
+            rf"$n={n:.3g}$"
+        )
+
+    return (
+        high_result["name"]
+        + "\n"
+        + np.array2string(
+            pars,
+            precision=4,
+        )
+    )
 
 
 # ============================================================
@@ -459,45 +1536,71 @@ for mesh_q in MESH_LIST:
     Rt = throat_xy_um
 
     for P in P_LIST:
-        data, csv_path = load_dataset(mesh_q, G_FIXED, P)
+        data, csv_path = load_dataset(
+            mesh_q,
+            G_FIXED,
+            P,
+        )
 
         if data is None:
-            print(f"Missing dataset: {mesh_q}_{G_FIXED}G_{ptag(P)}Pa -> {csv_path}")
+            print(
+                f"Missing dataset: "
+                f"{mesh_q}_{G_FIXED}G_{ptag(P)}Pa "
+                f"-> {csv_path}"
+            )
             continue
 
         R_um, Ub, Vb, Qw, C = data
 
-        x = occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um)
+        x = occupied_fraction_from_summary(
+            R_um,
+            summary_lookup,
+            throat_xy_um,
+        )
 
         Aw = np.array([
-            summary_lookup[int(round(float(r)))]["wetting_area_um2"]
+            summary_lookup[
+                int(round(float(r)))
+            ]["wetting_area_um2"]
             for r in R_um
         ], dtype=float)
 
         Ra = np.array([
-            summary_lookup[int(round(float(r)))]["curvature_radius_um"]
+            summary_lookup[
+                int(round(float(r)))
+            ]["curvature_radius_um"]
             for r in R_um
         ], dtype=float)
 
         Lb = np.array([
-            summary_lookup[int(round(float(r)))]["bubble_length_um"]
+            summary_lookup[
+                int(round(float(r)))
+            ]["bubble_length_um"]
             for r in R_um
         ], dtype=float)
 
         Ca = np.array([
-            throat_conductance(P, aw, throat_xy_um=throat_xy_um, throat_length_um=Lt)
+            throat_conductance(
+                P,
+                aw,
+                throat_xy_um=throat_xy_um,
+                throat_length_um=Lt,
+            )
             for aw in Aw
         ], dtype=float)
-        print("Ca: ", Ca)
 
-        #y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(3) 
+        d = Rt*0.01
+        At = (2.0*Rt)**2
+        Uw = Qw/At
 
-        d = Rt * 0.01
-        At = (2.0 * Rt)**2
-        Uw = Qw / At  # superficial water velocity
-        y = np.abs(C / Ca) * (Ra / (0.5 * Lb))**(1) * (Rt/Lt)**(1/3)
+        y = (
+            np.abs(C/Ca)
+            #* (Ra/(0.5*Lb))**1
+            * (Rt/Lt)**(1/3)
+        )
 
-        #y = np.abs(C / Ca) * (Ra / (0.5*Lb))**3 * (d / Ra)**(1/3)   # FARILY GOOD
+        if "P17" in RUN:
+            y*= (Ra/(0.5*Lb))**1
 
         all_x.extend(x.tolist())
         all_y.extend(y.tolist())
@@ -538,245 +1641,265 @@ for mesh_q in MESH_LIST:
                 "wetting_area_um2": Aw[i],
             })
 
-all_x = np.asarray(all_x, dtype=float)
-all_y = np.asarray(all_y, dtype=float)
+all_x = np.asarray(
+    all_x,
+    dtype=float,
+)
+all_y = np.asarray(
+    all_y,
+    dtype=float,
+)
 
-fit_mask = (
+
+# ============================================================
+# Split into low-x and high-x branches
+# ============================================================
+
+base_mask = (
     np.isfinite(all_x)
     & np.isfinite(all_y)
-    & (all_x > XCUT)
+    & (all_x > 0.0)
     & (all_y > 0.0)
 )
 
-x_data = all_x[fit_mask]
-y_data = all_y[fit_mask]
-log_y_data = np.log(y_data)
+low_mask = (
+    base_mask
+    & (all_x <= X_SPLIT)
+)
+high_mask = (
+    base_mask
+    & (all_x > X_SPLIT)
+)
 
-if len(x_data) < 4:
-    raise RuntimeError("Not enough valid data points for fitting.")
+x_low = all_x[low_mask]
+y_low = all_y[low_mask]
+
+x_high = all_x[high_mask]
+y_high = all_y[high_mask]
+
+if len(x_low) < 4:
+    raise RuntimeError(
+        f"Not enough low-x data points: {len(x_low)}"
+    )
+
+if len(x_high) < 4:
+    raise RuntimeError(
+        f"Not enough high-x data points: {len(x_high)}"
+    )
+
+print()
+print(
+    f"Low-x branch: {len(x_low)} points over "
+    f"{np.min(x_low):.4g} <= x <= "
+    f"{np.max(x_low):.4g}"
+)
+
+print(
+    f"High-x branch: {len(x_high)} points over "
+    f"{np.min(x_high):.4g} < x <= "
+    f"{np.max(x_high):.4g}"
+)
+
 
 # ============================================================
-# Fit all functions in log-space
+# Fit and rank every continuous low/high combination
 # ============================================================
 
-fit_specs = [
-    {
-        "name": "linear",
-        "func": fit_linear,
-        "p0": (1.0, -1.0),
-        "bounds": ([-1e6, -1e6], [1e6, 1e6]),
-    },
-    {
-        "name": "quadratic",
-        "func": fit_quadratic,
-        "p0": (1.0, -1.0, 0.0),
-        "bounds": ([-1e6, -1e6, -1e6], [1e6, 1e6, 1e6]),
-    },
-    {
-        "name": "power law",
-        "func": fit_power_law,
-        "p0": (1.0, -1.0),
-        "bounds": ([1e-12, -20.0], [1e6, 20.0]),
-    },
-    {
-        "name": "exponential",
-        "func": fit_exponential,
-        "p0": (1.0, -1.0),
-        "bounds": ([1e-12, -50.0], [1e6, 50.0]),
-    },
-    {
-        "name": "exponential offset",
-        "func": fit_exp_offset,
-        "p0": (0.0, 1.0, -1.0),
-        "bounds": ([-1e6, -1e6, -50.0], [1e6, 1e6, 50.0]),
-    },
-    {
-        "name": "inverse",
-        "func": fit_inverse,
-        "p0": (0.0, 1.0),
-        "bounds": ([-1e6, -1e6], [1e6, 1e6]),
-    },
-    {
-        "name": "inverse power",
-        "func": fit_inverse_power,
-        "p0": (0.0, 1.0, 1.0),
-        "bounds": ([-1e6, -1e6, 0.1], [1e6, 1e6, 20.0]),
-    },
-    {
-        "name": "logarithm",
-        "func": fit_logarithm,
-        "p0": (1.0, -1.0),
-        "bounds": ([-1e6, -1e6], [1e6, 1e6]),
-    },
-    {
-        "name": "hyperbola shifted",
-        "func": fit_hyperbola_shifted,
-        "p0": (0.0, 1.0, 1.0),
-        "bounds": ([-1e6, -1e6, -0.8], [1e6, 1e6, 20.0]),
-    },
-    {
-        "name": "u-shape",
-        "func": fit_u_shape,
-        "p0": (0.1, 1.0, 1.3, 2.0),
-        "bounds": ([1e-12, 0.0, 0.0, 0.2], [1e6, 1e6, 10.0, 10.0]),
-    },
-    {
-        "name": "stretched exponential",
-        "func": fit_stretched_exp_tail,
-        "p0": (0.9, 0.5, 2.0),
-        "bounds": ([0.2, 0.02, 0.2], [2.0, 10.0, 10.0]),
-    },
-    {
-        "name": "curved power",
-        "func": fit_curved_power_tail,
-        "p0": (0.9, 3.0, 0.8),
-        "bounds": ([0.2, 0.2, 0.2], [2.0, 30.0, 5.0]),
-    },
-    {
-        "name": "rational tail",
-        "func": fit_rational_tail,
-        "p0": (0.9, 2.0, 2.0),
-        "bounds": ([0.2, 0.0, 0.2], [2.0, 50.0, 30.0]),
-    },
-    {
-        "name": "rational tail offset",
-        "func": fit_rational_tail_offset,
-        "p0": (0.01, 1.0, 2.0, 2.0),
-        "bounds": ([1e-12, 0.2, 0.0, 0.2], [1e6, 3.0, 100.0, 50.0]),
-    },
-    {
-        "name": "logistic decay",
-        "func": fit_logistic_decay,
-        "p0": (0.01, 1.0, 1.2, 0.2),
-        "bounds": ([1e-12, 1e-12, 0.2, 1e-3], [1e6, 1e6, 3.0, 5.0]),
-    },
-    {
-        "name": "broken power offset",
-        "func": fit_broken_power_offset,
-        "p0": (0.01, 1.0, 1.0, 2.0),
-        "bounds": ([1e-12, 0.2, 1e-12, 0.1], [1e6, 3.0, 1e6, 50.0]),
-    },
-    {
-        "name": "smooth broken power",
-        "func": fit_smooth_broken_power,
-        "p0": (10.0, 1.0, 3.0, 0.5, 4.0),
-        "bounds": ([1e-12, 0.2, 1.0, -2.0, 0.2],
-                [1e8,   3.0, 6.0, 2.0, 50.0]),
-    },
-    {
-        "name": "smooth 3->1/2",
-        "func": fit_smooth_3_to_half,
-        "p0": (10.0, 1.0, 4.0),
-        "bounds": ([1e-12, 0.2, 0.2],
-                [1e8,   3.0, 50.0]),
-    },
-]
+pair_results = fit_all_sequential_combinations(
+    x_low,
+    y_low,
+    x_high,
+    y_high,
+)
 
-results = []
+if not pair_results:
+    raise RuntimeError(
+        "No valid continuous conductance combinations found."
+    )
 
-#print("\nLog-space fit results")
-#print("=" * 110)
+best_pair = pair_results[0]
+best_low = best_pair["low"]
+best_high = best_pair["high"]
 
-for spec in fit_specs:
-    try:
-        log_func = make_log_fit_func(spec["func"])
+y_cut_fit = best_pair["y_cut"]
+y_zero_fit = best_pair["y_zero"]
 
-        popt, pcov = curve_fit(
-            log_func,
-            x_data,
-            log_y_data,
-            p0=spec["p0"],
-            bounds=spec["bounds"],
-            maxfev=50000,
+print()
+print("Best overall sequential continuous conductance fit")
+print("=" * 175)
+print(f"Selected low model : {best_pair['low_name']}")
+print(f"Selected high model: {best_pair['high_name']}")
+print(f"Total log-RMSE     : {best_pair['rmse_all']:.8g}")
+print(f"Mean log-RMSE      : {best_pair['mean_rmse']:.8g}")
+print(f"Low-x log-RMSE     : {best_pair['rmse_low']:.8g}")
+print(f"High-x log-RMSE    : {best_pair['rmse_high']:.8g}")
+print(f"Number parameters  : {best_pair['n_parameters']}")
+print(f"f(0)               : {y_zero_fit:.8g}")
+print(f"f(X_SPLIT)         : {y_cut_fit:.8g}")
+print(
+    f"f_high(X_SPLIT)    : "
+    f"{best_high['continuity_value']:.8g}"
+)
+print(
+    f"Continuity error   : "
+    f"{best_pair['continuity_error']:.3e}"
+)
+print("f(infinity)        : 0")
+print(
+    "Low parameters     : "
+    + ", ".join(
+        f"{name}={value:.8g}"
+        for name, value in zip(
+            best_low["spec"]["param_names"],
+            best_low["popt"],
         )
+    )
+)
+print(
+    "High parameters    : "
+    + ", ".join(
+        f"{name}={value:.8g}"
+        for name, value in zip(
+            best_high["spec"]["param_names"],
+            best_high["popt"],
+        )
+    )
+)
 
-        y_pred = spec["func"](x_data, *popt)
-        err_log = rmse_log(y_data, y_pred)
+print()
+print("Top 30 continuous low/high combinations")
+print("=" * 175)
 
-        results.append({
-            "name": spec["name"],
-            "func": spec["func"],
-            "popt": popt,
-            "rmse_log": err_log,
-        })
+for i, result in enumerate(
+    pair_results[:30],
+    start=1,
+):
+    print(
+        f"{i:2d}. "
+        f"total={result['rmse_all']:.8g}  "
+        f"mean={result['mean_rmse']:.8g}  "
+        f"low={result['rmse_low']:.8g}  "
+        f"high={result['rmse_high']:.8g}  "
+        f"k={result['n_parameters']}  "
+        f"lowModel={result['low_name']:28s}  "
+        f"highModel={result['high_name']:30s}  "
+        f"f(XCUT)={result['y_cut']:.8g}"
+    )
 
-        print(f"{spec['name']:24s} log-RMSE = {err_log:.6g}    params = {popt}")
-
-    except Exception as e:
-        print(f"{spec['name']:24s} FAILED: {e}")
-
-if not results:
-    raise RuntimeError("All fits failed.")
-
-results = sorted(results, key=lambda d: d["rmse_log"])
-best = results[0]
-
-print("=====================")
-print(f"Best fit: {best['name']}    log-RMSE = {best['rmse_log']:.6g}, params: {best['popt']}")
 
 # ============================================================
-# Plot only the best fit
+# Plot best continuous combination
 # ============================================================
 
-xfit = np.linspace(np.min(all_x[all_x > 0.0]), np.max(all_x), 800)
-yfit = best["func"](xfit, *best["popt"])
-ymodel = np.where(xfit < XCUT, np.nan, yfit)
+xfit_low = np.linspace(
+    0.0,
+    X_SPLIT,
+    500,
+)
+
+xfit_high = np.linspace(
+    X_SPLIT,
+    np.max(x_high),
+    700,
+)
+
+yfit_low = best_low["spec"]["func"](
+    xfit_low,
+    *best_low["popt"],
+)
+
+yfit_high = best_high["spec"]["func"](
+    xfit_high,
+    y_cut_fit,
+    *best_high["popt"],
+)
 
 ax.plot(
-    xfit,
-    ymodel,
+    xfit_low,
+    yfit_low,
     color=MODEL_COLOR,
     linestyle="--",
     linewidth=MODEL_LW,
-    label=f"Fit {best['name']}",
-    alpha=MODEL_ALPHA
+    alpha=MODEL_ALPHA,
+)
+
+ax.plot(
+    xfit_high,
+    yfit_high,
+    color=MODEL_COLOR,
+    linestyle="--",
+    linewidth=MODEL_LW,
+    alpha=MODEL_ALPHA,
 )
 
 ax.axvline(
-    XCUT,
+    X_SPLIT,
     color="k",
     linestyle=":",
     linewidth=1.5,
-    label=rf"$x_c={XCUT:.3f}$",
 )
+
+
 # ============================================================
 # Formatting
 # ============================================================
 
-ax.set_title(f"Relative throat conductance")
-ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
-if N_FIT == 3:
-    ax.set_ylabel( r"Relative conductance $\left(C/C_a\right)\left(R_c / (0.5\, L_b)^3\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
-elif N_FIT == 1:
-    ax.set_ylabel( r"Relative conductance $\left(C/C_a\right) \left(R_c / 0.5\, L_b\right) \left((R_t/L_t)^{1/3} \right)$ [-]" )
+ax.set_title("Relative throat conductance", fontsize=12,)
+ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
+
+if "P17" in RUN:
+    ax.set_ylabel(
+        r"Relative conductance "
+        r"$\left(C/C_a\right)"
+        r"\left(R_c/(0.5\,L_b)\right)"
+        r"\left(R_t/L_t\right)^{1/3}$ [-]", fontsize=12
+        )
+elif "P18" in RUN:
+    ax.set_ylabel(
+        r"Relative conductance "
+        r"$\left(C/C_a\right)"
+        #r"\left(R_c/(0.5\,L_b)\right)"
+        r"\left(R_t/L_t\right)^{1/3}$ [-]", fontsize=12
+        )
+else:
+    ValueError(f"Unknown run: {RUN}")
+
+ax.tick_params(axis="both", which="major", labelsize=12)
+ax.tick_params(axis="both", which="minor", labelsize=12)
+
 ax.grid(True)
 ax.set_yscale("log")
-ax.set_ylim(5e-3, 1)
+ax.set_ylim(3e-2, 1)
 ax.set_xlim(0, 2.5)
-# ax.set_xscale("log")
 
 
 def unique_by_label(handles):
     out = {}
-    for h in handles:
-        label = h.get_label()
+
+    for handle in handles:
+        label = handle.get_label()
+
         if label not in out:
-            out[label] = h
+            out[label] = handle
+
     return list(out.values())
 
-# pressure and throat handles
+
+# Pressure and throat handles.
 mesh_handles = []
-for k in MESH_LIST:
-    if k not in plotted_meshes:
+
+for mesh_q in MESH_LIST:
+    if mesh_q not in plotted_meshes:
         continue
 
-    Lt = throat_L_um_for_mesh(k)
-    Rt = throat_xy_um_for_mesh(k)
+    Lt = throat_L_um_for_mesh(mesh_q)
+    Rt = throat_xy_um_for_mesh(mesh_q)
 
     mesh_handles.append(
         Line2D(
-            [0], [0],
-            color=mesh_styles[k]["color"],
+            [0],
+            [0],
+            color=mesh_styles[mesh_q]["color"],
             linestyle="None",
             marker="o",
             markersize=7,
@@ -786,33 +1909,33 @@ for k in MESH_LIST:
 
 p_handles = [
     Line2D(
-        [0], [0],
+        [0],
+        [0],
         color="k",
         linestyle="None",
-        marker=p_markers.get(p, "o"),
+        marker=p_markers.get(P, "o"),
         markersize=7,
-        label=f"{p}Pa",
+        label=f"{P}Pa",
     )
-    for p in P_LIST
-    if p in plotted_pressures
+    for P in P_LIST
+    if P in plotted_pressures
 ]
 
-# pressure and throat handles
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.60)
-l_bbox = (0.52, 0.98)
+p_bbox = (0.98, 0.53)
+l_bbox = (0.48, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(
-        #"Throat geometry\n"
-        r"$\quad L_t\,[\mu\mathrm{m}]\quad R_t\,[\mu\mathrm{m}]$"
+        r"$\quad L_t\,[\mu\mathrm{m}]"
+        r"\quad R_t\,[\mu\mathrm{m}]$"
     ),
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -824,77 +1947,106 @@ p_legend = ax.legend(
     loc="upper right",
     bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
 )
 
 p_legend._legend_box.align = "left"
 ax.add_artist(p_legend)
 
-# fit legends
+# Fit legends.
 fit_handles = [
     Line2D(
-        [0], [0],
+        [0],
+        [0],
         color="k",
         linestyle=":",
         linewidth=1.5,
         label=rf"$x_c={XCUT}$",
     ),
     Line2D(
-        [0], [0],
+        [0],
+        [0],
         color=MODEL_COLOR,
         linestyle="--",
         linewidth=MODEL_LW,
-        label=f"Model fit",
-        alpha=MODEL_ALPHA
+        label="Model fit",
+        alpha=MODEL_ALPHA,
     ),
 ]
 
 lines_legend = ax.legend(
-    handles= fit_handles,
-    #title="Model fits",
+    handles=fit_handles,
     loc="upper center",
     bbox_to_anchor=l_bbox,
     borderaxespad=0.0,
-    fontsize=10
+    fontsize=12,
 )
 
 ax.add_artist(lines_legend)
 
-# textboxes
-fit_text = (
-    f"High branch, $x > x_c$\n" +
-    format_fit_equation(best["name"], best["popt"]) +
-    f"\nlog-RMSE = {best['rmse_log']:.2g}"
+# Text boxes.
+low_fit_text = (
+    rf"Low branch, $x\leq {X_SPLIT:.2f}$"
+    "\n"
+    + format_low_equation(best_low)
+    + "\n"
+    + rf"log-RMSE = {best_pair['rmse_low']:.3g}"
 )
 
-ax.text(
-    0.03,
-    0.03,
-    fit_text,
-    transform=ax.transAxes,
-    fontsize=10.0,
-    verticalalignment="bottom",
-    horizontalalignment="left",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
+high_fit_text = (
+    rf"High branch, $x>{X_SPLIT:.2f}$"
+    "\n"
+    + format_high_equation(
+        best_high,
+        y_cut_fit,
+    )
+    + "\n"
+    + rf"log-RMSE = {best_pair['rmse_high']:.3g}"
 )
+
+# ax.text(
+#     0.03,
+#     0.03,
+#     low_fit_text,
+#     transform=ax.transAxes,
+#     fontsize=9.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="left",
+#     bbox=dict(
+#         boxstyle="round",
+#         facecolor="white",
+#         alpha=0.9,
+#     ),
+# )
+
+# ax.text(
+#     0.03,
+#     0.26,
+#     high_fit_text,
+#     transform=ax.transAxes,
+#     fontsize=9.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="left",
+#     bbox=dict(
+#         boxstyle="round",
+#         facecolor="white",
+#         alpha=0.9,
+#     ),
+# )
 
 ca_text = (
-    r"$C_a=\frac{0.5623 A_t^2}{16\mu_w L_t}$"
+    r"$C_a=\frac{0.5623 A_t^2}"
+    r"{16\mu_w L_t}$"
 )
 
 ax.text(
     0.03,
-    0.34,
+    0.03,
     ca_text,
     transform=ax.transAxes,
-    fontsize=10.0,
-    verticalalignment="top",
+    fontsize=12.0,
+    verticalalignment="bottom",
     horizontalalignment="left",
     bbox=dict(
         boxstyle="round",
@@ -904,48 +2056,22 @@ ax.text(
     ),
 )
 
-run_text = (f"run {RUN}")
+run_text = f"run {RUN}"
 
-ax.text(
-    0.96,
-    0.01,
-    run_text,
-    transform=ax.transAxes,
-    fontsize=10.0,
-    verticalalignment="bottom",
-    horizontalalignment="right",
-)
-
-out_path = SCRIPT_DIR / "export.csv"
-
-with open(out_path, "w", newline="") as f:
-    writer = csv.DictWriter(
-        f,
-        fieldnames=[
-                "mesh_quality",
-                "throat_radius_um",
-                "throat_area_um2",
-                "throat_length_um",
-                "bubble_radius_um",
-                "bubble_velocity",
-                "bubbe_volume_um3",
-                "wetting_flux_m3s",
-                "throat_conductance",
-                "water_velocity_avg_ms",
-                "film_thickness_um",
-                "xvalues",
-                "yvalues",
-                "throat_conductance_analytical",
-                "bubble_length_um",
-                "curvature_radius_um",
-                "wetting_area_um2",
-        ]
-    )
-    writer.writeheader()
-    writer.writerows(export_rows)
-
-print(f"Exported data to: {out_path}")
+# ax.text(
+#     0.96,
+#     0.01,
+#     run_text,
+#     transform=ax.transAxes,
+#     fontsize=12.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="right",
+# )
 
 plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/model_conductance_logfit.png', dpi=300)
+plt.savefig(
+    "/mnt/c/Users/Kristoffer/Pictures/paper2/"
+    "model_conductance_logfit.png",
+    dpi=300,
+)
 plt.show()
