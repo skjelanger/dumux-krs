@@ -1703,15 +1703,6 @@ private:
         );
     }
 
-    Scalar velocityHadamardRybczynski_(Scalar radius) const
-    {
-        if (radius <= 0.0 || muL_ <= 0.0 || drho_ <= 0.0)
-            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: error in velocityHadamardRybzynski!");
-
-        const Scalar ratio = (muL_ + muG_) / (2.0*muL_ + 3.0*muG_);
-        return (2.0/3.0) * (radius*radius * 9.81* drho_ / muL_) * ratio;
-    }
-
     // Bubble velocity model: background-water advection + buoyant HR contribution,
     Scalar bubbleVelocityModel_(std::size_t throatIdx, Scalar V_b) const
     {
@@ -1730,8 +1721,7 @@ private:
         if (useBuoyancy_)
         {
             const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
-            const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
-            uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, uHR);
+            uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, gScale, drho_, muL_, muG_);
         }
         
         if (useAdvection_)
@@ -1758,13 +1748,10 @@ private:
         const Scalar r_t = throatRadius_(throatIdx);
 
         if (r_b <= 0.0 || V_b <= 0.0 || r_t <= 0.0)
-            DUNE_THROW(Dune::Exception,
-                    "ParticleAlgorithm: bubbleBuoyancyVelocity_ got invalid input!");
+            DUNE_THROW(Dune::Exception, "ParticleAlgorithm: bubbleBuoyancyVelocity_ got invalid input!");
 
-        const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
-        const Scalar uHR = velocityHadamardRybczynski_(r_b) * gScale;
-
-        return BubbleModel::buoyancyVelocity(r_b, r_t, uHR);
+        const Scalar g = problem_->gAligned(throatIdx);
+        return BubbleModel::buoyancyVelocity(r_b, r_t, g, drho_, muL_, muG_);
     }
 
     void emitBubblePoreEvent_(BubblePoreEvent::Type type,
