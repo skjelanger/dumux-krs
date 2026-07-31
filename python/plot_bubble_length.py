@@ -468,8 +468,14 @@ ax.axvline(
 # ============================================================
 
 #ax.set_title("Bubble length")
-ax.set_xlabel(r"Effective bubble radius $R_{eff}/R_t$ [-]")
-ax.set_ylabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]")
+ax.set_xlabel(r"Effective bubble radius $R_{eff}/R_t$ [-]", fontsize=12)
+ax.set_ylabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
+
+ax.tick_params(axis="both", which="major", labelsize=12)
+ax.tick_params(axis="both", which="minor", labelsize=12)
+
+ax.set_xticks([0, 0.25,0.5,0.75,1.0,1.25,1.5, 1.75])
+
 ax.set_xlim(0.1, 1.7)
 ax.set_ylim(0.0, 2.8)
 ax.grid(True)
@@ -506,8 +512,8 @@ mesh_legend = ax.legend(
     loc="upper left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
 )
 
 mesh_legend._legend_box.align = "left"
@@ -537,7 +543,7 @@ lines_legend = ax.legend(
     loc="upper center",
     bbox_to_anchor=l_bbox,
     borderaxespad=0.0,
-    fontsize=10
+    fontsize=12
 )
 
 ax.add_artist(lines_legend)
@@ -549,21 +555,21 @@ fit_text = (
     + rf"RMSE $= {best['rmse']:.3g}$"
 )
 
-ax.text(
-    0.96,
-    0.04,
-    fit_text,
-    transform=ax.transAxes,
-    fontsize=10.0,
-    verticalalignment="bottom",
-    horizontalalignment="right",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
-)
+# ax.text(
+#     0.96,
+#     0.04,
+#     fit_text,
+#     transform=ax.transAxes,
+#     fontsize=12.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="right",
+#     bbox=dict(
+#         boxstyle="round",
+#         facecolor="white",
+#         edgecolor="black",
+#         alpha=0.9,
+#     ),
+# )
 
 plt.tight_layout()
 plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/bubble_length.png', dpi=300)
