@@ -255,7 +255,7 @@ for step in plotted_steps:
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(7, 5),
+    figsize=(8, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -349,13 +349,13 @@ axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 # # volume axis: m³ -> mm³
 # axes[1].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.4f}"))
 
-axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
-axes[0].set_ylabel(r"Bubble volume in pore [$\mathrm{m^3}$]")
-axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]")
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
+axes[0].set_ylabel(r"Bubble volume [$\mathrm{m^3}$]", fontsize=12)
+axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]", fontsize=12)
 
-axes[-1].set_xlim(0, 15e-3)
+axes[-1].set_xlim(0, 30e-3)
 axes[0].set_ylim(0, 7e-14)
-axes[1].set_ylim(0.06, 0.13)
+axes[1].set_ylim(0.03, 0.06)
 
 axes[0].set_yticks([
     0,
@@ -365,15 +365,17 @@ axes[0].set_yticks([
 ])
 
 axes[1].set_yticks([
+    0.03,
+    0.04,
+    0.05,
     0.06,
-    0.08,
-    0.10,
-    0.12,
 ])
 
 # cleanup spines
 for ax in axes:
     ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="both", which="minor", labelsize=12)
+
 
 
 # -----------------------------
@@ -493,8 +495,8 @@ combined_legend= axes[0].legend(
     #title="Pores",
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,   # default ~2
 )
 axes[0].add_artist(combined_legend)
@@ -505,8 +507,8 @@ events_legend = axes[1].legend(
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
     ncol=1,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=2,   # default ~2
 )
 axes[1].add_artist(events_legend)
@@ -523,8 +525,8 @@ bubble_legend = axes[1].legend(
     # title="Bubbles",
     loc="upper right",
     bbox_to_anchor=(1.0, 0.6),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,
 )
 #axes[1].add_artist(bubble_legend)

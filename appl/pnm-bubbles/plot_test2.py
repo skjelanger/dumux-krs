@@ -240,7 +240,7 @@ for step in plotted_steps:
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(7, 5),
+    figsize=(8, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -301,9 +301,9 @@ axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 # # volume axis: m³ -> mm³
 # axes[1].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.4f}"))
 
-axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
-axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
-axes[1].set_ylabel(r"Bubble volume in pore [$\mathrm{m}^3$]")
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
+axes[0].set_ylabel(r"Wetting flux [$\mathrm{m}^3/\mathrm{s}$]", fontsize=12)
+axes[1].set_ylabel(r"Bubble volume [$\mathrm{m}^3$]", fontsize=12)
 
 axes[-1].set_xlim(0, 14e-3)
 axes[0].set_ylim(-6e-10, 6e-10)
@@ -320,6 +320,8 @@ axes[1].set_ylim(0, 6e-13)
 # cleanup spines
 for ax in axes:
     ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="both", which="minor", labelsize=12)
+
 
 # -----------------------------
 # Handles
@@ -401,8 +403,8 @@ combined_legend= axes[0].legend(
     #title="Pores",
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,   # default ~2
 )
 axes[0].add_artist(combined_legend)
@@ -413,8 +415,8 @@ events_legend = axes[0].legend(
     loc="lower right",
     bbox_to_anchor=(1.0, 0.01),
     ncol=1,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=2,   # default ~2
 )
 #axes[0].add_artist(events_legend)

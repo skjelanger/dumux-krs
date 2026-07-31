@@ -81,6 +81,9 @@ SingleInjection = true
 TotalParticles = 1000
 SpawningStep = 0
 
+[BubbleModel]
+SlipCondition = NoSlip
+
 [BubbleVelocityModel]
 UseAdvection = false
 UseBuoyancy = false

@@ -70,6 +70,12 @@ fields = [
 
 import numpy as np
 
+
+def throat_radius_from_area(area):
+    if pd.isna(area) or area <= 0.0:
+        return r_t
+    return 0.5 * np.sqrt(float(area))
+
 def event_wetting_velocity(ev):
     """
     Return the actual average wetting-phase velocity used by the bubble model.
@@ -135,66 +141,122 @@ def bubble_curvature_radius(bubble_radius, throat_radius):
     return factor * throat_radius
 
 
-def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l):
-    if (
-        bubble_radius <= 0.0
-        or throat_radius <= 0.0
-        or bubble_velocity <= 0.0
-        or mu_l <= 0.0
-    ):
+USE_NO_SLIP = True  # True = no slip, False = free slip
+XCUT = 0.99
+
+def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
+    if bubble_radius <= 0.0 or throat_radius <= 0.0 or mu_l <= 0.0:
+        return 0.0
+    if bubble_velocity == 0.0:
         return 0.0
 
     Lb = bubble_length(bubble_radius, throat_radius)
     Rc = bubble_curvature_radius(bubble_radius, throat_radius)
-
     if Rc <= 0.0 or Lb <= 0.0:
         return 0.0
 
-    x = 0.5 * Lb / throat_radius
+    x = 0.5*Lb/throat_radius
+    xxc = x/XCUT
 
-    if x < 0.99:
-        pv = np.exp( -3.32256329 + 11.28931526*x - 9.71273253*x*x + 6.93893575*x*x*x)
+    if no_slip:
+        y_cut, a, A, p = 347.36793, 8.7186719, 1062.2212, 0.76092319
     else:
-        pv = -137.81638742 + 307.88220629*x
+        y_cut, a, A, p = 116.97786, 8.1119664, 348.57471, 0.63959519
 
-    scale = 1/(Rc*Rc / (Lb * bubble_velocity * mu_l))
+    if x < XCUT:
+        pressure_factor = y_cut*np.exp(a*(xxc - 1.0))
+    else:
+        pressure_factor = y_cut + A*(xxc - 1.0)**p
 
-    return pv * scale
+    result = pressure_factor*Lb*bubble_velocity*mu_l/(Rc*Rc)
+    return result if np.isfinite(result) else 0.0
 
-def advection_velocity(bubble_radius, throat_radius, u_w):
+
+def advection_velocity(bubble_radius, throat_radius, u_w, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        return 0.0
+
     Lb = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * Lb / throat_radius
+    x = 0.5*Lb/throat_radius
+    xxc = x/XCUT
 
-    if x < 0.99:
-        fp = 2.0855755 - 0.8032235 * (x / 0.99)**4.0
+    if no_slip:
+        if x < XCUT:
+            y_cut, delta_y, p = 1.1507108, 0.93724439, 1.6378074
+            factor = y_cut + delta_y*(1.0 - xxc**p)
+        else:
+            y_cut, alpha, lam, n = 1.1507108, 0.89853444, 0.016519054, 0.66209047
+            z = (xxc - 1.0)/lam
+            factor = y_cut*(alpha + (1.0 - alpha)*np.exp(-(z**n)))
     else:
-        fp = 1.0938771 + 0.16232781 * x**(-4.22428503)
+        if x < XCUT:
+            y0, A, p, q = 2.0791701, 0.17565628, 4.8053138, 2.9126067
+            factor = y0/(1.0 + A*xxc**p)**q
+        else:
+            y_cut, alpha, lam, n = 1.2977497, 0.83460405, 0.235722, 0.59071347
+            z = (xxc - 1.0)/lam
+            factor = y_cut*(alpha + (1.0 - alpha)*np.exp(-(z**n)))
 
-    return fp * u_w
+    return factor*u_w
 
 
-def buoyancy_velocity(bubble_radius, throat_radius, u_hr):
+def buoyancy_velocity(bubble_radius, throat_radius, reference_velocity, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        return 0.0
+
     Lb = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * Lb / throat_radius
+    x = 0.5*Lb/throat_radius
+    xxc = x/XCUT
 
-    if x < 0.99:
-        fg = 1.33324993 - 2.47410188*x + 1.15133038*x*x
+    if no_slip:
+        if x < XCUT:
+            y0, A, D = 0.97985902, 2.2296298, 2.7798801
+            factor = y0*np.exp(-A*xxc - D*xxc**3)
+        else:
+            y_cut, B, n = 0.0065397489, 5.9207832, 1.4865528
+            base = 1.0 + B*(xxc - 1.0)
+            if base <= 0.0:
+                return 0.0
+            factor = y_cut/base**n
     else:
-        fg = (1.0 + 77.81412203*((x / 0.81892343) - 1.0))**(-1.51221057)
+        if x < XCUT:
+            y0, A, D = 0.9212512, 0.64044215, 3.543404
+            factor = y0*np.exp(-A*xxc - D*xxc**3)
+        else:
+            y_cut, B, n = 0.014039665, 5.9714757, 1.4731309
+            base = 1.0 + B*(xxc - 1.0)
+            if base <= 0.0:
+                return 0.0
+            factor = y_cut/base**n
 
-    return fg * u_hr
+    return factor*reference_velocity
 
 
-def expected_bubble_velocity(rb, throat, u_w_actual):
-    rt = 70e-6
+def buoyancy_reference_velocity(rb, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
 
-    ratio = (mu_w + mu_g) / (2.0*mu_w + 3.0*mu_g)
+    if no_slip:
+        return (2.0/9.0) * (rb*rb*g*(rho_w - rho_g)/mu_w)
 
-    u_hr = (2.0/3.0) * (rb*rb * g * (rho_w - rho_g) / mu_w) * ratio
-    u_buoy = buoyancy_velocity(rb, rt, u_hr)
+    viscosity_ratio = (mu_w + mu_g)/(2.0*mu_w + 3.0*mu_g)
+    return (2.0/3.0) * (rb*rb*g*(rho_w - rho_g)/mu_w) * viscosity_ratio
 
-    u_adv = advection_velocity(rb, rt, u_w_actual)
 
+def expected_bubble_velocity(rb, throat_radius, u_w_actual, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
+
+    reference_velocity = buoyancy_reference_velocity(rb, no_slip)
+
+    u_buoy = buoyancy_velocity(rb, throat_radius, reference_velocity, no_slip)
+    u_adv = advection_velocity(rb, throat_radius, u_w_actual, no_slip)
     return u_adv + u_buoy
 
 # -----------------------------
@@ -272,10 +334,7 @@ top_pore = max(selected_pores)
 df["pW_corrected"] = df["pW"].copy()
 df["pW_reconstructed"] = df["pW"].copy()
 
-changed_throat_steps = set(
-    events_all_raw.loc[events_all_raw["event"] == "changed_throat", "step"]
-)
-
+changed_throat_steps = set(events_all_raw.loc[events_all_raw["event"] == "changed_throat", "step"])
 
 # network resistance
 # 0 -> 1 : R
@@ -353,10 +412,17 @@ for _, ev in moving_pressure_events.iterrows():
     throat = int(ev["fromThroat"])
     p0 = throat
 
+    reference_velocity = buoyancy_reference_velocity(ev["radius"])
+    buoyancy_only_velocity = buoyancy_velocity(
+        bubble_radius=ev["radius"],
+        throat_radius=r_t,
+        reference_velocity=reference_velocity,
+    )
+
     dp_visc = viscous_pressure(
         bubble_radius=ev["radius"],
         throat_radius=r_t,
-        bubble_velocity=ev["velocity"],
+        bubble_velocity=buoyancy_only_velocity,
         mu_l=mu_w,
     )
 
@@ -534,7 +600,7 @@ for step in plotted_steps:
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(7, 5),
+    figsize=(8, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -640,6 +706,14 @@ for ax, (field, ylabel) in zip(axes, fields):
             )
 
             velocity_events["uW_actual"] = velocity_events["wettingVelocityS0ToS1"]
+            missing_u = velocity_events["uW_actual"].isna()
+            if missing_u.any():
+                velocity_events.loc[missing_u, "uW_actual"] = (
+                    velocity_events.loc[missing_u, "wettingFluxS0ToS1"]
+                    / velocity_events.loc[missing_u, "throatArea"]
+                )
+
+            velocity_events["throatRadius"] = velocity_events["throatArea"].apply(throat_radius_from_area)
 
             missing = velocity_events["uW_actual"].isna()
             if missing.any():
@@ -652,7 +726,7 @@ for ax, (field, ylabel) in zip(axes, fields):
             velocity_events["expectedVelocity"] = velocity_events.apply(
                 lambda ev: expected_bubble_velocity(
                     rb=ev["radius"],
-                    throat=int(ev["fromThroat"]),
+                    throat_radius=ev["throatRadius"],
                     u_w_actual=ev["uW_actual"] if pd.notna(ev["uW_actual"]) else 0.0,
                 ),
                 axis=1,
@@ -694,16 +768,15 @@ axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 # # volume axis: m³ -> mm³
 # axes[1].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.4f}"))
 
-axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
-axes[0].set_ylabel(r"Viscous pressure [$\mathrm{Pa}$]")
-axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]")
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
+axes[0].set_ylabel(r"Viscous pressure [$\mathrm{Pa}$]", fontsize=12)
+axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]", fontsize=12)
 
-axes[-1].set_xlim(0, 20e-3)
-axes[0].set_ylim(-1.1, 1.3)
-axes[1].set_ylim(0.05, 0.057)
+axes[-1].set_xlim(0, 40e-3)
+axes[0].set_ylim(-0.6, 1.1)
+axes[1].set_ylim(0.023, 0.03)
 
 axes[0].set_yticks([
-    -1.0,
     -0.5,
     0.0,
     0.5,
@@ -711,15 +784,17 @@ axes[0].set_yticks([
 ])
 
 axes[1].set_yticks([
-    0.05,
-    0.052,
-    0.054,
-    0.056,
+    0.024,
+    0.026,
+    0.028,
+    0.03,
 ])
 
 # cleanup spines
 for ax in axes:
     ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="both", which="minor", labelsize=12)
+
 
 # -----------------------------
 # Handles
@@ -824,8 +899,8 @@ combined_legend= axes[0].legend(
     #title="Pores",
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,   # default ~2
 )
 axes[0].add_artist(combined_legend)
@@ -836,8 +911,8 @@ events_legend = axes[1].legend(
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
     ncol=1,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=2,   # default ~2
 )
 axes[1].add_artist(events_legend)
@@ -854,8 +929,8 @@ bubble_legend = axes[1].legend(
     # title="Bubbles",
     loc="upper right",
     bbox_to_anchor=(1.0, 0.6),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,
 )
 #axes[1].add_artist(bubble_legend)

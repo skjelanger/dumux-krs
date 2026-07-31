@@ -204,7 +204,7 @@ if missing:
 fig, axes = plt.subplots(
     2,
     1,
-    figsize=(7, 5),
+    figsize=(8, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -244,21 +244,23 @@ for pore in selected_pores:
 plot_events(ax_count, events)
 plot_events(ax_volume, events)
 
-ax_count.set_ylabel("Number of bubbles [-]")
+ax_count.set_ylabel("Number of bubbles [-]", fontsize=12)
 ax_count.yaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:.0f}"))
 ax_count.set_yticks([0, 1, 2, 3, 4])
 ax_count.set_ylim(0, 4)
 
-ax_volume.set_ylabel(r"Bubble volume [$\mathrm{m}^3$]")
+ax_volume.set_ylabel(r"Bubble volume [$\mathrm{m}^3$]", fontsize=12)
 ax_volume.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
-ax_volume.set_xlabel(r"Time [$\mathrm{ms}$]")
+ax_volume.set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
+ax_volume.set_yticks([0, 2.5e-13, 5e-13, 7.5e-13, 10e-13])
 
 ax_count.set_xlim(time_min, time_max)
-ax_volume.set_xlim(time_min, time_max)
+ax_volume.set_xlim(time_min, 40e-3)
 
 # cleanup spines
 for ax in axes:
     ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="both", which="minor", labelsize=12)
 
 # -----------------------------
 # Legends
@@ -297,8 +299,8 @@ combined_legend = axes[0].legend(
     handler_map={tuple: HandlerTuple(ndivide=None)},
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,
 )
 
@@ -329,8 +331,8 @@ if event_handles:
         loc="lower right",
         bbox_to_anchor=(1.0, 0.01),
         ncol=1,
-        fontsize=10,
-        title_fontsize=10,
+        fontsize=12,
+        title_fontsize=12,
         handlelength=2.0,
     )
 

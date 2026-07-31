@@ -2,7 +2,7 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.02 # [s]
+TEnd = 0.2 # [s]
 minDt = 2e-4
 MaxTimeStepSize = 5e-4
 
@@ -76,6 +76,9 @@ ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
 SpawningStep = 2
+
+[BubbleModel]
+SlipCondition = NoSlip
 
 [BubbleVelocityModel]
 UseAdvection = true

@@ -4,6 +4,7 @@ from pathlib import Path
 from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter
+import math
 
 # -----------------------------
 # Configuration
@@ -96,55 +97,83 @@ def bubble_curvature_radius(bubble_radius, throat_radius):
     factor = 0.4718388 * LbRt**(-3.48675645) + 0.49909267
     return factor * throat_radius
 
-def conductance_ratio(bubble_radius, throat_radius, throat_length):
+USE_NO_SLIP = True  # True = no slip, False = free slip
+XCUT = 0.99
+def conductance_ratio(bubble_radius, throat_radius, throat_length, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
     if bubble_radius <= 0.0 or throat_radius <= 0.0 or throat_length <= 0.0:
         return 1.0
 
     Lb = bubble_length(bubble_radius, throat_radius)
     Rc = bubble_curvature_radius(bubble_radius, throat_radius)
-
     if Rc <= 0.0 or Lb <= 0.0:
         return 1.0
 
-    x = 0.5 * Lb / throat_radius
+    x = 0.5*Lb/throat_radius
+    xxc = x/XCUT
 
-    if x <= 0.96:
+    if no_slip:
+        y_cut, delta_y, p_low = 0.24466195, 0.33900457, 9.5200908
+        B, n_high = 241.461, 0.31676054
+        if x < XCUT:
+            normalized_conductance = y_cut + delta_y*(1.0 - xxc**p_low)
+        else:
+            base = 1.0 + B*(xxc - 1.0)
+            if base <= 0.0:
+                return 1.0
+            normalized_conductance = y_cut/base**n_high
+        aspect_scale = (throat_radius/throat_length)**(-1.0/3.0)
+        result = aspect_scale*normalized_conductance
+    else:
+        y_cut, delta_y, p_low = 0.4461962, 0.16240896, 35.903491
+        B, n_high = 17.757112, 0.53133349
+        if x < XCUT:
+            normalized_conductance = y_cut + delta_y*(1.0 - xxc**p_low)
+        else:
+            base = 1.0 + B*(xxc - 1.0)
+            if base <= 0.0:
+                return 1.0
+            normalized_conductance = y_cut/base**n_high
+        curvature_scale = (Rc/(0.5*Lb))**(-1.0)
+        aspect_scale = (throat_radius/throat_length)**(-1.0/3.0)
+        result = curvature_scale*aspect_scale*normalized_conductance
+
+    if not math.isfinite(result) or result <= 0.0:
         return 1.0
+    return result
 
-    base = 1.0 + 22.87515041 * ((x / 0.91185579) - 1.0)
-    fc = 0.039465 + base**(-0.87862069)
-
-    curvature_scale = (Rc / (0.5 * Lb))**(-1.0)
-    aspect_scale = (throat_radius / throat_length)**(-1.0 / 3.0)
-
-    return curvature_scale * aspect_scale * fc
-
-def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l):
-    return 0.0
-    if (
-        bubble_radius <= 0.0
-        or throat_radius <= 0.0
-        or bubble_velocity <= 0.0
-        or mu_l <= 0.0
-    ):
+def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l, no_slip=None):
+    if no_slip is None:
+        no_slip = USE_NO_SLIP
+    if bubble_radius <= 0.0 or throat_radius <= 0.0 or mu_l <= 0.0:
+        return 0.0
+    if bubble_velocity == 0.0:
         return 0.0
 
     Lb = bubble_length(bubble_radius, throat_radius)
     Rc = bubble_curvature_radius(bubble_radius, throat_radius)
-
     if Rc <= 0.0 or Lb <= 0.0:
         return 0.0
 
-    x = 0.5 * Lb / throat_radius
+    x = 0.5*Lb/throat_radius
+    xxc = x/XCUT
 
-    if x < 0.99:
-        pv = np.exp( -3.32256329 + 11.28931526*x - 9.71273253*x*x + 6.93893575*x*x*x)
+    if no_slip:
+        y_cut, a = 347.36793, 8.7186719
+        A, p_high = 1062.2212, 0.76092319
     else:
-        pv = -137.81638742 + 307.88220629*x
+        y_cut, a = 116.97786, 8.1119664
+        A, p_high = 348.57471, 0.63959519
 
-    scale = 1/(Rc*Rc / (Lb * bubble_velocity * mu_l))
+    if x < XCUT:
+        pressure_factor = y_cut*math.exp(a*(xxc - 1.0))
+    else:
+        pressure_factor = y_cut + A*(xxc - 1.0)**p_high
 
-    return pv * scale
+    scale = Lb*bubble_velocity*mu_l/(Rc*Rc)
+    result = pressure_factor*scale
+    return result if math.isfinite(result) else 0.0
 
 # -----------------------------
 # Helpers
@@ -599,7 +628,7 @@ df["analyticalFluxTotal"] = ( df["analyticalFlux"] + df["analyticalPressureFlux"
 # -----------------------------
 fig, axes = plt.subplots(
     2, 1,
-    figsize=(7, 5),
+    figsize=(8, 5),
     sharex=True,
     gridspec_kw={"height_ratios": [1.0, 0.8]},
 )
@@ -714,12 +743,12 @@ axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{1e3*x:.0f}"))
 # # volume axis: m³ -> mm³
 # axes[1].yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{1e9*y:.4f}"))
 
-axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]")
-axes[0].set_ylabel(r"Wetting flux in/out of pore [$\mathrm{m}^3/\mathrm{s}$]")
-axes[1].set_ylabel(r"Pore pressure [$\mathrm{Pa}$]")
+axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
+axes[0].set_ylabel(r"Wetting flux [$\mathrm{m}^3/\mathrm{s}$]", fontsize=12)
+axes[1].set_ylabel(r"Pressure [$\mathrm{Pa}$]", fontsize=12)
 
 # axes[-1].set_xlim(0, 12e-3)
-axes[-1].set_xlim(0, 60e-3)
+axes[-1].set_xlim(0, 160e-3)
 axes[0].set_ylim(-1.2e-9, 1.2e-9)
 axes[1].set_ylim(0, 11)
 
@@ -734,6 +763,8 @@ axes[1].set_ylim(0, 11)
 # cleanup spines
 for ax in axes:
     ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="both", which="minor", labelsize=12)
+
 
 # -----------------------------
 # Handles
@@ -814,8 +845,8 @@ combined_legend= axes[0].legend(
     #title="Pores",
     loc="upper right",
     bbox_to_anchor=(1.0, 1.1),
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=4.0,   # default ~2
 )
 axes[0].add_artist(combined_legend)
@@ -826,8 +857,8 @@ events_legend = axes[0].legend(
     loc="lower right",
     bbox_to_anchor=(1.0, 0.01),
     ncol=1,
-    fontsize=10,
-    title_fontsize=10,
+    fontsize=12,
+    title_fontsize=12,
     handlelength=2,   # default ~2
 )
 #axes[0].add_artist(events_legend)
@@ -838,8 +869,8 @@ events_legend = axes[0].legend(
 #     loc="upper right",
 #     bbox_to_anchor=(1.0, 0.99),
 #     ncol=1,
-#     fontsize=10,
-#     title_fontsize=10,
+#     fontsize=12,
+#     title_fontsize=12,
 # )
 # #axes[2].add_artist(velocity_legend)
 

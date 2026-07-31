@@ -1720,8 +1720,8 @@ private:
         Scalar uAdv  = 0.0;
         if (useBuoyancy_)
         {
-            const Scalar gScale = problem_->gAligned(throatIdx) / 9.81;
-            uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, gScale, drho_, muL_, muG_);
+            const Scalar g = problem_->gAligned(throatIdx);
+            uBuoy = BubbleModel::buoyancyVelocity(r_b, r_t, g, drho_, muL_, muG_);
         }
         
         if (useAdvection_)

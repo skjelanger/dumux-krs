@@ -2,7 +2,7 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.08 # [s]
+TEnd = 0.04 # [s]
 minDt = 5e-4
 MaxTimeStepSize = 1e-3
 
@@ -35,7 +35,7 @@ DeletionRandomNumberSeed = 33
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 10.0
+gForce = 20.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
@@ -80,6 +80,9 @@ ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 1000
 SpawningStep = 2
+
+[BubbleModel]
+SlipCondition = NoSlip
 
 [BubbleVelocityModel]
 UseAdvection = true

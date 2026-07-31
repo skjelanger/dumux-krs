@@ -2,9 +2,9 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.06 # [s]
+TEnd = 0.2 # [s]
 minDt = 5e-5
-MaxTimeStepSize = 2e-3
+MaxTimeStepSize = 2.5e-3
 
 [Output]
 VtkTimeInterval = 2e-3
@@ -80,6 +80,9 @@ ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
 SpawningStep = 5
+
+[BubbleModel]
+SlipCondition = NoSlip
 
 [BubbleVelocityModel]
 UseAdvection = true
