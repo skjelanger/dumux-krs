@@ -112,7 +112,8 @@ if SHOW_REFERENCE_CONTACT_RADIUS:
     ax.text(
         REFERENCE_CONTACT_RADIUS * 1e6 * 0.7,
         ax.get_ylim()[0] * 1.15,
-        fr"$R_{{\mathrm{{contact}}}}={REFERENCE_CONTACT_RADIUS * 1e6:g}\,\mathrm{{\mu m}}$",
+        "",
+        #"$R_{{\mathrm{{contact}}}}={REFERENCE_CONTACT_RADIUS * 1e6:g}\,\mathrm{{\mu m}}$",
         rotation=90,
         verticalalignment="bottom",
         horizontalalignment="left",
@@ -131,7 +132,8 @@ if SHOW_REFERENCE_PORE_RADIUS:
     ax.text(
         ax.get_xlim()[0] * 2.0,
         REFERENCE_PORE_RADIUS * 1e6 * 1.05,
-        fr"$\bar{{R}}_{{\mathrm{{pore}}}}={REFERENCE_PORE_RADIUS * 1e6:g}\,\mathrm{{\mu m}}$",
+        "",
+        #fr"$\bar{{R}}_{{\mathrm{{pore}}}}={REFERENCE_PORE_RADIUS * 1e6:g}\,\mathrm{{\mu m}}$",
         rotation=0,
         verticalalignment="bottom",
         horizontalalignment="left",

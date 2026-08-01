@@ -1458,7 +1458,7 @@ ax.set_title("Viscous pressure drop", fontsize=12)
 ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]", fontsize=12)
 ax.set_ylabel(
     r"Viscous pressure "
-    r"$P \cdot \left(R_c^2/"
+    r"$P_b \, \left(R_c^2/"
     r"(L_b \mu_w U_b)\right)$ [-]", fontsize=12
 )
 

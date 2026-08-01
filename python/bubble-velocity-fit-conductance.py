@@ -1850,14 +1850,14 @@ ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
 if "P17" in RUN:
     ax.set_ylabel(
         r"Relative conductance "
-        r"$\left(C/C_a\right)"
+        r"$\left(c_b/c_a\right)"
         r"\left(R_c/(0.5\,L_b)\right)"
         r"\left(R_t/L_t\right)^{1/3}$ [-]", fontsize=12
         )
 elif "P18" in RUN:
     ax.set_ylabel(
         r"Relative conductance "
-        r"$\left(C/C_a\right)"
+        r"$\left(c_b/c_a\right)"
         #r"\left(R_c/(0.5\,L_b)\right)"
         r"\left(R_t/L_t\right)^{1/3}$ [-]", fontsize=12
         )
