@@ -169,12 +169,14 @@ class ParticleAlgorithm
         // activate new particles at the inlet
         if (doActivateParticlesAtInlet_)
         {
-            std::cout << "\n INJECTING GAS";
+            if (debugParticles_)
+                std::cout << "\n INJECTING GAS";
             activateParticlesAtInlet(dt);
         }
 
         // move the particles with the given velocity field through the grid
-        std::cout << "\n MOVING BUBBLES \n";
+        if (debugParticles_)
+            std::cout << "\n MOVING BUBBLES \n";
         cloud_->forEachActiveParticle([&](auto& p){
             moveParticle_(p);
         });
@@ -292,7 +294,8 @@ class ParticleAlgorithm
 
     void restoreCloud(const CloudState& state)
     {
-        std::cout << "Restoring particle cloud.\n";
+        if (debugParticles_)
+            std::cout << "Restoring particle cloud.\n";
         *cloud_ = state.cloud;
         data_ = state.data;
         bubbleCounters_ = state.bubbleCounters;
@@ -754,7 +757,10 @@ private:
         {
             iteration += 1;
             if (iteration > 2)
-                std::cout << "Moving bubbles iteration: " << iteration << ".\n";
+            {
+                if (debugParticles_)
+                    std::cout << "Moving bubbles iteration: " << iteration << ".\n";
+            }
             if (iteration == 3)
                 bubbleCounters_.multipleThroatJumps++;            
             const auto throatIdx = pd.elementIdx;

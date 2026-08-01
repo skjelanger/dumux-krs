@@ -917,7 +917,8 @@ int main(int argc, char** argv)
 
             for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
             {
-                std::cout << "\n[Coupling iter " << couplingIter << "]\n";
+                if (debugCoupling)
+                    std::cout << "\n[Coupling iter " << couplingIter << "]\n";
 
                 const auto inputWettingFluxForParticles = wettingFluxForParticles;
 

@@ -28,16 +28,23 @@ BASE_INPUT = Path("showcase.input").resolve()
 STEADY_RUN = True
 print("Steady run: ", STEADY_RUN)
 
+SLIP_CONDITION = "NoSlip"
+print("Slip condition:", SLIP_CONDITION)
+
 # Where all batch runs are written.
 if STEADY_RUN:
-    CAMPAIGN_DIR = Path("campaign_steady_runs").resolve()
+    CAMPAIGN_DIR = Path(f"campaign_steady_runs_{SLIP_CONDITION.lower()}").resolve()
 else:
-    CAMPAIGN_DIR = Path("campaign_runs").resolve()
+    CAMPAIGN_DIR = Path(f"campaign_runs_{SLIP_CONDITION.lower()}").resolve()
 
 # Ryzen 7 7700 has 8 physical cores / 16 threads.
-# If each simulation is single-core, 8 is reasonable.
-# Use 6 or 7 if you want the machine to stay responsive.
-MAX_WORKERS = 6
+MAX_WORKERS = 8
+
+# Keep a bounded number of futures queued to reduce scheduler/memory overhead.
+IN_FLIGHT_FACTOR = 3
+
+# Write partial summary periodically instead of every completed run.
+PARTIAL_WRITE_EVERY_N_RESULTS = 1
 
 # Optional: avoid hidden OpenMP oversubscription.
 ENV_OVERRIDES = {
@@ -47,10 +54,11 @@ ENV_OVERRIDES = {
 }
 
 # ---------------------------------------------------------------------
+
 # Parameter sweep
 # ---------------------------------------------------------------------
 
-G_VALUES = [1, 20, 40, 60, 80, 100, 200, 300] # 1, 20, 40, 60, 80, 100, 200, 300
+G_VALUES = [1, 20, 40, 60, 80, 100, 150, 200, 300] # 1, 20, 40, 60, 80, 100, 200, 300
 MEAN_PORE_RADII = [60e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
@@ -63,6 +71,16 @@ RERUN_INCOMPLETE_EXISTING_RUNS = False
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
 print("Rerun incomplete existing runs: ", RERUN_INCOMPLETE_EXISTING_RUNS)
+
+# Per-worker cache for the base input text.
+_BASE_INPUT_TEXT_CACHE: str | None = None
+
+
+def init_worker(base_input_path: str) -> None:
+    global _BASE_INPUT_TEXT_CACHE
+    _BASE_INPUT_TEXT_CACHE = Path(base_input_path).read_text()
+
+
 # ---------------------------------------------------------------------
 # Input-file editing helpers
 # ---------------------------------------------------------------------
@@ -139,6 +157,8 @@ def deletion_probability_string(base_text: str, value: float) -> str:
 def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     text = base_text
 
+    text = set_param(text, "BubbleModel", "SlipCondition", SLIP_CONDITION)
+
     text = set_param(text, "Problem", "gForce", case["g_force"])
 
     text = set_param(text, "TimeLoop", "MaxTimeStepSize", case["max_dt"])
@@ -166,7 +186,7 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
         text = set_param(text, "SteadyState", "MinTime", "0.5")
-        text = set_param(text, "SteadyState", "NoInvasionTime", "0.25")
+        text = set_param(text, "SteadyState", "NoInvasionTime", "0.5")
         text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
         text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
         text = set_param(text, "SteadyState", "ResetOnViolation", "true")
@@ -447,7 +467,10 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         exist_ok=True,
     )
 
-    base_text = BASE_INPUT.read_text()
+    global _BASE_INPUT_TEXT_CACHE
+    if _BASE_INPUT_TEXT_CACHE is None:
+        _BASE_INPUT_TEXT_CACHE = BASE_INPUT.read_text()
+    base_text = _BASE_INPUT_TEXT_CACHE
     modified_text = make_modified_input(base_text, case)
 
     input_path = run_dir / "showcase.input"
@@ -523,6 +546,7 @@ def make_cases() -> list[dict[str, Any]]:
         MAX_DTS,
     ):
         run_name = (
+            f"{SLIP_CONDITION}_"
             f"G{g_force:g}"
             f"_mean{mean_r:.0e}"
             f"_std{std_r:.0e}"
@@ -672,12 +696,28 @@ def main() -> None:
     print(f"Loaded {len(old_results)} existing summary rows.")
 
     all_results: list[dict[str, Any]] = []
+    pending_cases = iter(cases)
+    in_flight_limit = max(1, MAX_WORKERS * IN_FLIGHT_FACTOR)
+    in_flight: dict[Any, dict[str, Any]] = {}
+    last_partial_write_time = time.time()
 
-    with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [executor.submit(run_case, case) for case in cases]
+    with ProcessPoolExecutor(
+        max_workers=MAX_WORKERS,
+        initializer=init_worker,
+        initargs=(str(BASE_INPUT),),
+    ) as executor:
+        for _ in range(min(in_flight_limit, len(cases))):
+            try:
+                case = next(pending_cases)
+            except StopIteration:
+                break
+            future = executor.submit(run_case, case)
+            in_flight[future] = case
 
-        for future in as_completed(futures):
+        while in_flight:
+            future = next(as_completed(in_flight))
             result = future.result()
+            del in_flight[future]
             all_results.append(result)
 
             status = str(result.get("status", "unknown"))
@@ -701,9 +741,24 @@ def main() -> None:
                 f"runtime={runtime_text}"
             )
 
-            # Update summary continuously, so you keep partial results if interrupted.
-            merged_partial = merge_summary_rows(old_results, all_results)
-            write_summary_csv(merged_partial, partial_summary_path)
+            try:
+                next_case = next(pending_cases)
+                next_future = executor.submit(run_case, next_case)
+                in_flight[next_future] = next_case
+            except StopIteration:
+                pass
+
+            # Update summary periodically, so you keep partial results if interrupted
+            # without writing every single completion.
+            now = time.time()
+            if (len(all_results) % PARTIAL_WRITE_EVERY_N_RESULTS == 0):
+                merged_partial = merge_summary_rows(old_results, all_results)
+                write_summary_csv(merged_partial, partial_summary_path)
+                last_partial_write_time = now
+
+    if all_results:
+        merged_partial = merge_summary_rows(old_results, all_results)
+        write_summary_csv(merged_partial, partial_summary_path)
 
     merged_final = merge_summary_rows(old_results, all_results)
     write_summary_csv(merged_final, summary_path)

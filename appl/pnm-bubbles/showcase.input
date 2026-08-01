@@ -15,7 +15,7 @@ DebugCoupling = false
 [SteadyState]
 Enable = true
 MinTime = 0.5
-NoInvasionTime = 0.25
+NoInvasionTime = 1.0
 MeasurementTime = 1.0
 StopAfterMeasurement = true
 ResetOnViolation = true
@@ -65,6 +65,8 @@ AddVelocity = 1
 MaxSteps = 10
 TargetSteps = 4
 MaxRelativeShift = 1e-9
+Verbosity = 0
+EnableDynamicOutput = false
 
 [InvasionState]
 Verbosity = false
@@ -84,6 +86,9 @@ InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 10000
+
+[BubbleModel]
+SlipCondition = NoSlip
 
 [BubbleVelocityModel]
 UseAdvection = true
