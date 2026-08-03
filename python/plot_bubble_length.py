@@ -481,7 +481,7 @@ ax.set_ylim(0.0, 2.8)
 ax.grid(True)
 
 mesh_bbox = (0.03, 0.98)
-l_bbox = (0.5, 0.98)
+l_bbox = (0.48, 0.98)
 
 # pressure and throat handles
 mesh_handles = []

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import numpy as np
 
 from matplotlib.ticker import (
     AutoMinorLocator,
@@ -13,24 +14,27 @@ from matplotlib.ticker import (
     ScalarFormatter,
 )
 
+from PIL import Image
+from matplotlib.offsetbox import OffsetImage, AnnotationBbox
+
 plt.rcParams.update({
-    "font.size": 10,
-    "axes.labelsize": 10,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "legend.fontsize": 10,
+    "font.size": 12,
+    "axes.labelsize": 12,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+    "legend.fontsize": 12,
 })
 
 # ---------------------------------------------------------------------
 # User settings
 # ---------------------------------------------------------------------
 
-SUMMARY_CSV = Path("campaign_steady_runs/campaign_summary.csv")
-OUT_DIR = Path("campaign_steady_runs/plots_steady_collapsed_vs_g")
+SUMMARY_CSV = Path("campaign_steady_runs_noslip/campaign_summary.csv")
+OUT_DIR = Path("campaign_steady_runs_noslip/plots_steady_collapsed_vs_g")
 
 X_LIM = (0.5e-5, 1e-3)
 VALID_STATUSES = {"ok", "existing_parsed"}
-PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 200, 300]
+PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 150, 200, 300]
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
@@ -63,6 +67,11 @@ MIN_THROAT_LENGTH_BY_SEED_M = {
     40: 9.05903e-05,
 }
 
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+ILLUSTRATION_DIR = SCRIPT_DIR / "illustrations"
+PNM_INLET_IMAGE = ILLUSTRATION_DIR / "PNM_inlet.png"
+PNM_OUTLET_IMAGE = ILLUSTRATION_DIR / "PNM_outlet.png"
 
 # ---------------------------------------------------------------------
 # Metrics to average over all accepted timestep datapoints
@@ -861,6 +870,90 @@ def print_gravity_summary(
     print("\nMean ± SEM after acceptable-timestep filtering:")
     print(pd.DataFrame(rows).to_string(index=False))
 
+
+def add_image_overlay(
+    ax,
+    image_path: Path,
+    xy: tuple[float, float] = (0.22, 0.75),
+    zoom: float = 0.22,
+    crop: tuple[int, int, int, int] | None = None,
+    border_width: float = 1.0,
+    padding: float = 0.10,
+    flatten_transparency: bool = True,
+) -> None:
+    """
+    Add an image inset to a Matplotlib axes.
+
+    Parameters
+    ----------
+    xy
+        Centre of the inset in axes coordinates.
+    zoom
+        Scaling applied to the source image.
+    crop
+        Optional Pillow crop box:
+        (left, upper, right, lower), in source-image pixels.
+    flatten_transparency
+        Place transparent regions on a white background.
+    """
+    image_path = Path(image_path)
+
+    try:
+        if not image_path.is_file():
+            raise FileNotFoundError(
+                f"Overlay image not found: {image_path}"
+            )
+    except OSError as error:
+        raise RuntimeError(
+            f"Could not access overlay image:\n{image_path}\n"
+            f"Original error: {error}"
+        ) from error
+
+    with Image.open(image_path) as source_image:
+        image = source_image.convert("RGBA")
+
+        if crop is not None:
+            image = image.crop(crop)
+
+        if flatten_transparency:
+            background = Image.new(
+                "RGBA",
+                image.size,
+                (255, 255, 255, 255),
+            )
+            image = Image.alpha_composite(
+                background,
+                image,
+            )
+
+        image_array = np.asarray(image)
+
+    image_box = OffsetImage(
+        image_array,
+        zoom=zoom,
+        interpolation="lanczos",
+        resample=True,
+    )
+
+    annotation = AnnotationBbox(
+        image_box,
+        xy,
+        xycoords="axes fraction",
+        frameon=True,
+        box_alignment=(0.5, 0.5),
+        pad=padding,
+        bboxprops={
+            "boxstyle": "square,pad=0.0",
+            "facecolor": "white",
+            "edgecolor": "black",
+            "linewidth": border_width,
+        },
+        zorder=20,
+    )
+
+    ax.add_artist(annotation)
+
+
 # ---------------------------------------------------------------------
 # Plotting
 # ---------------------------------------------------------------------
@@ -934,7 +1027,7 @@ def save_metric_vs_gravity(
         label="Mean ± SEM",
     )
 
-    ax.set_xlabel(r"Gravity multiplier $G$ [-]")
+    ax.set_xlabel(r"Gravity multiplier $\mathrm{G}$ [-]")
     ax.set_ylabel(ylabel)
     #ax.set_title(title)
     ax.set_xticks(plot_df["g_force"].tolist())
@@ -967,20 +1060,24 @@ def save_combined_gas_rates(
     metrics: list[tuple[str, str]],
     ylabel: str,
     filename: str,
+    overlay_path: Path | None = None,
+    overlay_xy: tuple[float, float] = (0.22, 0.75),
+    overlay_zoom: float = 0.22,
+    overlay_crop: tuple[int, int, int, int] | None = None,
 ) -> None:
 
     styles = {
         "Bubble": {
             "marker": "o",
-            "linestyle": "--",
+            "linestyle": "none",
         },
         "Continuum": {
             "marker": "s",
-            "linestyle": "--",
+            "linestyle": "none",
         },
         "Total": {
             "marker": "^",
-            "linestyle": "--",
+            "linestyle": "none",
         },
     }
 
@@ -1031,7 +1128,7 @@ def save_combined_gas_rates(
         print(f"Skipping {filename}: no valid gas-rate data.")
         return
 
-    ax.set_xlabel(r"Gravity multiplier $G$ [-]")
+    ax.set_xlabel(r"Gravity multiplier $\mathrm{G}$ [-]")
     ax.set_ylabel(ylabel)
 
     ax.set_xticks(
@@ -1045,7 +1142,20 @@ def save_combined_gas_rates(
     ax.set_ylim(bottom=0.0)
     style_axes(ax)
     handles, labels = ax.get_legend_handles_labels()
-    ax.legend(handles[::-1], labels[::-1], loc="lower right")
+    ax.legend(
+        handles[::-1],
+        labels[::-1],
+        loc="lower right",
+    )
+
+    if overlay_path is not None:
+        add_image_overlay(
+            ax=ax,
+            image_path=overlay_path,
+            xy=overlay_xy,
+            zoom=overlay_zoom,
+            crop=overlay_crop,
+        )
 
     fig.tight_layout()
     output_path = (OUT_DIR / filename)
@@ -1225,20 +1335,25 @@ def main() -> None:
             ("continuum_gas_exit_rate", "Continuum"),
             ("total_gas_exit_rate", "Total"),
         ],
-
-        ylabel=(r"Gas exit rate [$\mathrm{kg/s}$]"),
-        filename=("01b_steady_gas_exit_rates_vs_g.png"),
+        ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+        filename="01b_steady_gas_exit_rates_vs_g.png",
+        overlay_path=PNM_OUTLET_IMAGE,
+        overlay_xy=(0.2, 0.5),
+        overlay_zoom=0.12,
     )
 
     save_combined_gas_rates(
         df=gravity_df,
         metrics=[
-            ("bubble_gas_production_rate", "Bubble",),
-            ("continuum_gas_production_rate", "Continuum",),
-            ("total_gas_production_rate", "Total",),
+            ("bubble_gas_production_rate", "Bubble"),
+            ("continuum_gas_production_rate", "Continuum"),
+            ("total_gas_production_rate", "Total"),
         ],
-        ylabel=(r"Gas production rate [$\mathrm{kg/s}$]"),
-        filename=("02b_steady_gas_production_rates_vs_g.png"),
+        ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+        filename="02b_steady_gas_production_rates_vs_g.png",
+        overlay_path=PNM_INLET_IMAGE,
+        overlay_xy=(0.82, 0.5),
+        overlay_zoom=0.12,
     )
 
     save_combined_bubble_rates(gravity_df)
