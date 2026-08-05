@@ -1259,9 +1259,11 @@ ax.plot(
     alpha=MODEL_ALPHA,
 )
 
-ax.set_title("Bubble advection velocity", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
-ax.set_ylabel(r"Relative velocity $u_b/u_w$ [-]", fontsize=12)
+# ax.set_title("Bubble advection velocity", fontsize=12)
+ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=14)
+# ax.set_ylabel(r"Relative velocity $u_b/u_{w,ij}$ [-]", fontsize=12)
+ax.set_ylabel(r"Relative advection velocity $f_{adv,ij}(x)$ [-]", fontsize=14)
+
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -1306,7 +1308,7 @@ p_handles = [
 ]
 
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.5)
+p_bbox = (0.02, 0.02)
 l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(
@@ -1328,7 +1330,7 @@ ax.add_artist(mesh_legend)
 p_legend = ax.legend(
     handles=p_handles,
     title="Pressure",
-    loc="upper right",
+    loc="lower left",
     bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
     fontsize=12,
@@ -1400,23 +1402,23 @@ fit_text = (
 #     ),
 # )
 
-uw_text = r"$u_w=Q_w/A_t$"
+uw_text = r"$u_{w,ij}=Q_{w,ij}/A_{ij}$"
 
-ax.text(
-    0.03,
-    0.03,
-    uw_text,
-    transform=ax.transAxes,
-    fontsize=12.0,
-    verticalalignment="bottom",
-    horizontalalignment="left",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
-)
+# ax.text(
+#     0.03,
+#     0.03,
+#     uw_text,
+#     transform=ax.transAxes,
+#     fontsize=12.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="left",
+#     bbox=dict(
+#         boxstyle="round",
+#         facecolor="white",
+#         edgecolor="black",
+#         alpha=0.9,
+#     ),
+# )
 
 run_text = f"run {RUN}"
 

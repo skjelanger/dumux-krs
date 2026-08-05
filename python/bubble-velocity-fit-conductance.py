@@ -1844,22 +1844,27 @@ ax.axvline(
 # Formatting
 # ============================================================
 
-ax.set_title("Relative throat conductance", fontsize=12,)
-ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
+# ax.set_title("Relative throat conductance", fontsize=12,)
+ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=14)
 
 if "P17" in RUN:
     ax.set_ylabel(
         r"Relative conductance "
         r"$\left(c_b/c_a\right)"
         r"\left(r_c/(0.5\,l_b)\right)"
-        r"\left(r_{ij}/l_{ij}\right)^{1/3}$ [-]", fontsize=12
+        r"\left(r_{ij}/l_{ij}\right)^{1/3}$ [-]", fontsize=14
         )
 elif "P18" in RUN:
+    # ax.set_ylabel(
+    #     r"Relative conductance "
+    #     r"$\left(c_b/c_a\right)"
+    #     #r"\left(R_c/(0.5\,L_b)\right)"
+    #     r"\left(r_{ij}/l_{ij}\right)^{1/3}$ [-]", fontsize=12
+    #     )
+
     ax.set_ylabel(
         r"Relative conductance "
-        r"$\left(c_b/c_a\right)"
-        #r"\left(R_c/(0.5\,L_b)\right)"
-        r"\left(r_{ij}/l_{ij}\right)^{1/3}$ [-]", fontsize=12
+        r"$f_{c,ij}(x)$ [-]", fontsize=14
         )
 else:
     ValueError(f"Unknown run: {RUN}")
@@ -1922,7 +1927,7 @@ p_handles = [
 ]
 
 mesh_bbox = (0.98, 0.98)
-p_bbox = (0.98, 0.53)
+p_bbox = (0.02, 0.02)
 l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(
@@ -1944,7 +1949,7 @@ ax.add_artist(mesh_legend)
 p_legend = ax.legend(
     handles=p_handles,
     title="Pressure",
-    loc="upper right",
+    loc="lower left",
     bbox_to_anchor=p_bbox,
     borderaxespad=0.0,
     fontsize=12,
@@ -2040,21 +2045,21 @@ ca_text = (
     r"{16\mu_w l_{ij}}$"
 )
 
-ax.text(
-    0.03,
-    0.03,
-    ca_text,
-    transform=ax.transAxes,
-    fontsize=12.0,
-    verticalalignment="bottom",
-    horizontalalignment="left",
-    bbox=dict(
-        boxstyle="round",
-        facecolor="white",
-        edgecolor="black",
-        alpha=0.9,
-    ),
-)
+# ax.text(
+#     0.03,
+#     0.03,
+#     ca_text,
+#     transform=ax.transAxes,
+#     fontsize=12.0,
+#     verticalalignment="bottom",
+#     horizontalalignment="left",
+#     bbox=dict(
+#         boxstyle="round",
+#         facecolor="white",
+#         edgecolor="black",
+#         alpha=0.9,
+#     ),
+# )
 
 run_text = f"run {RUN}"
 

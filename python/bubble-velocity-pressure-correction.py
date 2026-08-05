@@ -1454,14 +1454,14 @@ ax.axvline(
 
 mesh_label_str = ", ".join(MESH_LIST)
 
-ax.set_title("Viscous pressure drop", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $0.5l_b/r_{ij}$ [-]", fontsize=12)
-ax.set_ylabel(
-    r"Viscous pressure "
-    r"$p_{b,ij} \, \left(r_c^2/"
-    r"(l_b \mu_w u_b)\right)$ [-]", fontsize=12
-)
-
+# ax.set_title("Viscous pressure drop", fontsize=12)
+ax.set_xlabel(r"Relative bubble length $0.5l_b/r_{ij}$ [-]", fontsize=14)
+# ax.set_ylabel(
+#     r"Viscous pressure "
+#     r"$p_{b,ij} \, \left(r_c^2/"
+#     r"(l_b \mu_w u_b)\right)$ [-]", fontsize=12
+# )
+ax.set_ylabel(r"Relative viscous pressure $f_{p,ij}(x)$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -1516,7 +1516,7 @@ g_handles = [
 ]
 
 mesh_bbox = (0.02, 0.98)
-g_bbox = (0.02, 0.50)
+g_bbox = (0.98, 0.02)
 l_bbox = (0.52, 0.98)
 
 mesh_legend = ax.legend(
@@ -1536,7 +1536,7 @@ ax.add_artist(mesh_legend)
 g_legend = ax.legend(
     handles=g_handles,
     title="Gravity",
-    loc="upper left",
+    loc="lower right",
     bbox_to_anchor=g_bbox,
     borderaxespad=0.0,
     fontsize=12,

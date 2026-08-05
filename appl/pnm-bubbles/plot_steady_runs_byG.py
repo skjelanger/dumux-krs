@@ -15,11 +15,14 @@ from matplotlib.ticker import (
 )
 
 from PIL import Image
-from matplotlib.offsetbox import OffsetImage, AnnotationBbox
-
+from matplotlib.offsetbox import (
+    OffsetImage,
+    AnnotationBbox,
+    TextArea,
+)
 plt.rcParams.update({
     "font.size": 12,
-    "axes.labelsize": 12,
+    "axes.labelsize": 14,
     "xtick.labelsize": 12,
     "ytick.labelsize": 12,
     "legend.fontsize": 12,
@@ -43,12 +46,18 @@ STEADY_DURATION_TOLERANCE_S = 1e-3
 FILTER_ESTIMATED_MAX_DT = True
 DT_FILTER_RELATIVE_TOLERANCE = 1e-12
 
+# True: error bars show the standard error of the mean.
+# False: error bars show the standard deviation.
+USE_SEM_ERROR_BARS = False
+
+
 # "all_points":
 # Every accepted (seed, max_dt) simulation is one statistical datapoint.
 #
 # "seed_balanced":
-# First average accepted timestep values within each seed, then calculate the mean and SEM across seeds.
-AGGREGATION_MODE = "seed_balanced"
+# First average accepted timestep values within each seed,
+# then calculate the mean, STD, and SEM across the per-seed means.
+AGGREGATION_MODE = "all_points"
 
 MIN_OBSERVATIONS_PER_GRAVITY = 2
 PLOT_RUNTIME = False
@@ -162,6 +171,16 @@ def format_number(value, digits: int = 4) -> str:
 
     return f"{value:.{digits}g}"
 
+def error_statistic_suffix() -> str:
+    return "sem" if USE_SEM_ERROR_BARS else "std"
+
+
+def error_statistic_label() -> str:
+    return "SEM" if USE_SEM_ERROR_BARS else "STD"
+
+
+def error_column(metric: str) -> str:
+    return f"{metric}_{error_statistic_suffix()}"
 
 # ---------------------------------------------------------------------
 # Campaign consistency checks
@@ -799,20 +818,23 @@ def aggregate_by_gravity(
 # Printed summary
 # ---------------------------------------------------------------------
 
-def mean_sem_text(
+def mean_error_text(
     row: pd.Series,
     metric: str,
 ) -> str:
     mean_value = row.get(f"{metric}_mean")
-    sem_value = row.get(f"{metric}_sem")
+    uncertainty_value = row.get(error_column(metric))
 
     if pd.isna(mean_value):
         return ""
 
-    if pd.isna(sem_value):
+    if pd.isna(uncertainty_value):
         return format_number(mean_value)
 
-    return (f"{format_number(mean_value)} ± {format_number(sem_value)}")
+    return (
+        f"{format_number(mean_value)} ± "
+        f"{format_number(uncertainty_value)}"
+    )
 
 
 def print_gravity_summary(
@@ -844,57 +866,60 @@ def print_gravity_summary(
                 "maximum dt": format_number(
                     row["maximum_max_dt_used"]
                 ),
-                "exit ratio": mean_sem_text(
+                "exit ratio": mean_error_text(
                     row,
                     "bubble_exit_ratio",
                 ),
-                "production ratio": mean_sem_text(
+                "production ratio": mean_error_text(
                     row,
                     "bubble_production_ratio",
                 ),
-                "creation rate [1/s]": mean_sem_text(
+                "creation rate [1/s]": mean_error_text(
                     row,
                     "steady_bubbles_created_rate_for_plot",
                 ),
-                "exit rate [1/s]": mean_sem_text(
+                "exit rate [1/s]": mean_error_text(
                     row,
                     "steady_bubbles_exited_rate_for_plot",
                 ),
-                "dissolution rate [1/s]": mean_sem_text(
+                "dissolution rate [1/s]": mean_error_text(
                     row,
                     "steady_bubbles_dissolved_rate_for_plot",
                 ),
             }
         )
 
-    print("\nMean ± SEM after acceptable-timestep filtering:")
+    print(
+        f"\nMean ± {error_statistic_label()} "
+        "after acceptable-timestep filtering:"
+    )
     print(pd.DataFrame(rows).to_string(index=False))
 
 
 def add_image_overlay(
     ax,
     image_path: Path,
+    caption: str | None = None,
     xy: tuple[float, float] = (0.22, 0.75),
     zoom: float = 0.22,
     crop: tuple[int, int, int, int] | None = None,
     border_width: float = 1.0,
     padding: float = 0.10,
+    caption_fontsize: float = 11,
+    caption_offset_y: float = 0.12,
     flatten_transparency: bool = True,
 ) -> None:
     """
-    Add an image inset to a Matplotlib axes.
+    Add a framed image inset with an optional unframed caption above it.
 
     Parameters
     ----------
     xy
-        Centre of the inset in axes coordinates.
-    zoom
-        Scaling applied to the source image.
-    crop
-        Optional Pillow crop box:
-        (left, upper, right, lower), in source-image pixels.
-    flatten_transparency
-        Place transparent regions on a white background.
+        Centre of the image box in axes coordinates.
+
+    caption_offset_y
+        Vertical distance between the centre of the image box and the
+        caption, measured in axes coordinates.
     """
     image_path = Path(image_path)
 
@@ -928,6 +953,10 @@ def add_image_overlay(
 
         image_array = np.asarray(image)
 
+    # -------------------------------------------------------------
+    # Framed image
+    # -------------------------------------------------------------
+
     image_box = OffsetImage(
         image_array,
         zoom=zoom,
@@ -935,7 +964,7 @@ def add_image_overlay(
         resample=True,
     )
 
-    annotation = AnnotationBbox(
+    image_annotation = AnnotationBbox(
         image_box,
         xy,
         xycoords="axes fraction",
@@ -951,8 +980,38 @@ def add_image_overlay(
         zorder=20,
     )
 
-    ax.add_artist(annotation)
+    ax.add_artist(image_annotation)
 
+    # -------------------------------------------------------------
+    # Floating caption above the image
+    # -------------------------------------------------------------
+
+    if caption:
+        caption_box = TextArea(
+            caption,
+            textprops={
+                "fontsize": caption_fontsize,
+                "horizontalalignment": "center",
+                "verticalalignment": "bottom",
+            },
+        )
+
+        caption_xy = (
+            xy[0],
+            xy[1] + caption_offset_y,
+        )
+
+        caption_annotation = AnnotationBbox(
+            caption_box,
+            caption_xy,
+            xycoords="axes fraction",
+            frameon=False,
+            box_alignment=(0.5, 0.0),
+            pad=0.0,
+            zorder=21,
+        )
+
+        ax.add_artist(caption_annotation)
 
 # ---------------------------------------------------------------------
 # Plotting
@@ -980,20 +1039,17 @@ def save_metric_vs_gravity(
     ylabel: str,
     title: str,
     filename: str,
-    ylim: tuple[
-        float | None,
-        float | None,
-    ] | None = None,
+    ylim: tuple[float | None, float | None] | None = None,
     yscale: str = "linear",
 ) -> None:
     mean_column = f"{metric}_mean"
-    sem_column = f"{metric}_sem"
+    error_column_name = error_column(metric)
     count_column = f"{metric}_count"
 
     required = [
         "g_force",
         mean_column,
-        sem_column,
+        error_column_name,
         count_column,
     ]
 
@@ -1016,15 +1072,13 @@ def save_metric_vs_gravity(
     ax.errorbar(
         plot_df["g_force"],
         plot_df[mean_column],
-        yerr=plot_df[
-            sem_column
-        ].fillna(0.0),
-        linestyle="-",
+        yerr=plot_df[error_column_name].fillna(0.0),
+        linestyle="none",
         marker="o",
         markersize=7,
         linewidth=1.8,
         capsize=4,
-        label="Mean ± SEM",
+        label=f"Mean ± {error_statistic_label()}",
     )
 
     ax.set_xlabel(r"Gravity multiplier $\mathrm{G}$ [-]")
@@ -1061,9 +1115,11 @@ def save_combined_gas_rates(
     ylabel: str,
     filename: str,
     overlay_path: Path | None = None,
+    overlay_caption: str | None = None,
     overlay_xy: tuple[float, float] = (0.22, 0.75),
     overlay_zoom: float = 0.22,
     overlay_crop: tuple[int, int, int, int] | None = None,
+    overlay_caption_offset_y: float = 0.12,
 ) -> None:
 
     styles = {
@@ -1085,13 +1141,13 @@ def save_combined_gas_rates(
     plotted = False
 
     for metric, label in metrics:
-        mean_column = (f"{metric}_mean")
-        sem_column = (f"{metric}_sem")
-        count_column = (f"{metric}_count")
+        mean_column = f"{metric}_mean"
+        error_column_name = error_column(metric)
+        count_column = f"{metric}_count"
 
         required_columns = [
             mean_column,
-            sem_column,
+            error_column_name,
             count_column,
         ]
 
@@ -1100,8 +1156,17 @@ def save_combined_gas_rates(
             continue
 
         plot_df = (
-            df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY]
-            .dropna(subset=["g_force",mean_column,]).sort_values("g_force").copy()
+            df.loc[
+                df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY
+            ]
+            .dropna(
+                subset=[
+                    "g_force",
+                    mean_column,
+                ]
+            )
+            .sort_values("g_force")
+            .copy()
         )
 
         if plot_df.empty:
@@ -1110,14 +1175,13 @@ def save_combined_gas_rates(
         ax.errorbar(
             plot_df["g_force"],
             plot_df[mean_column],
-            yerr=(plot_df[sem_column].fillna(0.0)),
+            yerr=plot_df[error_column_name].fillna(0.0),
             label=label,
-            linestyle=(styles[label]["linestyle"]),
-            marker=(styles[label]["marker"]),
+            linestyle=styles[label]["linestyle"],
+            marker=styles[label]["marker"],
             markersize=6,
             linewidth=1.8,
             capsize=3,
-            #markerfacecolor="white",
             markeredgewidth=1.5,
         )
 
@@ -1139,7 +1203,7 @@ def save_combined_gas_rates(
         )
     )
 
-    ax.set_ylim(bottom=0.0)
+    ax.set_ylim(0.0, 5.5e-11)
     style_axes(ax)
     handles, labels = ax.get_legend_handles_labels()
     ax.legend(
@@ -1152,9 +1216,11 @@ def save_combined_gas_rates(
         add_image_overlay(
             ax=ax,
             image_path=overlay_path,
+            caption=overlay_caption,
             xy=overlay_xy,
             zoom=overlay_zoom,
             crop=overlay_crop,
+            caption_offset_y=overlay_caption_offset_y,
         )
 
     fig.tight_layout()
@@ -1196,26 +1262,21 @@ def save_combined_bubble_rates(
 
     for metric, label in metrics:
         mean_column = f"{metric}_mean"
-        sem_column = f"{metric}_sem"
+        error_column_name = error_column(metric)
         count_column = f"{metric}_count"
 
         required = [
             mean_column,
-            sem_column,
+            error_column_name,
             count_column,
         ]
 
-        if any(
-            column not in df.columns
-            for column in required
-        ):
+        if any(column not in df.columns for column in required):
             continue
 
         sub = (
             df.loc[
-                df[
-                    count_column
-                ] >= MIN_OBSERVATIONS_PER_GRAVITY
+                df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY
             ]
             .dropna(
                 subset=[
@@ -1233,8 +1294,8 @@ def save_combined_bubble_rates(
         ax.errorbar(
             sub["g_force"],
             sub[mean_column],
-            yerr=sub[sem_column].fillna(0.0),
-            linestyle="-",
+            yerr=sub[error_column_name].fillna(0.0),
+            linestyle="none",
             marker="o",
             linewidth=1.8,
             markersize=6,
@@ -1289,6 +1350,10 @@ def main() -> None:
         exist_ok=True,
     )
 
+    print(
+        f"Plot error bars: {error_statistic_label()}"
+    )
+
     filtered_df = load_data()
 
     filtered_path = (OUT_DIR / "acceptable_timestep_datapoints.csv")
@@ -1302,7 +1367,7 @@ def main() -> None:
 
     gravity_df = aggregate_by_gravity(filtered_df)
 
-    summary_path = (OUT_DIR / "steady_statistics_mean_sem_by_gravity.csv")
+    summary_path = (OUT_DIR / "steady_statistics_by_gravity.csv")
 
     gravity_df.to_csv(summary_path, index=False,)
 
@@ -1338,8 +1403,10 @@ def main() -> None:
         ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
         filename="01b_steady_gas_exit_rates_vs_g.png",
         overlay_path=PNM_OUTLET_IMAGE,
-        overlay_xy=(0.2, 0.5),
+        overlay_caption="Outlet pores",
+        overlay_xy=(0.20, 0.50),
         overlay_zoom=0.12,
+        overlay_caption_offset_y=0.11,
     )
 
     save_combined_gas_rates(
@@ -1352,8 +1419,10 @@ def main() -> None:
         ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
         filename="02b_steady_gas_production_rates_vs_g.png",
         overlay_path=PNM_INLET_IMAGE,
-        overlay_xy=(0.82, 0.5),
+        overlay_caption="Source pores",
+        overlay_xy=(0.20, 0.50),
         overlay_zoom=0.12,
+        overlay_caption_offset_y=-0.17,
     )
 
     save_combined_bubble_rates(gravity_df)
