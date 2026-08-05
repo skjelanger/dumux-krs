@@ -260,7 +260,7 @@ def occupied_area(
     """
     Returns the relative bubble length:
 
-        x = 0.5 L_b / R_t
+        x = 0.5 L_b / r_{ij}
     """
     R_um = np.asarray(R_um, dtype=float)
     x = np.full_like(R_um, np.nan, dtype=float)
@@ -1455,11 +1455,11 @@ ax.axvline(
 mesh_label_str = ", ".join(MESH_LIST)
 
 ax.set_title("Viscous pressure drop", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $0.5L_b/R_t$ [-]", fontsize=12)
+ax.set_xlabel(r"Relative bubble length $0.5l_b/r_{ij}$ [-]", fontsize=12)
 ax.set_ylabel(
     r"Viscous pressure "
-    r"$P_b \, \left(R_c^2/"
-    r"(L_b \mu_w U_b)\right)$ [-]", fontsize=12
+    r"$p_{b,ij} \, \left(r_c^2/"
+    r"(l_b \mu_w u_b)\right)$ [-]", fontsize=12
 )
 
 
@@ -1521,8 +1521,8 @@ l_bbox = (0.52, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title=(r"$\quad L_t\,[\mu\mathrm{m}]"
-        r"\quad R_t\,[\mu\mathrm{m}]$"),
+    title=(r"$\quad l_{ij}\,[\mu\mathrm{m}]"
+        r"\quad r_{ij}\,[\mu\mathrm{m}]$"),
     loc="upper left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,

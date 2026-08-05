@@ -154,7 +154,7 @@ ax.set_ylim(
 )
 
 ax.set_xlabel(
-    r"Contact radius $R_p$ [$\mathrm{\mu m}$]",
+    r"Contact radius $R_c$ [$\mathrm{\mu m}$]",
     fontsize=AXIS_LABEL_FONTSIZE,
 )
 

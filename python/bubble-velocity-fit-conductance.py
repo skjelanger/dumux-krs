@@ -1845,21 +1845,21 @@ ax.axvline(
 # ============================================================
 
 ax.set_title("Relative throat conductance", fontsize=12,)
-ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
+ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
 
 if "P17" in RUN:
     ax.set_ylabel(
         r"Relative conductance "
         r"$\left(c_b/c_a\right)"
-        r"\left(R_c/(0.5\,L_b)\right)"
-        r"\left(R_t/L_t\right)^{1/3}$ [-]", fontsize=12
+        r"\left(r_c/(0.5\,l_b)\right)"
+        r"\left(r_{ij}/l_{ij}\right)^{1/3}$ [-]", fontsize=12
         )
 elif "P18" in RUN:
     ax.set_ylabel(
         r"Relative conductance "
         r"$\left(c_b/c_a\right)"
         #r"\left(R_c/(0.5\,L_b)\right)"
-        r"\left(R_t/L_t\right)^{1/3}$ [-]", fontsize=12
+        r"\left(r_{ij}/l_{ij}\right)^{1/3}$ [-]", fontsize=12
         )
 else:
     ValueError(f"Unknown run: {RUN}")
@@ -1923,13 +1923,13 @@ p_handles = [
 
 mesh_bbox = (0.98, 0.98)
 p_bbox = (0.98, 0.53)
-l_bbox = (0.48, 0.98)
+l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(
-        r"$\quad L_t\,[\mu\mathrm{m}]"
-        r"\quad R_t\,[\mu\mathrm{m}]$"
+        r"$\quad l_{ij}\,[\mu\mathrm{m}]"
+        r"\quad r_{ij}\,[\mu\mathrm{m}]$"
     ),
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
@@ -2036,8 +2036,8 @@ high_fit_text = (
 # )
 
 ca_text = (
-    r"$C_a=\frac{0.5623 A_t^2}"
-    r"{16\mu_w L_t}$"
+    r"$c_a=\frac{0.5623 A_t^2}"
+    r"{16\mu_w l_{ij}}$"
 )
 
 ax.text(

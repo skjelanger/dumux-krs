@@ -904,15 +904,15 @@ def scaling_label(n_frac, m_frac):
 
     if STOKES:
         return (
-            rf"$|U_b/U_{{S}}|"
-            rf"(R_c/(0.5L_b))^{{{n}}}"
-            rf"(R_t/L_t)^{{{m}}}$"
+            rf"$|u_b/y_{{S}}|"
+            rf"(r_c/(0.5l_b))^{{{n}}}"
+            rf"(r_{'ij'}/l_{'ij'})^{{{m}}}$"
         )
 
     return (
         rf"$|U_b/U_{{HR}}|"
-        rf"(R_c/(0.5L_b))^{{{n}}}"
-        rf"(R_t/L_t)^{{{m}}}$"
+        rf"(r_c/(0.5l_b))^{{{n}}}"
+        rf"(r_{'ij'}/l_{'ij'})^{{{m}}}$"
     )
 
 
@@ -1197,12 +1197,12 @@ ax.plot(
 
 
 ax.set_title("Bubble buoyancy velocity", fontsize=12,)
-ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
+ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
 
 if STOKES:
-    ax.set_ylabel(r"Relative velocity $U_b/U_{S}$ [-]", fontsize=12)
+    ax.set_ylabel(r"Relative velocity $u_b/u_{S}$ [-]", fontsize=12)
 else:
-    ax.set_ylabel(r"Relative velocity $U_b/U_{HR}$ [-]", fontsize=12,)
+    ax.set_ylabel(r"Relative velocity $u_b/u_{HR}$ [-]", fontsize=12,)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -1264,13 +1264,13 @@ g_handles = [
 
 mesh_bbox = (0.98, 0.98)
 g_bbox = (0.98, 0.50)
-l_bbox = (0.46, 0.98)
+l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(
-        r"$\quad L_t\,[\mu\mathrm{m}]"
-        r"\quad R_t\,[\mu\mathrm{m}]$"
+        "$\quad l_{ij}\,[\mu\mathrm{m}]"
+        "\quad r_{ij}\,[\mu\mathrm{m}]$"
     ),
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
@@ -1365,7 +1365,7 @@ fit_text = (
 # )
 
 uscale_text = (
-    r"${U}_{HR}="
+    r"${u}_{HR}="
     r"\frac{2}{3}"
     r"\frac{r_b^2\vec{g}(\rho_n-\rho_w)}{\mu_w}"
     r"\frac{\mu_w+\mu_n}{2\mu_w+3\mu_n}$"
@@ -1373,7 +1373,7 @@ uscale_text = (
 
 if STOKES:
     uscale_text = (
-        r"${U}_{S}="
+        r"${u}_{S}="
         r"\frac{2}{9}"
         r"\frac{r_b^2\vec{g}(\rho_w-\rho_n)}{\mu_w}$"
     )

@@ -977,9 +977,9 @@ def scaling_label(n_frac, m_frac):
     m = frac_str(m_frac)
 
     return (
-        rf"$|U_b/\bar{{u}}_w|"
-        rf"(R_c/(0.5L_b))^{{{n}}}"
-        rf"(R_t/L_t)^{{{m}}}$"
+        rf"$|u_b/\bar{{u}}_w|"
+        rf"(r_c/(0.5l_b))^{{{n}}}"
+        rf"(r_{'ij'}/l_{'ij'})^{{{m}}}$"
     )
 
 
@@ -1260,8 +1260,8 @@ ax.plot(
 )
 
 ax.set_title("Bubble advection velocity", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
-ax.set_ylabel(r"Relative velocity $U_b/U_w$ [-]", fontsize=12)
+ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
+ax.set_ylabel(r"Relative velocity $u_b/u_w$ [-]", fontsize=12)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -1307,13 +1307,13 @@ p_handles = [
 
 mesh_bbox = (0.98, 0.98)
 p_bbox = (0.98, 0.5)
-l_bbox = (0.46, 0.98)
+l_bbox = (0.50, 0.98)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(
-        r"$\quad L_t\,[\mu\mathrm{m}]"
-        r"\quad R_t\,[\mu\mathrm{m}]$"
+        "$\quad l_{ij}\,[\mu\mathrm{m}]"
+        "\quad r_{ij}\,[\mu\mathrm{m}]$"
     ),
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
@@ -1400,7 +1400,7 @@ fit_text = (
 #     ),
 # )
 
-uw_text = r"$U_w=Q_w/A_t$"
+uw_text = r"$u_w=Q_w/A_t$"
 
 ax.text(
     0.03,

@@ -29,11 +29,11 @@ MESH_LIST = [
 ]
 
 mesh_labels = {
-    "pill2normal25_quart": "$R_t: 25µm,\, L_t: 200µm$",
-    "pill2short25_quart": "$R_t: 25µm,\, L_t: 100µm$",
-    "pill2normal40_quart": "$R_t: 40µm,\, L_t: 200µm$",
-    "pill2short40_quart": "$R_t: 40µm,\, L_t: 100µm$",
-    "pill2normal50_quart": "$R_t: 50µm,\, L_t: 200µm$",
+    "pill2normal25_quart": "$r_{ij}: 25µm,\, l_{ij}: 200µm$",
+    "pill2short25_quart": "$r_{ij}: 25µm,\, l_{ij}: 100µm$",
+    "pill2normal40_quart": "$r_{ij}: 40µm,\, l_{ij}: 200µm$",
+    "pill2short40_quart": "$r_{ij}: 40µm,\, l_{ij}: 100µm$",
+    "pill2normal50_quart": "$r_{ij}: 50µm,\, l_{ij}: 200µm$",
 }
 
 mesh_styles = {
@@ -430,8 +430,8 @@ ax.axvline(
 )
 
 #ax.set_title("Curvature radius")
-ax.set_xlabel("Relative bubble length $0.5\,L_b/R_t$ [-]", fontsize=12)
-ax.set_ylabel("Relative curvature radius $R_c/R_t$ [-]", fontsize=12)
+ax.set_xlabel("Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
+ax.set_ylabel("Relative curvature radius $r_c/r_{ij}$ [-]", fontsize=12)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -470,7 +470,7 @@ mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(
         #"Throat geometry\n"
-        r"$\quad L_t\,[\mu\mathrm{m}]\quad R_t\,[\mu\mathrm{m}]$"
+        r"$\quad l_{ij}\,[\mu\mathrm{m}]\quad r_{ij}\,[\mu\mathrm{m}]$"
     ),
     loc="upper right",
     bbox_to_anchor=mesh_bbox,
