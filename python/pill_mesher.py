@@ -15,17 +15,29 @@ from vtkmodules.vtkCommonCore import vtkObject
 vtkObject.GlobalWarningDisplayOff()
 
 import csv
+import re
 from datetime import datetime
 
 def append_summary_csv(csv_path: Path, row: dict):
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    write_header = not csv_path.exists()
 
-    with csv_path.open("a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(row.keys()))
-        if write_header:
-            w.writeheader()
-        w.writerow(row)
+    if csv_path.exists():
+        with csv_path.open("r", newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            existing_rows = list(reader)
+            existing_fieldnames = reader.fieldnames or []
+    else:
+        existing_rows = []
+        existing_fieldnames = []
+
+    fieldnames = list(dict.fromkeys([*existing_fieldnames, *row.keys()]))
+
+    with csv_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for existing_row in existing_rows:
+            writer.writerow({k: existing_row.get(k, "") for k in fieldnames})
+        writer.writerow({k: row.get(k, "") for k in fieldnames})
 
 def z_length_off(off_path: str):
     mesh = pv.read(str(off_path))
@@ -57,6 +69,57 @@ def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
 
 def fmt_s(seconds: float) -> str:
     return f"{seconds:.2f}s"
+
+
+def parse_evolver_energy_residual(stdout: str) -> float | None:
+    """Extract the final rel_dE value printed by run_evolver.py, if present."""
+    for line in reversed(stdout.splitlines()):
+        m = re.search(r"rel_dE=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)", line)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                return None
+    return None
+
+
+def parse_evolver_verr(stdout: str) -> float | None:
+    """Extract the final Verr value printed by run_evolver.py, if present."""
+    for line in reversed(stdout.splitlines()):
+        m = re.search(r"Verr=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)", line)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                return None
+    return None
+
+
+def parse_evolver_convergence(stdout: str, *, tolE: float = 1e-4, tolVerr: float = 1e-10) -> dict[str, object]:
+    rel_dE = parse_evolver_energy_residual(stdout)
+    verr = parse_evolver_verr(stdout)
+
+    if rel_dE is None or verr is None:
+        return {
+            "rel_dE": rel_dE,
+            "verr": verr,
+            "converged": False,
+            "status": "unknown",
+            "recommendation": "inspect evolver output",
+        }
+
+    converged = (rel_dE < tolE) and (abs(verr) < tolVerr)
+    status = "converged" if converged else "not converged"
+    recommendation = "keep" if converged else "retry or inspect geometry"
+
+    return {
+        "rel_dE": rel_dE,
+        "verr": verr,
+        "converged": converged,
+        "status": status,
+        "recommendation": recommendation,
+    }
+
 
 def run_checked(cmd, cwd: Path):
     res = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
@@ -124,6 +187,9 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pill2short40_quart": dict(Ntarget=100000),
         "pill2normal40_quart": dict(Ntarget=120000), # actual elements is 250-330k
         "pill2normal50_quart": dict(Ntarget=120000), # actual elements is 250-330k
+        "pill2long25_quart": dict(Ntarget=140000), # actual elements is ...
+        "pill2long40_quart": dict(Ntarget=140000), # actual elements is ...
+        "pill2long50_quart": dict(Ntarget=140000), # actual elements is ...
         }
 
     if mesh_quality not in MESH_PRESETS:
@@ -137,6 +203,8 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
     if "short" in mesh_quality:
         throat_length_um = 100
+    if "long" in mesh_quality:
+        throat_length_um = 400
     else:
         throat_length_um = 200
 
@@ -194,11 +262,27 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
                 "--rad", str(R_um/100),
                 "--workdir", str(workdir),
                 "--throatradius", str(throat_radius_um),
-                "--delta", str(delta)
+                "--delta", str(delta),
+                "--allow-nonconverged"
             ],
             cwd=workdir
         )
         print(f"    evolver done in {fmt_s(time.time() - t0)}")
+
+        evolver_convergence = parse_evolver_convergence(resE.stdout)
+        evolver_energy_residual = evolver_convergence["rel_dE"]
+        evolver_verr = evolver_convergence["verr"]
+        evolver_converged = bool(evolver_convergence["converged"])
+        evolver_convergence_status = str(evolver_convergence["status"])
+        evolver_convergence_recommendation = str(evolver_convergence["recommendation"])
+
+        if evolver_energy_residual is not None and evolver_verr is not None:
+            print(
+                f"    evolver convergence: {evolver_convergence_status} "
+                f"(rel_dE={evolver_energy_residual:.6e}, Verr={evolver_verr:.6e})"
+            )
+        else:
+            print("    evolver convergence: unknown (could not parse rel_dE/Verr)")
 
         if not bubble_off.exists() or bubble_off.stat().st_size == 0:
             raise RuntimeError(f"Evolver did not produce {bubble_off}")
@@ -282,6 +366,11 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
             "wetting_area_z0": wetting_area,
             "bubble_length": bubble_length,
             "bubble_length_um": bubble_length*100, # scaling since the measured file is in terms of 100µm scale.
+            "evolver_energy_residual": evolver_energy_residual,
+            "evolver_verr": evolver_verr,
+            "evolver_converged": evolver_converged,
+            "evolver_convergence_status": evolver_convergence_status,
+            "evolver_convergence_recommendation": evolver_convergence_recommendation,
             "n_tetra": int(0 if tets is None else len(tets)),
         }
         append_summary_csv(summary_csv, row)
@@ -291,7 +380,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2normal25_quart"
+    mesh_quality = "pill2long25_quart"
     # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
     if ("10" in mesh_quality):
         throat_radius_um = 10
@@ -302,12 +391,16 @@ if __name__ == "__main__":
             RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
         elif ("short" in mesh_quality):
             RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
+        elif ("long" in mesh_quality):
+            RADII = [55, 50, 45]
     elif ("40" in mesh_quality):  
         throat_radius_um = 40
         if ("normal" in mesh_quality):
             RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
         elif ("short" in mesh_quality):
             RADII = [45, 40, 38, 35, 31, 26, 20, 15, 10]
+        elif ("long" in mesh_quality):
+            RADII = [65, 60]
     elif ("50" in mesh_quality):  
         throat_radius_um = 50
         RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]

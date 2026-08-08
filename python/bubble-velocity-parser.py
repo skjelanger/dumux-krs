@@ -8,14 +8,15 @@ import gc
 import os
 
 # ----------------- user config -----------------
-RUN = "18"
-TYPE = "P"    
+RUN = "19"
+TYPE = "G"    
+BUBBLE_NOSLIP = True  # True: bubble has no-slip, False: bubble has free-slip
 
 # RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
 # mesh_quality = "pill2normal25_quart"
 
-RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
-mesh_quality = "pill2short25_quart"
+# RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
+# mesh_quality = "pill2short25_quart"
 
 # RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2normal40_quart"
@@ -26,11 +27,14 @@ mesh_quality = "pill2short25_quart"
 # RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
 # mesh_quality = "pill2normal50_quart"
 
-GRAVITY = [0] # 1, 50, 100
-PRESSURE = [25, 50] # -50, -25, 25, 50
+RADII =  [80, 72]
+mesh_quality = "pill2long40_quart"
+
+GRAVITY = [1] # 1, 50, 100
+PRESSURE = [0] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = False
+convergeFlux = True
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
@@ -139,7 +143,7 @@ re_kv = re.compile(r"(\w+)=([+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)")
 re_bbtree = re.compile( r"Computed bounding box tree with\s+(\d+)\s+nodes\s+for\s+(\d+)\s+grid entities", re.IGNORECASE)
 re_dofs = re.compile(r"Total number of dofs on rank 0:\s+(\d+)", re.IGNORECASE)
 
-def run_case(R: int, G:int, P:int, name: str) -> dict:
+def run_case(R: int, G:int, P:int, name: str, bubbleNoSlip: bool) -> dict:
     mesh_name = f"channel_r{R}_{mesh_quality}.msh"
     mesh_path = (MESH_DIR / mesh_name).resolve()
     if not mesh_path.exists():
@@ -166,6 +170,7 @@ def run_case(R: int, G:int, P:int, name: str) -> dict:
         "-Problem.PressureCorrection", str(appliedPressureCorrection),
         "-Problem.Epsilon", "2e-8",
         "-Problem.MaxBalancingIterations", "8",
+        "-Problem.BubbleNoSlip", str(bubbleNoSlip).lower()
     ]
 
     cmd = []
@@ -331,7 +336,7 @@ def main():
                     gc.collect()
                     time.sleep(3)
 
-                    result = run_case(R, G, P, name)
+                    result = run_case(R, G, P, name, BUBBLE_NOSLIP)
 
                     if result is None:
                         print(f"  [R={R} um] run cancelled.")

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import math
 import subprocess
 from pathlib import Path
 import re
@@ -12,7 +13,9 @@ def main():
     parser.add_argument("--refine-iters", type=int, default=10)
     parser.add_argument("--tolVerr", type=float, default=1e-10)
     parser.add_argument("--tolE", type=float, default=1e-4)
-    parser.add_argument("--max-iters", type=int, default=15)
+    parser.add_argument("--max-iters", type=int, default=25)
+    parser.add_argument("--required-good-iters", type=int, default=2)
+    parser.add_argument("--allow-nonconverged", action="store_true")
     parser.add_argument("--workdir", type=Path, default=Path.cwd())
     args = parser.parse_args()
 
@@ -34,6 +37,7 @@ def main():
     base25_short_fe  =  evolverdir / "bubble25_short.fe"
     base25_xshort_fe  = evolverdir / "bubble25_xshort.fe"
     base25_0w01_fe  =        evolverdir / "bubble25_0w01.fe"
+    base25_long_0w01_fe  =  evolverdir / "bubble25_long_0w01.fe"
     base25_short_0w01_fe  =  evolverdir / "bubble25_short_0w01.fe"
     base25_xshort_0w01_fe  = evolverdir / "bubble25_xshort_0w01.fe"
     base25_0w001_fe  =        evolverdir / "bubble25_0w001.fe"
@@ -47,6 +51,7 @@ def main():
     base40_0w01_fe  =        evolverdir / "bubble40_0w01.fe"
     base40_short_0w01_fe  =  evolverdir / "bubble40_short_0w01.fe"
     base40_xshort_0w01_fe  = evolverdir / "bubble40_xshort_0w01.fe"
+    base40_long_0w01_fe  =   evolverdir / "bubble40_long_0w01.fe"
     
     base50_fe  =        evolverdir / "bubble50.fe"
     base50_short_fe  =  evolverdir / "bubble50_short.fe"
@@ -69,6 +74,8 @@ def main():
     tolVerr = args.tolVerr
     tolE = args.tolE
     max_iters = args.max_iters
+    required_good_iters = max(1, args.required_good_iters)
+    allow_nonconverged = args.allow_nonconverged
 
     export_off_script = fe_scripts / "off.cmd"
     export_stl_script = fe_scripts / "stl.cmd"
@@ -178,7 +185,13 @@ quit 0
                 raise ValueError(f"Unsupported delta: {delta}")
 
     elif throat_radius == 25:
-        if Rad > 0.30:
+        if Rad > 0.50:
+            if delta == 0.01:
+                load_file = base25_long_0w01_fe
+            else:
+                raise ValueError(f"Unsupported delta: {delta}")
+
+        elif Rad > 0.30:
             if delta == 0.01:
                 load_file = base25_0w01_fe
             elif delta == 0.001:
@@ -213,7 +226,12 @@ quit 0
                 raise ValueError(f"Unsupported delta: {delta}")
 
     elif throat_radius == 40:
-        if Rad > 0.40:
+        if Rad > 0.70:
+            if delta == 0.01:
+                load_file = base40_long_0w01_fe
+            else:
+                raise ValueError(f"Unsupported delta: {delta}")
+        elif Rad > 0.40:
             if delta == 0.01:
                 load_file = base40_0w01_fe
             else:
@@ -268,7 +286,9 @@ quit 0
 
     print(f"Using FE file: {load_file}")
     prev_E = None
-    good = 0
+    good_streak = 0
+    last_relE = float("inf")
+    last_verr = float("inf")
 
     # --- 1) initial step ---
     E, V, Verr = run_evolver(load_file, macro="gogo_initial", dump_state=True)
@@ -286,36 +306,52 @@ quit 0
         E, V, Verr = run_evolver(load_file, macro=macro, dump_state=True)
         load_file = state_fe
 
-        relE = abs(E - prev_E) / (abs(E) if E != 0 else 1.0)
-        okE = relE < tolE
-        okV = abs(Verr) < tolVerr
-        good = good + 1 if (okE and okV) else 0
+        if math.isfinite(E) and math.isfinite(prev_E) and abs(E) > 0.0:
+            relE = abs(E - prev_E) / abs(E)
+        else:
+            relE = float("inf")
+        okE = math.isfinite(relE) and relE < tolE
+        okV = math.isfinite(Verr) and abs(Verr) < tolVerr
+        last_relE = relE
+        last_verr = Verr
+
+        if okE and okV:
+            good_streak += 1
+        else:
+            good_streak = 0
 
         print(f"iter {it:02d}, {macro}: E={E:.10g} rel_dE={relE:.3e} V={V:.10g} Verr={Verr:.3e}")
 
         prev_E = E
-        if good:
+        if good_streak >= required_good_iters:
             converged = True
             break
 
     if not converged:
-        out_off.unlink(missing_ok=True)
-        out_stl.unlink(missing_ok=True)
-        out_vtk.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"Did not converge after {max_iters} iterations "
-            f"Last: rel_dE={relE:.3e}, Verr={Verr:.3e}"
-        )
+        if allow_nonconverged:
+            print(
+                "Warning: convergence criteria not met after the allowed iterations; "
+                f"exporting the latest state (last rel_dE={last_relE:.3e}, Verr={last_verr:.3e})."
+            )
+        else:
+            out_off.unlink(missing_ok=True)
+            out_stl.unlink(missing_ok=True)
+            out_vtk.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Did not converge after {max_iters} iterations "
+                f"Last: rel_dE={last_relE:.3e}, Verr={last_verr:.3e}"
+            )
 
     # --- 3) final polish step ---
-    E_final, V, Verr = run_evolver(load_file, macro="gogo_final", dump_state=True)
-    load_file = state_fe
-    dE = E_final - prev_E
-    relE_final = abs(dE) / (abs(E_final) if E_final != 0 else 1.0)
-    print( f"iter {it+1:02d}, gogo_final: E={E_final:.10g} "
-        f"rel_dE={relE_final:.3e} V={V:.10g} Verr={Verr:.3e}" )
+    if converged or allow_nonconverged:
+        E_final, V, Verr = run_evolver(load_file, macro="gogo_final", dump_state=True)
+        load_file = state_fe
+        dE = E_final - prev_E
+        relE_final = abs(dE) / (abs(E_final) if E_final != 0 else 1.0)
+        print( f"iter {it+1:02d}, gogo_final: E={E_final:.10g} "
+            f"rel_dE={relE_final:.3e} V={V:.10g} Verr={Verr:.3e}" )
 
-    prev_E = E_final
+        prev_E = E_final
 
     export_off_and_stl(state_fe)
     print("Wrote:", out_off)
