@@ -74,6 +74,7 @@ public:
         eps_ = getParam<Scalar>("Problem.Epsilon", 1e-9);
         velocityWalls_ = getParam<bool>("Problem.VelocityWalls", false);
         quarterized_ = getParam<bool>("Problem.EnableQuarterization");
+        bubbleNoSlip_ = getParam<bool>("Problem.BubbleNoSlip");
 
         if (getParam<bool>("Problem.ConvergeFlux"))
             drivingPressure_ = 0.0;
@@ -137,6 +138,7 @@ public:
             << ", ymin: " << gridGeometry->bBoxMin()[1] << ", ymax: " << gridGeometry->bBoxMax()[1]
             << ", zmin: " << gridGeometry->bBoxMin()[2] << ", zmax: " << gridGeometry->bBoxMax()[2] << "\n";
         std::cout << "Driving pressure: " << drivingPressure_ << " Pa, potential " << pressureGradient_  << " Pa. gForce "<< gForce_ << ".\n";
+        std::cout << "Bubble boundary condition: " << (bubbleNoSlip_ ? "no-slip" : "free-slip") << ".\n";
     }
 
     /*!
@@ -157,13 +159,17 @@ public:
                 else
                     values.setAllDirichlet(); // Dirichlet for momentum on walls
             }
-            else if (isBottom_(globalPos)) // add  || isBubble_(globalPos) for free-slip on bubble.
-                values.setAllNeumann(); // Neumann for momentum problem on inlet and bubble
-            else if (isTop_(globalPos))
-                values.setAllNeumann();
-            // TODO: Do we need this else catch?
+            else if (isBubble_(globalPos))
+            {
+                if (bubbleNoSlip_)
+                    values.setAllDirichlet(); // Dirichlet for momentum on bubble
+                else        
+                    values.setAllNeumann(); // Neumann for momentum on bubble
+            }
+            else if (isBottom_(globalPos) || isTop_(globalPos))
+                values.setAllNeumann(); // Neumann for momentum problem on inlet, outlet
             else
-                values.setAllDirichlet();
+                values.setAllDirichlet(); // TODO: Do we need this else catch?
         }
         else {
             values.setNeumann(Indices::conti0EqIdx); // Neumann for mass eq on all boundaries.
@@ -446,7 +452,7 @@ private:
     Scalar liquidDensity_, liquidViscosity_, surfaceTension_;
     Scalar gForce_, pressureGradient_, drivingPressure_, hydrostaticPressure_, pressureCorrection_;
     Scalar cx, cy, cz;
-    Scalar bubbleRadius_, gasDensity_;
+    Scalar bubbleRadius_, gasDensity_, bubbleNoSlip_;
     Scalar bubbleVolumeMesh_, bubbleAreaMesh_, bubbleVolumeAnalytical_, bubbleAreaAnalytical_, domainVolume_, meshVolume_;
     Scalar wallVelocity_, hadamardVelocity_ ;
     Scalar poiseuilleConductance_;
