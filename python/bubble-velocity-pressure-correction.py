@@ -43,7 +43,7 @@ from scipy.optimize import curve_fit
 RUN = "G18"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
-XCUT = 0.99
+XCUT = 1.0
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -79,6 +79,8 @@ g_markers = {
 rhow = 983.19
 muw = 4.656e-4
 
+film_thickness_factor = 0.99
+
 MAXFEV = 200000
 MIN_EXTRA_POINTS = 2
 
@@ -87,6 +89,7 @@ DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (
     SCRIPT_DIR / "../appl/bubble-velocity/mesh"
 ).resolve()
+RAW_EXPORT_CSV = (SCRIPT_DIR / f"gravity-data-{RUN}.csv").resolve()
 
 
 # ============================================================
@@ -172,6 +175,34 @@ def load_mesh_summary(
 
     return out
 
+
+def write_raw_fit_data_csv(rows, out_path, x_split):
+    if not rows:
+        print("No raw rows to export.")
+        return
+
+    enriched_rows = []
+
+    for row in rows:
+        x_val = row.get("xvalues", np.nan)
+
+        if np.isfinite(x_val):
+            branch = "low" if x_val <= x_split else "high"
+        else:
+            branch = "invalid"
+
+        out_row = dict(row)
+        out_row["fit_branch"] = branch
+        enriched_rows.append(out_row)
+
+    fieldnames = list(enriched_rows[0].keys())
+
+    with open(out_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(enriched_rows)
+
+    print(f"Saved raw fit data CSV: {out_path}")
 
 def load_pressure_dataset(
     mesh_quality: str,
@@ -273,7 +304,7 @@ def occupied_area(
         ]
 
         Lb = row["bubble_length_um"]
-        x[i] = 0.5*Lb/Rt
+        x[i] = 0.5*Lb/(Rt*film_thickness_factor)
 
     return x
 
@@ -1259,25 +1290,35 @@ for mesh_quality in MESH_LIST:
             for r in R
         ], dtype=float)
 
-        for r, pressure in zip(R, Pcorr):
-            export_rows.append({    "mesh_quality": mesh_quality,     "gravity": G,     "radius_um": float(r),     "pressureCorrection": float(pressure), })
-
         At = (2.0*throat_xy_um)**2
         Vt = At*Lb
         Rc_m = Rc*1e-6
         Lb_m = Lb*1e-6
 
-        y = (np.abs(Pcorr)
-            / (    muw
-                * Ub
-                * Lb_m
-                / Rc_m**2
-            )
-        )
+        sigma = 0.0662  # N/m
+        Ca = (muw*np.abs(Ub))/(sigma)
 
-        ax.scatter(x, y, s=60, marker=g_markers.get(G), facecolors="none", edgecolors=mesh_styles[
-                mesh_quality
-            ]["color"], linewidths=2.0)
+        y = np.abs(Pcorr)  / (muw * Ub * Lb_m / Rc_m**2 )
+
+        for i in range(len(R)):
+            export_rows.append({
+                "mesh_quality": mesh_quality,
+                "gravity": G,
+                "throat_radius_um": Rt,
+                "throat_area_um2": float(At),
+                "throat_length_um": Lt,
+                "bubble_radius_um": float(R[i]),
+                "bubble_velocity": float(Ub[i]),
+                "bubble_volume_um3": float(Vb[i]),
+                "pressure_correction": float(Pcorr[i]),
+                "xvalues": float(x[i]),
+                "yvalues": float(y[i]),
+                "bubble_length_um": float(Lb[i]),
+                "curvature_radius_um": float(Rc[i]),
+                "wetting_area_um2": float(Aw[i]),
+            })
+
+        ax.scatter(x, y, s=60, marker=g_markers.get(G), facecolors="none", edgecolors=mesh_styles[mesh_quality]["color"], linewidths=2.0)
 
         plotted_gravities.add(G)
         plotted_meshes.add(mesh_quality)
@@ -1285,6 +1326,28 @@ for mesh_quality in MESH_LIST:
         all_x.extend(x.tolist())
         all_y.extend(y.tolist())
 
+        # Plot Hunt and Manga 2003
+        # sigma = 0.0662  # N/m
+        # P_hm = 3.58 * (sigma/throat_xy_um) * (3*Ca)**(2/3)
+        # P_hm_scaled = P_hm
+
+        # ax.plot(x, P_hm, color="C1", linestyle="-.", linewidth=2.0, label="Hunt & Manga 2003")
+
+        # Plot Ratulowski
+        # pb = 1 * 3.14 * Ca**(0.14)
+        # r = Rc
+        # K = np.exp(-2.092-1.099*r +1.982*r*r - 5.311*r*r*r)
+        # A = 4 - np.pi * r*r
+        # R = Rt/2
+        # ps = muw * abs(Ub) * Lb_m * A / (K*R*R)
+        # pt = ps+pb
+        # ax.scatter(Ca, pt, s=60, label=f"Ratulowski {G}", color="C2", marker=g_markers.get(G))
+
+write_raw_fit_data_csv(
+    export_rows,
+    RAW_EXPORT_CSV,
+    XCUT,
+)
 
 # ============================================================
 # Split, fit, and rank
@@ -1378,11 +1441,11 @@ print(
 )
 
 print()
-print("Top 30 continuous combinations")
+print("Top 10 continuous combinations")
 print("="*180)
 
 for index, result in enumerate(
-    fit_results[:30],
+    fit_results[:10],
     start=1,
 ):
     print(f"{index:2d}. "
@@ -1441,12 +1504,12 @@ ax.plot(
     label=f"Best fit: x > {XCUT:.2f}",
 )
 
-ax.axvline(
-    XCUT,
-    color="k",
-    linestyle=":",
-    linewidth=1.6,
-)
+# ax.axvline(
+#     XCUT,
+#     color="k",
+#     linestyle=":",
+#     linewidth=1.6,
+# )
 
 # ============================================================
 # Labels and layout
@@ -1455,21 +1518,21 @@ ax.axvline(
 mesh_label_str = ", ".join(MESH_LIST)
 
 # ax.set_title("Viscous pressure drop", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $0.5l_b/r_{ij}$ [-]", fontsize=14)
+ax.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 # ax.set_ylabel(
 #     r"Viscous pressure "
 #     r"$p_{b,ij} \, \left(r_c^2/"
 #     r"(l_b \mu_w u_b)\right)$ [-]", fontsize=12
 # )
-ax.set_ylabel(r"Relative viscous pressure $f_{p,ij}(x)$ [-]", fontsize=14)
+ax.set_ylabel(r"Relative viscous pressure $f_{p,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
-ax.set_xlim(1e-1, 3.0)
-ax.set_ylim(10e-2, 3e3)
+ax.set_xlim(0, 2.8)
+ax.set_ylim(10e-2, 6e3)
 ax.grid(True)
-ax.set_xscale("log")
+ax.set_xscale("linear")
 ax.set_yscale("log")
 
 
@@ -1515,7 +1578,7 @@ g_handles = [
     if g in plotted_gravities
 ]
 
-mesh_bbox = (0.02, 0.98)
+mesh_bbox = (0.98, 0.75)
 g_bbox = (0.98, 0.02)
 l_bbox = (0.52, 0.98)
 
@@ -1523,7 +1586,7 @@ mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(r"$\quad l_{ij}\,[\mu\mathrm{m}]"
         r"\quad r_{ij}\,[\mu\mathrm{m}]$"),
-    loc="upper left",
+    loc="upper right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=12,
@@ -1547,12 +1610,12 @@ g_legend._legend_box.align = "left"
 ax.add_artist(g_legend)
 
 fit_handles = [
-    Line2D([0],
-        [0],
-        color="k",
-        linestyle=":",
-        linewidth=1.6,
-        label=rf"$x_c={XCUT}$"),
+    # Line2D([0],
+    #     [0],
+    #     color="k",
+    #     linestyle=":",
+    #     linewidth=1.6,
+    #     label=rf"$x_c={XCUT}$"),
     Line2D([0],
         [0],
         color="C3",
@@ -1619,8 +1682,5 @@ fit_text = (
 # )
 
 plt.tight_layout()
-plt.savefig(
-    "/mnt/c/Users/Kristoffer/Pictures/paper2/"
-    "model_viscouspressure.png"
-)
+plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/model_viscouspressure.png", dpi=300)
 plt.show()

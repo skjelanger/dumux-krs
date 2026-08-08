@@ -80,9 +80,11 @@ drho = 983.19 - 1.156
 g0 = 9.81
 sigma = 0.0662
 
+film_thickness_factor = 0.99
+
 X_MIN_FIT = 0.0
 MAXFEV = 200000
-XCUT = 0.99
+XCUT = 1.0
 
 
 # ============================================================
@@ -260,7 +262,7 @@ def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
     for i, r in enumerate(R_um):
         row = summary_lookup[int(round(float(r)))]
         Lb = row["bubble_length_um"]
-        x[i] = 0.5 * Lb / Rt
+        x[i] = 0.5 * Lb / (Rt*film_thickness_factor)
 
     return x
 
@@ -1137,13 +1139,13 @@ for drow in best_case["per_row_plot"]:
     )
 
 # Vertical split marker
-ax.axvline(
-    XCUT,
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    label=rf"$x_c={XCUT:.2f}$",
-)
+# ax.axvline(
+#     XCUT,
+#     color="k",
+#     linestyle=":",
+#     linewidth=1.5,
+#     label=rf"$x_c={XCUT:.2f}$",
+# )
 
 # Selected low fit, including x = 0.
 xfit_low = np.linspace(
@@ -1197,14 +1199,14 @@ ax.plot(
 
 
 # ax.set_title("Bubble buoyancy velocity", fontsize=12,)
-ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=14)
+ax.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 
 if STOKES:
     ax.set_ylabel(r"Relative velocity $u_b/u_{S}$ [-]", fontsize=12)
-    ax.set_ylabel(r"Relative buoyancy velocity $f_{buoy,ij}(x)$ [-]", fontsize=14)
+    ax.set_ylabel(r"Relative buoyancy velocity $f_{buoy,ij}$ [-]", fontsize=14)
 else:
     # ax.set_ylabel(r"Relative velocity $u_b/u_{HR}$ [-]", fontsize=12,)
-    ax.set_ylabel(r"Relative buoyancy velocity $f_{buoy,ij}(x)$ [-]", fontsize=14)
+    ax.set_ylabel(r"Relative buoyancy velocity $f_{buoy,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -1212,7 +1214,7 @@ ax.tick_params(axis="both", which="minor", labelsize=12)
 ax.grid(True)
 ax.set_yscale("log")
 ax.set_ylim(1.0e-4, 1.0)
-ax.set_xlim(0.0, 2.5)
+ax.set_xlim(0.0, 2.8)
 
 
 def unique_by_label(handles):
@@ -1299,14 +1301,14 @@ ax.add_artist(g_legend)
 
 # Fit handles
 fit_handles = [
-    Line2D(
-        [0],
-        [0],
-        color="k",
-        linestyle=":",
-        linewidth=1.5,
-        label=rf"$x_c={XCUT}$",
-    ),
+    # Line2D(
+    #     [0],
+    #     [0],
+    #     color="k",
+    #     linestyle=":",
+    #     linewidth=1.5,
+    #     label=rf"$x_c={XCUT}$",
+    # ),
     Line2D(
         [0],
         [0],

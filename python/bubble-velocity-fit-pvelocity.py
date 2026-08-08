@@ -60,7 +60,9 @@ MODEL_LW = 2.0
 
 muw = 4.656e-4
 MAXFEV = 200000
-XCUT = 0.99
+XCUT = 1.0
+
+film_thickness_factor = 0.99
 
 N_SHAPE = 1
 M_RT = 1 / 3
@@ -229,7 +231,7 @@ def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
 
     for i, r in enumerate(R_um):
         row = summary_lookup[int(round(float(r)))]
-        x[i] = 0.5 * row["bubble_length_um"] / throat_xy_um
+        x[i] = 0.5 * row["bubble_length_um"] / (throat_xy_um*film_thickness_factor)
 
     return x
 
@@ -1204,13 +1206,13 @@ for drow in best_case["per_row_plot"]:
         linewidths=2.0,
     )
 
-ax.axvline(
-    XCUT,
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    label=rf"$x_c={XCUT:.2f}$",
-)
+# ax.axvline(
+#     XCUT,
+#     color="k",
+#     linestyle=":",
+#     linewidth=1.5,
+#     label=rf"$x_c={XCUT:.2f}$",
+# )
 
 xfit_low = np.linspace(
     np.min(best_case["x_low"][best_case["x_low"] > 0.0]),
@@ -1260,16 +1262,16 @@ ax.plot(
 )
 
 # ax.set_title("Bubble advection velocity", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=14)
+ax.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 # ax.set_ylabel(r"Relative velocity $u_b/u_{w,ij}$ [-]", fontsize=12)
-ax.set_ylabel(r"Relative advection velocity $f_{adv,ij}(x)$ [-]", fontsize=14)
+ax.set_ylabel(r"Relative advection velocity $f_{adv,ij}$ [-]", fontsize=14)
 
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
 ax.grid(True)
-ax.set_xlim(0.0, 2.5)
+ax.set_xlim(0.0, 2.8)
 ax.set_ylim(1.0, 2.1)
 
 mesh_handles = []
@@ -1341,14 +1343,14 @@ p_legend._legend_box.align = "left"
 ax.add_artist(p_legend)
 
 fit_handles = [
-    Line2D(
-        [0],
-        [0],
-        color="k",
-        linestyle=":",
-        linewidth=1.5,
-        label=rf"$x_c={XCUT}$",
-    ),
+    # Line2D(
+    #     [0],
+    #     [0],
+    #     color="k",
+    #     linestyle=":",
+    #     linewidth=1.5,
+    #     label=rf"$x_c={XCUT}$",
+    # ),
     Line2D(
         [0],
         [0],
