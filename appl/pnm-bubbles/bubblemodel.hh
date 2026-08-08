@@ -53,12 +53,14 @@ Scalar length(Scalar bubbleRadius, Scalar throatRadius)
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::length: invalid input.");
 
-    if (bubbleRadius < 0.99*throatRadius)
+    const Scalar effectiveThroatRadius = Scalar(0.99)*throatRadius; // Accounting for the filmthickness of 0.01Rt
+
+    if (bubbleRadius <= effectiveThroatRadius)
         return 2.0*bubbleRadius;
 
-    const Scalar x = bubbleRadius/throatRadius;
-    const Scalar factor = 1.72997102 - 2.9692941*x + 2.24028309*x*x;
-    const Scalar bubbleLength = 2.0*factor*throatRadius;
+    const Scalar x = bubbleRadius/effectiveThroatRadius;
+    const Scalar factor = 1.74744542 - 2.96929401*x + 2.21788023*x*x;
+    const Scalar bubbleLength = 2.0*factor*effectiveThroatRadius;
 
     if (bubbleLength <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::length: bubble length is zero or negative.");
@@ -73,13 +75,14 @@ Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::curvatureRadius: invalid input.");
 
-    if (bubbleRadius < 0.99*throatRadius)
+    const Scalar effectiveThroatRadius = 0.99*throatRadius; // Accounting for the filmthickness of 0.01Rt
+    if (bubbleRadius <= effectiveThroatRadius)
         return bubbleRadius;
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
-    const Scalar relativeLength = 0.5*bubbleLength/throatRadius;
-    const Scalar factor = 0.4718388 * std::pow(relativeLength, -3.48675645) + 0.49909267;
-    const Scalar curvatureRadius = factor*throatRadius;
+    const Scalar relativeLength = 0.5*bubbleLength/effectiveThroatRadius;
+    const Scalar factor = 0.49360264 * std::pow(relativeLength, -3.48675645) + 0.50413401;
+    const Scalar curvatureRadius = factor*effectiveThroatRadius;
 
     if (curvatureRadius <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::curvatureRadius: curvature radius is zero or negative.");

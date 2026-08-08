@@ -24,7 +24,7 @@ Scalar viscousPressure(Scalar bubbleRadius, Scalar throatRadius, Scalar bubbleVe
 
     Scalar pressureFactor = 0.0;
 
-    if (x < 0.99)
+    if (x <= 0.99)
     {
         pressureFactor = 116.9779 * std::exp(8.1120 *(xxc-1));
     }
@@ -63,7 +63,7 @@ Scalar conductanceRatio(Scalar bubbleRadius, Scalar throatRadius, Scalar throatL
 
     Scalar normalizedConductance = 0.0;
 
-    if (x < 0.99)
+    if (x <= 0.99)
     {
         normalizedConductance = yCut + deltaY * (1.0 - std::pow(xxc, pLow));
     }
@@ -101,7 +101,7 @@ Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar waterV
 
     Scalar factor = 0.0;
 
-    if (x < 0.99)
+    if (x <= 0.99)
     {
         constexpr double y0 = 2.07917;
         constexpr double A = 0.1756;
@@ -143,7 +143,7 @@ Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar g, Scal
     Scalar factor = 0.0;
     Scalar xxc = x / 0.99;
 
-    if (x < 0.99)
+    if (x <= 0.99)
     {
         factor = 0.9212 * std::exp(-(0.6404 * xxc) - 3.5434 * xxc * xxc * xxc);
     }

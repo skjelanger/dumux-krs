@@ -70,7 +70,7 @@ EnableDynamicOutput = false
 
 [InvasionState]
 Verbosity = false
-#AccuracyCriterion = 0.99
+AccuracyCriterion = 0.99
 
 [SpatialParams]
 HighSwRegularizationMethod = Spline
