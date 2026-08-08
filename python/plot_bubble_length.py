@@ -34,7 +34,7 @@ mesh_styles = {
 }
 
 MAXFEV = 50000
-XCUT = (1-0.01)
+XCUT = (1.0)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
@@ -341,8 +341,8 @@ for mesh_q in MESH_LIST:
     Rt = throat_xy_um_for_mesh(mesh_q)
     Lt = throat_L_um_for_mesh(mesh_q)
 
-    x = R_um / Rt
-    y = 0.5 * Lb_um / Rt
+    x = R_um / (Rt*0.99)
+    y = 0.5 * Lb_um / (Rt*0.99)
 
     ax.scatter(
         x,
@@ -455,21 +455,21 @@ ax.plot(
     label=f"Model fit",
 )
 
-ax.axvline(
-    XCUT,
-    color="k",
-    linestyle=":",
-    linewidth=1.5,
-    label=rf"$x_c={XCUT:.3f}$",
-)
+# ax.axvline(
+#     XCUT,
+#     color="k",
+#     linestyle=":",
+#     linewidth=1.5,
+#     label=rf"$x_c={XCUT:.3f}$",
+# )
 
 # ============================================================
 # Formatting
 # ============================================================
 
 #ax.set_title("Bubble length")
-ax.set_xlabel(r"Effective bubble radius $r_{eff}/r_{ij}$ [-]", fontsize=12)
-ax.set_ylabel(r"Relative bubble length $0.5\,l_b/r_{ij}$ [-]", fontsize=12)
+ax.set_xlabel(r"Relative bubble radius $r_{b}/r_{ij}^*$ [-]", fontsize=14)
+ax.set_ylabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
@@ -521,13 +521,13 @@ ax.add_artist(mesh_legend)
 
 # fit legends
 fit_handles = [
-    Line2D(
-        [0], [0],
-        color="k",
-        linestyle=":",
-        linewidth=1.5,
-        label=rf"$x_c={XCUT}$",
-    ),
+    # Line2D(
+    #     [0], [0],
+    #     color="k",
+    #     linestyle=":",
+    #     linewidth=1.5,
+    #     label=rf"$x_c={XCUT}$",
+    # ),
     Line2D(
         [0], [0],
         color="C3",
