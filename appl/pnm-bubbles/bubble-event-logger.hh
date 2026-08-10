@@ -15,7 +15,7 @@ public:
     : out_(filename)
     {
         out_ << "time,dt,step,event,bubbleId,"
-             << "volume,radius,velocity,"
+             << "volume,radius,velocity,remainingTime,"
              << "fromPore,toPore,fromThroat,toThroat\n";
 
         out_ << std::scientific << std::setprecision(16);
@@ -34,7 +34,8 @@ public:
              << ev.bubbleId << ","
              << ev.volume << ","
              << radiusFromVolume(ev.volume) << ","
-             << ev.velocity << ",";
+             << ev.velocity << ","
+             << ev.remainingTime << ",";
 
         writeIndex(ev.fromPore);
         out_ << ",";

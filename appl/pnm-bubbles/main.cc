@@ -914,6 +914,7 @@ int main(int argc, char** argv)
             bool haveThreeBackMovedCloud = false;
 
             bool couplingConverged = false;
+            particleAlgorithm->resetPhantomInvasionTracking();
 
             for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
             {
@@ -954,6 +955,10 @@ int main(int argc, char** argv)
                     break; // leave coupling-iteration loop
                 }
 
+                gridVariables->update(x);
+                prepareWettingFluxForParticles(x);
+                const auto newtonWettingFluxForParticles = wettingFluxForParticles;
+
                 // Relax pressure solution
                 if (omega < 1.0 && omega > 0.0)
                 {
@@ -982,10 +987,16 @@ int main(int argc, char** argv)
 
                 // Compare output flux against the flux used by particles
                 Scalar fluxError = 0.0;
+                Scalar newtonFluxError = 0.0;
                 for (std::size_t i = 0; i < wettingFluxForParticles.size(); ++i)
                 {
                     const Scalar diff =std::abs(wettingFluxForParticles[i] - inputWettingFluxForParticles[i]);
                     fluxError = std::max(fluxError, diff);
+
+                    const Scalar newtonDiff = std::abs(
+                        newtonWettingFluxForParticles[i] - inputWettingFluxForParticles[i]
+                    );
+                    newtonFluxError = std::max(newtonFluxError, newtonDiff);
                 }
 
                 Scalar twoBackFluxError = 0.0;
@@ -1023,7 +1034,7 @@ int main(int argc, char** argv)
                         && err.sameDetachedState
                         && err.maxGlobalPositionError < absPositionTol
                         && err.maxVelocityError < absVelocityTol
-                        && fluxError < absFluxTol;
+                        && newtonFluxError < absFluxTol;
 
                     if (debugCoupling)
                         std::cout << "Convergence check:"
@@ -1033,7 +1044,8 @@ int main(int argc, char** argv)
                             << ", sameDetached=" << err.sameDetachedState
                             << ", posError=" << err.maxGlobalPositionError
                             << ", velError=" << err.maxVelocityError
-                            << ", fluxError=" << fluxError << ".\n";
+                            << ", relaxedFluxError=" << fluxError
+                            << ", newtonFluxError=" << newtonFluxError << ".\n";
                 }
 
                 bool twoBackConverged = false;
@@ -1097,7 +1109,15 @@ int main(int argc, char** argv)
                     }
 
                     couplingConverged = true;
-                    x = xCoupling;
+                    if (exactParticleConverged)
+                    {
+                        gridVariables->update(x);
+                        prepareWettingFluxForParticles(x);
+                    }
+                    else
+                    {
+                        x = xCoupling;
+                    }
                     break;
                 }
 
@@ -1426,6 +1446,7 @@ int main(int argc, char** argv)
     std::cout << "Bubbles created:              " << c.created << "\n";
     std::cout << "Bubbles merged:               " << c.merged << "\n";
     std::cout << "Bubbles dissolvedInvaded:     " << c.dissolvedInvaded << "\n";
+    std::cout << "Phantom invasions:           " << c.phantomInvasion << "\n";
     std::cout << "Bubbles stuck:                " << c.stuck << "\n";
     std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
     std::cout << "Bubbles stuckInlet:           " << c.stuckInlet << "\n";

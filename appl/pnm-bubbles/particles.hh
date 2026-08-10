@@ -63,6 +63,7 @@ class ParticleAlgorithm
         std::size_t multipleThroatJumps = 0;
         std::size_t merged = 0;
         std::size_t dissolvedInvaded = 0;
+        std::size_t phantomInvasion = 0;
         std::size_t stuck = 0;
         std::size_t dissolvedTooBig = 0;
         std::size_t stuckInlet = 0;
@@ -157,6 +158,7 @@ class ParticleAlgorithm
     {
         data_.resize(cloud_->size(false));
         fullDt_ = fullDt; //TODO: CAN THIS BE REMOVED?
+        currentInvadedThroatBubbleIds_.clear();
 
         // save intial position 
         cloud_->forEachActiveParticle([&](auto& p){
@@ -183,6 +185,8 @@ class ParticleAlgorithm
 
         mergeCloseBubbles_();
         constructBubbleThroatState_();
+
+        previousInvadedThroatBubbleIds_.swap(currentInvadedThroatBubbleIds_);
     }
 
     void setInvadedCallback(InvadedCallback f) { isInvaded_ = std::move(f); }
@@ -267,6 +271,7 @@ class ParticleAlgorithm
         std::size_t bubbleId;
         double volume;
         double dt;
+        double remainingTime = 0.0;
         std::size_t fromPore;
         std::size_t toPore;
         std::size_t fromThroat;
@@ -276,6 +281,12 @@ class ParticleAlgorithm
 
     using BubblePoreEventCallback = std::function<void(const BubblePoreEvent&)>;
     void setBubblePoreEventCallback(BubblePoreEventCallback cb) { bubblePoreEventCallback_ = std::move(cb); }
+
+    void resetPhantomInvasionTracking()
+    {
+        previousInvadedThroatBubbleIds_.clear();
+        currentInvadedThroatBubbleIds_.clear();
+    }
 
     Scalar bubbleRadius(const ParticleData& pd) const { return sphericalRadius_(pd.volume); } // used by bubble-logger.hh
 
@@ -787,6 +798,15 @@ private:
                     if (debugParticles_)
                         std::cout << "[Throat " << throatIdx << "] Bubble " << particle.id() << " invaded, dissolving it in scv " << localDofIdx << ".\n";
                     bubbleCounters_.dissolvedInvaded++;
+
+                    // Track the bubble IDs that are still active in this invaded throat.
+                    // A phantom invasion is then counted when the same bubble ID shows up again
+                    // in the next fixed-point iteration for the same invaded throat.
+                    const bool wasSeenInPreviousIteration = previousInvadedThroatBubbleIds_.find(particle.id()) != previousInvadedThroatBubbleIds_.end();
+                    if (wasSeenInPreviousIteration)
+                        bubbleCounters_.phantomInvasion++;
+
+                    currentInvadedThroatBubbleIds_.insert(particle.id());
                 }
 
                 emitBubblePoreEvent_(
@@ -1782,6 +1802,7 @@ private:
         ev.fromThroat = fromThroat;
         ev.toThroat = toThroat;
         ev.dt = fullDt_;
+        ev.remainingTime = pd.remainingTime;
 
         ev.velocity = std::numeric_limits<Scalar>::quiet_NaN();
 
@@ -1814,6 +1835,7 @@ private:
         ev.fromThroat = fromThroat;
         ev.toThroat = toThroat;
         ev.dt = fullDt_;
+        ev.remainingTime = 0.0;
         ev.velocity = velocity;
 
         bubblePoreEventCallback_(ev);
@@ -1921,6 +1943,8 @@ private:
     Scalar fixedBubbleVelocity_, fixedBubbleSize_;
     Scalar injectionProbability_;
     Scalar muL_, muG_, rhoL_, rhoG_, drho_;
+    std::unordered_set<std::size_t> previousInvadedThroatBubbleIds_;
+    std::unordered_set<std::size_t> currentInvadedThroatBubbleIds_;
     Scalar oxygenFlux_, clSurfaceArea_, sourceDensity_, reactionRatio_, detachmentRadius_, detachmentVolume_;
     Scalar fullDt_ = 0.0;
     mutable std::mt19937 rndGen_;
