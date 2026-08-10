@@ -50,5 +50,6 @@ Verbosity = 1
 
 [Newton]
 MinSteps = 1
+SatisfyResidualAndShiftCriterion = true
 EnableAbsoluteResidualCriterion = true
 MaxAbsoluteResidual = 1e-8

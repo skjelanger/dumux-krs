@@ -372,7 +372,7 @@ int main(int argc, char** argv)
     std::cout << "Numerical volume: " << bubbleVolume 
               << ", analytical volume: " << momentumProblem->bubbleVolumeAnalytical()
               << ". Ratio: " << bubbleVolume / momentumProblem->bubbleVolumeAnalytical() << ".\n";
-    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > 0.1*momentumProblem->bubbleVolumeAnalytical())
+    if (std::abs(bubbleVolume - momentumProblem->bubbleVolumeAnalytical()) > 0.01*momentumProblem->bubbleVolumeAnalytical())
         throw std::runtime_error("Large analytical/calculated bubble volume discrepancy.");
 
     std::cout << "\n===== ITERATIVE COUPLING START =====\n";
