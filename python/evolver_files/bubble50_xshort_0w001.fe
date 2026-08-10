@@ -80,4 +80,4 @@ read
 gogo_initial :={ g 20; r; g 20; r; g 20; r; u; V; g 50;}
 gogo_ref :=   { g 50; r; u; V;  g 100;}
 gogo_go :=   { g 50; u; V ; g 100;}
-gogo_final :={ g 100; recalc; }
+gogo_final   := { V; g 5; V; recalc; }
