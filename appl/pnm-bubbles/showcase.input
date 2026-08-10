@@ -2,7 +2,7 @@
 DtInitial = 1e-5 # [s]
 TEnd = 5.0 # [s]
 minDt = 1e-7
-MaxTimeStepSize = 3e-5
+MaxTimeStepSize = 1e-4
 
 [Output]
 VtkTimeInterval = 3e-5
@@ -70,7 +70,7 @@ EnableDynamicOutput = false
 
 [InvasionState]
 Verbosity = false
-AccuracyCriterion = 0.99
+#AccuracyCriterion = 0.99
 
 [SpatialParams]
 HighSwRegularizationMethod = Spline
@@ -101,7 +101,7 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 1.0
+Relaxation = 1.0 # RELAXATION IS WONKY! WOULD NOT USE IT JUST YET...
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-7
 AbsoluteFluxTolerance = 1e-15

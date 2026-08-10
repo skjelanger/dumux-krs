@@ -98,8 +98,9 @@ TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
-[ParticleCoupling]
-Relaxation = 0.85
-PositionTolerance = 1e-6
-VelocityTolerance = 1e-4
-MaxIterations = 0 # set to 0 if fixed point iteration should not be used.
+Relaxation = 1.0 # RELAXATION IS WONKY! WOULD NOT USE IT JUST YET...
+AbsolutePositionTolerance = 1e-9
+AbsoluteVelocityTolerance = 1e-7
+AbsoluteFluxTolerance = 1e-15
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+MinTwoBackSteps = 4 
