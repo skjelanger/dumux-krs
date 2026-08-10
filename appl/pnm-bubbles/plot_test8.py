@@ -140,7 +140,6 @@ events_all_raw = events_all_raw.sort_values(
 )
 
 df = df.sort_values(["poreDofIdx", "time"])
-events_all_raw = events_all_raw.sort_values("time")
 
 # Keep all events for reconstruction
 events_for_state = events_all_raw.copy()
@@ -193,26 +192,35 @@ def bubble_length(bubble_radius, throat_radius):
     if bubble_radius <= 0.0 or throat_radius <= 0.0:
         return 0.0
 
-    if bubble_radius < throat_radius * 0.99:
+    effective_throat_radius = 0.99 * throat_radius
+
+    if bubble_radius <= effective_throat_radius:
         return 2.0 * bubble_radius
 
-    x = bubble_radius / throat_radius
-    factor = 1.72997102 - 2.9692941*x + 2.24028309*x*x
-    return 2.0 * factor * throat_radius
+    x = bubble_radius / effective_throat_radius
+    factor = 1.74744542 - 2.96929401 * x + 2.21788023 * x * x
+    bubble_length_value = 2.0 * factor * effective_throat_radius
+
+    return bubble_length_value if bubble_length_value > 0.0 else 0.0
 
 
 def bubble_curvature_radius(bubble_radius, throat_radius):
     if bubble_radius <= 0.0 or throat_radius <= 0.0:
         return 0.0
 
-    if bubble_radius < throat_radius * 0.99:
+    effective_throat_radius = 0.99 * throat_radius
+    if bubble_radius <= effective_throat_radius:
         return bubble_radius
 
     Lb = bubble_length(bubble_radius, throat_radius)
-    LbRt = 0.5 * Lb / throat_radius
+    if Lb <= 0.0:
+        return 0.0
 
-    factor = 0.4718388 * LbRt**(-3.48675645) + 0.49909267
-    return factor * throat_radius
+    relative_length = 0.5 * Lb / effective_throat_radius
+    factor = 0.49360264 * relative_length**(-3.48675645) + 0.50413401
+    Rc = factor * effective_throat_radius
+
+    return Rc if Rc > 0.0 else 0.0
 
 def buoyancy_velocity(bubble_radius, throat_radius, reference_velocity, no_slip=None):
     if no_slip is None:
@@ -225,15 +233,13 @@ def buoyancy_velocity(bubble_radius, throat_radius, reference_velocity, no_slip=
     xxc = x/0.99
 
     if no_slip:
-        if x < 0.99:
-            y0, A, D = 0.97985902, 2.2296298, 2.7798801
-            factor = y0*np.exp(-A*xxc - D*xxc**3)
+        if x <= 0.99:
+            factor = 0.9798 * np.exp(-(2.2296 * xxc) - 2.7798 * xxc * xxc * xxc)
         else:
-            y_cut, B, n = 0.0065397489, 5.9207832, 1.4865528
-            base = 1.0 + B*(xxc - 1.0)
+            base = 1.0 + 5.9207 * (xxc - 1.0)
             if base <= 0.0:
                 return 0.0
-            factor = y_cut/base**n
+            factor = 0.006539 / base**1.4865
     else:
         if x < 0.99:
             y0, A, D = 0.9212512, 0.64044215, 3.543404
@@ -301,14 +307,15 @@ def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l, no_sli
     xxc = x/0.99
 
     if no_slip:
-        y_cut, a, A, p = 347.36793, 8.7186719, 1062.2212, 0.76092319
+        if x <= 0.99:
+            pressure_factor = 347.3679 * np.exp(8.7187 * (xxc - 1.0))
+        else:
+            pressure_factor = 347.3679 + 1062.2212 * (xxc - 1.0)**0.7609
     else:
-        y_cut, a, A, p = 116.97786, 8.1119664, 348.57471, 0.63959519
-
-    if x < 0.99:
-        pressure_factor = y_cut*np.exp(a*(xxc - 1.0))
-    else:
-        pressure_factor = y_cut + A*(xxc - 1.0)**p
+        if x < 0.99:
+            pressure_factor = 116.97786 * np.exp(8.1119664 * (xxc - 1.0))
+        else:
+            pressure_factor = 116.97786 + 348.57471 * (xxc - 1.0)**0.63959519
 
     scale = Lb*bubble_velocity*mu_l/(Rc*Rc)
 
@@ -320,6 +327,62 @@ def conductance_ratio(bubble_radius, throat_radius, throat_length, no_slip=None)
         no_slip = USE_NO_SLIP
     if bubble_radius <= 0.0 or throat_radius <= 0.0 or throat_length <= 0.0:
         return 1.0
+
+    if no_slip:
+        C1 = 0.9964733
+        C2 = 0.10827083
+        C3 = 0.052515181
+        l_inf = 0.21523426
+        lamb = 0.14373535
+        film_factor = 0.99
+        pi = np.pi
+        eps = 1e-12
+
+        r_star = film_factor * throat_radius
+        if r_star <= 0.0:
+            return 1.0
+
+        Lb = bubble_length(bubble_radius, throat_radius)
+        if Lb <= 0.0:
+            return 1.0
+
+        x = 0.5 * Lb / r_star
+        if (not np.isfinite(x)) or x <= 0.0:
+            return 1.0
+
+        def clamp01(value):
+            return max(0.0, min(1.0, value))
+
+        def spherical_excess_over_rstar(x_star):
+            x_geom = film_factor * x_star
+            one_minus_x = max(1.0 - x_geom, eps)
+            pref = (C1 * pi / 3.0) / film_factor
+            return pref * x_geom**3 * (1.0 + C2 * x_geom / one_minus_x)
+
+        spherical_excess_at_transition = spherical_excess_over_rstar(1.0)
+        kappa_c = 1.0 / (1.0 + spherical_excess_at_transition / 2.0)
+        if (not np.isfinite(kappa_c)) or kappa_c <= 0.0:
+            return 1.0
+
+        if x <= 1.0:
+            excess_over_rstar = spherical_excess_over_rstar(x)
+        else:
+            exponent_arg = (x - 1.0) / lamb
+            exponent_arg = min(50.0, max(-50.0, exponent_arg))
+            cap_length = l_inf + (1.0 - l_inf) * np.exp(-exponent_arg)
+            w = clamp01(cap_length / max(x, eps))
+            excess_over_rstar = 2.0 * x * (w / kappa_c + (1.0 - w) / C3 - 1.0)
+
+        if (not np.isfinite(excess_over_rstar)) or excess_over_rstar < 0.0:
+            return 1.0
+
+        aspect = r_star / throat_length
+        result = 1.0 / (1.0 + aspect * excess_over_rstar)
+
+        if (not np.isfinite(result)) or result <= 0.0 or result > 1.0:
+            return 1.0
+
+        return result
 
     Lb = bubble_length(bubble_radius, throat_radius)
     Rc = bubble_curvature_radius(bubble_radius, throat_radius)
@@ -370,13 +433,17 @@ def event_current_throat(ev):
 
 moving_events2 = (
     events_all_raw[
-        (events_all_raw["event"].isin(["detached", "moving", "changed_throat"]))
+        (events_all_raw["event"].isin(["detached", "moving", "changed_throat", "changed_pore"]))
     ]
     .assign(
         _statePriority=lambda d: d["event"].map({
             "detached": 0,
             "changed_throat": 1,
             "moving": 2,
+            # If pore change is logged in this step, treat it as the final
+            # state so the destination-pore throat reduction is active for
+            # the reconstructed full-step flux in this timestep.
+            "changed_pore": 3,
         }).fillna(-1)
     )
     # Prefer physically settled moving states over transition states.
@@ -641,10 +708,100 @@ for step in plotted_steps:
         df.loc[mask, "analyticalBubbleVolume"] = volume
 
 
-# For test 8, through-network wetting flux is represented by the
-# pressure-driven network solve (including conductance and viscous-pressure effects).
-# Adding changed_pore event flux here can double-count bubble-motion effects.
-df["analyticalFluxTotal"] = df["analyticalPressureFlux"]
+# Total reconstructed wetting flux:
+# pressure-driven through-network contribution
+# + local bubble counterflux from changed_pore events.
+df["analyticalFluxTotal"] = (
+    df["analyticalPressureFlux"] + df["analyticalFlux"]
+)
+
+# -----------------------------
+# Reconstructed-data deviation summaries
+# -----------------------------
+volume_tol = 1e-25
+flux_tol = 1e-20
+
+volume_rows = df[
+    (df["bubbleVolume"].abs() > volume_tol)
+    | (df["analyticalBubbleVolume"].abs() > volume_tol)
+].copy()
+volume_rows["volumeError"] = (
+    volume_rows["bubbleVolume"] - volume_rows["analyticalBubbleVolume"]
+)
+volume_rows["volumeErrorPercent"] = np.where(
+    volume_rows["bubbleVolume"].abs() > volume_tol,
+    100.0 * volume_rows["volumeError"].abs() / volume_rows["bubbleVolume"].abs(),
+    np.nan,
+)
+
+print("\nBubble-volume deviation summary:")
+print(
+    "pore | step | time [ms] | volume [m^3] | "
+    "reconstructed volume [m^3] | Delta volume [m^3] | Delta volume [%]"
+)
+print("-" * 130)
+for _, row in volume_rows.iterrows():
+    error_percent = row["volumeErrorPercent"]
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
+    print(
+        f"{int(row['poreDofIdx']):>4} | {int(row['step']):>4} | "
+        f"{row['time']*1e3:>8.3f} | {row['bubbleVolume']:>13.6e} | "
+        f"{row['analyticalBubbleVolume']:>23.6e} | {row['volumeError']:>17.6e} | "
+        f"{error_percent_str:>14}"
+    )
+
+flux_rows = df[
+    (df["wettingFlux"].abs() > flux_tol)
+    | (df["analyticalFluxTotal"].abs() > flux_tol)
+].copy()
+flux_rows["fluxError"] = flux_rows["wettingFlux"] - flux_rows["analyticalFluxTotal"]
+flux_rows["fluxErrorPercent"] = np.where(
+    flux_rows["wettingFlux"].abs() > flux_tol,
+    100.0 * flux_rows["fluxError"].abs() / flux_rows["wettingFlux"].abs(),
+    np.nan,
+)
+
+print("\nWetting-flux deviation summary:")
+print(
+    "pore | step | time [ms] | flux [m^3/s] | "
+    "reconstructed flux [m^3/s] | Delta flux [m^3/s] | Delta flux [%]"
+)
+print("-" * 130)
+for _, row in flux_rows.iterrows():
+    error_percent = row["fluxErrorPercent"]
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
+    print(
+        f"{int(row['poreDofIdx']):>4} | {int(row['step']):>4} | "
+        f"{row['time']*1e3:>8.3f} | {row['wettingFlux']:>13.6e} | "
+        f"{row['analyticalFluxTotal']:>22.6e} | {row['fluxError']:>18.6e} | "
+        f"{error_percent_str:>12}"
+    )
+
+largest_volume_deviation = None
+if not volume_rows.empty:
+    worst_volume_row = volume_rows.loc[volume_rows["volumeError"].abs().idxmax()]
+    error_percent = worst_volume_row["volumeErrorPercent"]
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:.3f}%"
+    largest_volume_deviation = (
+        "Largest bubble-volume deviation: "
+        f"|Delta volume|={abs(worst_volume_row['volumeError']):.6e} "
+        f"({error_percent_str}) at pore {int(worst_volume_row['poreDofIdx'])}, "
+        f"step {int(worst_volume_row['step'])}, "
+        f"time {worst_volume_row['time']*1e3:.3f} ms"
+    )
+
+largest_flux_deviation = None
+if not flux_rows.empty:
+    worst_flux_row = flux_rows.loc[flux_rows["fluxError"].abs().idxmax()]
+    error_percent = worst_flux_row["fluxErrorPercent"]
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:.3f}%"
+    largest_flux_deviation = (
+        "Largest wetting-flux deviation: "
+        f"|Delta flux|={abs(worst_flux_row['fluxError']):.6e} "
+        f"({error_percent_str}) at pore {int(worst_flux_row['poreDofIdx'])}, "
+        f"step {int(worst_flux_row['step'])}, "
+        f"time {worst_flux_row['time']*1e3:.3f} ms"
+    )
 
 # -----------------------------
 # Velocity events for plotting
@@ -936,6 +1093,11 @@ bubble_legend = axes[1].legend(
     title_fontsize=12,
     handlelength=4.0,
 )
+
+if largest_volume_deviation is not None:
+    print(largest_volume_deviation)
+if largest_flux_deviation is not None:
+    print(largest_flux_deviation)
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test8.png", dpi=300)

@@ -91,7 +91,7 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.9
+Relaxation = 1.0
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
 AbsoluteFluxTolerance = 1e-15

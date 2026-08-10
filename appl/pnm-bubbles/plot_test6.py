@@ -2,6 +2,7 @@
 
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np
 
 from pathlib import Path
 from matplotlib.lines import Line2D
@@ -24,6 +25,7 @@ events_to_plot = [
 
 time_min = 0.0
 time_max = 50e-3
+rho_g = 1.156
 
 pore_styles = {
     0: {"label": "Pore 1", "color": "C0", "marker": "o"},
@@ -128,6 +130,47 @@ def reconstruct_bubble_count_from_events(df, events_all):
     return df, "bubbleCount_reconstructed"
 
 
+def reconstruct_bubble_volume(df, events_all):
+    """Reconstruct total pore volume from injection and inter-pore transfers."""
+    df = df.copy()
+    df["analyticalBubbleVolume"] = 0.0
+    current_volume = {pore: 0.0 for pore in selected_pores}
+
+    for step in sorted(df["step"].unique()):
+        step_rows = df[df["step"] == step]
+
+        # bubbleInjectedGasMass is a gas mass and must be converted to volume.
+        for _, row in step_rows.iterrows():
+            pore = int(row["poreDofIdx"])
+            current_volume[pore] += row["bubbleInjectedGasMass"] / rho_g
+
+        step_events = events_all[events_all["step"] == step].sort_values("time")
+        for _, event in step_events.iterrows():
+            event_type = event["event"]
+            volume = event["volume"]
+            from_pore = event["fromPore"]
+            to_pore = event["toPore"]
+
+            if event_type == "changed_pore":
+                if valid_pore(from_pore) and int(from_pore) in current_volume:
+                    current_volume[int(from_pore)] -= volume
+                if valid_pore(to_pore) and int(to_pore) in current_volume:
+                    current_volume[int(to_pore)] += volume
+            elif event_type in ["dissolved", "exited"]:
+                if valid_pore(from_pore) and int(from_pore) in current_volume:
+                    current_volume[int(from_pore)] -= volume
+
+            # Created, growth, detached, and merged events do not modify the
+            # total pore volume: source injection or a transfer already accounts
+            # for their mass. Merged events conserve total volume by definition.
+
+        for pore, volume in current_volume.items():
+            mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
+            df.loc[mask, "analyticalBubbleVolume"] = volume
+
+    return df
+
+
 def plot_events(ax, events):
     for _, ev in events.iterrows():
         style = event_styles.get(
@@ -198,6 +241,54 @@ missing = [col for col in required_cols if col not in df.columns]
 if missing:
     raise RuntimeError(f"Missing columns in pore CSV: {missing}")
 
+if "bubbleInjectedGasMass" not in df.columns:
+    raise RuntimeError("Missing bubbleInjectedGasMass required for volume reconstruction")
+
+df = reconstruct_bubble_volume(df, events_all_raw)
+
+volume_tol = 1e-25
+volume_rows = df[
+    (df["bubbleVolume"].abs() > volume_tol)
+    | (df["analyticalBubbleVolume"].abs() > volume_tol)
+].copy()
+volume_rows["volumeError"] = (
+    volume_rows["bubbleVolume"] - volume_rows["analyticalBubbleVolume"]
+)
+volume_rows["volumeErrorPercent"] = np.where(
+    volume_rows["bubbleVolume"].abs() > volume_tol,
+    100.0 * volume_rows["volumeError"].abs() / volume_rows["bubbleVolume"].abs(),
+    np.nan,
+)
+
+print("\nBubble-volume deviation summary:")
+print(
+    "pore | step | time [ms] | volume [m^3] | "
+    "model volume [m^3] | Δvolume [m^3] | Δvolume [%]"
+)
+print("-" * 125)
+for _, row in volume_rows.iterrows():
+    error_percent = row["volumeErrorPercent"]
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
+    print(
+        f"{int(row['poreDofIdx']):>4} | {int(row['step']):>4} | "
+        f"{row['time']*1e3:>8.3f} | {row['bubbleVolume']:>13.6e} | "
+        f"{row['analyticalBubbleVolume']:>19.6e} | {row['volumeError']:>14.6e} | "
+        f"{error_percent_str:>12}"
+    )
+
+largest_volume_deviation = None
+if not volume_rows.empty:
+    worst_volume_row = volume_rows.loc[volume_rows["volumeError"].abs().idxmax()]
+    worst_percent = worst_volume_row["volumeErrorPercent"]
+    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+    largest_volume_deviation = (
+        "Largest bubble-volume deviation: "
+        f"|Δvolume|={abs(worst_volume_row['volumeError']):.6e} "
+        f"({worst_percent_str}) at pore {int(worst_volume_row['poreDofIdx'])}, "
+        f"step {int(worst_volume_row['step'])}, "
+        f"time {worst_volume_row['time']*1e3:.3f} ms"
+    )
+
 # -----------------------------
 # Plot
 # -----------------------------
@@ -239,6 +330,14 @@ for pore in selected_pores:
         linewidth=1.7,
         color=color,
         label=style["label"],
+    )
+
+    ax_volume.plot(
+        d["time"],
+        d["analyticalBubbleVolume"],
+        linestyle=":",
+        linewidth=1.7,
+        color=color,
     )
 
 plot_events(ax_count, events)
@@ -338,4 +437,6 @@ if event_handles:
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test6.png", dpi=300, bbox_inches="tight")
+if largest_volume_deviation is not None:
+    print(largest_volume_deviation)
 plt.show()

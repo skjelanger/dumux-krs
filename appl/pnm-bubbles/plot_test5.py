@@ -1,5 +1,6 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np
 from pathlib import Path
 from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
@@ -10,6 +11,9 @@ from matplotlib.ticker import FuncFormatter
 # -----------------------------
 rho_g = 1.156
 rho_w = 983.19
+mu_w = 4.656e-4
+r_t = 70e-6
+g = 9.81 * 50.0
 
 base_path = Path("../../build-cmake/appl/pnm-bubbles")
 pore_csv = base_path / "pore_body_timeseries.csv"
@@ -58,6 +62,76 @@ fields = [
     ("bubbleVolume", "Bubble volume [m³]"),
     ("velocity", "Bubble velocity [m/s]"),
 ]
+
+network_vertices = np.array([
+    (-2.12132e-4, 0.0, 0.0),
+    ( 2.12132e-4, 0.0, 0.0),
+    (-2.12132e-4, 0.0, 3e-4),
+    ( 2.12132e-4, 0.0, 3e-4),
+    (0.0,         0.0, 5.12132e-4),
+    (0.0,         0.0, 8.12132e-4),
+])
+network_throats = [(0, 2), (1, 3), (2, 4), (3, 4), (4, 5)]
+
+def throat_radius_from_area(area):
+    if pd.isna(area) or area <= 0.0:
+        return r_t
+    return 0.5 * np.sqrt(float(area))
+
+
+def throat_gravity_alignment(throat):
+    pore_s0, pore_s1 = network_throats[throat]
+    direction = network_vertices[pore_s1] - network_vertices[pore_s0]
+    return g * abs(direction[2]) / np.linalg.norm(direction)
+
+
+def bubble_length(bubble_radius, throat_radius):
+    effective_throat_radius = 0.99 * throat_radius
+    if bubble_radius <= effective_throat_radius:
+        return 2.0 * bubble_radius
+
+    x = bubble_radius / effective_throat_radius
+    factor = 1.74744542 - 2.96929401*x + 2.21788023*x*x
+    return 2.0 * factor * effective_throat_radius
+
+
+def advection_velocity(bubble_radius, throat_radius, wetting_velocity):
+    bubble_length_value = bubble_length(bubble_radius, throat_radius)
+    x = 0.5 * bubble_length_value / throat_radius
+    xxc = x / 0.99
+
+    if x <= 0.99:
+        factor = 1.1507 + 0.9372 * (1.0 - xxc**1.6378)
+    else:
+        shifted_coordinate = (xxc - 1.0) / 0.01651
+        factor = 1.1507 * (
+            0.8985 + (1.0 - 0.8985) * np.exp(-(shifted_coordinate**0.6620))
+        )
+
+    return factor * wetting_velocity
+
+
+def buoyancy_velocity(bubble_radius, throat_radius, gravity_alignment):
+    bubble_length_value = bubble_length(bubble_radius, throat_radius)
+    x = 0.5 * bubble_length_value / throat_radius
+    xxc = x / 0.99
+
+    if x <= 0.99:
+        factor = 0.9798 * np.exp(-2.2296 * xxc - 2.7798 * xxc**3)
+    else:
+        factor = 0.006539 / (1.0 + 5.9207 * (xxc - 1.0))**1.4865
+
+    stokes_velocity = (
+        (2.0 / 9.0) * bubble_radius**2 * gravity_alignment * (rho_w - rho_g) / mu_w
+    )
+    return factor * stokes_velocity
+
+
+def expected_bubble_velocity(bubble_radius, throat_radius, wetting_velocity, gravity_alignment):
+    return (
+        advection_velocity(bubble_radius, throat_radius, wetting_velocity)
+        + buoyancy_velocity(bubble_radius, throat_radius, gravity_alignment)
+    )
 
 # -----------------------------
 # Helpers
@@ -251,6 +325,57 @@ for step in plotted_steps:
         df.loc[mask, "analyticalBubbleVolume"] = volume
 
 # -----------------------------
+# Bubble-volume deviation summary
+# -----------------------------
+volume_tol = 1e-25
+largest_volume_deviation = None
+largest_velocity_deviation = None
+valid_volume_rows = df[
+    (df["bubbleVolume"].abs() > volume_tol)
+    | (df["analyticalBubbleVolume"].abs() > volume_tol)
+].copy()
+valid_volume_rows["volumeError"] = (
+    valid_volume_rows["bubbleVolume"]
+    - valid_volume_rows["analyticalBubbleVolume"]
+)
+valid_volume_rows["volumeErrorPercent"] = np.where(
+    valid_volume_rows["bubbleVolume"].abs() > volume_tol,
+    100.0 * valid_volume_rows["volumeError"].abs()
+    / valid_volume_rows["bubbleVolume"].abs(),
+    np.nan,
+)
+
+print("\nBubble-volume deviation summary:")
+print(
+    "pore | step | time [ms] | volume [m^3] | "
+    "model volume [m^3] | Δvolume [m^3] | Δvolume [%]"
+)
+print("-" * 125)
+for _, row in valid_volume_rows.iterrows():
+    error_percent = row["volumeErrorPercent"]
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
+    print(
+        f"{int(row['poreDofIdx']):>4} | {int(row['step']):>4} | "
+        f"{row['time']*1e3:>8.3f} | {row['bubbleVolume']:>13.6e} | "
+        f"{row['analyticalBubbleVolume']:>19.6e} | {row['volumeError']:>14.6e} | "
+        f"{error_percent_str:>12}"
+    )
+
+if not valid_volume_rows.empty:
+    worst_volume_row = valid_volume_rows.loc[
+        valid_volume_rows["volumeError"].abs().idxmax()
+    ]
+    worst_percent = worst_volume_row["volumeErrorPercent"]
+    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+    largest_volume_deviation = (
+        "Largest bubble-volume deviation: "
+        f"|Δvolume|={abs(worst_volume_row['volumeError']):.6e} "
+        f"({worst_percent_str}) at pore {int(worst_volume_row['poreDofIdx'])}, "
+        f"step {int(worst_volume_row['step'])}, "
+        f"time {worst_volume_row['time']*1e3:.3f} ms"
+    )
+
+# -----------------------------
 # Plot
 # -----------------------------
 fig, axes = plt.subplots(
@@ -308,7 +433,85 @@ for ax, (field, ylabel) in zip(axes, fields):
             velocity_events = events_all_raw[
                 (events_all_raw["step"] > 1)
                 & events_all_raw["velocity"].notna()
+                & events_all_raw["radius"].notna()
+                & events_all_raw["fromThroat"].notna()
+            ].sort_values(["step", "bubbleId", "time"]).groupby(
+                ["step", "bubbleId"], sort=False
+            ).tail(1).copy()
+
+            throat_df = pd.read_csv(base_path / "throat_flux_timeseries.csv")
+            particle_flux = (
+                throat_df[throat_df["state"] == "particle"]
+                .sort_values(["step", "throatIdx"])
+                .groupby(["step", "throatIdx"], as_index=False)
+                .tail(1)
+            )
+
+            velocity_events = velocity_events.merge(
+                particle_flux[
+                    ["step", "throatIdx", "wettingVelocityS0ToS1", "throatArea"]
+                ],
+                left_on=["step", "fromThroat"],
+                right_on=["step", "throatIdx"],
+                how="left",
+            )
+            velocity_events["throatRadius"] = velocity_events["throatArea"].apply(
+                throat_radius_from_area
+            )
+            velocity_events["expectedVelocity"] = velocity_events.apply(
+                lambda event: expected_bubble_velocity(
+                    bubble_radius=event["radius"],
+                    throat_radius=event["throatRadius"],
+                    wetting_velocity=event["wettingVelocityS0ToS1"],
+                    gravity_alignment=throat_gravity_alignment(int(event["fromThroat"])),
+                ) if pd.notna(event["wettingVelocityS0ToS1"]) else np.nan,
+                axis=1,
+            )
+
+            velocity_tol = 1e-15
+            valid_velocity_events = velocity_events[
+                velocity_events["expectedVelocity"].notna()
             ].copy()
+            valid_velocity_events["velocityError"] = (
+                valid_velocity_events["velocity"]
+                - valid_velocity_events["expectedVelocity"]
+            )
+            valid_velocity_events["velocityErrorPercent"] = np.where(
+                valid_velocity_events["velocity"].abs() > velocity_tol,
+                100.0 * valid_velocity_events["velocityError"].abs()
+                / valid_velocity_events["velocity"].abs(),
+                np.nan,
+            )
+
+            print("\nVelocity-model deviation summary:")
+            print(
+                "bubble | step | time [ms] | velocity [m/s] | "
+                "model velocity [m/s] | Δvelocity [m/s] | Δvelocity [%]"
+            )
+            print("-" * 130)
+            for _, event in valid_velocity_events.iterrows():
+                error_percent = event["velocityErrorPercent"]
+                error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
+                print(
+                    f"{int(event['bubbleId']):>6} | {int(event['step']):>4} | "
+                    f"{event['time']*1e3:>8.3f} | {event['velocity']:>14.6e} | "
+                    f"{event['expectedVelocity']:>20.6e} | {event['velocityError']:>14.6e} | "
+                    f"{error_percent_str:>13}"
+                )
+
+            if not valid_velocity_events.empty:
+                worst_velocity_event = valid_velocity_events.loc[
+                    valid_velocity_events["velocityError"].abs().idxmax()
+                ]
+                worst_percent = worst_velocity_event["velocityErrorPercent"]
+                worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+                largest_velocity_deviation = (
+                    "Largest velocity-model deviation: "
+                    f"|Δvelocity|={abs(worst_velocity_event['velocityError']):.6e} "
+                    f"({worst_percent_str}) for bubble {int(worst_velocity_event['bubbleId'])}, "
+                    f"step {int(worst_velocity_event['step'])}, "
+                    f"time {worst_velocity_event['time']*1e3:.3f} ms"
+                )
 
             for bubble_id, dv in velocity_events.groupby("bubbleId"):
                 bubble_id = int(bubble_id)
@@ -332,6 +535,14 @@ for ax, (field, ylabel) in zip(axes, fields):
                     linewidth=1.7,
                     color=style["color"],
                     label=style["label"],
+                )
+
+                ax.plot(
+                    dv["time"],
+                    dv["expectedVelocity"],
+                    linestyle="--",
+                    linewidth=1.7,
+                    color=style["color"],
                 )
 
             break
@@ -524,7 +735,7 @@ bubble_legend = axes[1].legend(
     },
     # title="Bubbles",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.6),
+    bbox_to_anchor=(1.0, 0.5),
     fontsize=12,
     title_fontsize=12,
     handlelength=4.0,
@@ -533,4 +744,8 @@ bubble_legend = axes[1].legend(
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test5.png", dpi=300)
+if largest_volume_deviation is not None:
+    print(largest_volume_deviation)
+if largest_velocity_deviation is not None:
+    print(largest_velocity_deviation)
 plt.show()

@@ -33,7 +33,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = true
 gForce = 20
 PressureGradient = 10.0 # [Pa], set value at bottom of pore-network, if value is 0.0, then bottom boundary is not dirichlet.
-OxygenFlux = 10.0e-11 # [kg/m^2s]
+OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 

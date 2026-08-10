@@ -37,7 +37,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = false
 gForce = 0.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 1.0e-11 # [kg/m^2s]
+OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
