@@ -246,6 +246,72 @@ for step in sorted(df["step"].unique()):
         df.loc[mask, "analyticalBubbleVolume"] = volume
 
 # -----------------------------
+# Print deviations at flux-active time steps
+# -----------------------------
+flux_tol = 1e-15
+print("\nDeviation summary for flux-active time steps:")
+print("pore | step | time [ms] | wettingFlux [m^3/s] | analyticalFlux [m^3/s] | Δflux [m^3/s] | Δflux [%] | bubbleVolume [m^3] | analyticalVolume [m^3] | Δvolume [m^3]")
+print("-" * 180)
+
+max_abs_flux_diff = None
+max_abs_flux_pct_diff = None
+max_abs_volume_diff = None
+max_abs_flux_diff_row = None
+max_abs_volume_diff_row = None
+
+for pore in selected_pores:
+    pore_rows = df[
+        (df["poreDofIdx"] == pore)
+        & ((df["wettingFlux"].abs() > flux_tol) | (df["analyticalFlux"].abs() > flux_tol))
+    ].copy()
+
+    for _, row in pore_rows.iterrows():
+        flux_diff = row["wettingFlux"] - row["analyticalFlux"]
+        volume_diff = row["bubbleVolume"] - row["analyticalBubbleVolume"]
+
+        abs_flux_diff = abs(flux_diff)
+        abs_volume_diff = abs(volume_diff)
+        flux_ref = abs(row["wettingFlux"])
+        flux_pct = None if flux_ref <= flux_tol else 100.0 * abs_flux_diff / flux_ref
+
+        if max_abs_flux_diff is None or abs_flux_diff > max_abs_flux_diff:
+            max_abs_flux_diff = abs_flux_diff
+            max_abs_flux_diff_row = row
+
+        if max_abs_flux_pct_diff is None or (flux_pct is not None and flux_pct > max_abs_flux_pct_diff):
+            max_abs_flux_pct_diff = flux_pct
+
+        if max_abs_volume_diff is None or abs_volume_diff > max_abs_volume_diff:
+            max_abs_volume_diff = abs_volume_diff
+            max_abs_volume_diff_row = row
+
+        flux_pct_str = "n/a" if flux_pct is None else f"{flux_pct:8.3f}"
+
+        print(
+            f"{pore:>4} | {int(row['step']):>4} | {row['time']*1e3:>8.3f} | "
+            f"{row['wettingFlux']:>14.6e} | {row['analyticalFlux']:>16.6e} | {flux_diff:>11.6e} | {flux_pct_str:>8} | "
+            f"{row['bubbleVolume']:>14.6e} | {row['analyticalBubbleVolume']:>16.6e} | {volume_diff:>11.6e}"
+        )
+
+print("\nLargest deviations:")
+if max_abs_flux_diff_row is not None:
+    flux_pct_str = "n/a" if max_abs_flux_pct_diff is None else f"{max_abs_flux_pct_diff:.3f}%"
+    print(
+        f"  max |Δflux| = {max_abs_flux_diff:.6e} ({flux_pct_str}) at pore {int(max_abs_flux_diff_row['poreDofIdx'])}, "
+        f"step {int(max_abs_flux_diff_row['step'])}, time {max_abs_flux_diff_row['time']*1e3:.3f} ms"
+    )
+else:
+    print("  max |Δflux| = none")
+
+if max_abs_volume_diff_row is not None:
+    print(
+        f"  max |Δvolume| = {max_abs_volume_diff:.6e} at pore {int(max_abs_volume_diff_row['poreDofIdx'])}, "
+        f"step {int(max_abs_volume_diff_row['step'])}, time {max_abs_volume_diff_row['time']*1e3:.3f} ms"
+    )
+else:
+    print("  max |Δvolume| = none")
+
+# -----------------------------
 # Plot
 # -----------------------------
 fig, axes = plt.subplots(

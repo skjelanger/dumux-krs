@@ -11,7 +11,21 @@ from matplotlib.ticker import FuncFormatter
 rho_g = 1.156
 rho_w = 983.19
 
-base_path = Path("../../build-cmake/appl/pnm-bubbles")
+# Hard-coded values matching test2.input
+oxygen_flux = 1.0e-10
+cl_surface_area = 1.0
+reaction_ratio = 0.887902331
+
+# In particles.hh the gas source mass is computed from the oxygen source term only.
+# The reaction ratio is used for the water sink mass, so the net wetting-phase flux is
+# the gas source volume rate minus the corresponding water sink volume rate.
+# Bubble volume should follow the gas source term only, because the water sink changes
+# the liquid mass but does not reduce the gas bubble volume directly.
+gas_source_volume_rate = oxygen_flux * cl_surface_area / rho_g
+water_sink_volume_rate = gas_source_volume_rate * reaction_ratio * rho_g / rho_w
+effective_source_volume_rate = gas_source_volume_rate - water_sink_volume_rate
+
+base_path = Path(__file__).resolve().parents[2] / "build-cmake" / "appl" / "pnm-bubbles"
 pore_csv = base_path / "pore_body_timeseries.csv"
 event_csv = base_path / "bubble_pore_events.csv"
 
@@ -52,6 +66,34 @@ fields = [
 # -----------------------------
 def valid_pore(value):
     return not pd.isna(value)
+
+
+def pore_index(value):
+    return int(value) if valid_pore(value) else -1
+
+
+def source_dt_for_step(step_rows, events_all, bottom_pore):
+    if step_rows.empty:
+        return 0.0
+
+    dt = float(step_rows.iloc[0]["dt"])
+    if "remainingTime" not in events_all.columns:
+        return dt
+
+    detachment_rows = events_all[
+        (events_all["step"] == step_rows.iloc[0]["step"])
+        & (events_all["event"] == "detached")
+        & (events_all["fromPore"].apply(pore_index) == bottom_pore)
+    ]
+
+    if detachment_rows.empty:
+        return dt
+
+    remaining_time = pd.to_numeric(detachment_rows.iloc[0]["remainingTime"], errors="coerce")
+    if pd.isna(remaining_time):
+        return dt
+
+    return max(0.0, dt - float(remaining_time))
 
 
 def add_to_pore(df, step, pore, column, value):
@@ -121,23 +163,55 @@ top_pore = max(selected_pores)
 # -----------------------------
 # Analytical flux: gas source
 # -----------------------------
-for _, row in df.iterrows():
-    if row["dt"] <= 0:
+plotted_steps = sorted(df["step"].unique())
+skip_source_steps = set(plotted_steps[:1])
+
+source_active_by_step = {}
+source_active = False
+for step in plotted_steps:
+    step_rows = df[df["step"] == step]
+    if step_rows.empty:
         continue
 
-    source_volume_flux = (
-        (row["bubbleInjectedGasMass"] / rho_g) - (row["liquidMassSource"] / rho_w)
-    ) / row["dt"]
+    step_events = events_all[events_all["step"] == step]
+    has_created = any(
+        pore_index(ev["fromPore"]) == bottom_pore and ev["event"] == "created"
+        for _, ev in step_events.iterrows()
+    )
+    has_detached = any(
+        pore_index(ev["fromPore"]) == bottom_pore and ev["event"] == "detached"
+        for _, ev in step_events.iterrows()
+    )
 
-    if source_volume_flux == 0.0:
+    if step in skip_source_steps:
+        active_for_step = False
+    elif has_created:
+        source_active = True
+        active_for_step = True
+    elif has_detached:
+        active_for_step = source_active
+        source_active = False
+    else:
+        active_for_step = source_active
+
+    source_active_by_step[step] = active_for_step
+
+for step in plotted_steps:
+    step_rows = df[df["step"] == step]
+    if not source_active_by_step[step]:
         continue
 
-    pore = int(row["poreDofIdx"])
-    step = row["step"]
+    step_source_dt = source_dt_for_step(step_rows, events_all, bottom_pore)
 
-    if pore == bottom_pore:
-        add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
-        add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
+    for _, row in step_rows.iterrows():
+        if row["dt"] <= 0:
+            continue
+
+        pore = int(row["poreDofIdx"])
+        if pore == bottom_pore:
+            source_volume_flux = effective_source_volume_rate * (step_source_dt / row["dt"]) if row["dt"] > 0 else 0.0
+            add_to_pore(df, step, bottom_pore, "analyticalFlux", -source_volume_flux)
+            add_to_pore(df, step, top_pore, "analyticalFlux", source_volume_flux)
 
 # -----------------------------
 # Analytical flux: bubble motion
@@ -174,18 +248,17 @@ for pore in selected_pores:
     d0 = df[(df["step"] == first_step) & (df["poreDofIdx"] == pore)]
     current_volume[pore] = 0.0 if d0.empty else float(d0["bubbleVolume"].iloc[0])
 
-plotted_steps = sorted(df["step"].unique())
-skip_source_steps = set(plotted_steps[:1])
-
 for step in plotted_steps:
     step_rows = df[df["step"] == step]
     step_events = events_all[events_all["step"] == step]
 
-    if step not in skip_source_steps:
+    if step not in skip_source_steps and source_active_by_step[step]:
+        step_source_dt = source_dt_for_step(step_rows, events_all, bottom_pore)
+
         for _, row in step_rows.iterrows():
             pore = int(row["poreDofIdx"])
-            if pore in current_volume:
-                added = row["bubbleInjectedGasMass"] / rho_g
+            if pore == bottom_pore and pore in current_volume:
+                added = gas_source_volume_rate * step_source_dt
                 current_volume[pore] += added
 
     for _, ev in step_events.iterrows():
@@ -234,6 +307,81 @@ for step in plotted_steps:
     for pore, volume in current_volume.items():
         mask = (df["step"] == step) & (df["poreDofIdx"] == pore)
         df.loc[mask, "analyticalBubbleVolume"] = volume
+
+# -----------------------------
+# Print deviations at flux-active time steps
+# -----------------------------
+flux_tol = 1e-20
+print("\nDeviation summary for flux-active time steps:")
+print("pore | step | time [ms] | wettingFlux [m^3/s] | analyticalFlux [m^3/s] | Δflux [m^3/s] | Δflux [%] | bubbleVolume [m^3] | analyticalVolume [m^3] | Δvolume [m^3] | Δvolume [%]")
+print("-" * 220)
+
+max_abs_flux_diff = None
+max_abs_volume_diff = None
+max_abs_flux_diff_row = None
+max_abs_volume_diff_row = None
+max_abs_flux_pct_diff = None
+max_abs_volume_pct_diff = None
+
+for pore in selected_pores:
+    pore_rows = df[
+        (df["poreDofIdx"] == pore)
+        & ((df["wettingFlux"].abs() > flux_tol) | (df["analyticalFlux"].abs() > flux_tol))
+    ].copy()
+
+    for _, row in pore_rows.iterrows():
+        flux_diff = row["wettingFlux"] - row["analyticalFlux"]
+        volume_diff = row["bubbleVolume"] - row["analyticalBubbleVolume"]
+
+        abs_flux_diff = abs(flux_diff)
+        abs_volume_diff = abs(volume_diff)
+        flux_ref = abs(row["wettingFlux"])
+        volume_ref = abs(row["bubbleVolume"])
+
+        flux_pct = None if flux_ref <= flux_tol else 100.0 * abs_flux_diff / flux_ref
+        volume_pct = None if volume_ref <= flux_tol else 100.0 * abs_volume_diff / volume_ref
+
+        if max_abs_flux_diff is None or abs_flux_diff > max_abs_flux_diff:
+            max_abs_flux_diff = abs_flux_diff
+            max_abs_flux_diff_row = row
+
+        if max_abs_volume_diff is None or abs_volume_diff > max_abs_volume_diff:
+            max_abs_volume_diff = abs_volume_diff
+            max_abs_volume_diff_row = row
+
+        if max_abs_flux_pct_diff is None or (flux_pct is not None and flux_pct > max_abs_flux_pct_diff):
+            max_abs_flux_pct_diff = flux_pct
+
+        if max_abs_volume_pct_diff is None or (volume_pct is not None and volume_pct > max_abs_volume_pct_diff):
+            max_abs_volume_pct_diff = volume_pct
+
+        flux_pct_str = "n/a" if flux_pct is None else f"{flux_pct:8.3f}"
+        volume_pct_str = "n/a" if volume_pct is None else f"{volume_pct:8.3f}"
+
+        print(
+            f"{pore:>4} | {int(row['step']):>4} | {row['time']*1e3:>8.3f} | "
+            f"{row['wettingFlux']:>14.6e} | {row['analyticalFlux']:>16.6e} | {flux_diff:>11.6e} | "
+            f"{flux_pct_str:>8} | {row['bubbleVolume']:>14.6e} | {row['analyticalBubbleVolume']:>16.6e} | {volume_diff:>11.6e} | {volume_pct_str:>8}"
+        )
+
+print("\nLargest deviations:")
+if max_abs_flux_diff_row is not None:
+    flux_pct_str = "n/a" if max_abs_flux_pct_diff is None else f"{max_abs_flux_pct_diff:.3f}%"
+    print(
+        f"  max |Δflux| = {max_abs_flux_diff:.6e} ({flux_pct_str}) at pore {int(max_abs_flux_diff_row['poreDofIdx'])}, "
+        f"step {int(max_abs_flux_diff_row['step'])}, time {max_abs_flux_diff_row['time']*1e3:.3f} ms"
+    )
+else:
+    print("  max |Δflux| = none")
+
+if max_abs_volume_diff_row is not None:
+    volume_pct_str = "n/a" if max_abs_volume_pct_diff is None else f"{max_abs_volume_pct_diff:.3f}%"
+    print(
+        f"  max |Δvolume| = {max_abs_volume_diff:.6e} ({volume_pct_str}) at pore {int(max_abs_volume_diff_row['poreDofIdx'])}, "
+        f"step {int(max_abs_volume_diff_row['step'])}, time {max_abs_volume_diff_row['time']*1e3:.3f} ms"
+    )
+else:
+    print("  max |Δvolume| = none")
 
 # -----------------------------
 # Plot

@@ -2,7 +2,7 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.2 # [s]
+TEnd = 0.25 # [s]
 minDt = 5e-5
 MaxTimeStepSize = 2.5e-3
 
@@ -37,7 +37,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = false
 gForce = 0.0
 PressureGradient = 10.0 # [Pa], set value at bottom of pore-network, if value is 0.0, then bottom boundary is not dirichlet.
-OxygenFlux = 2.0e-10 # [kg/m^2s]
+OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
@@ -95,7 +95,7 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 0.9
+Relaxation = 1.0
 AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-6
 AbsoluteFluxTolerance = 1e-15
