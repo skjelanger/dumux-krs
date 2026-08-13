@@ -6,35 +6,52 @@ import time
 import datetime
 import gc
 import os
+import traceback
 
 # ----------------- user config -----------------
-RUN = "19"
-TYPE = "G"    
+RUN = "20"
+TYPE = "P"    
 BUBBLE_NOSLIP = True  # True: bubble has no-slip, False: bubble has free-slip
 
-# RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
-# mesh_quality = "pill2normal25_quart"
 
-# RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
-# mesh_quality = "pill2short25_quart"
+# mesh_quality = "pill2normalcoarsest25_quart"
+mesh_quality = "pill2normalcoarser25_quart"
+# mesh_quality = "pill2normalcoarse25_quart"
+# mesh_quality = "pill2normalokay25_quart"
+# mesh_quality = "pill2normalnormal25_quart"
 
-# RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
-# mesh_quality = "pill2normal40_quart"
+RADII = [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
 
-# RADII = [45, 40, 38, 35, 31, 26, 20, 15, 10]
-# mesh_quality = "pill2short40_quart"
 
-# RADII =  [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
-# mesh_quality = "pill2normal50_quart"
 
-RADII =  [80, 72]
-mesh_quality = "pill2long40_quart"
+# mesh_quality = "pill2shortnormal25_quart"
+# RADII = [12,37]#[30, 28, 25, 20, 15, 12, 10, 8, 6, 4, 2]
 
-GRAVITY = [1] # 1, 50, 100
-PRESSURE = [0] # -50, -25, 25, 50
+# mesh_quality = "pill2longnormal25_quart"
+# RADII =[48, 45, 40, 38, 35, 32, 30, 28,25]
+
+
+
+# mesh_quality = "pill2normalnormal40_quart"
+# RADII = [64, 62, 60, 59, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10, 6]
+
+# mesh_quality = "pill2shortnormal40_quart"
+# RADII =[45, 40, 38, 35, 30, 25, 20, 15, 10, 5]
+
+# mesh_quality = "pill2longnormal40_quart"
+# RADII =[70, 65, 60, 55, 50, 45]
+
+
+
+# mesh_quality = "pill2normalnormal50_quart"
+# RADII =[70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
+
+
+GRAVITY = [0] # 1, 50, 100
+PRESSURE = [25] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = True
+convergeFlux = False
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
@@ -43,6 +60,12 @@ elif (convergeFlux):
     print("Converging flux.")
 elif (applyPressureCorrection):
     print("Applying pressure correction.")
+elif (TYPE=="G" and not convergeFlux):
+    print("WARNING: No pressure correction or flux convergence applied for TYPE=G. This may lead to unphysical results.")
+elif (TYPE=="P" and convergeFlux):
+    print("WARNING: Converging flux for TYPE=P. This may lead to unphysical results.")
+elif (TYPE=="PG" and (not applyPressureCorrection or convergeFlux)):
+    print("WARNING: TYPE=PG requires both pressure correction and flux. This may lead to unphysical results.")
 else:
     print("No pressure correction or flux convergence applied.")
 
@@ -336,7 +359,16 @@ def main():
                     gc.collect()
                     time.sleep(3)
 
-                    result = run_case(R, G, P, name, BUBBLE_NOSLIP)
+                    try:
+                        result = run_case(R, G, P, name, BUBBLE_NOSLIP)
+                    except Exception as exc:
+                        print(f"  [R={R} um] ERROR during simulation: {exc}")
+                        traceback.print_exc()
+                        done += 1
+                        elapsed_s = time.perf_counter() - t1
+                        eta_s = elapsed_s * (N_total - done)
+                        print(f"Estimated remaining time: {fmt_hms(eta_s)}\n")
+                        continue
 
                     if result is None:
                         print(f"  [R={R} um] run cancelled.")
