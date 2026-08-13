@@ -16,7 +16,10 @@ vtkObject.GlobalWarningDisplayOff()
 
 import csv
 import re
+import traceback
 from datetime import datetime
+import shutil
+import os
 
 def append_summary_csv(csv_path: Path, row: dict):
     csv_path.parent.mkdir(parents=True, exist_ok=True)
@@ -41,7 +44,7 @@ def append_summary_csv(csv_path: Path, row: dict):
 
 def z_length_off(off_path: str):
     mesh = pv.read(str(off_path))
-    surf = mesh.extract_surface().triangulate().clean()
+    surf = mesh.extract_surface(algorithm="dataset_surface").triangulate().clean()
     xmin, xmax, ymin, ymax, zmin, zmax = surf.bounds
     return abs(zmax-zmin)
 
@@ -174,13 +177,85 @@ def convert_mesh_medit_to_msh2_meshio(
     )
     meshio.write(str(out_msh), out, file_format="gmsh22", binary=False)
 
+def check_bubble_inside_channel(
+    off_path: Path,
+    throat_radius_um: float,
+    delta: float,
+    *,
+    wall_tol: float = 1e-6,
+    max_effective_overshoot_fraction: float = 0.15,
+):
+    mesh = pv.read(str(off_path))
+    surf = mesh.extract_surface(algorithm="dataset_surface").triangulate().clean()
 
-def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, throat_radius_um: int, *, force: bool = False):
+    xmin, xmax, ymin, ymax, zmin, zmax = surf.bounds
+
+    # Internal Evolver scale: 100 µm = 1 length unit.
+    wall_half_width = throat_radius_um / 100.0
+    effective_half_width = wall_half_width * (1.0 - delta)
+    film_thickness_internal = wall_half_width - effective_half_width
+
+    max_abs_xy = max(abs(xmin), abs(xmax), abs(ymin), abs(ymax))
+
+    # Absolute overshoot relative to the effective bubble bound.
+    effective_overshoot = max(0.0, max_abs_xy - effective_half_width)
+
+    # Allow a small fraction of the intended film thickness to be consumed.
+    effective_tol = max_effective_overshoot_fraction * film_thickness_internal
+
+    # But never allow crossing the actual physical wall.
+    if max_abs_xy > wall_half_width + wall_tol:
+        raise RuntimeError(
+            "Bubble geometry escaped the physical throat wall:\n"
+            f"max(|x|, |y|) = {max_abs_xy:.8g}\n"
+            f"physical wall limit = {wall_half_width:.8g}\n"
+            f"effective bubble limit = {effective_half_width:.8g}"
+        )
+
+    if effective_overshoot > effective_tol:
+        raise RuntimeError(
+            "Bubble geometry escaped the effective throat bounds too much:\n"
+            f"max(|x|, |y|) = {max_abs_xy:.8g}\n"
+            f"effective bubble limit = {effective_half_width:.8g}\n"
+            f"physical wall limit = {wall_half_width:.8g}\n"
+            f"effective overshoot = {effective_overshoot:.8g}\n"
+            f"allowed effective overshoot = {effective_tol:.8g}"
+        )
+
+    if effective_overshoot > 0.0:
+        print(
+            "    WARNING: bubble slightly exceeds effective film bound: "
+            f"overshoot={effective_overshoot:.6g} internal units "
+            f"({100.0*effective_overshoot:.6g} µm), "
+            f"allowed={effective_tol:.6g} internal units "
+            f"({100.0*effective_tol:.6g} µm)"
+        )
+
+    return {
+        "xmin": xmin,
+        "xmax": xmax,
+        "ymin": ymin,
+        "ymax": ymax,
+        "zmin": zmin,
+        "zmax": zmax,
+        "half_width": effective_half_width,
+        "wall_half_width": wall_half_width,
+        "max_abs_xy": max_abs_xy,
+        "effective_overshoot": effective_overshoot,
+        "effective_tol": effective_tol,
+    }
+
+def cgal_bubble_all_radii(
+    radii: list[int],
+    mesh_quality: str,
+    mesh_dir: Path,
+    throat_radius_um: int,
+    *,
+    force: bool = False,
+    force_evolver: bool = False,
+):
     MESH_PRESETS = {
-        "pillcoarse25_quart": dict(Ntarget=40000),
-        "pillcoarse50_quart": dict(Ntarget=80000), 
-        "pillnormal25_quart": dict(Ntarget=60000), # actual target is ~150k
-        "pillnormal50_quart": dict(Ntarget=120000), # actual target is ~150k
+        # Old mesh types:
         "pill2normal10_quart": dict(Ntarget=40000), # actual elements is 130-330k
         "pill2normal25_quart": dict(Ntarget=100000), # actual elements is 130-330k
         "pill2short25_quart": dict(Ntarget=50000),
@@ -190,11 +265,38 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         "pill2long25_quart": dict(Ntarget=140000), # actual elements is ...
         "pill2long40_quart": dict(Ntarget=140000), # actual elements is ...
         "pill2long50_quart": dict(Ntarget=140000), # actual elements is ...
+        # New mesh types:
+        "pill2normalnormal25_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+        "pill2normalnormal40_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+        "pill2normalnormal50_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+        "pill2shortnormal25_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+        "pill2shortnormal40_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+        "pill2longnormal25_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+        "pill2longnormal40_quart": dict(h=0.03), # direct CGAL mesh size in internal units
+
+        "pill2normalcoarsest25_quart": dict(h=0.06), # direct CGAL mesh size in internal units
+        "pill2normalcoarser25_quart": dict(h=0.05), # direct CGAL mesh size in internal units
+        "pill2normalcoarse25_quart": dict(h=0.04), # direct CGAL mesh size in internal units
+        "pill2normalokay25_quart": dict(h=0.035), # direct CGAL mesh size in internal units
+        "pill2normalfine25_quart": dict(h=0.02), # direct CGAL mesh size in internal units
+        "pill2normalfiner25_quart": dict(h=0.01), # direct CGAL mesh size in internal units
         }
 
     if mesh_quality not in MESH_PRESETS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(MESH_PRESETS)}")
-    Ntarget = MESH_PRESETS[mesh_quality]["Ntarget"]
+    mesh_setting = MESH_PRESETS[mesh_quality]
+    Ntarget = mesh_setting.get("Ntarget", 1)
+    h = mesh_setting.get("h")
+
+    def compute_effective_h(target_tets: int, throat_radius_um: int, throat_length_um: int) -> float:
+        if h is not None:
+            return float(h)
+        width = throat_radius_um / 100.0
+        height = throat_length_um / 100.0
+        v_inner = width * width * height
+        # Use the same rough estimate as the CGAL executable.
+        C = 0.032
+        return (v_inner / (C * target_tets)) ** (1.0 / 3.0)
 
     if "pill2" in mesh_quality:
         delta = 0.01
@@ -203,7 +305,7 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
 
     if "short" in mesh_quality:
         throat_length_um = 100
-    if "long" in mesh_quality:
+    elif "long" in mesh_quality:
         throat_length_um = 400
     else:
         throat_length_um = 200
@@ -211,7 +313,14 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     print(f"Throat width set to {throat_radius_um} µm, delta {delta}.")
 
     script_dir = Path(__file__).resolve().parent
-    workdir = (script_dir).resolve()
+
+    mesh_dir.mkdir(parents=True, exist_ok=True)
+
+    # Geometry cache is shared by throat-radius family, not by mesh preset.
+    # This lets long/normal variants reuse the same generated bubble.off for the same
+    # throat radius and bubble radius.
+    work_root = (mesh_dir.parent / f"_work_throat{throat_radius_um}").resolve()
+    work_root.mkdir(parents=True, exist_ok=True)
 
     # Always locate run_evolver.py relative to THIS script
     run_evolver_py = (script_dir / "run_evolver.py").resolve()
@@ -226,15 +335,18 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
     if not gmsh:
         raise RuntimeError("gmsh not found on PATH (needed to convert .mesh -> .msh).")
 
-    mesh_dir.mkdir(parents=True, exist_ok=True)
-
-    bubble_off = workdir / "bubble.off"
-    bubble_mesh = workdir / "bubble.mesh"
     summary_csv = mesh_dir / f"mesh_summary_{mesh_quality}.csv"
 
     out_paths: list[Path] = []
 
     for R_um in radii:
+        # Keep a stable work directory per radius so successful Evolver outputs can be reused
+        run_workdir = (work_root / f"r{R_um}").resolve()
+        run_workdir.mkdir(parents=True, exist_ok=True)
+
+        bubble_off = run_workdir / "bubble.off"
+        bubble_mesh = run_workdir / "bubble.mesh"
+
         msh_name = f"channel_r{R_um}_{mesh_quality}.msh"
         msh_path = (mesh_dir / msh_name).resolve()
 
@@ -248,166 +360,327 @@ def cgal_bubble_all_radii(radii: list[int], mesh_quality: str, mesh_dir: Path, t
         print(f"\n==== {msh_name} (R={R_um}) ====")
         t00 = time.time()
 
-        if force:
-            bubble_off.unlink(missing_ok=True)
-            bubble_mesh.unlink(missing_ok=True)
+        try:
+            if force:
+                bubble_off.unlink(missing_ok=True)
+                bubble_mesh.unlink(missing_ok=True)
 
-        # 1) run evolver (converge + export OFF)
-        print("[Evolver] generating bubble.off ...")
-        t0 = time.time()
-        resE = run_checked(
-            [
-                "python3",
-                str(run_evolver_py),
-                "--rad", str(R_um/100),
-                "--workdir", str(workdir),
-                "--throatradius", str(throat_radius_um),
-                "--delta", str(delta),
-                "--allow-nonconverged"
-            ],
-            cwd=workdir
-        )
-        print(f"    evolver done in {fmt_s(time.time() - t0)}")
-
-        evolver_convergence = parse_evolver_convergence(resE.stdout)
-        evolver_energy_residual = evolver_convergence["rel_dE"]
-        evolver_verr = evolver_convergence["verr"]
-        evolver_converged = bool(evolver_convergence["converged"])
-        evolver_convergence_status = str(evolver_convergence["status"])
-        evolver_convergence_recommendation = str(evolver_convergence["recommendation"])
-
-        if evolver_energy_residual is not None and evolver_verr is not None:
-            print(
-                f"    evolver convergence: {evolver_convergence_status} "
-                f"(rel_dE={evolver_energy_residual:.6e}, Verr={evolver_verr:.6e})"
+            reuse_evolver = (
+                not force
+                and not force_evolver
+                and bubble_off.exists()
+                and bubble_off.stat().st_size > 0
             )
-        else:
-            print("    evolver convergence: unknown (could not parse rel_dE/Verr)")
 
-        if not bubble_off.exists() or bubble_off.stat().st_size == 0:
-            raise RuntimeError(f"Evolver did not produce {bubble_off}")
+            # 1) run evolver (converge + export OFF) unless a valid OFF already exists
+            if reuse_evolver:
+                print(f"[Evolver] reusing existing bubble.off: {bubble_off}")
+                resE = None
+            else:
+                if force_evolver:
+                    print("[Evolver] forcing re-run of Evolver")
+                else:
+                    print("[Evolver] generating bubble.off ...")
+                t0 = time.time()
+                resE = run_checked(
+                    [
+                        "python3",
+                        str(run_evolver_py),
+                        "--rad", str(R_um/100),
+                        "--workdir", str(run_workdir),
+                        "--throatradius", str(throat_radius_um),
+                        "--delta", str(delta),
+                        "--tolE", "1e-5",
+                        "--tolVerr", "1e-11",
+                        "--max-iters", "15",
+                        "--required-good-iters", "1",
+                    ],
+                    cwd=script_dir,
+                )
+                print(f"    evolver done in {fmt_s(time.time() - t0)}")
 
-        # show last few iter lines from evolver
-        for line in resE.stdout.splitlines()[-8:]:
-            if line.strip().startswith("iter") or "Converged" in line:
-                print("   ", line)
+            if resE is not None:
+                evolver_convergence = parse_evolver_convergence(
+                    resE.stdout,
+                    tolE=1e-5,
+                    tolVerr=1e-11,
+                )
+                evolver_energy_residual = evolver_convergence["rel_dE"]
+                evolver_verr = evolver_convergence["verr"]
+                evolver_converged = bool(evolver_convergence["converged"])
+                evolver_convergence_status = str(evolver_convergence["status"])
+                evolver_convergence_recommendation = str(evolver_convergence["recommendation"])
 
-        effective_throat_radius_um = throat_radius_um * (1.0 - delta)
-        curvature_radius_um = 0
-        if R_um <= effective_throat_radius_um:
-            curvature_radius_um = R_um
+                if evolver_energy_residual is not None and evolver_verr is not None:
+                    print(
+                        f"    evolver convergence: {evolver_convergence_status} "
+                        f"(rel_dE={evolver_energy_residual:.6e}, Verr={evolver_verr:.6e})"
+                    )
+                else:
+                    print("    evolver convergence: unknown (could not parse rel_dE/Verr)")
+            else:
+                evolver_energy_residual = None
+                evolver_verr = None
+                evolver_converged = True
+                evolver_convergence_status = "reused"
+                evolver_convergence_recommendation = "keep"
+                print("    evolver convergence: reused existing bubble.off")
 
-        bubble_length = z_length_off(bubble_off)
-        print("bubble length", bubble_length)
+            if not bubble_off.exists() or bubble_off.stat().st_size == 0:
+                raise RuntimeError(f"Evolver did not produce {bubble_off}")
 
-        # 2) CGAL mesher
-        print("[CGAL] meshing ...")
-        t0 = time.time()
-        res = run_checked(
-            [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um), str(throat_length_um)],
-            cwd=workdir
-        )        
-        print(f"    mesher done in {fmt_s(time.time() - t0)}")
+            bounds_info = check_bubble_inside_channel(
+                bubble_off,
+                throat_radius_um=throat_radius_um,
+                delta=delta,
+            )
 
-        if not bubble_mesh.exists() or bubble_mesh.stat().st_size == 0:
-            raise RuntimeError(f"CGAL mesher did not produce {bubble_mesh}")
+            print(
+                "    bubble bounds: "
+                f"x=[{bounds_info['xmin']:.6g}, {bounds_info['xmax']:.6g}], "
+                f"y=[{bounds_info['ymin']:.6g}, {bounds_info['ymax']:.6g}], "
+                f"limit=±{bounds_info['half_width']:.6g}"
+            )
 
-        # print summary lines from CGAL output
-        for line in res.stdout.splitlines():
-            if ("Number of tetrahedra:" in line) or ("h value" in line):
-                print("   ", line.strip())
+            # show last few iter lines from evolver when we actually ran it
+            if resE is not None:
+                for line in resE.stdout.splitlines():
+                    if (
+                        "Using FE file" in line
+                        or line.strip().startswith("iter")
+                        or "gogo_final" in line
+                        or "Warning" in line
+                    ):
+                        print("   ", line)
 
-        # 3) Convert .mesh -> .msh (meshio)
-        print("[meshio] converting ...")
-        t0 = time.time()
-        convert_mesh_medit_to_msh2_meshio(
-            bubble_mesh,
-            msh_path,
-            keep=("tetra","triangle"), 
-            dedup=True, # removes duplicate tets (by identical node connectivity)
-        )
+            effective_throat_radius_um = throat_radius_um * (1.0 - delta)
 
-        # 4) Gmsh sanity check
-        m = meshio.read(str(msh_path))
-        tets = m.cells_dict.get("tetra")
-        print("    tetrahedra:", 0 if tets is None else len(tets))
-        print(f"    wrote: {msh_path} ({msh_path.stat().st_size/1e6:.2f} MB)")
-        print(f"    convert done in {fmt_s(time.time() - t0)}")
+            curvature_radius_um = 0.0
+            meanK_um = np.nan
+            maxK_um = np.nan
 
-        out_paths.append(msh_path)
+            if R_um <= effective_throat_radius_um:
+                curvature_radius_um = float(R_um)
+                meanK_um = 1.0/curvature_radius_um
+                maxK_um = meanK_um
 
-        # Analyze plane
-        wetting_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
-        print(f"    cross-section area (Z=0): {wetting_area:.6e}")
+            bubble_length = z_length_off(bubble_off)
+            print("bubble length", bubble_length)
 
-        if curvature_radius_um == 0:
-            throat_radius_m = throat_radius_um * 1e-6
-            film_thickness_m = delta * throat_radius_m
-            thin_film_area = 2 * throat_radius_m * film_thickness_m - film_thickness_m**2
-            effective_wetting_area = wetting_area - thin_film_area
-            curvature_radius_m = np.sqrt(effective_wetting_area / (1 - (np.pi/4)))
-            curvature_radius_um = curvature_radius_m * 1e6            
-            meanK_um = 1/curvature_radius_um
-            maxK_um = meanK_um
-            print(f"Curvature radius in corner area: {curvature_radius_um} µm.")
+            # 2) CGAL mesher
+            print("[CGAL] meshing ...")
+            t0 = time.time()
+            cgal_cmd = [str(cgal_exe), str(Ntarget), str(R_um/100), str(bubble_off), str(throat_radius_um), str(throat_length_um)]
+            effective_h = compute_effective_h(Ntarget, throat_radius_um, throat_length_um)
+            if h is not None:
+                cgal_cmd += ["--h", str(h)]
+                print(f"    CGAL mesh size h={h}")
+            else:
+                print(f"    CGAL target tets={Ntarget}; derived h={effective_h:.6g}")
+            res = run_checked(cgal_cmd, cwd=run_workdir)
+            print(f"    mesher done in {fmt_s(time.time() - t0)}")
 
-            # A_{corner} = R_c^2 \left(1 - \frac{\pi}{4}\right
+            if not bubble_mesh.exists() or bubble_mesh.stat().st_size == 0:
+                raise RuntimeError(f"CGAL mesher did not produce {bubble_mesh}")
 
-        print(f"[Done] {msh_name} completed in {fmt_s(time.time() - t00)}")
+            # print summary lines from CGAL output
+            for line in res.stdout.splitlines():
+                if ("Number of tetrahedra:" in line) or ("h value" in line):
+                    print("   ", line.strip())
 
-        row = {
-            "timestamp": datetime.now().isoformat(timespec="seconds"),
-            "mesh_name": msh_name,
-            "R_um": R_um,
-            "throat_xy_um": throat_radius_um,
-            "mean_curvature_um": meanK_um,
-            "max_curvature_um": maxK_um,
-            "curvature_radius_um": curvature_radius_um,
-            "wetting_area_z0": wetting_area,
-            "bubble_length": bubble_length,
-            "bubble_length_um": bubble_length*100, # scaling since the measured file is in terms of 100µm scale.
-            "evolver_energy_residual": evolver_energy_residual,
-            "evolver_verr": evolver_verr,
-            "evolver_converged": evolver_converged,
-            "evolver_convergence_status": evolver_convergence_status,
-            "evolver_convergence_recommendation": evolver_convergence_recommendation,
-            "n_tetra": int(0 if tets is None else len(tets)),
-        }
-        append_summary_csv(summary_csv, row)
-        print(f"[CSV] appended: {summary_csv}")
+            # 3) Convert .mesh -> .msh (meshio)
+            print("[meshio] converting ...")
+            t0 = time.time()
+            convert_mesh_medit_to_msh2_meshio(
+                bubble_mesh,
+                msh_path,
+                keep=("tetra","triangle"), 
+                dedup=True, # removes duplicate tets (by identical node connectivity)
+            )
+
+            # 4) Gmsh sanity check
+            m = meshio.read(str(msh_path))
+            tets = m.cells_dict.get("tetra")
+            print("    tetrahedra:", 0 if tets is None else len(tets))
+            print(f"    wrote: {msh_path} ({msh_path.stat().st_size/1e6:.2f} MB)")
+            print(f"    convert done in {fmt_s(time.time() - t0)}")
+
+            out_paths.append(msh_path)
+
+            # Analyze plane
+            wetting_area = analyze_xy_plane_at_z0(msh_path, z0=0.0)
+            print(f"    cross-section area (Z=0): {wetting_area:.6e}")
+
+            if curvature_radius_um == 0:
+                throat_radius_m = throat_radius_um * 1e-6
+                film_thickness_m = delta * throat_radius_m
+                thin_film_area = 2 * throat_radius_m * film_thickness_m - film_thickness_m**2
+                effective_wetting_area = wetting_area - thin_film_area
+                curvature_radius_m = np.sqrt(effective_wetting_area / (1 - (np.pi/4)))
+                curvature_radius_um = curvature_radius_m * 1e6            
+                meanK_um = 1/curvature_radius_um
+                maxK_um = meanK_um
+                print(f"Curvature radius in corner area: {curvature_radius_um} µm.")
+
+                # A_{corner} = R_c^2 \left(1 - \frac{\pi}{4}\right
+
+            print(f"[Done] {msh_name} completed in {fmt_s(time.time() - t00)}")
+
+            row = {
+                "timestamp": datetime.now().isoformat(timespec="seconds"),
+                "mesh_name": msh_name,
+                "R_um": R_um,
+                "throat_xy_um": throat_radius_um,
+                "bubble_max_abs_xy": bounds_info["max_abs_xy"],
+                "bubble_effective_half_width": bounds_info["half_width"],
+                "bubble_wall_half_width": bounds_info["wall_half_width"],
+                "bubble_effective_overshoot": bounds_info["effective_overshoot"],
+                "bubble_effective_overshoot_tol": bounds_info["effective_tol"],
+                "bubble_effective_overshoot_fraction_of_tol": (
+                    bounds_info["effective_overshoot"] / bounds_info["effective_tol"]
+                    if bounds_info["effective_tol"] > 0.0
+                    else np.nan
+                ),
+                "bubble_effective_bound_warning": bounds_info["effective_overshoot"] > 0.0,
+                "mean_curvature_um": meanK_um,
+                "max_curvature_um": maxK_um,
+                "curvature_radius_um": curvature_radius_um,
+                "wetting_area_z0": wetting_area,
+                "bubble_length": bubble_length,
+                "bubble_length_um": bubble_length*100, # scaling since the measured file is in terms of 100µm scale.
+                "evolver_energy_residual": evolver_energy_residual,
+                "evolver_verr": evolver_verr,
+                "evolver_converged": evolver_converged,
+                "evolver_convergence_status": evolver_convergence_status,
+                "evolver_convergence_recommendation": evolver_convergence_recommendation,
+                "cgal_h": effective_h,
+                "n_tetra": int(0 if tets is None else len(tets)),
+            }
+            append_summary_csv(summary_csv, row)
+            print(f"[CSV] appended: {summary_csv}")
+        except Exception as exc:
+            print(f"[ERROR] Failed for {msh_name}: {exc}")
+            traceback.print_exc()
+            continue
 
     print(f"\nGenerated/verified {len(out_paths)} meshes for {mesh_quality}.")
     return out_paths
 
 if __name__ == "__main__":
-    mesh_quality = "pill2long25_quart"
-    # scaling of throat radius. Length is automatically scaled inversely, so that it is always 200µm.
-    if ("10" in mesh_quality):
-        throat_radius_um = 10
-        RADII = [16, 15, 14, 13, 12, 11, 10, 9, 8, 6, 4]
-    elif ("25" in mesh_quality):
-        throat_radius_um = 25
-        if ("normal" in mesh_quality):
-            RADII = [40, 38, 36, 34, 32, 30, 28, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4]
-        elif ("short" in mesh_quality):
-            RADII = [32, 30, 29, 28, 27, 26, 25, 24, 23, 20, 17, 15, 12, 10, 8, 6, 4] 
-        elif ("long" in mesh_quality):
-            RADII = [55, 50, 45]
-    elif ("40" in mesh_quality):  
-        throat_radius_um = 40
-        if ("normal" in mesh_quality):
-            RADII = [61, 60, 59, 58, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10]
-        elif ("short" in mesh_quality):
-            RADII = [45, 40, 38, 35, 31, 26, 20, 15, 10]
-        elif ("long" in mesh_quality):
-            RADII = [65, 60]
-    elif ("50" in mesh_quality):  
-        throat_radius_um = 50
-        RADII = [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
-    else:  
-        raise ValueError(f"Invalid throat_radius_um '{throat_radius_um}'.")
+    RUN_CONFIGS = {
+        # Old names
+        "pill2normal25_quart": {
+            "throat_radius_um": 25,
+            "radii": [40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 4],
+        },
+        "pill2short25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30, 28, 25, 20, 15, 12, 10, 8, 6, 4, 2],
+        },
+        "pill2long25_quart": {
+            "throat_radius_um": 25,
+            "radii": [50, 45, 40, 35, 30, 25],
+        },
+
+        "pill2normal40_quart": {
+            "throat_radius_um": 40,
+            "radii": [64, 62, 60, 59, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10, 6],
+        },
+        "pill2short40_quart": {
+            "throat_radius_um": 40,
+            "radii": [45, 40, 38, 35, 30, 25, 20, 15, 10, 5],
+        },
+        "pill2long40_quart": {
+            "throat_radius_um": 40,
+            "radii": [70, 65, 60, 55, 50, 45],
+        },
+
+        "pill2normal50_quart": {
+            "throat_radius_um": 50,
+            "radii": [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10],
+        },
+
+        # New direct-h names
+        "pill2normalnormal25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30,37] #[37,32,30,28,12] # [40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+        "pill2shortnormal25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30, 28, 25, 20, 15, 12, 10, 8, 6, 4, 2],
+        },
+        "pill2longnormal25_quart": {
+            "throat_radius_um": 25,
+            "radii": [48, 45, 40, 38, 35, 32, 30, 28, 25],
+        },
+        "pill2normalcoarsest25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30,37] #[39] #[39,37,35,33,31,29,27,25,21,18,16,13,11,9,6,4] #[40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+        "pill2normalcoarser25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30,37] #[39] #[32,30,28,12] #[40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+        "pill2normalcoarse25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30,37] #[39] #[32,30,28,12] #[32,28,17,15] #[40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+        "pill2normalokay25_quart": {
+            "throat_radius_um": 25,
+            "radii": [30,37] #[39] ##[40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+        "pill2normalfine25_quart": {
+            "throat_radius_um": 25,
+            "radii": [40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+        "pill2normalfiner25_quart": {
+            "throat_radius_um": 25,
+            "radii": [40, 38, 36, 34, 26, 24, 20, 10, 8, 5, 3],
+        },
+
+
+        "pill2normalnormal40_quart": {
+            "throat_radius_um": 40,
+            "radii": [64, 62, 60, 59, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10, 6],
+        },
+        "pill2shortnormal40_quart": {
+            "throat_radius_um": 40,
+            "radii": [45, 40, 38, 35, 30, 25, 20, 15, 10, 5],
+        },
+        "pill2longnormal40_quart": {
+            "throat_radius_um": 40,
+            "radii": [70, 65, 60, 55, 50, 45],
+        },
+
+        "pill2normalnormal50_quart": {
+            "throat_radius_um": 50,
+            "radii": [70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10],
+        },
+    }
+
+    mesh_quality = "pill2normalokay25_quart"
+
+    if mesh_quality not in RUN_CONFIGS:
+        raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(RUN_CONFIGS)}")
+
+    throat_radius_um = RUN_CONFIGS[mesh_quality]["throat_radius_um"]
+    RADII = RUN_CONFIGS[mesh_quality]["radii"]
 
     SCRIPT_DIR = Path(__file__).resolve().parent
     MESH_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh" / mesh_quality).resolve()
 
-    cgal_bubble_all_radii(RADII, mesh_quality, MESH_DIR, throat_radius_um, force=True)
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--force", action="store_true", help="Rebuild all meshes even if outputs already exist")
+    parser.add_argument("--force-evolver", action="store_true", help="Re-run Evolver for each case even if bubble.off already exists")
+    args = parser.parse_args()
+
+    cgal_bubble_all_radii(
+        RADII,
+        mesh_quality,
+        MESH_DIR,
+        throat_radius_um,
+        force=args.force,
+        force_evolver=args.force_evolver,
+    )

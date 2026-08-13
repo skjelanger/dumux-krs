@@ -69,15 +69,36 @@ int main(int argc, char** argv)
 {
   if (argc < 6) {
     std::cerr << "Usage: " << argv[0]
-              << " <target_tets> <bubble_radius> <bubble_off> <throat_radius> <throat_length>\n";
+              << " <target_tets_or_h> <bubble_radius> <bubble_off> <throat_radius> <throat_length> [--h <mesh_size>]\n";
     return 1;
   }
 
-  const std::size_t target_tets = static_cast<std::size_t>(std::stoull(argv[1]));
+  bool use_explicit_h = false;
+  double explicit_h = 0.0;
+  std::size_t target_tets = 0;
+
+  try {
+    target_tets = static_cast<std::size_t>(std::stoull(argv[1]));
+  } catch (const std::exception&) {
+    // fallback: interpret first arg as h if it is numeric but not an integer count
+    target_tets = 0;
+  }
+
   const double R = std::stod(argv[2]); // bubble radius (pre-rescale units)
   const std::string off_path = argv[3];
   const double throat_radius = std::stod(argv[4]);
   const double throat_length = std::stod(argv[5]);
+
+  for (int i = 6; i < argc; ++i) {
+    std::string arg = argv[i];
+    if (arg == "--h" && i + 1 < argc) {
+      explicit_h = std::stod(argv[++i]);
+      use_explicit_h = true;
+    } else {
+      std::cerr << "ERROR: unknown argument '" << arg << "'\n";
+      return 1;
+    }
+  }
 
   // ---------- Geometry parameters ----------
   const double height = throat_length/100.0; // µm -> internal units
@@ -98,7 +119,12 @@ int main(int argc, char** argv)
 
   // Volume is outer_box - bubble.
   const double C = 0.032; // chosen by trial and error
-  const double h = std::cbrt((V_inner - V_bubble) / (C * static_cast<double>(target_tets)));
+  double h = 0.0;
+  if (use_explicit_h) {
+    h = explicit_h;
+  } else {
+    h = std::cbrt((V_inner - V_bubble) / (C * static_cast<double>(target_tets)));
+  }
 
   std::cout << "Pre-mesh estimate:\n";
   std::cout << "  target_tets   = " << target_tets << "\n";
@@ -125,8 +151,10 @@ int main(int argc, char** argv)
   {
     std::vector<std::pair<Mesh::Face_index, Mesh::Face_index>> inters;
     PMP::self_intersections(bubble, std::back_inserter(inters));
-    if(!inters.empty()) {
-      std::cerr << "WARNING: bubble has " << inters.size() << " self-intersections.\n";
+    if (!inters.empty())
+    {
+        std::cerr << "ERROR: bubble has " << inters.size() << " self-intersections.\n";
+        return 3;
     }
   }
 
