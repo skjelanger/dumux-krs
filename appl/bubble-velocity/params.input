@@ -15,6 +15,8 @@ VelocityWalls = true
 MaxBalancingIterations = 6
 Epsilon = 1e-10
 BubbleNoSlip = true
+TractionTol = 1e-18
+FluxTol = 1e-18
 
 [FreeFlow]
 EnableUnsymmetrizedVelocityGradient = false # False is symmetrized 

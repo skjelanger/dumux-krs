@@ -436,8 +436,8 @@ int main(int argc, char** argv)
     const int maxIter = getParam<int>("Problem.MaxBalancingIterations");
     int iterations = 0;
 
-    const double tractionTol = 1e-15;
-    const double fluxTol = 1e-16;
+    const double tractionTol = getParam<double>("Problem.TractionTol"); // Before run 20: 1e-15;
+    const double fluxTol = getParam<double>("Problem.FluxTol"); // Before run 20: 1e-16;
     const double fdWallAbs = 1e-5;
     const double fdPressAbs = 1e-3;
 
