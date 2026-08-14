@@ -125,51 +125,57 @@ computeForces(const std::shared_ptr<MomentumGridGeometry>& gg,
 
     const Scalar rhoL = problem->liquidDensity();
     const Scalar rhoG = problem->gasDensity();
-    const Scalar deltaRho = std::abs(rhoL - rhoG);
-    const Scalar g   = problem->gravityAcceleration();
+    const Scalar deltaRho = rhoL - rhoG;
+    const Scalar g = problem->gravityAcceleration(); // negative for downward gravity
 
-    const Scalar buoyancyForce = -deltaRho * bubbleVolume * g; // constant in u
-    const Scalar dragForce = traction[2] - buoyancyForce;
+    // Hydrostatic force exerted by the displaced liquid.
+    const Scalar liquidHydrostaticForce = -rhoL * bubbleVolume * g;
 
-    std::cout << "\nTraction X " << traction[0]
-            << ", Y " << traction[1]
-            << ", Z " << traction[2] << "\n"
-            << "Buoyancy: "     << buoyancyForce
-            << ", Drag: "       << dragForce
-            << ", difference: " << std::abs(dragForce)-std::abs(buoyancyForce) << "\n"
-            << "Bubble volume: " << bubbleVolume << "\n";
+    // Weight of the gas contained in the bubble.
+    const Scalar gasWeightForce = rhoG * bubbleVolume * g;
 
-    return {traction[2], dragForce, buoyancyForce};
+    // Net Archimedean buoyancy.
+    const Scalar buoyancyForce = -deltaRho * bubbleVolume * g;
+
+    // Remove liquid hydrostatic contribution from the total liquid traction to obtain the viscous/hydrodynamic drag.
+    const Scalar dragForce = traction[2] - liquidHydrostaticForce;
+
+    // Physical force balance on the bubble: F_res = T_liquid + F_gas_weight
+    // Equivalently: F_res = F_drag + F_buoyancy
+    const Scalar forceResidual = traction[2] + gasWeightForce;
+
+    std::cout << "\n[Bubble force diagnostics]\n"
+            << "  Liquid traction X:       " << traction[0] << " N\n"
+            << "  Liquid traction Y:       " << traction[1] << " N\n"
+            << "  Liquid traction Z:       " << traction[2] << " N\n"
+            << "  Liquid hydrostatic:      " << liquidHydrostaticForce << " N\n"
+            << "  Gas weight:              " << gasWeightForce << " N\n"
+            << "  Net buoyancy:            " << buoyancyForce << " N\n"
+            << "  Viscous drag:            " << dragForce << " N\n"
+            << "  Force residual:          " << forceResidual << " N\n"
+            << "  Drag + buoyancy:         " << dragForce + buoyancyForce << " N\n"
+            << "  Bubble volume:           " << bubbleVolume << " m^3\n";
+
+    return {forceResidual, dragForce, buoyancyForce};
 }
 
-template<class MomentumGridGeometry,
-         class MomentumGridVariables,
-         class MomentumProblem,
-         class MomentumSolutionVector>
-std::pair<double,double>  // {u_avg, Q}
+template<class MassGridGeometry,
+         class MassProblem>
+std::pair<double, double>  // {u_avg, Q}
 computeVolumetricFluxLabFrameAtInlet(
-    const std::shared_ptr<MomentumGridGeometry>& gg,
-    const std::shared_ptr<MomentumGridVariables>& gv,
-    const std::shared_ptr<MomentumProblem>& problem,
-    const MomentumSolutionVector& xMomentum,
-    const double wallVelocity
-)
+    const std::shared_ptr<MassGridGeometry>& gg,
+    const std::shared_ptr<MassProblem>& problem,
+    const double wallVelocity)
 {
-    static constexpr int dim = MomentumGridGeometry::GridView::dimension;
-    static constexpr int dimWorld = MomentumGridGeometry::GridView::dimensionworld;
-    using VelocityVector = Dune::FieldVector<double, dimWorld>;
-
     double Q_local = 0.0;
     double A_local = 0.0;
     double umax = 0.0;
 
     auto fvGeometry = localView(*gg);
-    auto volVarsLV  = localView(gv->curGridVolVars());
 
     for (const auto& element : elements(gg->gridView()))
     {
         fvGeometry.bind(element);
-        volVarsLV.bind(element, fvGeometry, xMomentum);
 
         for (const auto& scvf : scvfs(fvGeometry))
         {
@@ -177,18 +183,15 @@ computeVolumetricFluxLabFrameAtInlet(
                 continue;
 
             const auto& xFace = scvf.ipGlobal();
+
             if (!problem->isBottom(xFace))
                 continue;
 
             const auto n = scvf.unitOuterNormal();
             const double A = scvf.area();
 
-            const auto& scv = fvGeometry.scv(scvf.insideScvIdx());
-            const auto& volVars = volVarsLV[scv];
-
-            VelocityVector u(0.0);
-            for (int d = 0; d < dim; ++d)
-                u[d] = volVars.velocity(d);
+            // Use exactly the face velocity used by the mass equation.
+            auto u = problem->faceVelocity(element, fvGeometry, scvf);
 
             // bubble-frame -> lab-frame
             u[2] -= wallVelocity;
@@ -387,24 +390,24 @@ int main(int argc, char** argv)
 
         solveSystem(timeTag, writeOutput);
 
-        auto [traction, drag, buoyancy] =
-            computeForces(momentumGridGeometry,
-                        momentumGridVariables,
-                        momentumProblem,
-                        x[momentumIdx],
-                        bubbleVolume);
-
-        auto [avgWaterVelocity, flux] =
-            computeVolumetricFluxLabFrameAtInlet(
+        auto [forceResidual, drag, buoyancy] =
+            computeForces(
                 momentumGridGeometry,
                 momentumGridVariables,
                 momentumProblem,
                 x[momentumIdx],
+                bubbleVolume
+            );
+
+        auto [avgWaterVelocity, flux] =
+            computeVolumetricFluxLabFrameAtInlet(
+                massGridGeometry,
+                massProblem,
                 trialWallVelocity
             );
 
         return std::tuple<Residual2, double, double, double>{
-            Residual2{traction, flux},
+            Residual2{forceResidual, flux},
             drag,
             buoyancy,
             avgWaterVelocity
@@ -520,6 +523,19 @@ int main(int argc, char** argv)
                     << "  dT/dp = " << J.a12 << "\n"
                     << "  dQ/dv = " << J.a21 << "\n"
                     << "  dQ/dp = " << J.a22 << "\n";
+
+            const double forceScale = momentumProblem->isQuarterized() ? 4.0 : 1.0;
+            const double dFdp = forceScale * J.a12;
+            const double dQdUb = -J.a21; // Ub = -wallVelocity
+            const double reciprocityRatio = dQdUb / dFdp;
+
+            std::cout << "\n[Reciprocity diagnostic]\n"
+                    << "  dF/dp       = " << dFdp << " m^2\n"
+                    << "  dQ/dUb      = " << dQdUb << " m^2\n"
+                    << "  Q/F ratio   = " << reciprocityRatio << "\n"
+                    << "  mismatch    = "
+                    << 100.0*(reciprocityRatio - 1.0)
+                    << " %\n";
         }
 
         // 3) Newton step: J * delta = -F
