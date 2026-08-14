@@ -9,49 +9,41 @@ import os
 import traceback
 
 # ----------------- user config -----------------
-RUN = "20"
-TYPE = "P"    
+RUN = "21"
+TYPE = "G"    
 BUBBLE_NOSLIP = True  # True: bubble has no-slip, False: bubble has free-slip
 
 
 # mesh_quality = "pill2normalcoarsest25_quart"
-mesh_quality = "pill2normalcoarser25_quart"
+# mesh_quality = "pill2normalcoarser25_quart"
 # mesh_quality = "pill2normalcoarse25_quart"
 # mesh_quality = "pill2normalokay25_quart"
 # mesh_quality = "pill2normalnormal25_quart"
-
-RADII = [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
-
+# RADII = [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
 
 
 # mesh_quality = "pill2shortnormal25_quart"
-# RADII = [12,37]#[30, 28, 25, 20, 15, 12, 10, 8, 6, 4, 2]
+# RADII = [34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
 
-# mesh_quality = "pill2longnormal25_quart"
-# RADII =[48, 45, 40, 38, 35, 32, 30, 28,25]
+mesh_quality = "pill2longnormal25_quart"
+RADII = [50, 45, 40, 39, 38, 37, 36, 34, 30, 26, 24, 23, 20]
 
 
 
 # mesh_quality = "pill2normalnormal40_quart"
-# RADII = [64, 62, 60, 59, 57, 55, 52, 50, 47, 45, 43, 41, 40, 38, 35, 31, 26, 20, 15, 10, 6]
+# RADII = [64, 62, 60, 58, 55, 50, 45, 42, 40, 38, 35, 30, 25, 20, 15, 10, 6]
+# RADII = [55, 50, 45, 42, 40, 38, 35, 30, 25, 20, 15, 10, 6]
+
 
 # mesh_quality = "pill2shortnormal40_quart"
-# RADII =[45, 40, 38, 35, 30, 25, 20, 15, 10, 5]
-
-# mesh_quality = "pill2longnormal40_quart"
-# RADII =[70, 65, 60, 55, 50, 45]
+# RADII = [30, 25, 20, 15, 12, 10, 8, 5]
 
 
-
-# mesh_quality = "pill2normalnormal50_quart"
-# RADII =[70, 67, 65, 63, 61, 59, 57, 54, 52, 51, 50, 49, 48, 45, 42, 38, 35, 31, 26, 20, 15, 10]
-
-
-GRAVITY = [0] # 1, 50, 100
-PRESSURE = [25] # -50, -25, 25, 50
+GRAVITY = [50] # 1, 50, 100
+PRESSURE = [0] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = False
+convergeFlux = True
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):
