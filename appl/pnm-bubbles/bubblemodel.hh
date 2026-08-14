@@ -69,6 +69,7 @@ Scalar length(Scalar bubbleRadius, Scalar throatRadius)
 }
 
 
+// TODO: CURVATURE RADIUS WILL PROBABLY BECOME UNUSED ONCE THE FREESLIP MODEL IS UPDATED.
 template<class Scalar>
 Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
 {
@@ -104,39 +105,38 @@ namespace Dumux::BubbleModel {
 // Public interface used by particles.hh
 // ============================================================
 
+// template<class Scalar>
+// Scalar viscousPressure(Scalar bubbleRadius, Scalar throatRadius, Scalar bubbleVelocity, Scalar liquidDynamicViscosity)
+// {
+//     switch (slipCondition())
+//     {
+//         case SlipCondition::freeSlip:
+//             return FreeSlip::viscousPressure(bubbleRadius, throatRadius, bubbleVelocity, liquidDynamicViscosity);
+
+//         case SlipCondition::noSlip:
+//             return NoSlip::viscousPressure( bubbleRadius, throatRadius, bubbleVelocity, liquidDynamicViscosity);
+//     }
+//     DUNE_THROW(Dune::InvalidStateException, "BubbleModel::viscousPressure: invalid slip condition.");
+// }
+
+// template<class Scalar>
+// Scalar conductanceRatio( Scalar bubbleRadius, Scalar throatRadius, Scalar throatLength)
+// {
+//     switch (slipCondition())
+//     {
+//         case SlipCondition::freeSlip:
+//             return FreeSlip::conductanceRatio(bubbleRadius, throatRadius, throatLength);
+
+//         case SlipCondition::noSlip:
+//             return NoSlip::conductanceRatio(bubbleRadius, throatRadius, throatLength);
+//     }
+
+//     DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid slip condition.");
+// }
+
+
 template<class Scalar>
-Scalar viscousPressure(Scalar bubbleRadius, Scalar throatRadius, Scalar bubbleVelocity, Scalar liquidDynamicViscosity)
-{
-    switch (slipCondition())
-    {
-        case SlipCondition::freeSlip:
-            return FreeSlip::viscousPressure(bubbleRadius, throatRadius, bubbleVelocity, liquidDynamicViscosity);
-
-        case SlipCondition::noSlip:
-            return NoSlip::viscousPressure( bubbleRadius, throatRadius, bubbleVelocity, liquidDynamicViscosity);
-    }
-    DUNE_THROW(Dune::InvalidStateException, "BubbleModel::viscousPressure: invalid slip condition.");
-}
-
-template<class Scalar>
-Scalar conductanceRatio( Scalar bubbleRadius, Scalar throatRadius, Scalar throatLength)
-{
-    switch (slipCondition())
-    {
-        case SlipCondition::freeSlip:
-            return FreeSlip::conductanceRatio(bubbleRadius, throatRadius, throatLength);
-
-        case SlipCondition::noSlip:
-            return NoSlip::conductanceRatio(bubbleRadius, throatRadius, throatLength);
-    }
-
-    DUNE_THROW(Dune::InvalidStateException, "BubbleModel::conductanceRatio: invalid slip condition.");
-}
-
-
-template<class Scalar>
-Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar waterVelocity
-)
+Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar waterVelocity)
 {
     switch (slipCondition())
     {

@@ -6,6 +6,7 @@
 
 #include <dune/common/exceptions.hh>
 
+// TODO: THE ENTIRE FREE SLIP MODEL MUST BE IMPLEMENTED!
 namespace Dumux::BubbleModel::FreeSlip {
 
 template<class Scalar>

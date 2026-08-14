@@ -80,7 +80,9 @@ public:
         // TRANSMISSIBILITY
         // Transmissibility is at this stage evaluated as m^3. 
         // The volume flux is thus m^3 * Pa, which is equivalent to N*m. 
-        // For each bubble in the throat, we need to adjust the transmissibility
+        // For all bubbles in the throat, the particle model has already accumulated the hydraulic excess lengths:
+        // E_total = sum_i E_i, and cached c_b = L / (L + E_total)
+        // The clean-throat transmissibility is therefore multiplied once by this combined conductance ratio.
         if (transmissibilityInteraction && phaseIdx != nPhaseIdx && bubblesInThroat)
         {
             transmissibility *= problem.conductanceRatioInThroatCached(eIdx);

@@ -1700,6 +1700,7 @@ private:
         std::vector<bool> bubblesInThroat(numThroats, false);
         std::vector<Scalar> viscousPressureDrop(numThroats, 0.0);
         std::vector<Scalar> conductanceRatio(numThroats, 1.0);
+        std::vector<Scalar> totalExcessLength(numThroats, 0.0);
 
         cloud_->forEachActiveParticle([&](const auto& p)
         {
@@ -1714,13 +1715,27 @@ private:
 
             const Scalar rBubble = sphericalRadius_(pd.volume);
             const Scalar Rt = throatRadius_(throatIdx);
-            const Scalar Lt = throatLength_(throatIdx); // conductance ratio must use the throat length, not the poreToPore distance
-            const Scalar buoyancyVelocity = bubbleBuoyancyVelocity_(throatIdx, pd.volume);
+            const Scalar g = problem_->gAligned(throatIdx);
 
             bubblesInThroat[throatIdx] = true;
-            viscousPressureDrop[throatIdx] += Dumux::BubbleModel::viscousPressure(rBubble, Rt, buoyancyVelocity, muL_);
-            conductanceRatio[throatIdx] *= Dumux::BubbleModel::conductanceRatio(rBubble, Rt, Lt);
+            viscousPressureDrop[throatIdx] += BubbleModel::NoSlip::viscousPressure(rBubble, Rt, g, drho_);
+            totalExcessLength[throatIdx] += BubbleModel::NoSlip::excessLength(rBubble, Rt);
         });
+
+        // Convert the accumulated excess length into one conductance ratio for each throat:
+        // c_b = L / (L + sum_i E_i)
+        for (std::size_t throatIdx = 0; throatIdx < numThroats; ++throatIdx)
+        {
+            if (!bubblesInThroat[throatIdx])
+                continue;
+
+            const Scalar Lt = throatLength_(throatIdx); // conductance ratio must use the throat length, not the poreToPore distance
+            const Scalar E = totalExcessLength[throatIdx];
+            conductanceRatio[throatIdx] = Lt / (Lt + E);
+
+            if (!std::isfinite(conductanceRatio[throatIdx]) || conductanceRatio[throatIdx] <= 0.0 || conductanceRatio[throatIdx] > 1.0)
+                DUNE_THROW(Dune::InvalidStateException, "constructBubbleThroatState_: invalid combined conductance ratio.");
+        }
 
         problem_->setBubbleThroatState(
             std::move(bubblesInThroat),

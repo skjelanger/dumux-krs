@@ -9,148 +9,166 @@
 namespace Dumux::BubbleModel::NoSlip {
 
 template<class Scalar>
-Scalar viscousPressure(Scalar bubbleRadius, Scalar throatRadius, Scalar bubbleVelocity, Scalar liquidDynamicViscosity)
+Scalar phi(Scalar bubbleRadius, Scalar throatRadius)
 {
-    if ( bubbleRadius <= 0.0 || throatRadius <= 0.0 || liquidDynamicViscosity <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::viscousPressure: invalid input.");
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::phi: invalid input." );
 
-    if (bubbleVelocity == 0.0)
-        return 0.0;
-
-    const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius);
-    const Scalar bubbleCurvatureRadius = BubbleModel::curvatureRadius(bubbleRadius, throatRadius);
-    const Scalar x = 0.5*bubbleLength/throatRadius;
-    const Scalar xxc = x/0.99;
-
-    Scalar pressureFactor = 0.0;
-
-    if (x <= 0.99)
-    {
-        pressureFactor = 347.3679 * std::exp(8.7187 *(xxc-1));
-    }
-    else
-    {
-        pressureFactor = 347.3679 + 1062.2212 * std::pow(xxc-1, 0.7609);
-    }
-
-    const Scalar scale = bubbleLength * bubbleVelocity * liquidDynamicViscosity / (bubbleCurvatureRadius * bubbleCurvatureRadius);
-
-    return pressureFactor*scale;
-}
-
-template<class Scalar>
-Scalar conductanceRatio(Scalar bubbleRadius, Scalar throatRadius, Scalar throatLength)
-{
-    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || throatLength <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::conductanceRatio: invalid input.");
-
-    // Fitted excess-length model parameters.
-    // The model returns E/rStar, where rStar = filmFactor*throatRadius.
-    constexpr double C1 = 0.9964733;
-    constexpr double C2 = 0.10827083;
-    constexpr double C3 = 0.052515181;
-    constexpr double lInf = 0.21523426;
-    constexpr double lambda = 0.14373535;
-
-    // The fit was made with rStar = 0.99*r.
+    // Relative bubble length uses r* = 0.99 r_ij.
     constexpr double filmFactor = 0.99;
-    constexpr double pi = 3.141592653589793238462643383279502884;
-    constexpr double eps = 1e-12;
 
-    const Scalar r = throatRadius;
-    const Scalar rStar = static_cast<Scalar>(filmFactor)*r;
+    // Analytical asymptotic limits.
+    constexpr double phi0   = 2.09626;
+    constexpr double phiInf = 1.0455;
+    constexpr double KG     = 0.5623 / 16.0;
+
+    // Fitted transition parameters.
+    constexpr double c4 = 0.461;
+    constexpr double cp = 0.534;
+    constexpr double p  = 19.37;
+
+    const Scalar rStar = static_cast<Scalar>(filmFactor) * throatRadius;
+
     const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius);
 
-    // l_b^* = 0.5*l_b/rStar
-    const Scalar x = static_cast<Scalar>(0.5)*bubbleLength/rStar;
+    // l_b^* = l_b / (2 r_ij^*)
+    const Scalar x = bubbleLength / (static_cast<Scalar>(2.0) * rStar);
 
     if (!std::isfinite(x) || x <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::conductanceRatio: invalid dimensionless bubble length.");
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::phi:  invalid dimensionless bubble length.");
 
-    const auto clamp01 = [](Scalar value)
-    {
-        return std::max(Scalar(0.0), std::min(1.0, value));
-    };
+    const Scalar span = static_cast<Scalar>(phi0 - phiInf);
 
-    // Spherical branch, returned as E/rStar.
-    const auto sphericalExcessOverRStar = [&](Scalar xStar)
-    {
-        const Scalar xGeom = static_cast<Scalar>(filmFactor)*xStar;
-        const Scalar oneMinusX = std::max(static_cast<Scalar>(1.0) - xGeom, static_cast<Scalar>(eps));
-        return Scalar(C1*pi/3.0) * xGeom*xGeom*xGeom* (static_cast<Scalar>(1.0) + static_cast<Scalar>(C2)*xGeom/oneMinusX)/ static_cast<Scalar>(filmFactor);
-    };
+    // phi(x) = phi_inf + (phi_0 - phi_inf)
+    // exp[-x^2/(24 KG (phi_0-phi_inf)) - c4 x^4 - cp x^p]
+    const Scalar exponent =
+        x*x
+        / (
+            static_cast<Scalar>(24.0 * KG)
+            * span
+        )
+        + static_cast<Scalar>(c4) * x*x*x*x
+        + static_cast<Scalar>(cp)
+          * std::pow(x, static_cast<Scalar>(p));
 
-    const Scalar sphericalExcessAtTransition = sphericalExcessOverRStar(static_cast<Scalar>(1.0));
-    const Scalar kappaC = static_cast<Scalar>(1.0) / (static_cast<Scalar>(1.0) + sphericalExcessAtTransition/static_cast<Scalar>(2.0));
+    const Scalar result =
+        static_cast<Scalar>(phiInf)
+        + span * std::exp(
+            -std::min(
+                exponent,
+                static_cast<Scalar>(700.0)
+            )
+        );
 
-    if (!std::isfinite(kappaC) || kappaC <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::conductanceRatio: invalid kappaC.");
-
-    Scalar excessOverRStar = 0.0;
-
-    if (x <= static_cast<Scalar>(1.0))
-    {
-        excessOverRStar = sphericalExcessOverRStar(x);
-    }
-    else
-    {
-        const Scalar exponent = -std::min(static_cast<Scalar>(50.0), std::max(static_cast<Scalar>(-50.0), (x - static_cast<Scalar>(1.0))/static_cast<Scalar>(lambda)));
-        const Scalar capLength = static_cast<Scalar>(lInf) + (static_cast<Scalar>(1.0) - static_cast<Scalar>(lInf)) * std::exp(exponent);
-        const Scalar w = clamp01(capLength/std::max(x, static_cast<Scalar>(eps)));
-        excessOverRStar = static_cast<Scalar>(2.0)*x* (w/kappaC + (static_cast<Scalar>(1.0) - w)/static_cast<Scalar>(C3) - static_cast<Scalar>(1.0));
-    }
-
-    if (!std::isfinite(excessOverRStar) || excessOverRStar < 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::conductanceRatio: invalid excess length.");
-
-    const Scalar aspect = rStar/throatLength;
-    const Scalar result = static_cast<Scalar>(1.0)/(static_cast<Scalar>(1.0)+aspect*excessOverRStar);
-
-    if (!std::isfinite(result) || result <= 0.0 || result > 1.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::conductanceRatio: calculated conductance ratio is invalid.");
+    if (!std::isfinite(result) || result < static_cast<Scalar>(phiInf) || result > static_cast<Scalar>(phi0))
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::phi: invalid result.");
 
     return result;
 }
 
+template<class Scalar>
+Scalar viscousPressure(Scalar bubbleRadius, Scalar throatRadius, Scalar gravityAlongThroat, Scalar densityDifference)
+{
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || densityDifference < 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::viscousPressure: invalid input.");
+
+    if (gravityAlongThroat == 0.0 || densityDifference == 0.0)
+        return 0.0;
+
+    const Scalar bubbleVolume = static_cast<Scalar>(4.0/3.0) * static_cast<Scalar>(M_PI) * bubbleRadius * bubbleRadius * bubbleRadius;
+    const Scalar throatArea = static_cast<Scalar>(4.0) * throatRadius * throatRadius;
+
+    const Scalar coupling = BubbleModel::NoSlip::phi( bubbleRadius, throatRadius );
+
+    return coupling * densityDifference * gravityAlongThroat * bubbleVolume / throatArea;
+}
 
 template<class Scalar>
 Scalar advectionVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar waterVelocity)
 {
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
-        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::advectionVelocity: invalid input.");
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::advectionVelocity: invalid input." );
 
+    return BubbleModel::NoSlip::phi(bubbleRadius, throatRadius ) * waterVelocity;
+}
+
+
+template<class Scalar>
+Scalar excessLength(Scalar bubbleRadius, Scalar throatRadius)
+{
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
+        DUNE_THROW( Dune::InvalidStateException, "BubbleModel::NoSlip::excessLength: invalid input." );
+
+    constexpr double C1     = 0.92888314;
+    constexpr double C2     = 0.12439651;
+    constexpr double C3     = 0.053180594;
+    constexpr double lInf   = 0.0200;
+    constexpr double lambda = 0.18526349;
+
+    constexpr double filmFactor = 0.99;
+    constexpr double eps = 1e-12;
+
+    const Scalar r = throatRadius;
+    const Scalar rStar = static_cast<Scalar>(filmFactor) * r;
+    const Scalar throatArea = static_cast<Scalar>(4.0) * r * r;
     const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius);
-    const Scalar x = 0.5*bubbleLength/throatRadius;
-    const Scalar xxc = x/0.99;
+    const Scalar x = bubbleLength / (static_cast<Scalar>(2.0) * rStar);
 
-    Scalar factor = 0.0;
+    if (!std::isfinite(x) || x <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::excessLength: invalid dimensionless bubble length.");
 
-    if (x <= 0.99)
+    const auto clamp01 = [](Scalar value)
     {
-        constexpr double yCut = 1.1507;
-        constexpr double deltaY = 0.9372;
-        constexpr double p = 1.6378;
+        return std::max( static_cast<Scalar>(0.0), std::min(static_cast<Scalar>(1.0), value));
+    };
 
-        factor = yCut + deltaY * (1.0 - std::pow(xxc, p));
+    const auto sphericalExcessLength =
+        [&](Scalar rb)
+    {
+        const Scalar gap = r - rb;
+
+        if (gap <= 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::excessLength: non-positive spherical gap.");
+
+        const Scalar volume = static_cast<Scalar>(4.0/3.0) * static_cast<Scalar>(M_PI) * rb * rb * rb;
+
+        return static_cast<Scalar>(C1) * volume / throatArea * (static_cast<Scalar>(1.0) + static_cast<Scalar>(C2) * rb / gap);
+    };
+
+    // Cap conductance from continuity at x = 1.
+    const Scalar sphericalExcessAtTransition = sphericalExcessLength(rStar);
+    const Scalar kappaC = static_cast<Scalar>(1.0) / (static_cast<Scalar>(1.0) + sphericalExcessAtTransition / (static_cast<Scalar>(2.0) * rStar) );
+
+    Scalar E = 0.0;
+
+    if (x <= static_cast<Scalar>(1.0))
+    {
+        E = sphericalExcessLength(bubbleRadius);
     }
     else
     {
-        constexpr double yCut = 1.1507;
-        constexpr double alpha = 0.8985;
-        constexpr double lambda = 0.01651;
-        constexpr double n = 0.6620;
-
-        const Scalar shiftedCoordinate = (xxc - 1.0)/lambda;
-
-        if (shiftedCoordinate < 0.0)
-            DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::advectionVelocity: invalid shifted high-branch coordinate.");
-
-        const Scalar decay = std::exp(-std::pow(shiftedCoordinate, n));
-
-        factor = yCut * (alpha + (1.0 - alpha)*decay);
+        const Scalar exponent = -(x - static_cast<Scalar>(1.0)) / static_cast<Scalar>(lambda);
+        const Scalar exponentClamped = std::max(static_cast<Scalar>(-50.0), std::min(static_cast<Scalar>(50.0), exponent));
+        const Scalar capLength = static_cast<Scalar>(lInf) + (static_cast<Scalar>(1.0) - static_cast<Scalar>(lInf)) * std::exp(exponentClamped);
+        const Scalar w = clamp01(capLength / std::max(x, static_cast<Scalar>(eps)) );
+        E = static_cast<Scalar>(2.0) * x * rStar * (w / kappaC + (static_cast<Scalar>(1.0) - w) / static_cast<Scalar>(C3) - static_cast<Scalar>(1.0) );
     }
 
-    return factor*waterVelocity;
+    if (!std::isfinite(E) || E < 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::excessLength: invalid result.");
+
+    return E;
+}
+
+template<class Scalar>
+Scalar conductanceRatio(Scalar bubbleRadius, Scalar throatRadius, Scalar throatLength)
+{
+    if (throatLength <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::conductanceRatio: invalid throat length.");
+
+    const Scalar E = excessLength(bubbleRadius, throatRadius);
+
+    return throatLength / (throatLength + E);
 }
 
 
