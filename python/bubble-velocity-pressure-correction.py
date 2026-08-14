@@ -40,7 +40,7 @@ from scipy.optimize import curve_fit
 # Configuration
 # ============================================================
 
-RUN = "G18"
+RUN = "G20"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 XCUT = 1.0
@@ -51,15 +51,12 @@ MESH_LIST = [
     "pill2normal40_quart",
     "pill2short40_quart",
     "pill2normal50_quart",
+    "pill2normalnormal25_quart",
+    "pill2shortnormal25_quart",
+    "pill2longnormal25_quart",
+    "pill2normalnormal40_quart",
+    "pill2shortnormal40_quart",
 ]
-
-mesh_labels = {
-    "pill2normal25_quart": r"$25µm,\, 200µm$",
-    "pill2short25_quart": r"$25µm,\, 100µm$",
-    "pill2normal40_quart": r"$40µm,\, 200µm$",
-    "pill2short40_quart": r"$40µm,\, 100µm$",
-    "pill2normal50_quart": r"$50µm,\, 200µm$",
-}
 
 mesh_styles = {
     "pill2normal25_quart": dict(color="C1"),
@@ -67,13 +64,19 @@ mesh_styles = {
     "pill2normal50_quart": dict(color="C0"),
     "pill2short25_quart": dict(color="C5"),
     "pill2short40_quart": dict(color="C6"),
+
+    "pill2normalnormal25_quart": dict(color="C0"),
+    "pill2shortnormal25_quart": dict(color="C1"),
+    "pill2longnormal25_quart": dict(color="C2"),
+    "pill2normalnormal40_quart": dict(color="C4"),
+    "pill2shortnormal40_quart": dict(color="C5"),
 }
+
 
 g_markers = {
     1: "^",
-    50: "s",
+    50: "^",
     100: "D",
-    200: "<",
 }
 
 rhow = 983.19
@@ -90,6 +93,9 @@ MESH_BASE_DIR = (
     SCRIPT_DIR / "../appl/bubble-velocity/mesh"
 ).resolve()
 RAW_EXPORT_CSV = (SCRIPT_DIR / f"gravity-data-{RUN}.csv").resolve()
+PRESSURE_CORRECTION_SUMMARY_CSV = (
+    DATA_DIR / f"pressure_correction_summary_run{RUN}.csv"
+).resolve()
 
 
 # ============================================================
@@ -97,25 +103,22 @@ RAW_EXPORT_CSV = (SCRIPT_DIR / f"gravity-data-{RUN}.csv").resolve()
 # ============================================================
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if ("pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality):
+    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-
-    if ("pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality):
+    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
-
-    if "pill2normal50_quart" in mesh_quality:
+    if "normal50" in mesh_quality:
         return 50.0
-
     raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
-    if "normal" in mesh_quality:
+    if "normalnormal" in mesh_quality or "pill2normal25" in mesh_quality or "pill2normal40" in mesh_quality or "pill2normal50" in mesh_quality:
         return 200.0
-
     if "short" in mesh_quality:
         return 100.0
-
+    if "long" in mesh_quality:
+        return 300.0
     raise RuntimeError(f"Throat length not found for {mesh_quality}")
 
 
@@ -203,6 +206,46 @@ def write_raw_fit_data_csv(rows, out_path, x_split):
         writer.writerows(enriched_rows)
 
     print(f"Saved raw fit data CSV: {out_path}")
+
+
+def write_pressure_correction_summary_csv(rows, out_path):
+    """Write the compact correction table consumed by the shared closure fit."""
+    summary_by_key = {}
+
+    for row in rows:
+        key = (
+            row["mesh_quality"],
+            int(row["gravity"]),
+            float(row["bubble_radius_um"]),
+        )
+        summary_by_key[key] = {
+            "mesh_quality": key[0],
+            "gravity": key[1],
+            "radius_um": key[2],
+            "pressureCorrection": float(row["pressure_correction"]),
+        }
+
+    if not summary_by_key:
+        print("No pressure corrections to export.")
+        return
+
+    fieldnames = [
+        "mesh_quality",
+        "gravity",
+        "radius_um",
+        "pressureCorrection",
+    ]
+    summary_rows = [
+        summary_by_key[key]
+        for key in sorted(summary_by_key)
+    ]
+
+    with open(out_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(summary_rows)
+
+    print(f"Saved pressure correction summary: {out_path}")
 
 def load_pressure_dataset(
     mesh_quality: str,
@@ -1233,13 +1276,21 @@ def format_high_equation(result, y_cut):
 # Plot and collect data
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(6, 5))
+fig, (ax, ax_error) = plt.subplots(
+    2,
+    1,
+    figsize=(6, 6),
+    height_ratios=[2.5, 1.0],
+    sharex=True,
+)
 
 plotted_gravities = set()
 plotted_meshes = set()
 export_rows = []
 all_x = []
 all_y = []
+all_meshes = []
+all_gravities = []
 
 for mesh_quality in MESH_LIST:
     base_style = mesh_styles.get(mesh_quality,
@@ -1318,35 +1369,30 @@ for mesh_quality in MESH_LIST:
                 "wetting_area_um2": float(Aw[i]),
             })
 
-        ax.scatter(x, y, s=60, marker=g_markers.get(G), facecolors="none", edgecolors=mesh_styles[mesh_quality]["color"], linewidths=2.0)
+        ax.scatter(x, y, 
+            s=80, 
+            marker=g_markers.get(G), 
+            color=mesh_styles[mesh_quality]["color"], 
+            edgecolor="white",
+            linewidths=0.8,
+            )
 
         plotted_gravities.add(G)
         plotted_meshes.add(mesh_quality)
 
         all_x.extend(x.tolist())
         all_y.extend(y.tolist())
-
-        # Plot Hunt and Manga 2003
-        # sigma = 0.0662  # N/m
-        # P_hm = 3.58 * (sigma/throat_xy_um) * (3*Ca)**(2/3)
-        # P_hm_scaled = P_hm
-
-        # ax.plot(x, P_hm, color="C1", linestyle="-.", linewidth=2.0, label="Hunt & Manga 2003")
-
-        # Plot Ratulowski
-        # pb = 1 * 3.14 * Ca**(0.14)
-        # r = Rc
-        # K = np.exp(-2.092-1.099*r +1.982*r*r - 5.311*r*r*r)
-        # A = 4 - np.pi * r*r
-        # R = Rt/2
-        # ps = muw * abs(Ub) * Lb_m * A / (K*R*R)
-        # pt = ps+pb
-        # ax.scatter(Ca, pt, s=60, label=f"Ratulowski {G}", color="C2", marker=g_markers.get(G))
+        all_meshes.extend([mesh_quality] * len(x))
+        all_gravities.extend([G] * len(x))
 
 write_raw_fit_data_csv(
     export_rows,
     RAW_EXPORT_CSV,
     XCUT,
+)
+write_pressure_correction_summary_csv(
+    export_rows,
+    PRESSURE_CORRECTION_SUMMARY_CSV,
 )
 
 # ============================================================
@@ -1486,21 +1532,39 @@ yfit_high = best_high["spec"]["func"](
     *best_high["popt"],
 )
 
+fit_mask = low_mask | high_mask
+x_fit = all_x[fit_mask]
+y_fit = all_y[fit_mask]
+fit_meshes = np.asarray(all_meshes, dtype=object)[fit_mask]
+fit_gravities = np.asarray(all_gravities, dtype=int)[fit_mask]
+y_fit_model = np.empty_like(y_fit)
+low_fit_mask = x_fit < XCUT
+y_fit_model[low_fit_mask] = best_low["spec"]["func"](
+    x_fit[low_fit_mask],
+    *best_low["popt"],
+)
+y_fit_model[~low_fit_mask] = best_high["spec"]["func"](
+    x_fit[~low_fit_mask],
+    best_pair["y_cut"],
+    *best_high["popt"],
+)
+relative_error = 100.0 * (y_fit / y_fit_model - 1.0)
+
 ax.plot(
     xfit_low,
     yfit_low,
-    color="C3",
+    color="k",
     linestyle="--",
-    linewidth=2.2,
+    linewidth=1.5,
     label=f"Best fit: x < {XCUT:.2f}",
 )
 
 ax.plot(
     xfit_high,
     yfit_high,
-    color="C3",
+    color="k",
     linestyle="--",
-    linewidth=2.2,
+    linewidth=1.5,
     label=f"Best fit: x > {XCUT:.2f}",
 )
 
@@ -1518,22 +1582,45 @@ ax.plot(
 mesh_label_str = ", ".join(MESH_LIST)
 
 # ax.set_title("Viscous pressure drop", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
-# ax.set_ylabel(
-#     r"Viscous pressure "
-#     r"$p_{b,ij} \, \left(r_c^2/"
-#     r"(l_b \mu_w u_b)\right)$ [-]", fontsize=12
-# )
+
 ax.set_ylabel(r"Relative viscous pressure $f_{p,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
 ax.set_xlim(0, 2.8)
-ax.set_ylim(10e-2, 6e3)
-ax.grid(True)
+ax.set_ylim(60e-2, 6e3)
+ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_xscale("linear")
 ax.set_yscale("log")
+
+ax_error.axhline(0.0, color="0.6", linewidth=1.0, zorder=1)
+
+for mesh_quality in MESH_LIST:
+    for G in G_LIST:
+        mask = (fit_meshes == mesh_quality) & (fit_gravities == G)
+        if not np.any(mask):
+            continue
+
+        ax_error.scatter(
+            x_fit[mask],
+            relative_error[mask],
+            s=80,
+            marker=g_markers.get(G), 
+            color=mesh_styles[mesh_quality]["color"], 
+            edgecolor="white",
+            linewidths=0.8,
+            zorder=2,
+        )
+
+error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(relative_error)) / 5.0))
+ax_error.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
+ax_error.set_ylabel("Fiterror [%]", fontsize=14)
+ax_error.tick_params(axis="both", which="major", labelsize=12)
+ax_error.tick_params(axis="both", which="minor", labelsize=12)
+ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
+ax_error.set_xlim(0, 2.8)
+ax_error.set_ylim(-error_limit, error_limit)
 
 
 # ============================================================
@@ -1561,9 +1648,16 @@ for mesh_quality in MESH_LIST:
     Lt = throat_L_um_for_mesh(mesh_quality)
     Rt = throat_xy_um_for_mesh(mesh_quality)
 
-    mesh_handles.append(Line2D([0], [0], color=mesh_styles[
-                mesh_quality
-            ]["color"], linestyle="None", marker="o", markersize=7, label=rf"${Lt:.0f}\qquad {Rt:.0f}$"))
+    mesh_handles.append(Line2D([0], [0], 
+            color=mesh_styles[mesh_quality]["color"], 
+            linestyle="None", 
+            marker="^", 
+            markerfacecolor=mesh_styles[mesh_quality]["color"],
+            markeredgecolor="white",
+            markeredgewidth=0.8,
+            markersize=9,
+            label=rf"${Lt:.0f}\qquad {Rt:.0f}$")
+            )
 
 g_handles = [
     Line2D([0],
@@ -1578,7 +1672,7 @@ g_handles = [
     if g in plotted_gravities
 ]
 
-mesh_bbox = (0.98, 0.75)
+mesh_bbox = (0.98, 0.02)
 g_bbox = (0.98, 0.02)
 l_bbox = (0.52, 0.98)
 
@@ -1586,7 +1680,7 @@ mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(r"$\quad l_{ij}\,[\mu\mathrm{m}]"
         r"\quad r_{ij}\,[\mu\mathrm{m}]$"),
-    loc="upper right",
+    loc="lower right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=12,
@@ -1596,33 +1690,27 @@ mesh_legend = ax.legend(
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
 
-g_legend = ax.legend(
-    handles=g_handles,
-    title="Gravity",
-    loc="lower right",
-    bbox_to_anchor=g_bbox,
-    borderaxespad=0.0,
-    fontsize=12,
-    title_fontsize=12,
-)
+# g_legend = ax.legend(
+#     handles=g_handles,
+#     title="Gravity",
+#     loc="lower right",
+#     bbox_to_anchor=g_bbox,
+#     borderaxespad=0.0,
+#     fontsize=12,
+#     title_fontsize=12,
+# )
 
-g_legend._legend_box.align = "left"
-ax.add_artist(g_legend)
+# g_legend._legend_box.align = "left"
+# ax.add_artist(g_legend)
 
 fit_handles = [
-    # Line2D([0],
-    #     [0],
-    #     color="k",
-    #     linestyle=":",
-    #     linewidth=1.6,
-    #     label=rf"$x_c={XCUT}$"),
     Line2D([0],
         [0],
-        color="C3",
+        color="k",
         linestyle="--",
-        linewidth=2.2,
+        linewidth=1.5,
         label="Model fit",
-        alpha=0.9),
+        ),
 ]
 
 lines_legend = ax.legend(
@@ -1635,51 +1723,6 @@ lines_legend = ax.legend(
 
 ax.add_artist(lines_legend)
 
-
-# ============================================================
-# Text boxes
-# ============================================================
-
-run_text = f"run {RUN}"
-
-# ax.text(
-#     0.35,
-#     0.01,
-#     run_text,
-#     transform=ax.transAxes,
-#     fontsize=12.0,
-#     verticalalignment="bottom",
-#     horizontalalignment="left",
-# )
-
-fit_text = (
-    rf"Low branch, $x < {XCUT:.2g}$"
-    "\n"
-    + format_low_equation(best_low)
-    + f"\nRMSE = {best_pair['rmse_low']:.2g}"
-    "\n"
-    rf"High branch, $x > {XCUT:.2g}$"
-    "\n"
-    + format_high_equation(best_high,
-        best_pair["y_cut"])
-    + f"\nRMSE = {best_pair['rmse_high']:.2g}"
-)
-
-# ax.text(
-#     0.98,
-#     0.03,
-#     fit_text,
-#     transform=ax.transAxes,
-#     fontsize=12.0,
-#     verticalalignment="bottom",
-#     horizontalalignment="right",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/model_viscouspressure.png", dpi=300)

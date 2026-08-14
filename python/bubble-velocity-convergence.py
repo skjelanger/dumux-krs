@@ -38,14 +38,27 @@ from matplotlib.ticker import FuncFormatter, FixedLocator, NullFormatter
 # Configuration
 # ============================================================
 
-G_FIXED = 0
+RUN_MODE = "P"       # "P" = pressure/advection
+                     # "G" = gravity/buoyancy
 
-P_LIST = [
-    -25,
+RUN = 20
+
+# Pressure-driven runs
+P_VALUES = [
     25,
-    -50,
     50,
 ]
+
+G_FIXED_FOR_P = 0.0
+
+# Gravity-driven runs
+G_VALUES = [
+    1,
+    50,
+    100,
+]
+
+P_FIXED_FOR_G = 0.0
 
 FILM_THICKNESS_FACTOR = 0.99
 
@@ -53,71 +66,101 @@ FILM_THICKNESS_FACTOR = 0.99
 RUN_CASES = [
     {
         "name": "coarsest",
-        "run_dir": "runP19_pill2normalcoarsest25_quart",
         "mesh_quality": "pill2normalcoarsest25_quart",
         "h": 0.06 * 0.4 * 100,
         "color": "C5",
     },
     {
         "name": "coarser",
-        "run_dir": "runP19_pill2normalcoarser25_quart",
         "mesh_quality": "pill2normalcoarser25_quart",
         "h": 0.05 * 0.4 * 100,
         "color": "C4",
     },
     {
         "name": "coarse",
-        "run_dir": "runP19_pill2normalcoarse25_quart",
         "mesh_quality": "pill2normalcoarse25_quart",
         "h": 0.04 * 0.4 * 100,
-        "color": "C3",
+        "color": "C2",
     },
     {
         "name": "normalokay",
-        "run_dir": "runP19_pill2normalokay25_quart",
         "mesh_quality": "pill2normalokay25_quart",
         "h": 0.035 * 0.4 * 100,
         "color": "C1",
     },
     {
         "name": "normal",
-        "run_dir": "runP19_pill2normalnormal25_quart",
         "mesh_quality": "pill2normalnormal25_quart",
         "h": 0.03 * 0.4 * 100,
         "color": "C0",
     },
-    # {
-    #     "name": "fine",
-    #     "run_dir": "runP19_pill2normalfine25_quart",
-    #     "mesh_quality": "pill2normalfine25_quart",
-    #     "h": 0.02,
-    #     "color": "C1",
-    # },
-    # {
-    #     "name": "finer",
-    #     "run_dir": "runP19_pill2normalfiner25_quart",
-    #     "mesh_quality": "pill2normalfiner25_quart",
-    #     "h": 0.01,
-    #     "color": "C0",
-    # },
 ]
 
 
-P_MARKERS = {
-    -50: "s",
-    -25: "^",
-    25: "o",
-    50: "o",
-}
+# ============================================================
+# Fluid properties for Stokes normalization
+# ============================================================
 
+RHO_W = 983.19       # kg/m^3
+RHO_G = 1.156        # kg/m^3
 
-# Finest mesh used as convergence reference.
+MU_W = 4.656e-4
+MU_N = 2.253e-5
+
+G0 = 9.81            # m/s^2
+
+DELTA_RHO = RHO_W - RHO_G
+
 REFERENCE_H = 0.03 * 0.4 * 100
+
+if RUN_MODE == "P":
+
+    RUN_PREFIX = f"runP{RUN}"
+
+    FORCING_VALUES = P_VALUES
+    FIXED_VALUE = G_FIXED_FOR_P
+
+    QUANTITY_NAME = "advection"
+    Y_LABEL = (
+        r"Advection velocity "
+        r"$f_{\mathrm{adv},ij}$ [-]"
+    )
+
+    OUTPUT_BASENAME = "model_pvelocity_convergence"
+    CSV_BASENAME = "P19_advection_mesh_convergence.csv"
+
+    Y_LIMITS = (1.0, 2.1)
+
+
+elif RUN_MODE == "G":
+
+    RUN_PREFIX = f"runG{RUN}"
+
+    FORCING_VALUES = G_VALUES
+    FIXED_VALUE = P_FIXED_FOR_G
+
+    QUANTITY_NAME = "buoyancy"
+    Y_LABEL = (r"Buoyancy velocity $f_{\mathrm{buoy},ij}$ [-]")
+
+    OUTPUT_BASENAME = "model_gvelocity_convergence"
+    CSV_BASENAME = "G19_buoyancy_mesh_convergence.csv"
+
+    Y_LIMITS = (5e-5, 1e-0)
+
+
+else:
+
+    raise ValueError(
+        "RUN_MODE must be either 'P' or 'G'."
+    )
+
+
+DATA_MARKER = "o" if RUN_MODE == "P" else "^"
 
 
 # Plot settings.
-SCATTER_SIZE = 60
-MARKER_LINEWIDTH = 1.8
+SCATTER_SIZE = 80
+MARKER_LINEWIDTH = 0.8
 CONNECT_POINTS = True
 LINE_WIDTH = 1.0
 LINE_ALPHA = 0.25
@@ -146,19 +189,12 @@ MESH_BASE_DIR = (
 
 OUTPUT_PATH = Path(
     "/mnt/c/Users/Kristoffer/Pictures/paper2/"
-    "model_pvelocity_convergence.png"
+    f"{OUTPUT_BASENAME}.png"
 )
-
-
-CONVERGENCE_OUTPUT_PATH = Path(
-    "/mnt/c/Users/Kristoffer/Pictures/paper2/"
-    "model_pvelocity_convergence_error.png"
-)
-
 
 CONVERGENCE_CSV = (
     SCRIPT_DIR
-    / "P19_advection_mesh_convergence.csv"
+    / CSV_BASENAME
 )
 
 
@@ -194,38 +230,24 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
 
         for row in reader:
             try:
-                r_key = int(    round(float(row["R_um"]))
-                )
-
-                L_um = float(    row["bubble_length_um"]
-                )
-
-                Rc_um = float(    row["curvature_radius_um"]
-                )
+                r_key = int(round(float(row["R_um"])))
+                L_um = float(row["bubble_length_um"])
+                Rc_um = float(row["curvature_radius_um"])
 
             except Exception:
                 continue
 
             # Wetting area retained in case it is useful later.
             try:
-                Aw_um2 = (    float(row["cross_section_area_z0"])
-                    * 4.0
-                    * 1e12
-                )
+                Aw_um2 = (float(row["cross_section_area_z0"]) * 4.0 * 1e12 )
 
             except Exception:
                 try:
-                    Aw_um2 = (        float(row["wetting_area_z0"])
-                        * 4.0
-                        * 1e12
-                    )
+                    Aw_um2 = (float(row["wetting_area_z0"]) * 4.0 * 1e12)
 
                 except Exception:
                     try:
-                        Aw_um2 = (            float(row["wetting_area_zmid"])
-                            * 1e12
-                        )
-
+                        Aw_um2 = (float(row["wetting_area_zmid"]) * 1e12)
                     except Exception:
                         Aw_um2 = np.nan
 
@@ -245,20 +267,30 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
 def load_dataset(
     run_dir: str,
     mesh_quality: str,
-    G: int,
 ):
     """
-    Load all available P19 simulation results for one mesh and gravity.
+    Load one mesh-convergence dataset.
 
-    The CSV filename is treated only as a storage location; each row's
-    drivingPressure value controls marker grouping.
+    P mode:
+        specified pressure values at fixed gravity.
+
+    G mode:
+        specified gravity values at fixed pressure.
     """
 
-    run_path = (DATA_DIR / run_dir).resolve()
-    csv_paths = sorted(run_path.glob(f"result_{mesh_quality}_{G}G_*Pa.csv"))
+    run_path = (
+        DATA_DIR
+        / run_dir
+    ).resolve()
+
+    csv_paths = sorted(
+        run_path.glob(
+            f"result_{mesh_quality}_*G_*Pa.csv")
+    )
 
     if not csv_paths:
         return None, run_path
+
 
     r = []
     ub = []
@@ -266,64 +298,109 @@ def load_dataset(
     qw = []
     conductance = []
     pressure = []
+    gravity = []
+
 
     for csv_path in csv_paths:
-        with open(csv_path, newline="") as f:
+
+        with open(
+            csv_path,
+            newline="",) as f:
+
             reader = csv.DictReader(f)
 
             for row in reader:
 
                 # Ignore failed simulations.
-                if row.get("returncode") not in ("0",
+                if row.get(
+                    "returncode"
+                ) not in (
+                    "0",
                     0,
                     None,
-                    "",):
+                    "",
+                ):
                     continue
 
+
+                # -----------------------------
+                # Forcing conditions
+                # -----------------------------
+
                 try:
-                    gf = float(    row.get(        "gForce",
-                            G,
-                        )
-                    )
 
-                    dpf = float(row["drivingPressure"])
+                    gf = float(row["gForce" ])
+                    dpf = float(row["drivingPressure" ])
 
-                    if abs(gf - G) > 1e-9:
+                except Exception:
+                    continue
+
+
+                # Pressure-driven case
+                if RUN_MODE == "P":
+
+                    if not np.isclose(
+                        gf,
+                        G_FIXED_FOR_P,
+                    ):
                         continue
 
+                    if not any(
+                        np.isclose(
+                            dpf,
+                            value,
+                        )
+                        for value
+                        in P_VALUES
+                    ):
+                        continue
+
+
+                # Gravity-driven case
+                elif RUN_MODE == "G":
+
+                    if not np.isclose(
+                        dpf,
+                        P_FIXED_FOR_G,
+                    ):
+                        continue
+
+                    if not any(
+                        np.isclose(
+                            gf,
+                            value,
+                        )
+                        for value
+                        in G_VALUES
+                    ):
+                        continue
+
+
+                # -----------------------------
+                # Simulation results
+                # -----------------------------
+
+                try:
+                    r_val = float(row["radius_um" ])
+                    ub_val = float(row["bubbleVelocity" ])
                 except Exception:
                     continue
 
+
                 try:
-                    r_val = float(    row["radius_um"]
-                    )
-
-                    ub_val = float(    row["bubbleVelocity"]
-                    )
-
-                    qw_val = float(    row["waterFlux"]
-                    )
-
+                    qw_val = float(row["waterFlux" ])
                 except Exception:
-                    continue
+                    qw_val = np.nan
 
                 try:
-                    c_val = float(    row["conductance"]
-                    )
-
+                    c_val = float(row["conductance" ])
                 except Exception:
                     c_val = np.nan
 
                 try:
-                    vb_val = (    float(row["bubbleVolume"])
-                        * 1e18
-                    )
-
+                    vb_val = (float(row["bubbleVolume"])* 1e18)
                 except Exception:
-                    vb_val = (    (4.0 / 3.0)
-                        * np.pi
-                        * r_val**3
-                    )
+                    vb_val = ((4.0 / 3.0)* np.pi* r_val**3)
 
                 if not np.isfinite(r_val):
                     continue
@@ -331,7 +408,12 @@ def load_dataset(
                 if not np.isfinite(ub_val):
                     continue
 
-                if not np.isfinite(qw_val):
+                # waterFlux is required only
+                # for the P/advection quantity.
+                if (
+                    RUN_MODE == "P"
+                    and not np.isfinite(qw_val)
+                ):
                     continue
 
                 r.append(r_val)
@@ -340,26 +422,25 @@ def load_dataset(
                 qw.append(qw_val)
                 conductance.append(c_val)
                 pressure.append(dpf)
+                gravity.append(gf)
+
 
     if len(r) == 0:
         return None, run_path
 
-    r = np.asarray(r,
-        dtype=float,)
 
+    r = np.asarray(r,dtype=float)
     order = np.argsort(r)
 
-    return (r[order],
-        np.asarray(    ub,
-            dtype=float,)[order],
-        np.asarray(    vb,
-            dtype=float,)[order],
-        np.asarray(    qw,
-            dtype=float,)[order],
-        np.asarray(    conductance,
-            dtype=float,)[order],
-        np.asarray(pressure, dtype=float)[order],), csv_paths
-
+    return (
+        r[order],
+        np.asarray(ub,dtype=float,)[order],
+        np.asarray(vb,dtype=float,)[order],
+        np.asarray(qw,dtype=float,)[order],
+        np.asarray(conductance,dtype=float,)[order],
+        np.asarray(pressure,dtype=float,)[order],
+        np.asarray(gravity, dtype=float,)[order],
+    ), csv_paths
 
 # ============================================================
 # Geometry helpers
@@ -407,7 +488,7 @@ def occupied_fraction_from_summary(
 rows = []
 
 loaded_runs = set()
-loaded_pressures = set()
+loaded_forcing_values = set()
 missing_datasets = []
 
 
@@ -423,77 +504,171 @@ At_m2 = (
 
 print()
 print("=" * 90)
-print("Loading P19 mesh-convergence datasets")
+print(f"Loading {RUN_MODE} mesh-convergence datasets")
 print("=" * 90)
-
 
 for case in RUN_CASES:
 
     run_name = case["name"]
-    run_dir = case["run_dir"]
     mesh_quality = case["mesh_quality"]
     h = case["h"]
 
-    print()
-    print(f"{run_name:8s}: h={h:.1f} {run_dir}")
+    run_dir = (f"{RUN_PREFIX}_{mesh_quality}")
 
-    summary_lookup = load_mesh_summary(mesh_quality)
+    print()
+    print(f"{run_name:10s}: h={h:.1f} {run_dir}")
+    summary_lookup = (load_mesh_summary(mesh_quality))
+
 
     data, csv_paths = load_dataset(
         run_dir=run_dir,
         mesh_quality=mesh_quality,
-        G=G_FIXED,
     )
+
 
     if data is None:
         print(f"  No valid rows found in:\n    {csv_paths}")
-        missing_datasets.append({
-            "run_name": run_name,
-            "h": h,
-            "pressure": 0,
-            "path": csv_paths,
-        })
+        missing_datasets.append(
+            {
+                "run_name": run_name,
+                "h": h,
+                "path": csv_paths,
+            })
+
         continue
 
-    R_um, Ub, Vb, Qw, conductance, pressures = data
-    x = occupied_fraction_from_summary(R_um, summary_lookup)
-    Lb = np.array([
-        summary_lookup[int(round(float(r)))]["bubble_length_um"]
-        for r in R_um
-    ], dtype=float)
-    Rc = np.array([
-        summary_lookup[int(round(float(r)))]["curvature_radius_um"]
-        for r in R_um
-    ], dtype=float)
+
+    (
+        R_um,
+        Ub,
+        Vb,
+        Qw,
+        conductance,
+        pressures,
+        gravities,
+    ) = data
+
+
+    x = occupied_fraction_from_summary(
+        R_um,
+        summary_lookup,
+    )
+
+    Lb = np.array(
+        [
+            summary_lookup[
+                int(
+                    round(float(r))
+                )
+            ]["bubble_length_um"]
+            for r in R_um
+       ],        dtype=float,
+    )
+
+
+    Rc = np.array(
+        [
+            summary_lookup[
+                int(
+                    round(float(r))
+                )
+            ]["curvature_radius_um"]
+            for r in R_um
+       ],        dtype=float,
+    )
+
     Uw = Qw / At_m2
 
-    with np.errstate(divide="ignore", invalid="ignore"):
-        f_adv = np.abs(Ub / Uw)
+    # ========================================================
+    # Quantity of interest
+    # ========================================================
 
-    for P in sorted(np.unique(pressures)):
-        pressure_mask = np.isclose(pressures, P)
-        rows.append({
-            "run_name": run_name,
-            "run_dir": run_dir,
-            "mesh_quality": mesh_quality,
-            "h": h,
-            "color": case["color"],
-            "P": P,
-            "R": R_um[pressure_mask],
-            "Ub": Ub[pressure_mask],
-            "Qw": Qw[pressure_mask],
-            "Uw": Uw[pressure_mask],
-            "x": x[pressure_mask],
-            "f_adv": f_adv[pressure_mask],
-            "Lb": Lb[pressure_mask],
-            "Rc": Rc[pressure_mask],
-            "Vb": Vb[pressure_mask],
-            "conductance": conductance[pressure_mask],
-        })
+    if RUN_MODE == "P":
 
-        valid = np.isfinite(x[pressure_mask]) & np.isfinite(f_adv[pressure_mask])
-        print(f"  P={P:+4.0f} Pa: {np.count_nonzero(valid)} points")
-        loaded_pressures.add(P)
+        # Pressure-driven advection factor:
+        #
+        #     f_adv = |Ub / Uw|
+
+        with np.errstate(
+            divide="ignore",
+            invalid="ignore",):
+
+            f_value = np.abs(Ub / Uw)
+
+        forcing = pressures
+
+
+    else:
+
+        # Gravity-driven normalized buoyancy velocity:
+        rb_m = R_um * 1e-6
+        g_ms2 = np.abs(gravities) * G0
+
+        u_stokes = (
+            (2.0 / 9.0)
+            * DELTA_RHO
+            * g_ms2
+            * rb_m**2
+            / MU_W)
+
+        with np.errstate(
+            divide="ignore",
+            invalid="ignore",):
+            f_value = np.abs(Ub / u_stokes)
+
+        forcing = gravities
+
+
+    # ========================================================
+    # Split by forcing value
+    # ========================================================
+
+    for forcing_value in sorted(
+        np.unique(forcing)
+    ):
+
+        forcing_mask = np.isclose(
+            forcing,
+            forcing_value,)
+
+
+        rows.append(
+            {
+                "run_name": run_name,
+                "run_dir": run_dir,
+                "mesh_quality": mesh_quality,
+                "h": h,
+                "color": case["color"],
+                "forcing": forcing_value,
+                "R": R_um[forcing_mask],
+                "Ub": Ub[forcing_mask],
+                "Qw": Qw[forcing_mask],
+                "Uw": Uw[forcing_mask],
+                "x": x[forcing_mask],
+                "f_value": f_value[forcing_mask],
+                "Lb": Lb[forcing_mask],
+                "Rc": Rc[forcing_mask],
+                "Vb": Vb[forcing_mask],
+                "conductance": conductance[forcing_mask]
+            })
+
+
+        valid = (
+            np.isfinite(
+                x[forcing_mask])
+            & np.isfinite(
+                f_value[forcing_mask
+                ]))
+
+
+        if RUN_MODE == "P":
+            forcing_string = (f"P={forcing_value:+g} Pa")
+
+        else:
+            forcing_string = (f"G={forcing_value:g} G")
+
+        print(f" {forcing_string}: {np.count_nonzero(valid)} points")
+        loaded_forcing_values.add(forcing_value)
 
     loaded_runs.add(run_name)
 
@@ -504,12 +679,9 @@ if not rows:
 if missing_datasets:
     print()
     print("Unavailable convergence datasets:")
+
     for dataset in missing_datasets:
-        print(
-            f"  {dataset['run_name']:8s} "
-            f"(h={dataset['h']:.1f}, P={dataset['pressure']:+d} Pa): "
-            f"{dataset['path']}"
-        )
+        print(f"  {dataset['run_name']:10s} (h={dataset['h']:.1f}): {dataset['path']}")
 
 
 # ============================================================
@@ -523,35 +695,49 @@ reference_case = min(
 
 reference_name = reference_case["name"]
 
-reference_available_pressures = {
-    row["P"]
+reference_available_forcing_values = {
+    row["forcing"]
     for row in rows
     if row["run_name"] == reference_name
 }
 
-if not reference_available_pressures:
-    print()
-    print(
+if not reference_available_forcing_values:
+    raise RuntimeError(
         "Convergence statistics are unavailable because the configured "
         f"reference dataset ({reference_name}, h={reference_case['h']:.1f}) "
         "has no valid simulation rows."
     )
-    runtimeError("Reference dataset is unavailable.")
-
 
 def values_for_run(run_name):
-    """Combine all pressure results for one mesh-convergence run."""
+    """
+    Combine all forcing results for one
+    mesh-convergence run.
+    """
 
-    matching_rows = [row for row in rows if row["run_name"] == run_name]
+    matching_rows = [
+        row
+        for row in rows
+        if row["run_name"] == run_name
+    ]
 
     if not matching_rows:
-        return np.array([]), np.array([])
+        return (
+            np.array([]),
+            np.array([]),)
 
     return (
-        np.concatenate([row["x"] for row in matching_rows]),
-        np.concatenate([row["f_adv"] for row in matching_rows]),
-    )
+        np.concatenate(
+            [
+                row["x"]
+                for row in matching_rows
+            ]),
 
+        np.concatenate(
+            [
+                row["f_value"]
+                for row in matching_rows
+            ]),
+    )
 
 def direct_reference_values_at_x(x_reference, y_reference, x_query):
     """Return reference values only at matching mesh coordinates."""
@@ -588,7 +774,10 @@ convergence_rows = []
 
 print()
 print("=" * 110)
-print("Convergence relative to finest mesh ({reference_name}, h={reference_case['h']:.1f})")
+print(
+    f"Convergence relative to finest mesh "
+    f"({reference_name}, h={reference_case['h']:.1f})"
+)
 print("=" * 110)
 
 
@@ -630,10 +819,10 @@ for case in RUN_CASES:
         f"max rel={100.0*max_rel:8.4f}%")
 
     convergence_rows.append({
-        "run": case["run_dir"],
+        "run": f"{RUN_PREFIX}_{case['mesh_quality']}",
         "mesh_name": case["name"],
         "h": case["h"],
-        "reference_run": reference_case["run_dir"],
+        "reference_run": f"{RUN_PREFIX}_{reference_case['mesh_quality']}",
         "reference_h": reference_case["h"],
         "number_matching_points": len(rel_errors),
         "mean_relative_error": mean_rel,
@@ -649,7 +838,6 @@ for case in RUN_CASES:
 # ============================================================
 
 if convergence_rows:
-
     with open(CONVERGENCE_CSV, "w", newline="",) as f:
         fieldnames = list(    convergence_rows[0].keys())
         writer = csv.DictWriter(f, fieldnames=fieldnames,)
@@ -662,21 +850,12 @@ if convergence_rows:
 
 
 # ============================================================
-# Plot
-#
-# Top:
-#     bubble-advection data
-#
-# Bottom:
-#     RMS relative error against the finest h = 0.01 mesh
-#
-# Styling:
-#     color  -> mesh refinement
-#     marker -> pressure
+# Top Plot: bubble-advection data
+# Bottom Plot: RMS relative error against the finest h = 0.01 mesh
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(6, 5))
-fig_conv, ax_conv = plt.subplots(figsize=(6, 5))
+ax_conv = ax.inset_axes([0.50, 0.50, 0.48, 0.48])
 
 
 # ============================================================
@@ -684,27 +863,39 @@ fig_conv, ax_conv = plt.subplots(figsize=(6, 5))
 # ============================================================
 
 for row in rows:
-    x = np.asarray(row["x"],
-        dtype=float,)
+    x = np.asarray(
+        row["x"],
+        dtype=float,
+    )
 
-    y = np.asarray(row["f_adv"],
-        dtype=float,)
+    y = np.asarray(
+        row["f_value"],
+        dtype=float,
+    )
 
-    mask = (np.isfinite(x)
+
+    mask = (
+        np.isfinite(x)
         & np.isfinite(y)
         & (x > 0.0)
-        & (y > 0.0))
+        & (y > 0.0)
+    )
+
 
     if not np.any(mask):
         continue
 
-    ax.scatter(x[mask],
+
+    ax.scatter(
+        x[mask],
         y[mask],
-        s=60,
-        marker=P_MARKERS.get(row["P"],"o",),
+        s=SCATTER_SIZE,
+        marker=DATA_MARKER,
         linestyle="None",
         color=row["color"],
-        linewidths=2.0,)
+        edgecolor="white",
+        linewidths=MARKER_LINEWIDTH,
+    )
 
 
 # ============================================================
@@ -717,7 +908,7 @@ ax.set_xlabel(
 )
 
 ax.set_ylabel(
-    r"Advection velocity $f_{\mathrm{adv},ij}$ [-]",
+    Y_LABEL,
     fontsize=14,
 )
 
@@ -733,13 +924,15 @@ ax.tick_params(
     labelsize=12,
 )
 
-ax.grid(True)
+ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_xlim(0.0, 2.8)
-ax.set_ylim(1.0,2.1)
+ax.set_ylim(*Y_LIMITS)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
+if "G" in RUN_MODE:
+    ax.set_yscale("log")
 
 # ============================================================
 # Mesh-resolution legend
@@ -755,16 +948,17 @@ for case in RUN_CASES:
             [0],
             color=case["color"],
             linestyle="None",
-            marker="o",
-            markeredgecolor=case["color"],
-            markeredgewidth=2.0,
-            markersize=7,
+            marker=DATA_MARKER,
+            markerfacecolor=case["color"],
+            markeredgecolor="white",
+            markeredgewidth=MARKER_LINEWIDTH,
+            markersize=9,
             label=rf"$h={case['h']:.1f}$",))
 
 
 mesh_bbox = (
-    0.98,
-    0.98,
+    0.02,
+    0.02,
 )
 
 p_bbox = (
@@ -776,7 +970,7 @@ p_bbox = (
 mesh_legend = ax.legend(
     handles=mesh_handles,
     title="Mesh size",
-    loc="upper right",
+    loc="lower left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=12,
@@ -785,39 +979,6 @@ mesh_legend = ax.legend(
 
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
-
-# ============================================================
-# Pressure legend
-# ============================================================
-
-p_handles = [
-    Line2D(
-        [0],
-        [0],
-        color="k",
-        linestyle="None",
-        marker=P_MARKERS.get(P, "o"),
-        markersize=7,
-        label=f"{P}Pa",
-    )
-    for P in P_LIST
-    if P in loaded_pressures
-]
-
-
-# p_legend = ax.legend(
-#     handles=p_handles,
-#     title="Pressure",
-#     loc="upper right",
-#     bbox_to_anchor=p_bbox,
-#     borderaxespad=0.0,
-#     fontsize=12,
-#     title_fontsize=12,
-# )
-
-# p_legend._legend_box.align = "left"
-#ax.add_artist(p_legend)
-
 
 # ============================================================
 # (b) Mesh-convergence error
@@ -872,22 +1033,17 @@ if valid_convergence_rows:
         ax_conv.scatter(
             h_value,
             error_value,
-            s=60,
-            marker="o",
+            s=SCATTER_SIZE,
+            marker=DATA_MARKER,
             color=case["color"],
-            linewidths=2.0,
-            zorder=2,
-        )
+            edgecolor="white",
+            linewidths=MARKER_LINEWIDTH,
+            zorder=2,)
 
 
 # ============================================================
 # Bottom-panel axes
 # ============================================================
-
-mesh_bbox2 = (
-    0.98,
-    0.02,
-)
 
 p_bbox2 = (
     0.98,
@@ -895,16 +1051,16 @@ p_bbox2 = (
 )
 
 ax_conv.set_xlabel(
-    r"Cell size $h$ [$\mu m$]",
-    fontsize=14,
+    r"$h$ [$\mu\mathrm{m}$]",
+    fontsize=12,
 )
 
-ax_conv.set_ylabel(r"$E_{\mathrm{RMS}}$ [%]", fontsize=14,)
+ax_conv.set_ylabel(r"$E_{\mathrm{RMS}}$ [%]", fontsize=12,)
 
 ax_conv.tick_params(
     axis="both",
     which="major",
-    labelsize=12,
+    labelsize=10,
 )
 
 # ============================================================
@@ -937,7 +1093,6 @@ x_ticks = [
 ]
 
 ax_conv.xaxis.set_major_locator(FixedLocator(x_ticks))
-
 ax_conv.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:g}"))
 
 # Never show scientific notation on minor log ticks.
@@ -950,25 +1105,33 @@ ax_conv.xaxis.set_minor_formatter(NullFormatter())
 # Covers approximately 0.48--2.10 % for the current data.
 # ------------------------------------------------------------
 
-y_ticks = [
-    0.5,
-    1.0,
-    1.5,
-    2.0,
-]
+if RUN_MODE == "P":
+    y_ticks = [
+        0.5,
+        1.0,
+        1.5,
+        2.0,
+    ]
+
+    ax_conv.set_ylim(
+        0.4,
+        2.4,
+    )
+
+else:
+    y_ticks = [
+        5,
+        10,
+        20,
+        40,
+    ]
+    ax_conv.set_ylim(4.0, 45.0,)
 
 ax_conv.yaxis.set_major_locator(FixedLocator(y_ticks))
-
-ax_conv.yaxis.set_major_formatter(
-    FuncFormatter(
-        lambda y, pos: f"{y:g}"
-    )
-)
+ax_conv.yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{y:g}"))
 
 # Remove labels such as 1.8 x 10^-1 etc.
-ax_conv.yaxis.set_minor_formatter(
-    NullFormatter()
-)
+ax_conv.yaxis.set_minor_formatter(NullFormatter())
 
 
 # ------------------------------------------------------------
@@ -976,12 +1139,7 @@ ax_conv.yaxis.set_minor_formatter(
 # ------------------------------------------------------------
 
 # Gridline at every labelled value.
-ax_conv.grid(
-    True,
-    which="major",
-    axis="both",
-    alpha=0.5,
-)
+ax_conv.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 
 # Do not draw the dense logarithmic minor grid.
 ax_conv.grid(
@@ -1000,11 +1158,6 @@ ax_conv.set_xlim(
     2.5,
 )
 
-ax_conv.set_ylim(
-    0.4,
-    2.4,
-)
-
 
 # Reference annotation.
 ax_conv.text(
@@ -1012,7 +1165,7 @@ ax_conv.text(
     0.02,
     rf"$h_{{\mathrm{{ref}}}}={REFERENCE_H:g}$",
     transform=ax_conv.transAxes,
-    fontsize=12,
+    fontsize=9,
     verticalalignment="bottom",
     horizontalalignment="right",
 )
@@ -1021,9 +1174,7 @@ ax_conv.text(
 # Save and show
 # ============================================================
 
-plt.tight_layout()
 fig.tight_layout()
-fig_conv.tight_layout()
 
 OUTPUT_PATH.parent.mkdir(
     parents=True,
@@ -1031,10 +1182,8 @@ OUTPUT_PATH.parent.mkdir(
 )
 
 fig.savefig(OUTPUT_PATH, dpi=300)
-fig_conv.savefig(CONVERGENCE_OUTPUT_PATH, dpi=300)
 
 print()
 print(f"Plot written to: {OUTPUT_PATH}")
-print(f"Plot written to: {CONVERGENCE_OUTPUT_PATH}")
 
 plt.show()

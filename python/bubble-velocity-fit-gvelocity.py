@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 import csv
 from pathlib import Path
-from itertools import product
-from fractions import Fraction
 
 import numpy as np
 import matplotlib
@@ -35,7 +33,7 @@ from scipy.optimize import curve_fit
 #   f(x) -> 0 as x -> infinity
 # ============================================================
 
-RUN = "G18"
+RUN = "G20"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 STOKES = True
@@ -46,15 +44,12 @@ MESH_LIST = [
     "pill2normal40_quart",
     "pill2short40_quart",
     "pill2normal50_quart",
+    "pill2normalnormal25_quart",
+    "pill2shortnormal25_quart",
+    "pill2longnormal25_quart",
+    "pill2normalnormal40_quart",
+    "pill2shortnormal40_quart",
 ]
-
-mesh_labels = {
-    "pill2normal25_quart": r"$25µm,\, 200µm$",
-    "pill2short25_quart": r"$25µm,\, 100µm$",
-    "pill2normal40_quart": r"$40µm,\, 200µm$",
-    "pill2short40_quart": r"$40µm,\, 100µm$",
-    "pill2normal50_quart": r"$50µm,\, 200µm$",
-}
 
 mesh_styles = {
     "pill2normal25_quart": dict(color="C1"),
@@ -62,17 +57,23 @@ mesh_styles = {
     "pill2normal50_quart": dict(color="C0"),
     "pill2short25_quart": dict(color="C5"),
     "pill2short40_quart": dict(color="C6"),
+
+    "pill2normalnormal25_quart": dict(color="C0"),
+    "pill2shortnormal25_quart": dict(color="C1"),
+    "pill2longnormal25_quart": dict(color="C2"),
+    "pill2normalnormal40_quart": dict(color="C4"),
+    "pill2shortnormal40_quart": dict(color="C5"),
 }
 
 g_markers = {
     1: "^",
-    50: "s",
+    50: "<",
     100: "D",
 }
 
-MODEL_COLOR = "C3"
+MODEL_COLOR = "k"
 MODEL_ALPHA = 0.8
-MODEL_LW = 2.0
+MODEL_LW = 1.5
 
 muw = 4.656e-4
 mun = 2.253e-5
@@ -86,30 +87,6 @@ X_MIN_FIT = 0.0
 MAXFEV = 200000
 XCUT = 1.0
 
-
-# ============================================================
-# Search powers
-# ============================================================
-
-N_POWERS = [
-    Fraction(0, 1),
-    # Fraction(-4, 1), Fraction(-3, 1), Fraction(-2, 1), Fraction(-1, 1),
-    # Fraction(-3, 4), Fraction(-2, 3), Fraction(-1, 2),
-    # Fraction(-1, 3), Fraction(-1, 4),
-    # Fraction(1, 4), Fraction(1, 3), Fraction(1, 2),
-    # Fraction(2, 3), Fraction(3, 4),
-    # Fraction(1, 1), Fraction(2, 1), Fraction(3, 1), Fraction(4, 1),
-]
-
-M_POWERS = [
-    Fraction(0, 1),
-    # Fraction(-4, 1), Fraction(-3, 1), Fraction(-2, 1), Fraction(-1, 1),
-    # Fraction(-3, 4), Fraction(-2, 3), Fraction(-1, 2),
-    # Fraction(-1, 3), Fraction(-1, 4),
-    # Fraction(1, 4), Fraction(1, 3), Fraction(1, 2),
-    # Fraction(2, 3), Fraction(3, 4),
-    # Fraction(1, 1), Fraction(2, 1), Fraction(3, 1), Fraction(4, 1),
-]
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -125,22 +102,22 @@ def gtag(G: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
+    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    if "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
-    if "pill2normal50_quart" in mesh_quality:
+    if "normal50" in mesh_quality:
         return 50.0
-
     raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
-    if "normal" in mesh_quality:
+    if "normalnormal" in mesh_quality or "pill2normal25" in mesh_quality or "pill2normal40" in mesh_quality or "pill2normal50" in mesh_quality:
         return 200.0
     if "short" in mesh_quality:
         return 100.0
-
+    if "long" in mesh_quality:
+        return 300.0
     raise RuntimeError(f"Throat length not found for {mesh_quality}")
 
 
@@ -822,7 +799,6 @@ plotted_gravities = set()
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
-    Lt = throat_L_um_for_mesh(mesh_q)
     Rt_um = throat_xy_um
 
     for G in G_LIST:
@@ -843,23 +819,6 @@ for mesh_q in MESH_LIST:
             throat_xy_um,
         )
 
-        Ra = np.array([
-            summary_lookup[int(round(float(r)))]["curvature_radius_um"]
-            for r in R_um
-        ], dtype=float)
-
-        Lb = np.array([
-            summary_lookup[int(round(float(r)))]["bubble_length_um"]
-            for r in R_um
-        ], dtype=float)
-
-        half_Lb = 0.5 * Lb
-
-        # Average inlet water velocity. Qw is assumed to be in m^3/s.
-        Rt_m = Rt_um * 1e-6
-        A_inlet_m2 = (2.0 * Rt_m)**2
-        Uw = Qw / A_inlet_m2
-
         if STOKES:
             Uscale = stokes_velocity(Vb, G)
         else:
@@ -872,15 +831,6 @@ for mesh_q in MESH_LIST:
             "G": G,
             "x": x,
             "base_y": base_y,
-            "R": R_um,
-            "Ra": Ra,
-            "Lb": Lb,
-            "half_Lb": half_Lb,
-            "Rt": np.full_like(R_um, Rt_um, dtype=float),
-            "Lt": Lt,
-            "Ub": Ub,
-            "Qw": Qw,
-            "Uw": Uw,
         })
 
         plotted_meshes.add(mesh_q)
@@ -891,37 +841,10 @@ if not rows:
 
 
 # ============================================================
-# Scaling search
+# Fit direct velocity normalization
 # ============================================================
 
-def frac_str(value):
-    if isinstance(value, Fraction):
-        return str(value)
-    return f"{value:g}"
-
-
-def scaling_label(n_frac, m_frac):
-    n = frac_str(n_frac)
-    m = frac_str(m_frac)
-
-    if STOKES:
-        return (
-            rf"$|u_b/y_{{S}}|"
-            rf"(r_c/(0.5l_b))^{{{n}}}"
-            rf"(r_{'ij'}/l_{'ij'})^{{{m}}}$"
-        )
-
-    return (
-        rf"$|U_b/U_{{HR}}|"
-        rf"(r_c/(0.5l_b))^{{{n}}}"
-        rf"(r_{'ij'}/l_{'ij'})^{{{m}}}$"
-    )
-
-
-def compute_scaled_y_for_rows(rows, n_frac, m_frac):
-    n = float(n_frac)
-    m = float(m_frac)
-
+def collect_fit_data(rows):
     all_x_low = []
     all_y_low = []
     all_x_high = []
@@ -930,16 +853,7 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
 
     for row in rows:
         x = np.asarray(row["x"], dtype=float)
-        base_y = np.asarray(row["base_y"], dtype=float)
-
-        Ra_over_halfLb = row["Ra"] / row["half_Lb"]
-        Rt_over_Lt = row["Rt"] / row["Lt"]
-
-        y = (
-            base_y
-            * Ra_over_halfLb**n
-            * Rt_over_Lt**m
-        )
+        y = np.asarray(row["base_y"], dtype=float)
 
         base_mask = (
             np.isfinite(x)
@@ -960,7 +874,6 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
         per_row_plot.append({
             "mesh_q": row["mesh_q"],
             "G": row["G"],
-            "Rt": float(row["Rt"][0]),
             "x": x,
             "y": y,
         })
@@ -973,96 +886,23 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
         per_row_plot,
     )
 
-
-
-search_results = []
-
-total = len(N_POWERS) * len(M_POWERS)
-count = 0
-
-print(f"Testing {total} velocity scalings...")
-print(
-    "Form: y_scaled = |Ub/Uscale| "
-    "* (Rc/(0.5Lb))^n * (Rt/Lt)^m"
-)
+normalization_label = "|Ub/Us|" if STOKES else "|Ub/UHR|"
+print(f"Fitting direct buoyancy velocity normalization: {normalization_label}")
 print(f"Split point: XCUT = {XCUT:.8f}")
 print(f"Low-model candidates: {len(LOW_MODEL_SPECS)}")
 
-for n_frac, m_frac in product(N_POWERS, M_POWERS):
-    count += 1
-
-    x_low, y_low, x_high, y_high, per_row_plot = (
-        compute_scaled_y_for_rows(
-            rows,
-            n_frac,
-            m_frac,
-        )
-    )
-
-    candidate_results = fit_all_joint_models(
-        x_low,
-        y_low,
-        x_high,
-        y_high,
-        branch_name=f"n={n_frac}, m={m_frac}",
-    )
-
-    if not candidate_results:
-        continue
-
-    best_for_scaling = candidate_results[0]
-
-    search_results.append({
-        "selection_rmse": best_for_scaling["rmse_all"],
-        "combined_rmse": best_for_scaling["mean_rmse"],
-        "rmse_all": best_for_scaling["rmse_all"],
-        "rmse_low": best_for_scaling["rmse_low"],
-        "rmse_high": best_for_scaling["rmse_high"],
-        "n_frac": n_frac,
-        "m_frac": m_frac,
-        "n": float(n_frac),
-        "m": float(m_frac),
-        "label": scaling_label(n_frac, m_frac),
-        "fit": best_for_scaling,
-        "candidate_results": candidate_results,
-        "x_low": x_low,
-        "y_low": y_low,
-        "x_high": x_high,
-        "y_high": y_high,
-        "per_row_plot": per_row_plot,
-    })
-
-    print(
-        f"[{count:4d}/{total}] "
-        f"n={str(n_frac):>5s}, m={str(m_frac):>5s}  "
-        f"best={best_for_scaling['name']:24s}  "
-        f"total={best_for_scaling['rmse_all']:.6g}  "
-        f"low={best_for_scaling['rmse_low']:.6g}  "
-        f"high={best_for_scaling['rmse_high']:.6g}"
-    )
-
-search_results.sort(key=lambda item: item["selection_rmse"])
-
-if not search_results:
+x_low, y_low, x_high, y_high, per_row_plot = collect_fit_data(rows)
+candidate_results = fit_all_joint_models(
+    x_low,
+    y_low,
+    x_high,
+    y_high,
+    branch_name=normalization_label,
+)
+if not candidate_results:
     raise RuntimeError("No valid continuous split candidates found.")
 
-print("\nTop 30 split velocity scalings")
-print("=" * 180)
-
-for i, result in enumerate(search_results[:30], start=1):
-    print(
-        f"{i:2d}. totalRMSE={result['rmse_all']:.6g} | "
-        f"meanRMSE={result['combined_rmse']:.6g} | "
-        f"lowRMSE={result['rmse_low']:.6g} | "
-        f"highRMSE={result['rmse_high']:.6g} | "
-        f"lowModel={result['fit']['name']:24s} | "
-        f"n={str(result['n_frac']):>5s} | "
-        f"m={str(result['m_frac']):>5s} | "
-        f"{result['label']}"
-    )
-
-best_case = search_results[0]
-best_fit = best_case["fit"]
+best_fit = candidate_results[0]
 best_spec = best_fit["spec"]
 low_parameters_fit = best_fit["low_parameters"]
 B_high_fit = best_fit["B_high"]
@@ -1073,13 +913,11 @@ y_cut_fit = best_fit["y_cut"]
 print("\nBest overall continuous split fit")
 print("=" * 180)
 print(f"Selected low model: {best_fit['name']}")
-print(f"Total RMSE       : {best_case['rmse_all']:.8g}")
-print(f"Mean RMSE        : {best_case['combined_rmse']:.8g}")
-print(f"Low RMSE         : {best_case['rmse_low']:.8g}")
-print(f"High RMSE        : {best_case['rmse_high']:.8g}")
-print(f"n scaling        : {best_case['n_frac']} = {best_case['n']:.8g}")
-print(f"m scaling        : {best_case['m_frac']} = {best_case['m']:.8g}")
-print(f"Scaling          : {best_case['label']}")
+print(f"Normalization    : {normalization_label}")
+print(f"Total RMSE       : {best_fit['rmse_all']:.8g}")
+print(f"Mean RMSE        : {best_fit['mean_rmse']:.8g}")
+print(f"Low RMSE         : {best_fit['rmse_low']:.8g}")
+print(f"High RMSE        : {best_fit['rmse_high']:.8g}")
 print(f"f(0)             : {y_zero_fit:.8g}")
 print(f"f(XCUT)          : {y_cut_fit:.8g}")
 print("f(infinity)      : 0")
@@ -1096,9 +934,17 @@ print(
 print(f"High parameters : B={B_high_fit:.8g}, n={n_high_fit:.8g}")
 print(f"All parameters  : {best_fit['popt']}")
 
-print("\nCandidate ranking for the selected scaling")
+print(f"\nFinal fitted function for {normalization_label}")
 print("=" * 180)
-for i, result in enumerate(best_case["candidate_results"], start=1):
+print(f"f(x) = f_L(x) for x <= {XCUT:g}")
+print(format_low_equation(best_fit))
+print(f"f(x) = f_H(x) for x > {XCUT:g}")
+print(r"$f_H(x)=f_L(x_c)/[1+B(x/x_c-1)]^n$")
+print(f"B={B_high_fit:.8g}, n={n_high_fit:.8g}")
+
+print(f"\nCandidate ranking for {normalization_label}")
+print("=" * 180)
+for i, result in enumerate(candidate_results, start=1):
     print(
         f"{i:2d}. {result['name']:28s} "
         f"total={result['rmse_all']:.8g}  "
@@ -1113,9 +959,17 @@ for i, result in enumerate(best_case["candidate_results"], start=1):
 # Plot best split case
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(6, 5))
+fig, (ax, ax_error) = plt.subplots(
+    2,
+    1,
+    figsize=(6, 6),
+    height_ratios=[2.5, 1.0],
+    sharex=True,
+)
 
-for drow in best_case["per_row_plot"]:
+relative_errors = []
+
+for drow in per_row_plot:
     mesh_q = drow["mesh_q"]
     G = drow["G"]
     x = np.asarray(drow["x"], dtype=float)
@@ -1131,21 +985,28 @@ for drow in best_case["per_row_plot"]:
     ax.scatter(
         x[mask],
         y[mask],
-        s=60,
+        s=80,
         marker=g_markers.get(G, "o"),
-        facecolors="none",
-        edgecolors=mesh_styles[mesh_q]["color"],
-        linewidths=2.0,
+        color=mesh_styles[mesh_q]["color"],
+        edgecolor="white",
+        linewidths=0.8,
     )
 
-# Vertical split marker
-# ax.axvline(
-#     XCUT,
-#     color="k",
-#     linestyle=":",
-#     linewidth=1.5,
-#     label=rf"$x_c={XCUT:.2f}$",
-# )
+    y_model = best_fit["joint_func"](x[mask], *best_fit["popt"])
+    relative_error = 100.0 * (y[mask] / y_model - 1.0)
+    relative_errors.extend(relative_error.tolist())
+
+    ax_error.scatter(
+        x[mask],
+        relative_error,
+        s=80,
+        marker=g_markers.get(G, "o"),
+        color=mesh_styles[mesh_q]["color"],
+        edgecolor="white",
+        linewidths=0.8,
+        zorder=2,
+    )
+
 
 # Selected low fit, including x = 0.
 xfit_low = np.linspace(
@@ -1174,7 +1035,7 @@ ax.plot(
 # High fit starts exactly at XCUT with the low fit's cutoff value.
 xfit_high = np.linspace(
     XCUT,
-    max(3.0, float(np.max(best_case["x_high"]))),
+    max(3.0, float(np.max(x_high))),
     800,
 )
 
@@ -1199,22 +1060,30 @@ ax.plot(
 
 
 # ax.set_title("Bubble buoyancy velocity", fontsize=12,)
-ax.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 
 if STOKES:
-    ax.set_ylabel(r"Relative velocity $u_b/u_{S}$ [-]", fontsize=12)
-    ax.set_ylabel(r"Relative buoyancy velocity $f_{buoy,ij}$ [-]", fontsize=14)
+    ax.set_ylabel(r"Buoyancy velocity $f_{buoy,ij}$ [-]", fontsize=14)
 else:
-    # ax.set_ylabel(r"Relative velocity $u_b/u_{HR}$ [-]", fontsize=12,)
-    ax.set_ylabel(r"Relative buoyancy velocity $f_{buoy,ij}$ [-]", fontsize=14)
+    ax.set_ylabel(r"Buoyancy velocity $f_{buoy,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
-ax.grid(True)
+ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_yscale("log")
 ax.set_ylim(1.0e-4, 1.0)
 ax.set_xlim(0.0, 2.8)
+
+relative_errors = np.asarray(relative_errors, dtype=float)
+error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(relative_errors)) / 5.0))
+ax_error.axhline(0.0, color="0.6", linewidth=1.0, zorder=1)
+ax_error.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
+ax_error.set_ylabel("Fit error [%]", fontsize=14)
+ax_error.tick_params(axis="both", which="major", labelsize=12)
+ax_error.tick_params(axis="both", which="minor", labelsize=12)
+ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
+ax_error.set_xlim(0.0, 2.8)
+ax_error.set_ylim(-12, 12)
 
 
 def unique_by_label(handles):
@@ -1244,8 +1113,11 @@ for mesh_q in MESH_LIST:
             [0],
             color=mesh_styles[mesh_q]["color"],
             linestyle="None",
-            marker="o",
-            markersize=7,
+            marker="^",
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="white",
+            markeredgewidth=0.8,
+            markersize=9,
             label=rf"${Lt:.0f}\qquad {Rt:.0f}$",
         )
     )
@@ -1286,29 +1158,21 @@ mesh_legend = ax.legend(
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
 
-g_legend = ax.legend(
-    handles=g_handles,
-    title="Gravity",
-    loc="lower left",
-    bbox_to_anchor=g_bbox,
-    borderaxespad=0.0,
-    fontsize=12,
-    title_fontsize=12,
-)
+# g_legend = ax.legend(
+#     handles=g_handles,
+#     title="Gravity",
+#     loc="lower left",
+#     bbox_to_anchor=g_bbox,
+#     borderaxespad=0.0,
+#     fontsize=12,
+#     title_fontsize=12,
+# )
 
-g_legend._legend_box.align = "left"
-ax.add_artist(g_legend)
+# g_legend._legend_box.align = "left"
+# ax.add_artist(g_legend)
 
 # Fit handles
 fit_handles = [
-    # Line2D(
-    #     [0],
-    #     [0],
-    #     color="k",
-    #     linestyle=":",
-    #     linewidth=1.5,
-    #     label=rf"$x_c={XCUT}$",
-    # ),
     Line2D(
         [0],
         [0],
@@ -1328,91 +1192,6 @@ lines_legend = ax.legend(
     fontsize=12,
 )
 
-ax.add_artist(lines_legend)
-
-# Text boxes
-fit_text = (
-    rf"Low branch, $x\leq {XCUT:.2f}$:"
-    + "\n"
-    + format_low_equation(best_fit)
-    + "\n"
-    + rf"$f_L(0)={y_zero_fit:.3g}$, "
-    + rf"$f_L(x_c)={y_cut_fit:.3g}$"
-    + "\n"
-    + rf"RMSE={best_case['rmse_low']:.2g}"
-    + "\n\n"
-    + rf"High branch, $x>{XCUT:.2f}$:"
-    + "\n"
-    + r"$f_H(x)=\frac{f_L(x_c)}"
-    + r"{[1+B(x/x_c-1)]^n}$"
-    + "\n"
-    + rf"$B={B_high_fit:.3g}$, "
-    + rf"$n={n_high_fit:.3g}$"
-    + "\n"
-    + rf"RMSE={best_case['rmse_high']:.2g}"
-)
-
-# ax.text(
-#     0.02,
-#     0.02,
-#     fit_text,
-#     transform=ax.transAxes,
-#     fontsize=12,
-#     verticalalignment="bottom",
-#     horizontalalignment="left",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
-
-uscale_text = (
-    r"${u}_{HR}="
-    r"\frac{2}{3}"
-    r"\frac{r_b^2\vec{g}(\rho_n-\rho_w)}{\mu_w}"
-    r"\frac{\mu_w+\mu_n}{2\mu_w+3\mu_n}$"
-)
-
-if STOKES:
-    uscale_text = (
-        r"${u}_{S}="
-        r"\frac{2}{9}"
-        r"\frac{r_b^2\vec{g}(\rho_w-\rho_n)}{\mu_w}$"
-    )
-
-# ax.text(
-#     0.03,
-#     0.03,
-#     uscale_text,
-#     transform=ax.transAxes,
-#     fontsize=12,
-#     verticalalignment="bottom",
-#     horizontalalignment="left",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
-
-run_text = f"run {RUN}"
-
-# ax.text(
-#     0.96,
-#     0.01,
-#     run_text,
-#     transform=ax.transAxes,
-#     fontsize=12,
-#     verticalalignment="bottom",
-#     horizontalalignment="right",
-# )
-
 plt.tight_layout()
-plt.savefig(
-    "/mnt/c/Users/Kristoffer/Pictures/paper2/model_gvelocity.png",
-    dpi=300,
-)
+plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/model_gvelocity.png", dpi=300,)
 plt.show()

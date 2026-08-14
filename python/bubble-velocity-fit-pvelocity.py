@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 import csv
 from pathlib import Path
-from itertools import product
-from fractions import Fraction
 
 import numpy as np
 import matplotlib
@@ -26,7 +24,7 @@ from scipy.optimize import curve_fit
 # exactly, apart from floating-point roundoff.
 # ============================================================
 
-RUN = "P18"
+RUNS = ["P20"]
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
@@ -36,6 +34,11 @@ MESH_LIST = [
     "pill2normal40_quart",
     "pill2short40_quart",
     "pill2normal50_quart",
+    "pill2normalnormal25_quart",
+    "pill2shortnormal25_quart",
+    "pill2longnormal25_quart",
+    "pill2normalnormal40_quart",
+    "pill2shortnormal40_quart",
 ]
 
 mesh_styles = {
@@ -44,49 +47,32 @@ mesh_styles = {
     "pill2normal50_quart": dict(color="C0"),
     "pill2short25_quart": dict(color="C5"),
     "pill2short40_quart": dict(color="C6"),
+
+    "pill2normalnormal25_quart": dict(color="C0"),
+    "pill2shortnormal25_quart": dict(color="C1"),
+    "pill2longnormal25_quart": dict(color="C2"),
+    "pill2normalnormal40_quart": dict(color="C4"),
+    "pill2shortnormal40_quart": dict(color="C5"),
 }
+
 
 p_markers = {
     0: "o",
     -50: "s",
     -25: "^",
-    25: "v",
-    50: "D",
+    25: "o",
+    50: "o",
 }
 
-MODEL_COLOR = "C3"
-MODEL_ALPHA = 0.8
-MODEL_LW = 2.0
+MODEL_COLOR = "k"
+MODEL_ALPHA = 1.0
+MODEL_LW = 1.5
 
 muw = 4.656e-4
 MAXFEV = 200000
 XCUT = 1.0
 
 film_thickness_factor = 0.99
-
-N_SHAPE = 1
-M_RT = 1 / 3
-
-if N_SHAPE == 1:
-    YC, XC, AC, NC = 0.03962326, 0.90548011, 19.86058567, 0.91623542
-elif N_SHAPE == 2:
-    YC, XC, AC, NC = 4.70585180e-03, 9.09830278e-01, 8.48786504, 1.62155082
-elif N_SHAPE == 3:
-    YC, XC, AC, NC = 6.76057957e-04, 9.26874250e-01, 6.70110461, 2.35967299
-else:
-    raise ValueError(f"Unsupported N_SHAPE={N_SHAPE}")
-
-RINF_RA = 0.4997
-A_RA = 0.4716
-N_RA = 3.5159
-
-N_POWERS = [
-    Fraction(0, 1),
-]
-
-M_POWERS = [
-    Fraction(0, 1),
-]
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -102,20 +88,22 @@ def ptag(P: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
+    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    if "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
-    if "pill2normal50_quart" in mesh_quality:
+    if "normal50" in mesh_quality:
         return 50.0
     raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
-    if "normal" in mesh_quality:
+    if "normalnormal" in mesh_quality or "pill2normal25" in mesh_quality or "pill2normal40" in mesh_quality or "pill2normal50" in mesh_quality:
         return 200.0
     if "short" in mesh_quality:
         return 100.0
+    if "long" in mesh_quality:
+        return 300.0
     raise RuntimeError(f"Throat length not found for {mesh_quality}")
 
 
@@ -160,10 +148,10 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
     return out
 
 
-def load_dataset(mesh_quality: str, G: int, P: int = 0):
+def load_dataset_for_run(run_id: str, mesh_quality: str, G: int, P: int = 0):
     csv_path = (
         DATA_DIR
-        / f"run{RUN}_{mesh_quality}"
+        / f"run{run_id}_{mesh_quality}"
         / f"result_{mesh_quality}_{G}G_{ptag(P)}Pa.csv"
     ).resolve()
 
@@ -225,6 +213,44 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     ), csv_path
 
 
+def load_dataset(mesh_quality: str, G: int, P: int = 0):
+    all_r, all_ub, all_vb, all_qw, all_c = [], [], [], [], []
+    tried_paths = []
+
+    for run_id in RUNS:
+        data, csv_path = load_dataset_for_run(run_id, mesh_quality, G, P)
+        tried_paths.append(csv_path)
+
+        if data is None:
+            continue
+
+        r, ub, vb, qw, c = data
+        all_r.append(r)
+        all_ub.append(ub)
+        all_vb.append(vb)
+        all_qw.append(qw)
+        all_c.append(c)
+
+    if not all_r:
+        return None, tried_paths
+
+    r = np.concatenate(all_r)
+    ub = np.concatenate(all_ub)
+    vb = np.concatenate(all_vb)
+    qw = np.concatenate(all_qw)
+    c = np.concatenate(all_c)
+
+    order = np.argsort(r)
+
+    return (
+        r[order],
+        ub[order],
+        vb[order],
+        qw[order],
+        c[order],
+    ), tried_paths
+
+
 def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
     R_um = np.asarray(R_um, dtype=float)
     x = np.full_like(R_um, np.nan, dtype=float)
@@ -234,53 +260,6 @@ def occupied_fraction_from_summary(R_um, summary_lookup, throat_xy_um):
         x[i] = 0.5 * row["bubble_length_um"] / (throat_xy_um*film_thickness_factor)
 
     return x
-
-
-# ============================================================
-# Conductance helpers retained from the original script
-# ============================================================
-
-def throat_conductance(P_pa, throat_xy_um, throat_length_um):
-    throat_length = throat_length_um * 1e-6
-    throat_xy_m = throat_xy_um * 1e-6
-    At = (2.0 * throat_xy_m) ** 2
-    return (0.5623 * At**2) / (16.0 * throat_length * muw)
-
-
-def rational_tail_offset(x, xc=XC, A=AC, n=NC, y0=YC):
-    x = np.asarray(x, dtype=float)
-    z = np.maximum(x / xc - 1.0, 0.0)
-    return y0 + 1.0 / (1.0 + A * z) ** n
-
-
-def ra_over_rt_power_law(x):
-    x = np.asarray(x, dtype=float)
-    return RINF_RA + A_RA / np.maximum(x, 1e-12) ** N_RA
-
-
-def throat_conductance_model(x_len, throat_xy_um, Lt):
-    x_len = np.asarray(x_len, dtype=float)
-
-    Ca = throat_conductance(
-        P_pa=0.0,
-        throat_xy_um=throat_xy_um,
-        throat_length_um=Lt,
-    )
-
-    f_scaled = rational_tail_offset(x_len)
-    ra_rt = ra_over_rt_power_law(x_len)
-    shape_factor = (ra_rt / np.maximum(x_len, 1e-12)) ** N_SHAPE
-    throat_factor = (throat_xy_um / Lt) ** M_RT
-
-    conductance_ratio_fit = f_scaled / (shape_factor * throat_factor)
-
-    conductance_ratio = np.where(
-        x_len > XC,
-        conductance_ratio_fit,
-        1.0,
-    )
-
-    return Ca * conductance_ratio
 
 
 # ============================================================
@@ -897,18 +876,19 @@ plotted_pressures = set()
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
     throat_xy_um = throat_xy_um_for_mesh(mesh_q)
-    Lt = throat_L_um_for_mesh(mesh_q)
     Rt_um = throat_xy_um
     Rt_m = Rt_um * 1e-6
     At_m2 = (2.0 * Rt_m) ** 2
 
     for P in P_LIST:
-        data, csv_path = load_dataset(mesh_q, G_FIXED, P)
+        data, csv_paths = load_dataset(mesh_q, G_FIXED, P)
 
         if data is None:
+            tried = "\n    ".join(str(path) for path in csv_paths)
             print(
                 f"Missing dataset: {mesh_q}_{G_FIXED}G_{ptag(P)}Pa "
-                f"-> {csv_path}"
+                f"for RUNS={RUNS}\n"
+                f"    {tried}"
             )
             continue
 
@@ -920,27 +900,7 @@ for mesh_q in MESH_LIST:
             throat_xy_um,
         )
 
-        Ra = np.array([
-            summary_lookup[int(round(float(r)))]["curvature_radius_um"]
-            for r in R_um
-        ], dtype=float)
-
-        Lb = np.array([
-            summary_lookup[int(round(float(r)))]["bubble_length_um"]
-            for r in R_um
-        ], dtype=float)
-
-        Uw_actual = Qw_actual / At_m2
-        half_Lb = 0.5 * Lb
-        x_len = half_Lb / Rt_um
-
-        # Retained from the original script for easy switching.
-        gij = throat_conductance_model(x_len, throat_xy_um, Lt)
-        Qw_analytical = gij * P / At_m2
-        Uw_analytical = Qw_analytical / At_m2
-
-        Uw = Uw_actual  # Change to Uw_analytical if desired.
-        Qw = Qw_actual
+        Uw = Qw_actual / At_m2
         base_y = np.abs(Ub / Uw)
 
         rows.append({
@@ -948,15 +908,6 @@ for mesh_q in MESH_LIST:
             "P": P,
             "x": x,
             "base_y": base_y,
-            "R": R_um,
-            "Ra": Ra,
-            "Lb": Lb,
-            "half_Lb": half_Lb,
-            "Rt": np.full_like(R_um, Rt_um, dtype=float),
-            "Lt": Lt,
-            "Ub": Ub,
-            "Qw": Qw,
-            "Uw": Uw,
         })
 
         plotted_meshes.add(mesh_q)
@@ -967,41 +918,17 @@ if not rows:
 
 
 # ============================================================
-# Scaling search
+# Fit unscaled advection velocity
 # ============================================================
 
-def frac_str(value):
-    return str(value) if isinstance(value, Fraction) else f"{value:g}"
-
-
-def scaling_label(n_frac, m_frac):
-    n = frac_str(n_frac)
-    m = frac_str(m_frac)
-
-    return (
-        rf"$|u_b/\bar{{u}}_w|"
-        rf"(r_c/(0.5l_b))^{{{n}}}"
-        rf"(r_{'ij'}/l_{'ij'})^{{{m}}}$"
-    )
-
-
-def compute_scaled_y_for_rows(rows, n_frac, m_frac):
-    n = float(n_frac)
-    m = float(m_frac)
-
+def collect_fit_data(rows):
     x_low_all, y_low_all = [], []
     x_high_all, y_high_all = [], []
     per_row_plot = []
 
     for row in rows:
         x = np.asarray(row["x"], dtype=float)
-        base_y = np.asarray(row["base_y"], dtype=float)
-
-        y = (
-            base_y
-            * (row["Ra"] / row["half_Lb"]) ** n
-            * (row["Rt"] / row["Lt"]) ** m
-        )
+        y = np.asarray(row["base_y"], dtype=float)
 
         base_mask = (
             np.isfinite(x)
@@ -1033,92 +960,23 @@ def compute_scaled_y_for_rows(rows, n_frac, m_frac):
     )
 
 
-search_results = []
-total = len(N_POWERS) * len(M_POWERS)
-count = 0
-
-print(f"Testing {total} velocity scalings...")
-print(
-    "Form: y_scaled = |Ub/Uw| "
-    "* (Rc/(0.5Lb))^n * (Rt/Lt)^m"
-)
+print("Fitting unscaled advection velocity: |Ub/Uw|")
 print(f"Split point: XCUT = {XCUT:.8f}")
 print(f"Low candidates : {len(LOW_MODEL_SPECS)}")
 print(f"High candidates: {len(HIGH_MODEL_SPECS)}")
 
-for n_frac, m_frac in product(N_POWERS, M_POWERS):
-    count += 1
-
-    x_low, y_low, x_high, y_high, per_row_plot = (
-        compute_scaled_y_for_rows(rows, n_frac, m_frac)
-    )
-
-    pairs = fit_all_sequential_pairs(
-        x_low,
-        y_low,
-        x_high,
-        y_high,
-        label=f"n={n_frac}, m={m_frac}",
-    )
-
-    if not pairs:
-        continue
-
-    best = pairs[0]
-
-    search_results.append({
-        "selection_rmse": best["rmse_all"],
-        "combined_rmse": best["mean_rmse"],
-        "rmse_all": best["rmse_all"],
-        "rmse_low": best["rmse_low"],
-        "rmse_high": best["rmse_high"],
-        "n_frac": n_frac,
-        "m_frac": m_frac,
-        "n": float(n_frac),
-        "m": float(m_frac),
-        "label": scaling_label(n_frac, m_frac),
-        "fit": best,
-        "pairs": pairs,
-        "x_low": x_low,
-        "y_low": y_low,
-        "x_high": x_high,
-        "y_high": y_high,
-        "per_row_plot": per_row_plot,
-    })
-
-    print(
-        f"[{count:4d}/{total}] "
-        f"n={str(n_frac):>5s}, m={str(m_frac):>5s}  "
-        f"low={best['low_name']:24s}  "
-        f"high={best['high_name']:28s}  "
-        f"total={best['rmse_all']:.6g}  "
-        f"lowRMSE={best['rmse_low']:.6g}  "
-        f"highRMSE={best['rmse_high']:.6g}"
-    )
-
-search_results.sort(key=lambda item: item["selection_rmse"])
-
-if not search_results:
+x_low, y_low, x_high, y_high, per_row_plot = collect_fit_data(rows)
+fit_results = fit_all_sequential_pairs(
+    x_low,
+    y_low,
+    x_high,
+    y_high,
+    label="|Ub/Uw|",
+)
+if not fit_results:
     raise RuntimeError("No valid sequential continuous candidates found.")
 
-print("\nTop 30 split velocity scalings")
-print("=" * 200)
-
-for i, result in enumerate(search_results[:30], start=1):
-    print(
-        f"{i:2d}. totalRMSE={result['rmse_all']:.6g} | "
-        f"meanRMSE={result['combined_rmse']:.6g} | "
-        f"lowRMSE={result['rmse_low']:.6g} | "
-        f"highRMSE={result['rmse_high']:.6g} | "
-        f"lowModel={result['fit']['low_name']:24s} | "
-        f"highModel={result['fit']['high_name']:28s} | "
-        f"n={str(result['n_frac']):>5s} | "
-        f"m={str(result['m_frac']):>5s} | "
-        f"{result['label']}"
-    )
-
-best_case = search_results[0]
-best_pair = best_case["fit"]
+best_pair = fit_results[0]
 best_low = best_pair["low"]
 best_high = best_pair["high"]
 y_cut_fit = best_pair["y_cut"]
@@ -1131,9 +989,6 @@ print(f"Total RMSE         : {best_pair['rmse_all']:.8g}")
 print(f"Mean RMSE          : {best_pair['mean_rmse']:.8g}")
 print(f"Low RMSE           : {best_pair['rmse_low']:.8g}")
 print(f"High RMSE          : {best_pair['rmse_high']:.8g}")
-print(f"n scaling          : {best_case['n_frac']} = {best_case['n']:.8g}")
-print(f"m scaling          : {best_case['m_frac']} = {best_case['m']:.8g}")
-print(f"Scaling            : {best_case['label']}")
 print(f"f_low(0)           : {best_pair['y_zero']:.8g}")
 print(f"f_low(XCUT)        : {y_cut_fit:.8g}")
 print(f"f_high(XCUT)       : {best_high['y_at_cut']:.8g}")
@@ -1161,10 +1016,17 @@ print(
     )
 )
 
-print("\nTop 30 low/high combinations for the selected scaling")
+print("\nFinal fitted function for |Ub/Uw|")
+print("=" * 200)
+print(f"f(x) = f_L(x) for x < {XCUT:g}")
+print(format_low_equation(best_low))
+print(f"f(x) = f_H(x) for x > {XCUT:g}")
+print(format_high_equation(best_high, y_cut_fit))
+
+print("\nTop 30 low/high combinations for |Ub/Uw|")
 print("=" * 200)
 
-for i, result in enumerate(best_case["pairs"][:30], start=1):
+for i, result in enumerate(fit_results[:10], start=1):
     print(
         f"{i:2d}. total={result['rmse_all']:.8g}  "
         f"low={result['rmse_low']:.8g}  "
@@ -1181,9 +1043,17 @@ for i, result in enumerate(best_case["pairs"][:30], start=1):
 # Plot layout and styling retained from the original script.
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(6, 5))
+fig, (ax, ax_error) = plt.subplots(
+    2,
+    1,
+    figsize=(6, 6),
+    height_ratios=[2.5, 1.0],
+    sharex=True,
+)
 
-for drow in best_case["per_row_plot"]:
+relative_errors = []
+
+for drow in per_row_plot:
     mesh_q = drow["mesh_q"]
     P = drow["P"]
     x = np.asarray(drow["x"], dtype=float)
@@ -1199,23 +1069,43 @@ for drow in best_case["per_row_plot"]:
     ax.scatter(
         x[mask],
         y[mask],
-        s=60,
+        s=80,
         marker=p_markers.get(P, "o"),
-        facecolors="none",
-        edgecolors=mesh_styles[mesh_q]["color"],
-        linewidths=2.0,
+        color=mesh_styles[mesh_q]["color"],
+        edgecolor="white",
+        linewidths=0.8,
     )
 
-# ax.axvline(
-#     XCUT,
-#     color="k",
-#     linestyle=":",
-#     linewidth=1.5,
-#     label=rf"$x_c={XCUT:.2f}$",
-# )
+    fit_mask = mask & (x != XCUT)
+    x_fit = x[fit_mask]
+    y_fit = y[fit_mask]
+    y_model = np.empty_like(y_fit)
+    low_fit_mask = x_fit < XCUT
+    y_model[low_fit_mask] = best_low["spec"]["func"](
+        x_fit[low_fit_mask],
+        *best_low["popt"],
+    )
+    y_model[~low_fit_mask] = best_high["spec"]["func"](
+        x_fit[~low_fit_mask],
+        y_cut_fit,
+        *best_high["popt"],
+    )
+    relative_error = 100.0 * (y_fit / y_model - 1.0)
+    relative_errors.extend(relative_error.tolist())
+
+    ax_error.scatter(
+        x_fit,
+        relative_error,
+        s=80,
+        marker=p_markers.get(P, "o"),
+        color=mesh_styles[mesh_q]["color"],
+        edgecolor="white",
+        linewidths=0.8,
+        zorder=2,
+    )
 
 xfit_low = np.linspace(
-    np.min(best_case["x_low"][best_case["x_low"] > 0.0]),
+    np.min(x_low[x_low > 0.0]),
     XCUT,
     800,
 )
@@ -1262,17 +1152,25 @@ ax.plot(
 )
 
 # ax.set_title("Bubble advection velocity", fontsize=12)
-ax.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
-# ax.set_ylabel(r"Relative velocity $u_b/u_{w,ij}$ [-]", fontsize=12)
-ax.set_ylabel(r"Relative advection velocity $f_{adv,ij}$ [-]", fontsize=14)
-
+ax.set_ylabel(r"Advection velocity $f_{adv,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
-ax.grid(True)
+ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_xlim(0.0, 2.8)
 ax.set_ylim(1.0, 2.1)
+
+relative_errors = np.asarray(relative_errors, dtype=float)
+error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(relative_errors)) / 5.0))
+ax_error.axhline(0.0, color="0.6", linewidth=1.0, zorder=1)
+ax_error.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
+ax_error.set_ylabel("Fit error [%]", fontsize=14)
+ax_error.tick_params(axis="both", which="major", labelsize=12)
+ax_error.tick_params(axis="both", which="minor", labelsize=12)
+ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
+ax_error.set_xlim(0.0, 2.8)
+ax_error.set_ylim(-error_limit, error_limit)
 
 mesh_handles = []
 
@@ -1290,7 +1188,10 @@ for mesh_q in MESH_LIST:
             color=mesh_styles[mesh_q]["color"],
             linestyle="None",
             marker="o",
-            markersize=7,
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="white",
+            markeredgewidth=0.8,
+            markersize=9,
             label=rf"${Lt:.0f}\qquad {Rt:.0f}$",
         )
     )
@@ -1329,28 +1230,20 @@ mesh_legend = ax.legend(
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
 
-p_legend = ax.legend(
-    handles=p_handles,
-    title="Pressure",
-    loc="lower left",
-    bbox_to_anchor=p_bbox,
-    borderaxespad=0.0,
-    fontsize=12,
-    title_fontsize=12,
-)
+# p_legend = ax.legend(
+#     handles=p_handles,
+#     title="Pressure",
+#     loc="lower left",
+#     bbox_to_anchor=p_bbox,
+#     borderaxespad=0.0,
+#     fontsize=12,
+#     title_fontsize=12,
+# )
 
-p_legend._legend_box.align = "left"
-ax.add_artist(p_legend)
+# p_legend._legend_box.align = "left"
+# ax.add_artist(p_legend)
 
 fit_handles = [
-    # Line2D(
-    #     [0],
-    #     [0],
-    #     color="k",
-    #     linestyle=":",
-    #     linewidth=1.5,
-    #     label=rf"$x_c={XCUT}$",
-    # ),
     Line2D(
         [0],
         [0],
@@ -1371,68 +1264,6 @@ lines_legend = ax.legend(
 )
 
 ax.add_artist(lines_legend)
-
-fit_text = (
-    r"Low branch, $x<x_c$"
-    + "\n"
-    + format_low_equation(best_low)
-    + "\n"
-    + rf"$f_L(x_c)={y_cut_fit:.3g}$"
-    + "\n"
-    + rf"RMSE={best_pair['rmse_low']:.2g}"
-    + "\n\n"
-    + r"High branch, $x>x_c$"
-    + "\n"
-    + format_high_equation(best_high, y_cut_fit)
-    + "\n"
-    + rf"RMSE={best_pair['rmse_high']:.2g}"
-)
-
-# ax.text(
-#     0.02,
-#     0.02,
-#     fit_text,
-#     transform=ax.transAxes,
-#     fontsize=12.0,
-#     verticalalignment="bottom",
-#     horizontalalignment="left",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
-
-uw_text = r"$u_{w,ij}=Q_{w,ij}/A_{ij}$"
-
-# ax.text(
-#     0.03,
-#     0.03,
-#     uw_text,
-#     transform=ax.transAxes,
-#     fontsize=12.0,
-#     verticalalignment="bottom",
-#     horizontalalignment="left",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
-
-run_text = f"run {RUN}"
-
-# ax.text(
-#     0.96,
-#     0.07,
-#     run_text,
-#     transform=ax.transAxes,
-#     fontsize=12.0,
-#     verticalalignment="bottom",
-#     horizontalalignment="right",
-# )
 
 plt.tight_layout()
 plt.savefig(

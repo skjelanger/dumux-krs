@@ -63,9 +63,8 @@ RUN_CASES = [
     },
 ]
 
-MARKER_SEQUENCE = ["<", "^", "s", "D", "v", "P", "X", "*"]
-SCATTER_SIZE = 60
-MARKER_LINEWIDTH = 1.8
+SCATTER_SIZE = 80
+MARKER_LINEWIDTH = 0.8
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -91,13 +90,9 @@ elif RUN_MODE == "G":
 else:
     raise ValueError("RUN_MODE must be either 'P' or 'G'.")
 
-FORCING_MARKERS = {
-    value: MARKER_SEQUENCE[index % len(MARKER_SEQUENCE)]
-    for index, value in enumerate(FORCING_VALUES)
-}
+DATA_MARKER = "o" if RUN_MODE == "P" else "^"
 
 OUTPUT_PATH = PAPER_DIR / f"{OUTPUT_BASENAME}.png"
-ERROR_OUTPUT_PATH = PAPER_DIR / f"{OUTPUT_BASENAME}_error.png"
 CONVERGENCE_CSV = SCRIPT_DIR / CSV_BASENAME
 
 
@@ -327,7 +322,10 @@ reference_case = max(
 )
 reference_name = reference_case["name"]
 print(f"\nReference throat: {reference_name} (L={reference_case['throat_length_um']:.0f} um)")
-print("A comparison is reported only for equal forcing and matching x values.")
+if RUN_MODE == "P":
+    print("Pressure runs use all reference pressures; comparisons require matching x values.")
+else:
+    print("A comparison is reported only for equal forcing and matching x values.")
 
 convergence_rows = []
 for case in RUN_CASES:
@@ -335,9 +333,23 @@ for case in RUN_CASES:
         continue
     for forcing in sorted(loaded_forcing_values):
         x_case, y_case, bubble_lengths_case = values_for_case_and_forcing(rows, case["name"], forcing)
-        x_reference, y_reference, _ = values_for_case_and_forcing(rows, reference_name, forcing)
         if not len(x_case):
             continue
+
+        if RUN_MODE == "P":
+            reference_rows = [
+                row for row in rows
+                if row["case_name"] == reference_name
+            ]
+            x_reference = np.concatenate([row["x"] for row in reference_rows])
+            y_reference = np.concatenate([row["f_value"] for row in reference_rows])
+        else:
+            x_reference, y_reference, _ = values_for_case_and_forcing(
+                rows,
+                reference_name,
+                forcing,
+            )
+
         if not len(x_reference):
             print(f"  {case['name']:8s}, {forcing_label(forcing):>8s}: reference forcing unavailable")
             continue
@@ -393,7 +405,7 @@ else:
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(6, 5))
-fig_error, ax_error = plt.subplots(figsize=(6, 5))
+ax_error = ax.inset_axes([0.50, 0.50, 0.48, 0.48])
 
 for row in rows:
     mask = (
@@ -404,8 +416,8 @@ for row in rows:
     )
     ax.scatter(
         row["x"][mask], row["f_value"][mask], s=SCATTER_SIZE,
-        marker=FORCING_MARKERS.get(row["forcing"], "o"),
-        color=row["color"], linewidths=MARKER_LINEWIDTH,
+        marker=DATA_MARKER, color=row["color"], edgecolor="white",
+        linewidths=MARKER_LINEWIDTH,
     )
 
 ax.set_xlabel(r"Relative bubble length $l_{b,ij}^{*}$ [-]", fontsize=14)
@@ -420,32 +432,19 @@ if RUN_MODE == "G":
 
 length_handles = [
     Line2D(
-        [0], [0], color=case["color"], linestyle="None", marker="o",
-        markeredgewidth=2.0, markersize=7,
-        label=rf"$L_t={case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
+        [0], [0], color=case["color"], linestyle="None", marker=DATA_MARKER,
+        markerfacecolor=case["color"], markeredgecolor="white",
+        markeredgewidth=MARKER_LINEWIDTH, markersize=9,
+        label=rf"${case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
     )
     for case in RUN_CASES if case["name"] in loaded_cases
 ]
-forcing_handles = [
-    Line2D(
-        [0], [0], color="k", linestyle="None",
-        marker=FORCING_MARKERS.get(forcing, "o"), markersize=7,
-        label=forcing_label(forcing),
-    )
-    for forcing in sorted(loaded_forcing_values)
-]
 length_legend = ax.legend(
-    handles=length_handles, title="Throat length", loc="upper right",
-    bbox_to_anchor=(0.98, 0.98), borderaxespad=0.0, fontsize=12, title_fontsize=12,
+    handles=length_handles, title="Throat length", loc="lower left",
+    bbox_to_anchor=(0.02, 0.02), borderaxespad=0.0, fontsize=12, title_fontsize=12,
 )
 length_legend._legend_box.align = "left"
 ax.add_artist(length_legend)
-forcing_legend = ax.legend(
-    handles=forcing_handles, title="Forcing", loc="lower left",
-    bbox_to_anchor=(0.02, 0.02), borderaxespad=0.0, fontsize=12, title_fontsize=12,
-)
-forcing_legend._legend_box.align = "left"
-ax.add_artist(forcing_legend)
 
 if convergence_rows:
     for forcing in sorted({row["forcing"] for row in convergence_rows}):
@@ -460,34 +459,31 @@ if convergence_rows:
             case = next(case for case in RUN_CASES if case["name"] == result["mesh_name"])
             ax_error.scatter(
                 length, error, s=SCATTER_SIZE,
-                marker=FORCING_MARKERS.get(forcing, "o"),
-                color=case["color"], linewidths=MARKER_LINEWIDTH, zorder=2,
+                marker=DATA_MARKER, color=case["color"], edgecolor="white",
+                linewidths=MARKER_LINEWIDTH, zorder=2,
             )
 
-ax_error.set_xlabel(r"Throat length $L_t [\mu\mathrm{m}]$", fontsize=14)
-ax_error.set_ylabel(r"$E_{\mathrm{RMS}}$ vs longest throat [%]", fontsize=14)
+ax_error.set_xlabel(r"$L_t$ [$\mu\mathrm{m}$]", fontsize=12)
+ax_error.set_ylabel(r"$E_{\mathrm{RMS}}$ [%]", fontsize=12)
 ax_error.set_xscale("log")
 ax_error.set_yscale("log")
 ax_error.set_xlim(80.0, 350.0)
-ax_error.set_ylim(0.1, 100.0)
+ax_error.set_ylim(0.01, 1.0)
 ax_error.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
 ax_error.xaxis.set_minor_formatter(NullFormatter())
 ax_error.yaxis.set_minor_formatter(NullFormatter())
-ax_error.grid(True, which="major", alpha=0.5)
-ax_error.grid(False, which="minor")
-ax_error.tick_params(axis="both", which="major", labelsize=12)
+# ax_error.grid(True, which="major", alpha=0.5)
+# ax_error.grid(False, which="minor")
+ax_error.tick_params(axis="both", which="major", labelsize=10)
 ax_error.text(
     0.98, 0.02,
-    rf"$L_{{t,\mathrm{{ref}}}}={reference_case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
-    transform=ax_error.transAxes, fontsize=12, verticalalignment="bottom", horizontalalignment="right",
+    rf"${reference_case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
+    transform=ax_error.transAxes, fontsize=9, verticalalignment="bottom", horizontalalignment="right",
 )
 
 PAPER_DIR.mkdir(parents=True, exist_ok=True)
 fig.tight_layout()
-fig_error.tight_layout()
 fig.savefig(OUTPUT_PATH, dpi=300)
-fig_error.savefig(ERROR_OUTPUT_PATH, dpi=300)
 print(f"\nPlot written to: {OUTPUT_PATH}")
-print(f"Plot written to: {ERROR_OUTPUT_PATH}")
 
 plt.show()

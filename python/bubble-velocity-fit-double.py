@@ -52,13 +52,13 @@ mesh_styles = {
 p_markers = {
     -50: "s",
     -25: "^",
-    25: "^",
-    50: "<",
+    25: "o",
+    50: "o",
 }
 
 g_markers = {
-    1: "v",
-    50: ">",
+    1: "^",
+    50: "^",
     100: "P",
 }
 
@@ -303,8 +303,8 @@ def relative_error(predicted, measured):
 
 def marker_for(observation):
     if observation["kind"] == "pressure":
-        return p_markers.get(observation["force"], "o")
-    return g_markers.get(observation["force"], "D")
+        return "o"
+    return "^"
 
 
 def draw_observations(axis, observations, values):
@@ -312,11 +312,11 @@ def draw_observations(axis, observations, values):
         axis.scatter(
             observation["x"],
             value,
-            s=60,
+            s=80,
             marker=marker_for(observation),
-            facecolors="none",
-            edgecolors=mesh_styles[observation["mesh_q"]]["color"],
-            linewidths=1.8,
+            color=mesh_styles[observation["mesh_q"]]["color"],
+            edgecolor="white",
+            linewidths=0.8,
             zorder=3,
         )
 
@@ -328,8 +328,14 @@ def mesh_legend_handles(plotted_meshes):
             continue
         handles.append(
             Line2D(
-                [0], [0], color=mesh_styles[mesh_quality]["color"], linestyle="None",
-                marker="o", markersize=7,
+                [0], [0], 
+                color=mesh_styles[mesh_quality]["color"], 
+                linestyle="None",
+                marker="s", 
+                markerfacecolor=mesh_styles[mesh_quality]["color"],
+                markeredgecolor="white",
+                markeredgewidth=0.8,
+                markersize=9,
                 label=rf"${throat_length_um_for_mesh(mesh_quality):.0f}\qquad "
                       rf"{throat_xy_um_for_mesh(mesh_quality):.0f}$",
             )
@@ -338,19 +344,24 @@ def mesh_legend_handles(plotted_meshes):
 
 
 def forcing_legend_handles(observations):
-    pressure_forces = sorted({item["force"] for item in observations if item["kind"] == "pressure"})
-    gravity_forces = sorted({item["force"] for item in observations if item["kind"] == "gravity"})
-    handles = [
-        Line2D([0], [0], color="k", linestyle="None", marker=p_markers.get(force, "o"),
-               markersize=7, label=f"{force} Pa")
-        for force in pressure_forces
+    kinds = {item["kind"] for item in observations}
+    return [
+        Line2D(
+            [0], [0], color="0.25", linestyle="None", marker="o",
+            markeredgecolor="white", markeredgewidth=0.8, markersize=9,
+            label="Pressure runs",
+        )
+        for kind in ("pressure",)
+        if kind in kinds
+    ] + [
+        Line2D(
+            [0], [0], color="0.25", linestyle="None", marker="^",
+            markeredgecolor="white", markeredgewidth=0.8, markersize=9,
+            label="Buoyancy runs",
+        )
+        for kind in ("gravity",)
+        if kind in kinds
     ]
-    handles.extend(
-        Line2D([0], [0], color="k", linestyle="None", marker=g_markers.get(force, "D"),
-               markersize=7, label=rf"{force} $g$")
-        for force in gravity_forces
-    )
-    return handles
 
 
 def main():
@@ -404,14 +415,15 @@ def main():
     xfit = np.linspace(0.0, max(2.8, 1.05 * x.max()), 800)
     ax.plot(
         xfit, phi(xfit, parameters), color=MODEL_COLOR, linestyle="--",
-        linewidth=MODEL_LW, label="Shared model fit", zorder=2,
+        linewidth=MODEL_LW, label="Model fit", zorder=12,
     )
     faxen_mask = xfit <= 0.55
     ax.plot(
         xfit[faxen_mask], FAXEN_INTERCEPT - FAXEN_CURVATURE * xfit[faxen_mask] ** 2,
-        color="C3", linestyle=":", linewidth=2.5, label="Faxen limit", zorder=10,
+        color="C3", linestyle="--", linewidth=3, label="Faxén limit", zorder=10,
     )
-    ax.axhline(parameters[0], color="C5", linestyle=":", linewidth=1.5, zorder=10)
+    ax.axhline(parameters[0], color="C3", linestyle=":", linewidth=3, 
+        label="Corner-flow limit", zorder=10)
 
     errors = relative_error(predicted, measured)
     error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(errors)) / 5.0))
@@ -423,7 +435,7 @@ def main():
     for axis in (ax, ax_error):
         axis.tick_params(axis="both", which="major", labelsize=12)
         axis.tick_params(axis="both", which="minor", labelsize=12)
-        axis.grid(True)
+        axis.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
         axis.set_xlim(0.0, 2.8)
     ax.set_ylim(0.9, 2.2)
     ax_error.set_ylim(-error_limit, error_limit)
@@ -437,16 +449,16 @@ def main():
     mesh_legend._legend_box.align = "left"
     ax.add_artist(mesh_legend)
 
-    forcing_legend = ax.legend(
-        handles=forcing_legend_handles(observations), title="Forcing",
+    dataset_legend = ax.legend(
+        handles=forcing_legend_handles(observations),
         loc="upper right", bbox_to_anchor=(0.98, 0.6), borderaxespad=0.0,
-        fontsize=12, title_fontsize=12, ncol=1,
+        fontsize=12, title_fontsize=12,
     )
-    forcing_legend._legend_box.align = "left"
-    ax.add_artist(forcing_legend)
+    dataset_legend._legend_box.align = "left"
+    ax.add_artist(dataset_legend)
 
     ax.legend(
-        loc="upper center", bbox_to_anchor=(0.40, 0.98), borderaxespad=0.0,
+        loc="upper center", bbox_to_anchor=(0.45, 0.98), borderaxespad=0.0,
         fontsize=12, ncol=1,
     )
 

@@ -27,7 +27,7 @@ from scipy.optimize import curve_fit
 # Here a_ij is the throat half-width for square throats.
 # ============================================================
 
-RUN = "P18"
+RUN = "P20"
 G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
@@ -37,6 +37,11 @@ MESH_LIST = [
     "pill2normal40_quart",
     "pill2short40_quart",
     "pill2normal50_quart",
+    "pill2normalnormal25_quart",
+    "pill2shortnormal25_quart",
+    "pill2longnormal25_quart",
+    "pill2normalnormal40_quart",
+    "pill2shortnormal40_quart",
 ]
 
 mesh_styles = {
@@ -45,14 +50,20 @@ mesh_styles = {
     "pill2normal50_quart": dict(color="C0"),
     "pill2short25_quart": dict(color="C5"),
     "pill2short40_quart": dict(color="C6"),
+
+    "pill2normalnormal25_quart": dict(color="C0"),
+    "pill2shortnormal25_quart": dict(color="C1"),
+    "pill2longnormal25_quart": dict(color="C2"),
+    "pill2normalnormal40_quart": dict(color="C4"),
+    "pill2shortnormal40_quart": dict(color="C5"),
 }
 
 p_markers = {
     0: "o",
     -50: "s",
     -25: "^",
-    25: "v",
-    50: "D",
+    25: "o",
+    50: "o",
 }
 
 MUW = 4.656e-4
@@ -64,14 +75,14 @@ film_thickness_factor = 0.99
 # Therefore the transition occurs at x = 1.0 in the plotted coordinate.
 XC = 1.0
 
-MODEL_LW = 2.0
-MODEL_ALPHA = 0.85
+MODEL_LW = 1.5
+MODEL_ALPHA = 1.0
 MODEL_USE_MESH_COLORS = True
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
-RAW_EXPORT_CSV = (SCRIPT_DIR / f"conductance-fit-raw-{RUN}.csv").resolve()
+RAW_EXPORT_CSV = (SCRIPT_DIR / f"pressure-data-{RUN}.csv").resolve()
 
 OUTPUT_FIGURE = ("/mnt/c/Users/Kristoffer/Pictures//paper2/model_conductance.png")
 
@@ -83,24 +94,23 @@ OUTPUT_FIGURE = ("/mnt/c/Users/Kristoffer/Pictures//paper2/model_conductance.png
 def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
-
-def throat_half_width_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
+def throat_xy_um_for_mesh(mesh_quality: str) -> float:
+    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    if "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
-    if "pill2normal50_quart" in mesh_quality:
+    if "normal50" in mesh_quality:
         return 50.0
-
-    raise RuntimeError(f"Throat half-width not found for {mesh_quality}")
+    raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
-    if "normal" in mesh_quality:
+    if "normalnormal" in mesh_quality or "pill2normal25" in mesh_quality or "pill2normal40" in mesh_quality or "pill2normal50" in mesh_quality:
         return 200.0
     if "short" in mesh_quality:
         return 100.0
-
+    if "long" in mesh_quality:
+        return 300.0
     raise RuntimeError(f"Throat length not found for {mesh_quality}")
 
 
@@ -395,7 +405,13 @@ def write_raw_fit_data_csv(rows, out_path):
 # Load and plot data
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(6, 5))
+fig, (ax, ax_error) = plt.subplots(
+    2,
+    1,
+    figsize=(6, 6),
+    height_ratios=[2.5, 1.0],
+    sharex=True,
+)
 
 plotted_meshes = set()
 plotted_pressures = set()
@@ -403,13 +419,15 @@ plotted_pressures = set()
 all_x = []
 all_y = []
 all_aspect = []
+all_meshes = []
+all_pressures = []
 
 export_rows = []
 
 for mesh_q in MESH_LIST:
     summary_lookup = load_mesh_summary(mesh_q)
 
-    rij = throat_half_width_um_for_mesh(mesh_q)
+    rij = throat_xy_um_for_mesh(mesh_q)
     rij_star = film_thickness_factor * rij
     lij = throat_L_um_for_mesh(mesh_q)
 
@@ -454,16 +472,17 @@ for mesh_q in MESH_LIST:
         all_x.extend(x.tolist())
         all_y.extend(y.tolist())
         all_aspect.extend(np.full_like(x, aspect, dtype=float).tolist())
+        all_meshes.extend([mesh_q] * len(x))
+        all_pressures.extend([P] * len(x))
 
         ax.scatter(
             x,
             y,
-            s=60,
+            s=80,
             marker=p_markers.get(P, "o"),
-            linestyle="None",
-            facecolors="none",
-            edgecolors=mesh_styles[mesh_q]["color"],
-            linewidths=2.0,
+            color=mesh_styles[mesh_q]["color"],
+            edgecolor="white",
+            linewidths=0.8,
         )
 
         plotted_meshes.add(mesh_q)
@@ -549,6 +568,10 @@ print(f"log-RMSE excess       = {rmse_excess:.8g}")
 print(f"log-RMSE conductance  = {rmse_y:.8g}")
 print("=" * 100)
 
+relative_error = 100.0 * (y_fit / y_pred - 1.0)
+fit_meshes = np.asarray(all_meshes, dtype=object)[fit_mask]
+fit_pressures = np.asarray(all_pressures, dtype=int)[fit_mask]
+
 
 # ============================================================
 # Plot model curves
@@ -561,7 +584,7 @@ for mesh_q in MESH_LIST:
     if mesh_q not in plotted_meshes:
         continue
 
-    rij = throat_half_width_um_for_mesh(mesh_q)
+    rij = throat_xy_um_for_mesh(mesh_q)
     rij_star = film_thickness_factor * rij
     lij = throat_L_um_for_mesh(mesh_q)
     aspect = rij_star / lij
@@ -586,23 +609,47 @@ for mesh_q in MESH_LIST:
 # Formatting
 # ============================================================
 
-ax.set_xlabel(
-    r"Relative bubble length $l_{b,ij}^*$ [-]",
-    fontsize=14,
-)
-
-ax.set_ylabel(
-    r"Relative conductance $c_{b,ij}$ [-]",
-    fontsize=14,
-)
+ax.set_ylabel(r"Throat conductance $c_{b,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
-ax.grid(True)
+ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_yscale("log")
-ax.set_ylim(3e-2, 1.1)
+ax.set_ylim(4e-2, 1.2)
 ax.set_xlim(0, 2.8)
+
+ax_error.axhline(0.0, color="0.6", linewidth=1.0, zorder=1)
+
+for mesh_q in MESH_LIST:
+    for P in P_LIST:
+        mask = (fit_meshes == mesh_q) & (fit_pressures == P)
+        if not np.any(mask):
+            continue
+
+        ax_error.scatter(
+            x_fit[mask],
+            relative_error[mask],
+            s=80,
+            marker=p_markers.get(P, "o"),
+            color=mesh_styles[mesh_q]["color"],
+            edgecolor="white",
+            linewidths=0.8,
+            zorder=2,
+        )
+
+error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(relative_error)) / 5.0))
+ax_error.set_xlabel(
+    r"Relative bubble length $l_{b,ij}^*$ [-]",
+    fontsize=14,
+)
+ax_error.set_ylabel("Fit error [%]", fontsize=14)
+ax_error.tick_params(axis="both", which="major", labelsize=12)
+ax_error.tick_params(axis="both", which="minor", labelsize=12)
+ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
+ax_error.set_xlim(0, 2.8)
+ax_error.set_ylim(-error_limit, error_limit)
+ax_error.set_ylim(-12, 12)
 
 
 # ============================================================
@@ -616,7 +663,7 @@ for mesh_q in MESH_LIST:
         continue
 
     lij = throat_L_um_for_mesh(mesh_q)
-    rij = throat_half_width_um_for_mesh(mesh_q)
+    rij = throat_xy_um_for_mesh(mesh_q)
 
     mesh_handles.append(
         Line2D(
@@ -625,7 +672,10 @@ for mesh_q in MESH_LIST:
             color=mesh_styles[mesh_q]["color"],
             linestyle="None",
             marker="o",
-            markersize=7,
+            markerfacecolor=mesh_styles[mesh_q]["color"],
+            markeredgecolor="white",
+            markeredgewidth=0.8,
+            markersize=9,
             label=rf"${lij:.0f}\qquad {rij:.0f}$",
         )
     )
@@ -672,18 +722,18 @@ mesh_legend = ax.legend(
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
 
-p_legend = ax.legend(
-    handles=p_handles,
-    title="Pressure",
-    loc="lower left",
-    bbox_to_anchor=(0.02, 0.02),
-    borderaxespad=0.0,
-    fontsize=12,
-    title_fontsize=12,
-)
+# p_legend = ax.legend(
+#     handles=p_handles,
+#     title="Pressure",
+#     loc="lower left",
+#     bbox_to_anchor=(0.02, 0.02),
+#     borderaxespad=0.0,
+#     fontsize=12,
+#     title_fontsize=12,
+# )
 
-p_legend._legend_box.align = "left"
-ax.add_artist(p_legend)
+# p_legend._legend_box.align = "left"
+# ax.add_artist(p_legend)
 
 fit_legend = ax.legend(
     handles=fit_handles,
@@ -694,41 +744,6 @@ fit_legend = ax.legend(
 )
 
 ax.add_artist(fit_legend)
-
-
-# ============================================================
-# Optional equation text box
-# ============================================================
-
-fit_text = (
-    r"$\hat E(x)$ fit"
-    "\n"
-    rf"$C_1={C1:.3g}$, "
-    rf"$C_2={C2:.3g}$"
-    "\n"
-    rf"$C_3={C3:.3g}$, "
-    rf"$l_\infty={l_inf:.3g}$, "
-    rf"$\lambda={lam:.3g}$"
-    "\n"
-    rf"log-RMSE = {rmse_y:.3g}"
-)
-
-# Uncomment to show fitted parameters inside the plot.
-# ax.text(
-#     0.03,
-#     0.03,
-#     fit_text,
-#     transform=ax.transAxes,
-#     fontsize=10,
-#     verticalalignment="bottom",
-#     horizontalalignment="left",
-#     bbox=dict(
-#         boxstyle="round",
-#         facecolor="white",
-#         edgecolor="black",
-#         alpha=0.9,
-#     ),
-# )
 
 
 plt.tight_layout()
