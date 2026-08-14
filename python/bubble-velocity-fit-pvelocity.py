@@ -65,7 +65,7 @@ p_markers = {
 }
 
 MODEL_COLOR = "k"
-MODEL_ALPHA = 1.0
+MODEL_ALPHA = 0.8
 MODEL_LW = 1.5
 
 muw = 4.656e-4
@@ -1123,8 +1123,8 @@ ax.plot(
     color=MODEL_COLOR,
     linestyle="--",
     linewidth=MODEL_LW,
-    label=f"Low fit: {best_pair['low_name']}",
     alpha=MODEL_ALPHA,
+    label=f"Low fit: {best_pair['low_name']}",
 )
 
 xfit_high = np.linspace(

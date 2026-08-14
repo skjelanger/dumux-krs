@@ -463,22 +463,23 @@ if convergence_rows:
                 linewidths=MARKER_LINEWIDTH, zorder=2,
             )
 
-ax_error.set_xlabel(r"$L_t$ [$\mu\mathrm{m}$]", fontsize=12)
+ax_error.set_xlabel(r"$L_{ij}$ [$\mu\mathrm{m}$]", fontsize=12)
 ax_error.set_ylabel(r"$E_{\mathrm{RMS}}$ [%]", fontsize=12)
 ax_error.set_xscale("log")
 ax_error.set_yscale("log")
 ax_error.set_xlim(80.0, 350.0)
 ax_error.set_ylim(0.01, 1.0)
+ax_error.set_xticks([100.0, 200.0, 300.0])
 ax_error.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
 ax_error.xaxis.set_minor_formatter(NullFormatter())
 ax_error.yaxis.set_minor_formatter(NullFormatter())
-# ax_error.grid(True, which="major", alpha=0.5)
-# ax_error.grid(False, which="minor")
+ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
+ax_error.grid(False, which="minor")
 ax_error.tick_params(axis="both", which="major", labelsize=10)
 ax_error.text(
-    0.98, 0.02,
-    rf"${reference_case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
-    transform=ax_error.transAxes, fontsize=9, verticalalignment="bottom", horizontalalignment="right",
+    0.98, 0.98,
+    rf"Reference length: ${reference_case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
+    transform=ax_error.transAxes, fontsize=9, verticalalignment="top", horizontalalignment="right",
 )
 
 PAPER_DIR.mkdir(parents=True, exist_ok=True)

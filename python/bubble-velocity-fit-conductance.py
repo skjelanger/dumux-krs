@@ -75,9 +75,11 @@ film_thickness_factor = 0.99
 # Therefore the transition occurs at x = 1.0 in the plotted coordinate.
 XC = 1.0
 
-MODEL_LW = 1.5
-MODEL_ALPHA = 1.0
 MODEL_USE_MESH_COLORS = True
+
+MODEL_COLOR = "k"
+MODEL_ALPHA = 0.8
+MODEL_LW = 1.5
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -592,7 +594,7 @@ for mesh_q in MESH_LIST:
     model_color = (
         mesh_styles[mesh_q]["color"]
         if MODEL_USE_MESH_COLORS
-        else "C3"
+        else MODEL_COLOR
     )
 
     ax.plot(
@@ -698,11 +700,11 @@ fit_handles = [
     Line2D(
         [0],
         [0],
-        color="k" if MODEL_USE_MESH_COLORS else "C3",
+        color=MODEL_COLOR if MODEL_USE_MESH_COLORS else "C3",
         linestyle="--",
         linewidth=MODEL_LW,
+        alpha=MODEL_ALPHA,        
         label="Model fit",
-        alpha=MODEL_ALPHA,
     ),
 ]
 

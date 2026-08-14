@@ -38,7 +38,7 @@ from matplotlib.ticker import FuncFormatter, FixedLocator, NullFormatter
 # Configuration
 # ============================================================
 
-RUN_MODE = "P"       # "P" = pressure/advection
+RUN_MODE = "G"       # "P" = pressure/advection
                      # "G" = gravity/buoyancy
 
 RUN = 20
@@ -129,7 +129,7 @@ if RUN_MODE == "P":
     OUTPUT_BASENAME = "model_pvelocity_convergence"
     CSV_BASENAME = "P19_advection_mesh_convergence.csv"
 
-    Y_LIMITS = (1.0, 2.1)
+    Y_LIMITS = (1.0, 2.0)
 
 
 elif RUN_MODE == "G":
@@ -953,7 +953,7 @@ for case in RUN_CASES:
             markeredgecolor="white",
             markeredgewidth=MARKER_LINEWIDTH,
             markersize=9,
-            label=rf"$h={case['h']:.1f}$",))
+            label=rf"${case['h']:.1f}\,\mu m$",))
 
 
 mesh_bbox = (
@@ -969,7 +969,7 @@ p_bbox = (
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
-    title="Mesh size",
+    title="Mesh size $h$",
     loc="lower left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
@@ -1086,9 +1086,7 @@ x_ticks = [
     1.2,
     1.4,
     1.6,
-    1.8,
     2.0,
-    2.2,
     2.4,
 ]
 
@@ -1109,7 +1107,6 @@ if RUN_MODE == "P":
     y_ticks = [
         0.5,
         1.0,
-        1.5,
         2.0,
     ]
 
@@ -1153,21 +1150,17 @@ ax_conv.grid(
 # Limits
 # ------------------------------------------------------------
 
-ax_conv.set_xlim(
-    1.2,
-    2.5,
-)
-
+ax_conv.set_xlim(1.2, 2.5)
 
 # Reference annotation.
 ax_conv.text(
+    0.04,
     0.98,
-    0.02,
-    rf"$h_{{\mathrm{{ref}}}}={REFERENCE_H:g}$",
+    rf"Reference h: ${REFERENCE_H:g}$",
     transform=ax_conv.transAxes,
     fontsize=9,
-    verticalalignment="bottom",
-    horizontalalignment="right",
+    verticalalignment="top",
+    horizontalalignment="left",
 )
 
 # ============================================================

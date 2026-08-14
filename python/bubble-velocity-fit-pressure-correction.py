@@ -87,6 +87,10 @@ film_thickness_factor = 0.99
 MAXFEV = 200000
 MIN_EXTRA_POINTS = 2
 
+MODEL_COLOR = "k"
+MODEL_ALPHA = 0.8
+MODEL_LW = 1.5
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (
@@ -1553,18 +1557,20 @@ relative_error = 100.0 * (y_fit / y_fit_model - 1.0)
 ax.plot(
     xfit_low,
     yfit_low,
-    color="k",
+    color=MODEL_COLOR,
     linestyle="--",
-    linewidth=1.5,
+    linewidth=MODEL_LW,
+    alpha=MODEL_ALPHA,
     label=f"Best fit: x < {XCUT:.2f}",
 )
 
 ax.plot(
     xfit_high,
     yfit_high,
-    color="k",
+    color=MODEL_COLOR,
     linestyle="--",
-    linewidth=1.5,
+    linewidth=MODEL_LW,
+    alpha=MODEL_ALPHA,
     label=f"Best fit: x > {XCUT:.2f}",
 )
 
@@ -1583,7 +1589,7 @@ mesh_label_str = ", ".join(MESH_LIST)
 
 # ax.set_title("Viscous pressure drop", fontsize=12)
 
-ax.set_ylabel(r"Relative viscous pressure $f_{p,ij}$ [-]", fontsize=14)
+ax.set_ylabel(r"Viscous pressure $f_{p,ij}$ [-]", fontsize=14)
 
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)

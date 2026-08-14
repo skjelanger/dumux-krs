@@ -74,6 +74,7 @@ MIN_CLEARANCE = 0.5
 MAXFEV = 800000
 
 MODEL_COLOR = "k"
+MODEL_ALPHA = 0.8
 MODEL_LW = 1.5
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -414,8 +415,13 @@ def main():
 
     xfit = np.linspace(0.0, max(2.8, 1.05 * x.max()), 800)
     ax.plot(
-        xfit, phi(xfit, parameters), color=MODEL_COLOR, linestyle="--",
-        linewidth=MODEL_LW, label="Model fit", zorder=12,
+        xfit, phi(xfit, parameters), 
+        color=MODEL_COLOR,
+        linestyle="--",
+        linewidth=MODEL_LW,
+        alpha=MODEL_ALPHA,
+        label="Model fit", 
+        zorder=12,
     )
     faxen_mask = xfit <= 0.55
     ax.plot(

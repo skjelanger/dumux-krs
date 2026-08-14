@@ -985,7 +985,7 @@ for drow in per_row_plot:
     ax.scatter(
         x[mask],
         y[mask],
-        s=80,
+        s=85,
         marker=g_markers.get(G, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
@@ -1130,7 +1130,7 @@ g_handles = [
         color="k",
         linestyle="None",
         marker=g_markers.get(G, "o"),
-        markersize=7,
+        markersize=9,
         markeredgecolor="k",
         label=f"{G}G",
     )
