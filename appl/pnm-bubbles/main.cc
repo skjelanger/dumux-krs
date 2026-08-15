@@ -233,21 +233,58 @@ int main(int argc, char** argv)
     const auto minDt = getParam<Scalar>("TimeLoop.minDt");
     auto dt = getParam<Scalar>("TimeLoop.DtInitial");
 
-    const bool steadyStateEnable = getParam<bool>("SteadyState.Enable", false);
+    const bool steadyStateEnable = getParam<bool>("SteadyState.Enable");
+    
+    std::vector<Scalar> steadySaturationReference(gridGeometry->numDofs(),0.0);
+
+    auto snapshotSaturation = [&](std::vector<Scalar>& reference)
+    {
+        for (std::size_t dofIdx = 0; dofIdx < gridGeometry->numDofs(); ++dofIdx)
+        {
+            reference[dofIdx] = x[dofIdx][Indices::saturationIdx];
+        }
+    };
+
+    struct SaturationDeviation
+    {
+        Scalar maxAbs = 0.0;
+        Scalar meanAbs = 0.0;
+    };
+
+    auto saturationDeviation = [&](const std::vector<Scalar>& reference)
+    {
+        SaturationDeviation result;
+        Scalar sumAbs = 0.0;
+
+        for (std::size_t dofIdx = 0; dofIdx < gridGeometry->numDofs(); ++dofIdx)
+        {
+            const Scalar diff = std::abs(x[dofIdx][Indices::saturationIdx] - reference[dofIdx]);
+            result.maxAbs = std::max(result.maxAbs, diff);
+            sumAbs += diff;
+        }
+
+        if (!reference.empty())
+            result.meanAbs = sumAbs/static_cast<Scalar>(reference.size());
+
+        return result;
+    };
 
     Scalar steadyMinTime = 0.0;
-    Scalar steadyNoInvasionTime = 0.0;
+    Scalar steadyQuietTimeForSteadyState = 0.0;
     Scalar steadyMeasurementTime = 0.0;
+    Scalar steadySaturationTolerance = 0.0;
     bool steadyStopAfterMeasurement = false;
     bool steadyResetOnViolation = true;
 
     if (steadyStateEnable)
     {
-        steadyMinTime = getParam<Scalar>("SteadyState.MinTime", 0.5);
-        steadyNoInvasionTime = getParam<Scalar>("SteadyState.NoInvasionTime", 0.25);
-        steadyMeasurementTime = getParam<Scalar>("SteadyState.MeasurementTime", 0.5);
-        steadyStopAfterMeasurement = getParam<bool>("SteadyState.StopAfterMeasurement", true);
-        steadyResetOnViolation = getParam<bool>("SteadyState.ResetOnViolation", true);
+        steadyMinTime = getParam<Scalar>("SteadyState.MinTime");
+        steadyQuietTimeForSteadyState = getParam<Scalar>("SteadyState.QuietTimeForSteadyState");
+        steadyMeasurementTime = getParam<Scalar>("SteadyState.MeasurementTime");
+        steadySaturationTolerance = getParam<Scalar>("SteadyState.SaturationTolerance");
+        steadyStopAfterMeasurement = getParam<bool>("SteadyState.StopAfterMeasurement");
+        steadyResetOnViolation = getParam<bool>("SteadyState.ResetOnViolation");
+        snapshotSaturation(steadySaturationReference);
     }
 
     const bool debugFluxOutput = getParam<bool>("Output.DebugFluxOutput");
@@ -782,8 +819,10 @@ int main(int argc, char** argv)
     bool steadyStateReached = false;
     Scalar steadyStateTime = -1.0;
     Scalar lastInvasionTime = restartTime;
+    Scalar steadyQuietStartTime = restartTime;
 
     std::size_t invasionStateChanges = 0;
+    std::size_t saturationStateChanges = 0;
     std::size_t steadyStateViolations = 0;
 
     bool steadyStateViolated = false;
@@ -1227,21 +1266,41 @@ int main(int argc, char** argv)
             bubbleGasExitMassStep
         );
 
-        // Steady-state detection based on invasion-state changes.
-        // A structural steady state is reached when the invasion state has not changed for SteadyState.NoInvasionTime.
+        // Steady-state detection based on invasion topology and continuum non-wetting saturation.
+        // A candidate steady state requires:
+        //   1. unchanged invasion topology, and
+        //   2. max pore saturation deviation below the prescribed tolerance
         if (steadyStateEnable)
         {
             const auto currentInvasionSignature = computeInvasionSignature();
-
             const bool invasionChanged = currentInvasionSignature != previousInvasionSignature;
 
-            if (invasionChanged)
-            {
-                ++invasionStateChanges;
-                lastInvasionTime = tEndStep;
-                previousInvasionSignature = currentInvasionSignature;
+            const auto satDeviation = saturationDeviation(steadySaturationReference);
+            const bool saturationChanged = satDeviation.maxAbs > steadySaturationTolerance;
 
-                std::cout << " Invasion state changed at t=" << tEndStep << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
+            if (invasionChanged || saturationChanged)
+            {
+                steadyQuietStartTime = tEndStep;
+                snapshotSaturation(steadySaturationReference);
+
+                if (invasionChanged)
+                {
+                    ++invasionStateChanges;
+                    lastInvasionTime = tEndStep;
+                    previousInvasionSignature = currentInvasionSignature;
+
+                    std::cout << " Invasion state changed at t=" << tEndStep
+                        << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
+                }
+
+                if (saturationChanged)
+                {
+                    ++saturationStateChanges;
+                    std::cout << " Saturation field changed at t=" << tEndStep
+                        << " s: max |dSn|=" << satDeviation.maxAbs
+                        << ", mean |dSn|=" << satDeviation.meanAbs << ".\n";
+                }
+
 
                 if (steadyStateReached && steadyMeasurementValid)
                 {
@@ -1252,7 +1311,12 @@ int main(int argc, char** argv)
                     std::cout << "\n========== STEADY STATE VIOLATED ==========\n";
                     std::cout << "Violation time: " << tEndStep << " s\n";
                     std::cout << "Previous steady state time: " << steadyStateTime << " s\n";
-                    std::cout << "Invaded throats now: " << currentInvasionSignature.count << "\n";
+                    std::cout << "Invasion changed: " << (invasionChanged ? 1 : 0) << "\n";
+                    std::cout << "Saturation changed: " << (saturationChanged ? 1 : 0) << "\n";
+                    std::cout << "Max |dSn|: " << satDeviation.maxAbs << "\n";
+                    std::cout << "Mean |dSn|: " << satDeviation.meanAbs << "\n";
+                    std::cout << "Saturation tolerance: " << steadySaturationTolerance << "\n";
+                    std::cout << "Invaded throats: " << currentInvasionSignature.count << "\n";
                     std::cout << "===========================================\n";
 
                     if (steadyResetOnViolation)
@@ -1272,12 +1336,13 @@ int main(int argc, char** argv)
             }
 
             const bool oldEnough = tEndStep >= steadyMinTime;
+            const bool quietLongEnough = (tEndStep - steadyQuietStartTime) >= steadyQuietTimeForSteadyState;  
 
-            const bool noRecentInvasion = (tEndStep - lastInvasionTime) >= steadyNoInvasionTime;
-
-            if (!steadyStateReached && oldEnough && noRecentInvasion)
+            if (!steadyStateReached && oldEnough && quietLongEnough)
             {
                 startSteadyMeasurement(tEndStep, currentInvasionSignature);
+                snapshotSaturation(steadySaturationReference);
+                steadyQuietStartTime = tEndStep;
             }
 
             if (
@@ -1480,6 +1545,7 @@ int main(int argc, char** argv)
         std::cout << "First steady state time: " << firstSteadyStateTime << " s\n";
         std::cout << "Last invasion time: " << lastInvasionTime << " s\n";
         std::cout << "Invasion state changes: " << invasionStateChanges << "\n";
+        std::cout << "Saturation state changes: " << saturationStateChanges << "\n";
         std::cout << "Steady state violated: " << (steadyStateViolated ? 1 : 0) << "\n";
         std::cout << "Steady state violations: " << steadyStateViolations << "\n";
         std::cout << "Steady stop triggered: " << (stopBecauseSteadyState ? 1 : 0) << "\n";

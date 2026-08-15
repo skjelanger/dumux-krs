@@ -186,7 +186,7 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
         text = set_param(text, "SteadyState", "MinTime", "0.5")
-        text = set_param(text, "SteadyState", "NoInvasionTime", "0.5")
+        text = set_param(text, "SteadyState", "QuietTimeForSteadyState", "0.5")
         text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
         text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
         text = set_param(text, "SteadyState", "ResetOnViolation", "true")

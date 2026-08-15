@@ -19,13 +19,13 @@ Scalar phi(Scalar bubbleRadius, Scalar throatRadius)
 
     // Analytical asymptotic limits.
     constexpr double phi0   = 2.09626;
-    constexpr double phiInf = 1.0455;
+    constexpr double phiInf = 1.045;
     constexpr double KG     = 0.5623 / 16.0;
 
     // Fitted transition parameters.
-    constexpr double c4 = 0.461;
-    constexpr double cp = 0.534;
-    constexpr double p  = 19.37;
+    constexpr double c4 = 0.491;
+    constexpr double cp = 0.497;
+    constexpr double p  = 20.43;
 
     const Scalar rStar = static_cast<Scalar>(filmFactor) * throatRadius;
 
@@ -41,15 +41,9 @@ Scalar phi(Scalar bubbleRadius, Scalar throatRadius)
 
     // phi(x) = phi_inf + (phi_0 - phi_inf)
     // exp[-x^2/(24 KG (phi_0-phi_inf)) - c4 x^4 - cp x^p]
-    const Scalar exponent =
-        x*x
-        / (
-            static_cast<Scalar>(24.0 * KG)
-            * span
-        )
-        + static_cast<Scalar>(c4) * x*x*x*x
-        + static_cast<Scalar>(cp)
-          * std::pow(x, static_cast<Scalar>(p));
+    const Scalar exponent = (x*x / (static_cast<Scalar>(24.0 * KG) * span))
+        + (static_cast<Scalar>(c4) * x*x*x*x)
+        + (static_cast<Scalar>(cp) * std::pow(x, static_cast<Scalar>(p)));
 
     const Scalar result =
         static_cast<Scalar>(phiInf)
@@ -99,11 +93,11 @@ Scalar excessLength(Scalar bubbleRadius, Scalar throatRadius)
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW( Dune::InvalidStateException, "BubbleModel::NoSlip::excessLength: invalid input." );
 
-    constexpr double C1     = 0.92888314;
-    constexpr double C2     = 0.12439651;
-    constexpr double C3     = 0.053180594;
+    constexpr double C1     = 0.80816292;
+    constexpr double C2     = 0.15089077;
+    constexpr double C3     = 0.053146973;
     constexpr double lInf   = 0.0200;
-    constexpr double lambda = 0.18526349;
+    constexpr double lambda = 0.19329302;
 
     constexpr double filmFactor = 0.99;
     constexpr double eps = 1e-12;
@@ -185,16 +179,16 @@ Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar g, Scal
 
     if (x <= 0.99)
     {
-        factor = 0.9798 * std::exp(-(2.2296 * xxc) - 2.7798 * xxc * xxc * xxc);
+        factor = 0.9684 * std::exp(-(2.2013 * xxc) - 2.7757 * xxc * xxc * xxc);
     }
     else
     {
-        const Scalar base = 1.0 + 5.9207 * (xxc - 1.0);
+        const Scalar base = 1.0 + 6.7129 * (xxc - 1.0);
 
         if (base <= 0.0)
             DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancyVelocity: invalid fitted power-law base.");
 
-        factor = 0.006539 / std::pow(base, 1.4865);
+        factor = 0.006676 / std::pow(base, 1.4401);
     }
     
     const Scalar stokesVelocity = (2.0/9.0) * (bubbleRadius*bubbleRadius * g * drho_ / muL_);

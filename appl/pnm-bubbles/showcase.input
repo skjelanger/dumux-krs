@@ -15,7 +15,8 @@ DebugCoupling = false
 [SteadyState]
 Enable = true
 MinTime = 0.5
-NoInvasionTime = 1.0
+QuietTimeForSteadyState = 0.5
+SaturationTolerance = 1e-5
 MeasurementTime = 1.0
 StopAfterMeasurement = true
 ResetOnViolation = true
