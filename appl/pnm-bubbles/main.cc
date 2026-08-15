@@ -1139,12 +1139,14 @@ int main(int argc, char** argv)
                     if (exactParticleConverged)
                     {
                         ++exactCouplingAcceptances;
-                        std::cout << " Coupling converged exact after " << couplingIter << " iterations.\n";
+                        if (debugCoupling)
+                            std::cout << " Coupling converged exact after " << couplingIter << " iterations.\n";
                     }
                     else
                     {
                         ++twoBackCouplingAcceptances;
-                        std::cout << " Coupling converged two-cycle after " << couplingIter << " iterations.\n";
+                        if (debugCoupling)
+                            std::cout << " Coupling converged two-cycle after " << couplingIter << " iterations.\n";
                     }
 
                     couplingConverged = true;
