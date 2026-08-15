@@ -23,9 +23,9 @@ Scalar phi(Scalar bubbleRadius, Scalar throatRadius)
     constexpr double KG     = 0.5623 / 16.0;
 
     // Fitted transition parameters.
-    constexpr double c4 = 0.491;
-    constexpr double cp = 0.497;
-    constexpr double p  = 20.43;
+    constexpr double c4 = 0.484;
+    constexpr double cp = 0.508;
+    constexpr double p  = 20.11;
 
     const Scalar rStar = static_cast<Scalar>(filmFactor) * throatRadius;
 
@@ -179,16 +179,16 @@ Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar g, Scal
 
     if (x <= 0.99)
     {
-        factor = 0.9684 * std::exp(-(2.2013 * xxc) - 2.7757 * xxc * xxc * xxc);
+        factor = 0.9669 * std::exp(-(2.1955 * xxc) - 2.7803 * xxc * xxc * xxc);
     }
     else
     {
-        const Scalar base = 1.0 + 6.7129 * (xxc - 1.0);
+        const Scalar base = 1.0 + 6.7077 * (xxc - 1.0);
 
         if (base <= 0.0)
             DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancyVelocity: invalid fitted power-law base.");
 
-        factor = 0.006676 / std::pow(base, 1.4401);
+        factor = 0.006674 / std::pow(base, 1.4403);
     }
     
     const Scalar stokesVelocity = (2.0/9.0) * (bubbleRadius*bubbleRadius * g * drho_ / muL_);
