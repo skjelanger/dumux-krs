@@ -41,6 +41,7 @@
 #include <cstdint>
 #include <type_traits>
 #include <iomanip>
+#include <limits>
 
 #include "particles.hh"
 #include "bubble-logger.hh"
@@ -234,45 +235,12 @@ int main(int argc, char** argv)
     auto dt = getParam<Scalar>("TimeLoop.DtInitial");
 
     const bool steadyStateEnable = getParam<bool>("SteadyState.Enable");
-    
-    std::vector<Scalar> steadySaturationReference(gridGeometry->numDofs(),0.0);
 
-    auto snapshotSaturation = [&](std::vector<Scalar>& reference)
-    {
-        for (std::size_t dofIdx = 0; dofIdx < gridGeometry->numDofs(); ++dofIdx)
-        {
-            reference[dofIdx] = x[dofIdx][Indices::saturationIdx];
-        }
-    };
-
-    struct SaturationDeviation
-    {
-        Scalar maxAbs = 0.0;
-        Scalar meanAbs = 0.0;
-    };
-
-    auto saturationDeviation = [&](const std::vector<Scalar>& reference)
-    {
-        SaturationDeviation result;
-        Scalar sumAbs = 0.0;
-
-        for (std::size_t dofIdx = 0; dofIdx < gridGeometry->numDofs(); ++dofIdx)
-        {
-            const Scalar diff = std::abs(x[dofIdx][Indices::saturationIdx] - reference[dofIdx]);
-            result.maxAbs = std::max(result.maxAbs, diff);
-            sumAbs += diff;
-        }
-
-        if (!reference.empty())
-            result.meanAbs = sumAbs/static_cast<Scalar>(reference.size());
-
-        return result;
-    };
 
     Scalar steadyMinTime = 0.0;
     Scalar steadyQuietTimeForSteadyState = 0.0;
     Scalar steadyMeasurementTime = 0.0;
-    Scalar steadySaturationTolerance = 0.0;
+    Scalar steadyFluxTolerance = 0.0;
     bool steadyStopAfterMeasurement = false;
     bool steadyResetOnViolation = true;
 
@@ -281,10 +249,9 @@ int main(int argc, char** argv)
         steadyMinTime = getParam<Scalar>("SteadyState.MinTime");
         steadyQuietTimeForSteadyState = getParam<Scalar>("SteadyState.QuietTimeForSteadyState");
         steadyMeasurementTime = getParam<Scalar>("SteadyState.MeasurementTime");
-        steadySaturationTolerance = getParam<Scalar>("SteadyState.SaturationTolerance");
+        steadyFluxTolerance = getParam<Scalar>("SteadyState.FluxTolerance");
         steadyStopAfterMeasurement = getParam<bool>("SteadyState.StopAfterMeasurement");
         steadyResetOnViolation = getParam<bool>("SteadyState.ResetOnViolation");
-        snapshotSaturation(steadySaturationReference);
     }
 
     const bool debugFluxOutput = getParam<bool>("Output.DebugFluxOutput");
@@ -615,26 +582,27 @@ int main(int argc, char** argv)
         Scalar rawTopNFlux,
         Scalar bubbleGasExitMassStep)
     {
-        if (mpiHelper.rank() != 0)
-            return;
-
-        // BoundaryFlux is assumed positive outward at the "max" z boundary,
-        // consistent with how you were already accumulating topNFlux*dtStep.
-        const Scalar continuumGasExitRateTop = std::max<Scalar>(0.0, rawTopNFlux);
+        // BoundaryFlux is assumed positive outward at thetop ("max" z) boundary.
+        const Scalar continuumGasExitRateTop = std::max<Scalar>(0.0, rawTopNFlux );
         const Scalar continuumWaterExitRateTop = std::max<Scalar>(0.0, rawTopWFlux);
 
         const Scalar continuumGasExitMassStep = continuumGasExitRateTop * dt;
-        const Scalar bubbleGasExitRateTop =
-            dt > 0.0 ? bubbleGasExitMassStep / dt : 0.0;
+
+        const Scalar bubbleGasExitRateTop = dt > 0.0 ? bubbleGasExitMassStep / dt : 0.0;
 
         auto& stats = problem->gasStats();
 
+        // Physical cumulative statistics: update every accepted timestep, independently of CSV output frequency.
         stats.continuumGasExitedTopMass += continuumGasExitMassStep;
         stats.continuumWaterExitedTopMass += continuumWaterExitRateTop * dt;
 
         const Scalar totalGasExitRateTop = continuumGasExitRateTop + bubbleGasExitRateTop;
         const Scalar totalGasExitMassStep = continuumGasExitMassStep + bubbleGasExitMassStep;
         const Scalar totalGasExitedTopMass = stats.continuumGasExitedTopMass + stats.bubbleGasExitedTopMass;
+
+        // Everything below here is only file output.
+        if (mpiHelper.rank() != 0)
+            return;
 
         const Scalar eps = 1e-12 * std::max<Scalar>(1.0, std::abs(time));
 
@@ -646,7 +614,8 @@ int main(int argc, char** argv)
         if (!writeGasExitRowNow)
             return;
 
-        gasExitLog << std::setprecision(17)
+        gasExitLog
+            << std::setprecision(17)
             << time << ","
             << dt << ","
             << step << ","
@@ -666,7 +635,9 @@ int main(int argc, char** argv)
         if (loggingTimeInterval > 0.0)
         {
             while (nextGasExitWriteTime <= time + eps)
+            {
                 nextGasExitWriteTime += loggingTimeInterval;
+            }
         }
     };
 
@@ -813,16 +784,79 @@ int main(int argc, char** argv)
     };
 
     using BubbleCountersType = std::remove_cvref_t<decltype(particleAlgorithm->bubbleCounters())>;
-
     using GasStatsType = std::remove_cvref_t<decltype(problem->gasStats())>;
+
+    struct GasBalanceResult
+{
+    Scalar duration = 0.0;
+
+    Scalar producedMass = 0.0;
+    Scalar exitedMass = 0.0;
+
+    Scalar sourceRate = 0.0;
+    Scalar outletRate = 0.0;
+
+    Scalar absoluteRateMismatch = 0.0;
+    Scalar relativeRateMismatch = 0.0;
+};
+
+
+auto gasBalanceOverWindow =
+[&](const GasStatsType& start,
+    const GasStatsType& end,
+    Scalar duration)
+{
+    GasBalanceResult result;
+
+    result.duration = duration;
+
+    if (duration <= 0.0)
+        return result;
+
+    // Total gas injected into the system.
+    const Scalar producedStart = start.bubbleGasMassAdded + start.continuumGasMassAdded;
+    const Scalar producedEnd = end.bubbleGasMassAdded + end.continuumGasMassAdded;
+
+    // Total gas leaving through the top.
+    // Bubble dissolution is NOT included here
+    const Scalar exitedStart = start.bubbleGasExitedTopMass + start.continuumGasExitedTopMass;
+    const Scalar exitedEnd = end.bubbleGasExitedTopMass + end.continuumGasExitedTopMass;
+
+    result.producedMass = producedEnd - producedStart;
+    result.exitedMass = exitedEnd - exitedStart;
+    result.sourceRate = result.producedMass / duration;
+    result.outletRate = result.exitedMass / duration;
+    result.absoluteRateMismatch = std::abs(result.sourceRate - result.outletRate);
+
+    const Scalar scale = std::max(std::abs(result.sourceRate), std::abs(result.outletRate));
+
+    // Do not declare a zero-throughput state steady just because both rates happen to be zero.
+    if (scale > static_cast<Scalar>(1e-30))
+        result.relativeRateMismatch = result.absoluteRateMismatch / scale;
+    else
+        result.relativeRateMismatch = std::numeric_limits<Scalar>::infinity();
+
+    return result;
+};
+
+
+auto gasBalanceSatisfied =
+[&](const GasBalanceResult& balance)
+{
+    return (
+        std::isfinite(balance.relativeRateMismatch)
+        && balance.relativeRateMismatch
+            <= steadyFluxTolerance
+    );
+};
 
     bool steadyStateReached = false;
     Scalar steadyStateTime = -1.0;
     Scalar lastInvasionTime = restartTime;
     Scalar steadyQuietStartTime = restartTime;
+    GasStatsType steadyBalanceStatsReference = problem->gasStats();
 
     std::size_t invasionStateChanges = 0;
-    std::size_t saturationStateChanges = 0;
     std::size_t steadyStateViolations = 0;
 
     bool steadyStateViolated = false;
@@ -1268,65 +1302,52 @@ int main(int argc, char** argv)
             bubbleGasExitMassStep
         );
 
-        // Steady-state detection based on invasion topology and continuum non-wetting saturation.
-        // A candidate steady state requires:
-        //   1. unchanged invasion topology, and
-        //   2. max pore saturation deviation below the prescribed tolerance
+        
+        // ========================================================
+        // Dynamic steady-state detection
+        //   1. No change in invasion topology over the averaging window.
+        //   2. Window-averaged total gas production approximately equals total gas exit through the top:
+        // ========================================================
+
         if (steadyStateEnable)
         {
             const auto currentInvasionSignature = computeInvasionSignature();
             const bool invasionChanged = currentInvasionSignature != previousInvasionSignature;
+            const auto& currentGasStats = problem->gasStats();
 
-            const auto satDeviation = saturationDeviation(steadySaturationReference);
-            const bool saturationChanged = satDeviation.maxAbs > steadySaturationTolerance;
-
-            if (invasionChanged || saturationChanged)
+            if (invasionChanged)
             {
+                ++invasionStateChanges;
+
+                lastInvasionTime = tEndStep;
+                previousInvasionSignature = currentInvasionSignature;
                 steadyQuietStartTime = tEndStep;
-                snapshotSaturation(steadySaturationReference);
+                steadyBalanceStatsReference = currentGasStats;
 
-                if (invasionChanged)
-                {
-                    ++invasionStateChanges;
-                    lastInvasionTime = tEndStep;
-                    previousInvasionSignature = currentInvasionSignature;
-
-                    std::cout << " Invasion state changed at t=" << tEndStep
+                std::cout << " Invasion state changed at t=" << tEndStep
                         << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
-                }
 
-                if (saturationChanged)
-                {
-                    ++saturationStateChanges;
-                    std::cout << " Saturation field changed at t=" << tEndStep
-                        << " s: max |dSn|=" << satDeviation.maxAbs
-                        << ", mean |dSn|=" << satDeviation.meanAbs << ".\n";
-                }
-
-
+                // An invasion during an already accepted steady measurement invalidates that measurement.
                 if (steadyStateReached && steadyMeasurementValid)
                 {
                     steadyStateViolated = true;
                     steadyMeasurementValid = false;
+
                     ++steadyStateViolations;
 
-                    std::cout << "\n========== STEADY STATE VIOLATED ==========\n";
-                    std::cout << "Violation time: " << tEndStep << " s\n";
-                    std::cout << "Previous steady state time: " << steadyStateTime << " s\n";
-                    std::cout << "Invasion changed: " << (invasionChanged ? 1 : 0) << "\n";
-                    std::cout << "Saturation changed: " << (saturationChanged ? 1 : 0) << "\n";
-                    std::cout << "Max |dSn|: " << satDeviation.maxAbs << "\n";
-                    std::cout << "Mean |dSn|: " << satDeviation.meanAbs << "\n";
-                    std::cout << "Saturation tolerance: " << steadySaturationTolerance << "\n";
-                    std::cout << "Invaded throats: " << currentInvasionSignature.count << "\n";
-                    std::cout << "===========================================\n";
+                    std::cout << "\n========== STEADY STATE VIOLATED ==========\n"
+                        << "Violation time: " << tEndStep << " s\n"
+                        << "Previous steady state time: " << steadyStateTime << " s\n"
+                        << "Reason: invasion topology changed.\n"
+                        << "Invaded throats: " << currentInvasionSignature.count << "\n"
+                        << "===========================================\n";
 
                     if (steadyResetOnViolation)
                     {
                         steadyStateReached = false;
                         steadyStateTime = -1.0;
 
-                        steadyCountersStart = BubbleCountersType{};
+                        steadyCountersStart =  BubbleCountersType{};
                         steadyGasStatsStart = GasStatsType{};
 
                         steadyExactCouplingAcceptancesStart = 0;
@@ -1337,33 +1358,130 @@ int main(int argc, char** argv)
                 }
             }
 
-            const bool oldEnough = tEndStep >= steadyMinTime;
-            const bool quietLongEnough = (tEndStep - steadyQuietStartTime) >= steadyQuietTimeForSteadyState;  
 
-            if (!steadyStateReached && oldEnough && quietLongEnough)
+            // Has the candidate averaging window become long enough?
+            const bool oldEnough = tEndStep >= steadyMinTime;
+            const Scalar balanceWindowDuration = tEndStep - steadyQuietStartTime;
+            const bool balanceWindowLongEnough = balanceWindowDuration >= steadyQuietTimeForSteadyState;
+
+            // Test a candidate steady state.
+            if (!steadyStateReached && oldEnough && !invasionChanged && balanceWindowLongEnough)
             {
-                startSteadyMeasurement(tEndStep, currentInvasionSignature);
-                snapshotSaturation(steadySaturationReference);
-                steadyQuietStartTime = tEndStep;
+                const auto balance =
+                    gasBalanceOverWindow(
+                        steadyBalanceStatsReference,
+                        currentGasStats,
+                        balanceWindowDuration
+                    );
+
+                const bool balanced = gasBalanceSatisfied(balance);
+
+                std::cout
+                    << "\n========== STEADY STATE CANDIDATE ==========\n"
+                    << "Window: " << balance.duration << " s\n"
+                    << "Gas source mass: " << balance.producedMass << " kg\n"
+                    << "Gas outlet mass: " << balance.exitedMass << " kg\n"
+                    << "Gas source rate: " << balance.sourceRate << " kg/s\n"
+                    << "Gas outlet rate: " << balance.outletRate << " kg/s\n"
+                    << "Absolute rate mismatch: " << balance.absoluteRateMismatch << " kg/s\n"
+                    << "Relative rate mismatch: " << 100.0*balance.relativeRateMismatch << " %\n"
+                    << "Flux tolerance: " << 100.0*steadyFluxTolerance << " %\n"
+                    << "Balanced: " << (balanced ? 1 : 0) << "\n"
+                    << "============================================\n";
+
+
+                if (balanced)
+                {
+                    startSteadyMeasurement(tEndStep, currentInvasionSignature);
+                }
+                else
+                {
+                    // Start a fresh averaging window.
+                    steadyQuietStartTime = tEndStep;
+                    steadyBalanceStatsReference = currentGasStats;
+                }
             }
 
-            if (
-                steadyStateReached
-                && steadyMeasurementValid
-                && steadyStopAfterMeasurement
+
+            // At the end of the requested measurement interval, verify the gas balance again over that entire interval.
+            if (steadyStateReached && steadyMeasurementValid
                 && steadyMeasurementTime > 0.0
                 && (tEndStep - steadyStateTime) >= steadyMeasurementTime
             )
             {
-                stopBecauseSteadyState = true;
-                steadyStopTime = tEndStep;
+                const Scalar measurementDuration = tEndStep - steadyStateTime;
 
-                std::cout << "\n========== STEADY STATE STOP ==========\n";
-                std::cout << "Stopping after steady-state measurement.\n";
-                std::cout << "Steady state time: " << steadyStateTime << " s\n";
-                std::cout << "Stop time: " << steadyStopTime << " s\n";
-                std::cout << "Measurement duration: " << steadyStopTime - steadyStateTime << " s\n";
-                std::cout << "=======================================\n";
+                const auto measurementBalance =
+                    gasBalanceOverWindow(
+                        steadyGasStatsStart,
+                        currentGasStats,
+                        measurementDuration
+                    );
+
+                const bool measurementBalanced =
+                    gasBalanceSatisfied(
+                        measurementBalance
+                    );
+
+                std::cout
+                    << "\n========== STEADY MEASUREMENT CHECK ==========\n"
+                    << "Measurement duration: " << measurementDuration << " s\n"
+                    << "Gas source mass: " << measurementBalance.producedMass << " kg\n"
+                    << "Gas outlet mass: " << measurementBalance.exitedMass << " kg\n"
+                    << "Gas source rate: " << measurementBalance.sourceRate << " kg/s\n"
+                    << "Gas outlet rate: " << measurementBalance.outletRate << " kg/s\n"
+                    << "Relative rate mismatch: " << 100.0 * measurementBalance.relativeRateMismatch << " %\n"
+                    << "Flux tolerance: " << 100.0*steadyFluxTolerance << " %\n"
+                    << "Balanced: " << (measurementBalanced ? 1 : 0) << "\n"
+                    << "==============================================\n";
+
+
+                if (measurementBalanced)
+                {
+                    if (steadyStopAfterMeasurement)
+                    {
+                        stopBecauseSteadyState = true;
+                        steadyStopTime = tEndStep;
+
+                        std::cout
+                            << "\n========== STEADY STATE STOP ==========\n"
+                            << "Dynamic steady state confirmed.\n"
+                            << "Steady state time: " << steadyStateTime << " s\n"
+                            << "Stop time: " << steadyStopTime << " s\n"
+                            << "Measurement duration: " << measurementDuration << " s\n"
+                            << "=======================================\n";
+                    }
+                }
+                else
+                {
+                    steadyStateViolated = true;
+                    steadyMeasurementValid = false;
+
+                    ++steadyStateViolations;
+
+                    std::cout
+                        << "\n========== STEADY STATE REJECTED ==========\n"
+                        << "Gas source and outlet rates no longer "
+                        << "satisfy the tolerance.\n"
+                        << "===========================================\n";
+
+                    if (steadyResetOnViolation)
+                    {
+                        steadyStateReached = false;
+                        steadyStateTime = -1.0;
+
+                        // Start a new candidate averaging window from the current accepted state.
+                        steadyQuietStartTime = tEndStep;
+                        steadyBalanceStatsReference = currentGasStats;
+                        steadyCountersStart = BubbleCountersType{};
+                        steadyGasStatsStart = GasStatsType{};
+
+                        steadyExactCouplingAcceptancesStart = 0;
+                        steadyTwoBackCouplingAcceptancesStart = 0;
+                        steadyCouplingDtReductionsStart = 0;
+                        steadyActiveBubblesStart = 0;
+                    }
+                }
             }
         }
 
@@ -1547,7 +1665,6 @@ int main(int argc, char** argv)
         std::cout << "First steady state time: " << firstSteadyStateTime << " s\n";
         std::cout << "Last invasion time: " << lastInvasionTime << " s\n";
         std::cout << "Invasion state changes: " << invasionStateChanges << "\n";
-        std::cout << "Saturation state changes: " << saturationStateChanges << "\n";
         std::cout << "Steady state violated: " << (steadyStateViolated ? 1 : 0) << "\n";
         std::cout << "Steady state violations: " << steadyStateViolations << "\n";
         std::cout << "Steady stop triggered: " << (stopBecauseSteadyState ? 1 : 0) << "\n";
