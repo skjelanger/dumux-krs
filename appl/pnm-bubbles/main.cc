@@ -894,11 +894,14 @@ auto gasBalanceSatisfied =
         steadyCouplingDtReductionsStart = couplingDtReductions;
         steadyActiveBubblesStart = particleAlgorithm->cloud()->size(true);
 
-        std::cout << "\n========== STEADY STATE DETECTED ==========\n";
-        std::cout << "Steady state time: " << steadyStateTime << " s\n";
-        std::cout << "Last invasion time: " << lastInvasionTime << " s\n";
-        std::cout << "Invaded throats: " << signature.count << "\n";
-        std::cout << "===========================================\n";
+        if (debugCoupling)
+        {
+            std::cout << "\n[Steady state] Steady state measurement started at t=" << time << " s\n"
+                    << "Steady state time: " << steadyStateTime << " s\n"
+                    << "Last invasion time: " << lastInvasionTime << " s\n"
+                    << "Invaded throats: " << signature.count << "\n"
+                    << "===========================================\n";
+        }
     };
     
     timeLoop->start(); do
@@ -956,7 +959,8 @@ auto gasBalanceSatisfied =
 
             if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
             {
-                std::cout << "\n[Newton] reduced timestep internally: "
+                if (debugCoupling)
+                    std::cout << "\n[Newton] reduced timestep internally: "
                         << dtBeforeNewton << " -> " << dtAfterNewton
                         << ". Restarting timestep.\n";
 
@@ -1018,7 +1022,8 @@ auto gasBalanceSatisfied =
 
                 if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
                 {
-                    std::cout << "\n[Newton] reduced timestep internally: "
+                    if (debugCoupling)
+                        std::cout << "\n[Newton] reduced timestep internally: "
                             << dtBeforeNewton << " -> " << dtAfterNewton
                             << ". Restarting full particle coupling timestep.\n";
 
@@ -1092,8 +1097,7 @@ auto gasBalanceSatisfied =
                             - threeBackWettingFluxForParticles[i]
                         );
 
-                        previousThreeBackFluxError =
-                            std::max(previousThreeBackFluxError, diff);
+                        previousThreeBackFluxError = std::max(previousThreeBackFluxError, diff);
                     }
                 }
 
@@ -1224,7 +1228,8 @@ auto gasBalanceSatisfied =
                 restoreAcceptedStepStart();
                 timeLoop->setTimeStepSize(restartDt);
 
-                std::cout << "Newton retrying same physical time with dt=" << restartDt << ".\n";
+                if (debugCoupling)
+                    std::cout << "Newton retrying same physical time with dt=" << restartDt << ".\n";
 
                 continue; // restart outer time-loop iteration
             }
@@ -1251,7 +1256,8 @@ auto gasBalanceSatisfied =
                 ++couplingDtRetry;
                 ++couplingDtReductions;
 
-                std::cout << " Retrying same timestep with smaller dt: " << dtStep << " -> " << reducedDt
+                if (debugCoupling)
+                    std::cout << " Retrying same timestep with smaller dt: " << dtStep << " -> " << reducedDt
                         << " (retry " << couplingDtRetry << "/" << maxCouplingDtRetries << ")\n";
 
                 // Restore accepted state from before this attempted timestep.
@@ -1324,7 +1330,8 @@ auto gasBalanceSatisfied =
                 steadyQuietStartTime = tEndStep;
                 steadyBalanceStatsReference = currentGasStats;
 
-                std::cout << " Invasion state changed at t=" << tEndStep
+                if (debugCoupling)
+                    std::cout << " Invasion state changed at t=" << tEndStep
                         << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
 
                 // An invasion during an already accepted steady measurement invalidates that measurement.
@@ -1335,12 +1342,13 @@ auto gasBalanceSatisfied =
 
                     ++steadyStateViolations;
 
-                    std::cout << "\n========== STEADY STATE VIOLATED ==========\n"
-                        << "Violation time: " << tEndStep << " s\n"
-                        << "Previous steady state time: " << steadyStateTime << " s\n"
-                        << "Reason: invasion topology changed.\n"
-                        << "Invaded throats: " << currentInvasionSignature.count << "\n"
-                        << "===========================================\n";
+                    if (debugCoupling)
+                        std::cout << "\n========== STEADY STATE VIOLATED ==========\n"
+                            << "Violation time: " << tEndStep << " s\n"
+                            << "Previous steady state time: " << steadyStateTime << " s\n"
+                            << "Reason: invasion topology changed.\n"
+                            << "Invaded throats: " << currentInvasionSignature.count << "\n"
+                            << "===========================================\n";
 
                     if (steadyResetOnViolation)
                     {
@@ -1357,7 +1365,6 @@ auto gasBalanceSatisfied =
                     }
                 }
             }
-
 
             // Has the candidate averaging window become long enough?
             const bool oldEnough = tEndStep >= steadyMinTime;
@@ -1376,18 +1383,18 @@ auto gasBalanceSatisfied =
 
                 const bool balanced = gasBalanceSatisfied(balance);
 
-                std::cout
-                    << "\n========== STEADY STATE CANDIDATE ==========\n"
-                    << "Window: " << balance.duration << " s\n"
-                    << "Gas source mass: " << balance.producedMass << " kg\n"
-                    << "Gas outlet mass: " << balance.exitedMass << " kg\n"
-                    << "Gas source rate: " << balance.sourceRate << " kg/s\n"
-                    << "Gas outlet rate: " << balance.outletRate << " kg/s\n"
-                    << "Absolute rate mismatch: " << balance.absoluteRateMismatch << " kg/s\n"
-                    << "Relative rate mismatch: " << 100.0*balance.relativeRateMismatch << " %\n"
-                    << "Flux tolerance: " << 100.0*steadyFluxTolerance << " %\n"
-                    << "Balanced: " << (balanced ? 1 : 0) << "\n"
-                    << "============================================\n";
+                if (debugCoupling)
+                    std::cout << "\n========== STEADY STATE CANDIDATE ==========\n"
+                        << "Window: " << balance.duration << " s\n"
+                        << "Gas source mass: " << balance.producedMass << " kg\n"
+                        << "Gas outlet mass: " << balance.exitedMass << " kg\n"
+                        << "Gas source rate: " << balance.sourceRate << " kg/s\n"
+                        << "Gas outlet rate: " << balance.outletRate << " kg/s\n"
+                        << "Absolute rate mismatch: " << balance.absoluteRateMismatch << " kg/s\n"
+                        << "Relative rate mismatch: " << 100.0*balance.relativeRateMismatch << " %\n"
+                        << "Flux tolerance: " << 100.0*steadyFluxTolerance << " %\n"
+                        << "Balanced: " << (balanced ? 1 : 0) << "\n"
+                        << "============================================\n";
 
 
                 if (balanced)
@@ -1423,17 +1430,18 @@ auto gasBalanceSatisfied =
                         measurementBalance
                     );
 
-                std::cout
-                    << "\n========== STEADY MEASUREMENT CHECK ==========\n"
-                    << "Measurement duration: " << measurementDuration << " s\n"
-                    << "Gas source mass: " << measurementBalance.producedMass << " kg\n"
-                    << "Gas outlet mass: " << measurementBalance.exitedMass << " kg\n"
-                    << "Gas source rate: " << measurementBalance.sourceRate << " kg/s\n"
-                    << "Gas outlet rate: " << measurementBalance.outletRate << " kg/s\n"
-                    << "Relative rate mismatch: " << 100.0 * measurementBalance.relativeRateMismatch << " %\n"
-                    << "Flux tolerance: " << 100.0*steadyFluxTolerance << " %\n"
-                    << "Balanced: " << (measurementBalanced ? 1 : 0) << "\n"
-                    << "==============================================\n";
+                if (debugCoupling)
+                    std::cout
+                        << "\n========== STEADY MEASUREMENT CHECK ==========\n"
+                        << "Measurement duration: " << measurementDuration << " s\n"
+                        << "Gas source mass: " << measurementBalance.producedMass << " kg\n"
+                        << "Gas outlet mass: " << measurementBalance.exitedMass << " kg\n"
+                        << "Gas source rate: " << measurementBalance.sourceRate << " kg/s\n"
+                        << "Gas outlet rate: " << measurementBalance.outletRate << " kg/s\n"
+                        << "Relative rate mismatch: " << 100.0 * measurementBalance.relativeRateMismatch << " %\n"
+                        << "Flux tolerance: " << 100.0*steadyFluxTolerance << " %\n"
+                        << "Balanced: " << (measurementBalanced ? 1 : 0) << "\n"
+                        << "==============================================\n";
 
 
                 if (measurementBalanced)
@@ -1442,14 +1450,14 @@ auto gasBalanceSatisfied =
                     {
                         stopBecauseSteadyState = true;
                         steadyStopTime = tEndStep;
-
-                        std::cout
-                            << "\n========== STEADY STATE STOP ==========\n"
-                            << "Dynamic steady state confirmed.\n"
-                            << "Steady state time: " << steadyStateTime << " s\n"
-                            << "Stop time: " << steadyStopTime << " s\n"
-                            << "Measurement duration: " << measurementDuration << " s\n"
-                            << "=======================================\n";
+            
+                        if (debugCoupling)
+                            std::cout << "\n========== STEADY STATE STOP ==========\n"
+                                << "Dynamic steady state confirmed.\n"
+                                << "Steady state time: " << steadyStateTime << " s\n"
+                                << "Stop time: " << steadyStopTime << " s\n"
+                                << "Measurement duration: " << measurementDuration << " s\n"
+                                << "=======================================\n";
                     }
                 }
                 else
@@ -1459,11 +1467,11 @@ auto gasBalanceSatisfied =
 
                     ++steadyStateViolations;
 
-                    std::cout
-                        << "\n========== STEADY STATE REJECTED ==========\n"
-                        << "Gas source and outlet rates no longer "
-                        << "satisfy the tolerance.\n"
-                        << "===========================================\n";
+                    if (debugCoupling)
+                        std::cout << "\n========== STEADY STATE REJECTED ==========\n"
+                            << "Gas source and outlet rates no longer "
+                            << "satisfy the tolerance.\n"
+                            << "===========================================\n";
 
                     if (steadyResetOnViolation)
                     {

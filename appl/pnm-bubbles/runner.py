@@ -195,7 +195,7 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
         text = set_param(text, "Output", "VtkTimeInterval", "1e-1")
         text = set_param(text, "Output", "LoggingTimeInterval", "1e-1")
 
-        text = set_param(text, "TimeLoop", "TEnd", "10.0")
+        text = set_param(text, "TimeLoop", "TEnd", "6.0")
     else:
         text = set_param(text, "SteadyState", "Enable", "false")
         text = set_param(text, "Output", "VtkTimeInterval", "1e-2")
