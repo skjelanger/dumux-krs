@@ -1073,7 +1073,7 @@ for drow in per_row_plot:
         marker=p_markers.get(P, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
-        linewidths=0.8,
+        linewidths=0.6,
     )
 
     fit_mask = mask & (x != XCUT)
@@ -1100,7 +1100,7 @@ for drow in per_row_plot:
         marker=p_markers.get(P, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
-        linewidths=0.8,
+        linewidths=0.6,
         zorder=2,
     )
 
@@ -1168,6 +1168,7 @@ ax_error.set_xlabel(r"Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 ax_error.set_ylabel("Fit error [%]", fontsize=14)
 ax_error.tick_params(axis="both", which="major", labelsize=12)
 ax_error.tick_params(axis="both", which="minor", labelsize=12)
+ax_error.set_yticks([-5,5])
 ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax_error.set_xlim(0.0, 2.8)
 ax_error.set_ylim(-error_limit, error_limit)

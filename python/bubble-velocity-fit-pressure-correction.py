@@ -40,7 +40,7 @@ from scipy.optimize import curve_fit
 # Configuration
 # ============================================================
 
-RUN = "G20"
+RUN = "G21"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 XCUT = 1.0
@@ -1378,7 +1378,7 @@ for mesh_quality in MESH_LIST:
             marker=g_markers.get(G), 
             color=mesh_styles[mesh_quality]["color"], 
             edgecolor="white",
-            linewidths=0.8,
+            linewidths=0.6,
             )
 
         plotted_gravities.add(G)
@@ -1595,7 +1595,7 @@ ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
 ax.set_xlim(0, 2.8)
-ax.set_ylim(60e-2, 6e3)
+ax.set_ylim(10e-2, 6e3)
 ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_xscale("linear")
 ax.set_yscale("log")
@@ -1615,7 +1615,7 @@ for mesh_quality in MESH_LIST:
             marker=g_markers.get(G), 
             color=mesh_styles[mesh_quality]["color"], 
             edgecolor="white",
-            linewidths=0.8,
+            linewidths=0.6,
             zorder=2,
         )
 

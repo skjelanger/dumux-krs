@@ -12,6 +12,9 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter, FixedLocator, NullFormatter
 
+from collections import defaultdict
+from scipy.optimize import minimize_scalar
+
 # ============================================================
 # Mesh-convergence plot for bubble advection velocity
 #
@@ -38,7 +41,7 @@ from matplotlib.ticker import FuncFormatter, FixedLocator, NullFormatter
 # Configuration
 # ============================================================
 
-RUN_MODE = "G"       # "P" = pressure/advection
+RUN_MODE = "P"       # "P" = pressure/advection
                      # "G" = gravity/buoyancy
 
 RUN = 20
@@ -111,8 +114,6 @@ G0 = 9.81            # m/s^2
 
 DELTA_RHO = RHO_W - RHO_G
 
-REFERENCE_H = 0.03 * 0.4 * 100
-
 if RUN_MODE == "P":
 
     RUN_PREFIX = f"runP{RUN}"
@@ -121,8 +122,7 @@ if RUN_MODE == "P":
     FIXED_VALUE = G_FIXED_FOR_P
 
     QUANTITY_NAME = "advection"
-    Y_LABEL = (
-        r"Advection velocity "
+    Y_LABEL = (    r"Advection velocity "
         r"$f_{\mathrm{adv},ij}$ [-]"
     )
 
@@ -150,8 +150,7 @@ elif RUN_MODE == "G":
 
 else:
 
-    raise ValueError(
-        "RUN_MODE must be either 'P' or 'G'."
+    raise ValueError(    "RUN_MODE must be either 'P' or 'G'."
     )
 
 
@@ -160,7 +159,7 @@ DATA_MARKER = "o" if RUN_MODE == "P" else "^"
 
 # Plot settings.
 SCATTER_SIZE = 80
-MARKER_LINEWIDTH = 0.8
+MARKER_LINEWIDTH = 0.6
 CONNECT_POINTS = True
 LINE_WIDTH = 1.0
 LINE_ALPHA = 0.25
@@ -176,26 +175,18 @@ THROAT_LENGTH_UM = 200.0
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
-DATA_DIR = (
-    SCRIPT_DIR
-    / "bubble-velocity-data"
-).resolve()
+DATA_DIR = (SCRIPT_DIR
+    / "bubble-velocity-data").resolve()
 
-MESH_BASE_DIR = (
-    SCRIPT_DIR
-    / "../appl/bubble-velocity/mesh"
-).resolve()
+MESH_BASE_DIR = (SCRIPT_DIR
+    / "../appl/bubble-velocity/mesh").resolve()
 
 
-OUTPUT_PATH = Path(
-    "/mnt/c/Users/Kristoffer/Pictures/paper2/"
-    f"{OUTPUT_BASENAME}.png"
-)
+OUTPUT_PATH = Path("/mnt/c/Users/Kristoffer/Pictures/paper2/"
+    f"{OUTPUT_BASENAME}.png")
 
-CONVERGENCE_CSV = (
-    SCRIPT_DIR
-    / CSV_BASENAME
-)
+CONVERGENCE_CSV = (SCRIPT_DIR
+    / CSV_BASENAME)
 
 
 # ============================================================
@@ -264,10 +255,8 @@ def load_mesh_summary(mesh_quality: str) -> dict[int, dict]:
     return out
 
 
-def load_dataset(
-    run_dir: str,
-    mesh_quality: str,
-):
+def load_dataset(run_dir: str,
+    mesh_quality: str,):
     """
     Load one mesh-convergence dataset.
 
@@ -278,14 +267,11 @@ def load_dataset(
         specified gravity values at fixed pressure.
     """
 
-    run_path = (
-        DATA_DIR
+    run_path = (    DATA_DIR
         / run_dir
     ).resolve()
 
-    csv_paths = sorted(
-        run_path.glob(
-            f"result_{mesh_quality}_*G_*Pa.csv")
+    csv_paths = sorted(run_path.glob(f"result_{mesh_quality}_*G_*Pa.csv")
     )
 
     if not csv_paths:
@@ -303,8 +289,7 @@ def load_dataset(
 
     for csv_path in csv_paths:
 
-        with open(
-            csv_path,
+        with open(        csv_path,
             newline="",) as f:
 
             reader = csv.DictReader(f)
@@ -312,10 +297,8 @@ def load_dataset(
             for row in reader:
 
                 # Ignore failed simulations.
-                if row.get(
-                    "returncode"
-                ) not in (
-                    "0",
+                if row.get("returncode"
+                ) not in ("0",
                     0,
                     None,
                     "",
@@ -339,15 +322,12 @@ def load_dataset(
                 # Pressure-driven case
                 if RUN_MODE == "P":
 
-                    if not np.isclose(
-                        gf,
+                    if not np.isclose(gf,
                         G_FIXED_FOR_P,
                     ):
                         continue
 
-                    if not any(
-                        np.isclose(
-                            dpf,
+                    if not any(np.isclose(dpf,
                             value,
                         )
                         for value
@@ -359,15 +339,12 @@ def load_dataset(
                 # Gravity-driven case
                 elif RUN_MODE == "G":
 
-                    if not np.isclose(
-                        dpf,
+                    if not np.isclose(dpf,
                         P_FIXED_FOR_G,
                     ):
                         continue
 
-                    if not any(
-                        np.isclose(
-                            gf,
+                    if not any(np.isclose(gf,
                             value,
                         )
                         for value
@@ -410,8 +387,7 @@ def load_dataset(
 
                 # waterFlux is required only
                 # for the P/advection quantity.
-                if (
-                    RUN_MODE == "P"
+                if (                RUN_MODE == "P"
                     and not np.isfinite(qw_val)
                 ):
                     continue
@@ -432,8 +408,7 @@ def load_dataset(
     r = np.asarray(r,dtype=float)
     order = np.argsort(r)
 
-    return (
-        r[order],
+    return (    r[order],
         np.asarray(ub,dtype=float,)[order],
         np.asarray(vb,dtype=float,)[order],
         np.asarray(qw,dtype=float,)[order],
@@ -446,10 +421,8 @@ def load_dataset(
 # Geometry helpers
 # ============================================================
 
-def occupied_fraction_from_summary(
-    R_um,
-    summary_lookup,
-):
+def occupied_fraction_from_summary(R_um,
+    summary_lookup,):
     """
     Relative bubble length
 
@@ -492,14 +465,10 @@ loaded_forcing_values = set()
 missing_datasets = []
 
 
-Rt_m = (
-    THROAT_RADIUS_UM
-    * 1e-6
-)
+Rt_m = (THROAT_RADIUS_UM
+    * 1e-6)
 
-At_m2 = (
-    2.0 * Rt_m
-)**2
+At_m2 = (2.0 * Rt_m)**2
 
 
 print()
@@ -520,16 +489,14 @@ for case in RUN_CASES:
     summary_lookup = (load_mesh_summary(mesh_quality))
 
 
-    data, csv_paths = load_dataset(
-        run_dir=run_dir,
+    data, csv_paths = load_dataset(    run_dir=run_dir,
         mesh_quality=mesh_quality,
     )
 
 
     if data is None:
         print(f"  No valid rows found in:\n    {csv_paths}")
-        missing_datasets.append(
-            {
+        missing_datasets.append(        {
                 "run_name": run_name,
                 "h": h,
                 "path": csv_paths,
@@ -538,8 +505,7 @@ for case in RUN_CASES:
         continue
 
 
-    (
-        R_um,
+    (    R_um,
         Ub,
         Vb,
         Qw,
@@ -549,29 +515,20 @@ for case in RUN_CASES:
     ) = data
 
 
-    x = occupied_fraction_from_summary(
-        R_um,
-        summary_lookup,
-    )
+    x = occupied_fraction_from_summary(R_um, summary_lookup)
 
-    Lb = np.array(
-        [
+    Lb = np.array(    [
             summary_lookup[
-                int(
-                    round(float(r))
-                )
+                int(round(float(r)))
             ]["bubble_length_um"]
             for r in R_um
        ],        dtype=float,
     )
 
 
-    Rc = np.array(
-        [
+    Rc = np.array(    [
             summary_lookup[
-                int(
-                    round(float(r))
-                )
+                int(round(float(r)))
             ]["curvature_radius_um"]
             for r in R_um
        ],        dtype=float,
@@ -589,30 +546,23 @@ for case in RUN_CASES:
         #
         #     f_adv = |Ub / Uw|
 
-        with np.errstate(
-            divide="ignore",
-            invalid="ignore",):
-
+        with np.errstate(divide="ignore", invalid="ignore",):
             f_value = np.abs(Ub / Uw)
 
         forcing = pressures
 
-
     else:
-
         # Gravity-driven normalized buoyancy velocity:
         rb_m = R_um * 1e-6
         g_ms2 = np.abs(gravities) * G0
 
-        u_stokes = (
-            (2.0 / 9.0)
+        u_stokes = ((2.0 / 9.0)
             * DELTA_RHO
             * g_ms2
             * rb_m**2
             / MU_W)
 
-        with np.errstate(
-            divide="ignore",
+        with np.errstate(divide="ignore",
             invalid="ignore",):
             f_value = np.abs(Ub / u_stokes)
 
@@ -623,14 +573,8 @@ for case in RUN_CASES:
     # Split by forcing value
     # ========================================================
 
-    for forcing_value in sorted(
-        np.unique(forcing)
-    ):
-
-        forcing_mask = np.isclose(
-            forcing,
-            forcing_value,)
-
+    for forcing_value in sorted(np.unique(forcing)):
+        forcing_mask = np.isclose(forcing, forcing_value)
 
         rows.append(
             {
@@ -653,13 +597,7 @@ for case in RUN_CASES:
             })
 
 
-        valid = (
-            np.isfinite(
-                x[forcing_mask])
-            & np.isfinite(
-                f_value[forcing_mask
-                ]))
-
+        valid = (np.isfinite(x[forcing_mask]) & np.isfinite(f_value[forcing_mask]))
 
         if RUN_MODE == "P":
             forcing_string = (f"P={forcing_value:+g} Pa")
@@ -685,169 +623,283 @@ if missing_datasets:
 
 
 # ============================================================
-# Numerical convergence against finest run
+# Asymptotic mesh-convergence fit
+#
+# For each physical case (forcing, bubble radius), fit
+#
+#     f(h) = f_inf + C h^p
+#
+# where f_inf, C, and p are unknown.
+#
+# The mesh error is subsequently measured relative to the
+# extrapolated h -> 0 value f_inf rather than relative to the
+# finest simulated mesh.
 # ============================================================
 
-reference_case = min(
-    RUN_CASES,
-    key=lambda c: abs(c["h"] - REFERENCE_H),
-)
+FIT_P_MIN = 0.001
+FIT_P_MAX = 6.0
+MIN_FIT_POINTS = len(RUN_CASES)
 
-reference_name = reference_case["name"]
-
-reference_available_forcing_values = {
-    row["forcing"]
-    for row in rows
-    if row["run_name"] == reference_name
-}
-
-if not reference_available_forcing_values:
-    raise RuntimeError(
-        "Convergence statistics are unavailable because the configured "
-        f"reference dataset ({reference_name}, h={reference_case['h']:.1f}) "
-        "has no valid simulation rows."
-    )
-
-def values_for_run(run_name):
+def fit_common_convergence_order(point_series):
     """
-    Combine all forcing results for one
-    mesh-convergence run.
+    Fit
+
+        f_r(h) = f_inf,r + C_r h^p
+
+    using one common convergence order p for all bubble radii.
+    Each radius has its own f_inf and C.
     """
 
-    matching_rows = [
-        row
-        for row in rows
-        if row["run_name"] == run_name
-    ]
+    complete_series = {}
 
-    if not matching_rows:
-        return (
-            np.array([]),
-            np.array([]),)
+    for radius_key, samples in point_series.items():
+        by_h = defaultdict(list)
 
-    return (
-        np.concatenate(
-            [
-                row["x"]
-                for row in matching_rows
-            ]),
+        for sample in samples:
+            by_h[sample["h"]].append(sample["f"])
 
-        np.concatenate(
-            [
-                row["f_value"]
-                for row in matching_rows
-            ]),
-    )
-
-def direct_reference_values_at_x(x_reference, y_reference, x_query):
-    """Return reference values only at matching mesh coordinates."""
-
-    x_reference = np.asarray(x_reference, dtype=float)
-    y_reference = np.asarray(y_reference, dtype=float)
-    x_query = np.asarray(x_query, dtype=float)
-
-    reference_mask = (
-        np.isfinite(x_reference)
-        & np.isfinite(y_reference)
-        & (x_reference > 0.0)
-        & (y_reference > 0.0)
-    )
-    x_reference = x_reference[reference_mask]
-    y_reference = y_reference[reference_mask]
-
-    matched_values = np.full_like(x_query, np.nan, dtype=float)
-    matching_errors = np.full_like(x_query, np.nan, dtype=float)
-
-    for index, x_value in enumerate(x_query):
-        matches = np.isclose(x_reference, x_value, rtol=0.0, atol=1e-12)
-        if not np.any(matches):
+        if len(by_h) < MIN_FIT_POINTS:
             continue
 
-        matched_values[index] = np.mean(y_reference[matches])
-        matching_errors[index] = np.max(np.abs(x_reference[matches] - x_value))
+        h = np.asarray(sorted(by_h), dtype=float)
+        f = np.asarray(
+            [
+                np.mean(by_h[h_value])
+                for h_value in h
+            ],
+            dtype=float,
+        )
 
-    return matched_values, matching_errors
+        complete_series[radius_key] = (h, f)
+
+    if not complete_series:
+        raise RuntimeError(
+            "No complete mesh-convergence series available."
+        )
+
+    def solve_radius(h, f, p):
+        A = np.column_stack([
+            np.ones_like(h),
+            h**p,
+        ])
+
+        coeff, _, _, _ = np.linalg.lstsq(
+            A,
+            f,
+            rcond=None,
+        )
+
+        f_inf = coeff[0]
+        C = coeff[1]
+        predicted = A @ coeff
+
+        return f_inf, C, predicted
+
+    def objective(p):
+        total = 0.0
+
+        for h, f in complete_series.values():
+            f_inf, C, predicted = solve_radius(
+                h, f, p
+            )
+
+            # Relative residual makes large and small values
+            # contribute more comparably.
+            scale = np.maximum(
+                np.abs(f),
+                1e-12,
+            )
+
+            total += np.sum(
+                ((f - predicted) / scale)**2
+            )
+
+        return total
+
+    result = minimize_scalar(
+        objective,
+        bounds=(FIT_P_MIN, FIT_P_MAX),
+        method="bounded",
+    )
+
+    if not result.success:
+        raise RuntimeError(
+            "Common convergence-order fit failed."
+        )
+
+    p = float(result.x)
+
+    fits = []
+
+    for radius_key, (h, f) in sorted(
+        complete_series.items()
+    ):
+        f_inf, C, predicted = solve_radius(
+            h,
+            f,
+            p,
+        )
+
+        if not np.isfinite(f_inf) or f_inf <= 0.0:
+            continue
+
+        fits.append({
+            "radius_um": radius_key,
+            "f_inf": float(f_inf),
+            "C": float(C),
+            "p": p,
+            "h": h,
+            "f": f,
+            "predicted": predicted,
+            "rmse": float(
+                np.sqrt(
+                    np.mean(
+                        (f - predicted)**2
+                    )
+                )
+            ),
+        })
+
+    return p, fits
+
+# ------------------------------------------------------------
+# Collect values belonging to the same physical case.
+#
+# Radius is used rather than x because the mesh refinement
+# changes the numerical mesh but should represent the same
+# physical bubble.
+# ------------------------------------------------------------
+
+point_series = defaultdict(list)
+
+for row in rows:
+
+    h = float(row["h"])
+    forcing = float(row["forcing"])
+    R_values = np.asarray(row["R"], dtype=float)
+    f_values = np.asarray(row["f_value"], dtype=float)
+    x_values = np.asarray(    row["x"], dtype=float)
+
+    for R, x_value, f_value in zip(R_values, x_values, f_values):
+        if not (np.isfinite(R) and np.isfinite(x_value) and np.isfinite(f_value)):
+            continue
+
+        # Radius values in these datasets are nominal integer microns.
+        # Using the rounded radius gives a robust common-case key.
+        radius_key = int(round(R))
+
+        key = radius_key
+
+        point_series[key].append({
+            "h": h,
+            "f": float(f_value),
+            "x": float(x_value),
+            "forcing": forcing,
+            "run_name": row["run_name"],
+        })
 
 
-convergence_rows = []
-
+# ------------------------------------------------------------
+# Fit one common convergence order p across all bubble radii:
+#
+#     f_r(h) = f_inf,r + C_r h^p
+#
+# Each radius has its own f_inf and C, while p is shared.
+# Only radii available on all mesh levels are included.
+# ------------------------------------------------------------
 
 print()
 print("=" * 110)
 print(
-    f"Convergence relative to finest mesh "
-    f"({reference_name}, h={reference_case['h']:.1f})"
+    "Asymptotic mesh convergence: "
+    "f_r(h) = f_inf,r + C_r h^p"
 )
 print("=" * 110)
 
+common_p, power_law_fits = fit_common_convergence_order(
+    point_series
+)
 
-reference_x, reference_y = values_for_run(reference_name)
-
-for case in RUN_CASES:
-
-    if case["name"] == reference_name:
-        continue
-
-    print()
-    print(f"{case['name']} (h={case['h']:.1f})")
-
-    xc, yc = values_for_run(case["name"])
-    yr, x_errors = direct_reference_values_at_x(reference_x, reference_y, xc)
-
-    valid = (
-        np.isfinite(yc)
-        & np.isfinite(yr)
-        & (np.abs(yr) >= 1e-15)
+if not power_law_fits:
+    raise RuntimeError(
+        "No valid asymptotic mesh-convergence fits could be obtained."
     )
 
-    if not np.any(valid):
+print()
+print(
+    f"Common fitted convergence order: "
+    f"p = {common_p:.4f}"
+)
+
+for fit in power_law_fits:
+    print(
+        f"R={fit['radius_um']:3d} um  "
+        f"f_inf={fit['f_inf']:.8g}  "
+        f"C={fit['C']:.8g}  "
+        f"RMSE={fit['rmse']:.3e}"
+    )
+
+# ============================================================
+# Aggregate error of each mesh relative to fitted f_inf
+# ============================================================
+
+errors_by_h = defaultdict(list)
+absolute_errors_by_h = defaultdict(list)
+
+for fit in power_law_fits:
+
+    f_inf = fit["f_inf"]
+
+    for h, f_value in zip(fit["h"], fit["f"]):
+        abs_error = abs(f_value - f_inf)
+        rel_error = (abs_error / abs(f_inf) )
+        errors_by_h[float(h)].append(rel_error)
+        absolute_errors_by_h[float(h)].append(abs_error)
+
+
+convergence_rows = []
+
+print()
+print("=" * 110)
+print("Mesh error relative to extrapolated h -> 0 solution")
+print("=" * 110)
+
+for case in RUN_CASES:
+    h = float(case["h"])
+    rel_errors = np.asarray(errors_by_h.get(h, []), dtype=float)
+    abs_errors = np.asarray(absolute_errors_by_h.get(h, []),dtype=float)
+
+    if len(rel_errors) == 0:
         continue
 
-    abs_errors = np.abs(yc[valid] - yr[valid])
-    rel_errors = abs_errors / np.abs(yr[valid])
-    x_errors = x_errors[valid]
-
     mean_rel = float(np.mean(rel_errors))
-    max_rel = float(np.max(rel_errors))
     rms_rel = float(np.sqrt(np.mean(rel_errors**2)))
+    max_rel = float(np.max(rel_errors))
     mean_abs = float(np.mean(abs_errors))
-    max_x_error = float(np.max(x_errors))
 
-    print(f"  N={len(rel_errors):3d}  "
-        f"mean rel={100.0*mean_rel:8.4f}%  "
-        f"RMS rel={100.0*rms_rel:8.4f}%  "
-        f"max rel={100.0*max_rel:8.4f}%")
+    print(f"{case['name']:12s} "
+        f"h={h:4.1f} um  "
+        f"N={len(rel_errors):3d}  "
+        f"mean={100.0*mean_rel:8.4f}%  "
+        f"RMS={100.0*rms_rel:8.4f}%  "
+        f"max={100.0*max_rel:8.4f}%"
+    )
 
     convergence_rows.append({
-        "run": f"{RUN_PREFIX}_{case['mesh_quality']}",
+        "run": (f"{RUN_PREFIX}_{case['mesh_quality']}"),
         "mesh_name": case["name"],
-        "h": case["h"],
-        "reference_run": f"{RUN_PREFIX}_{reference_case['mesh_quality']}",
-        "reference_h": reference_case["h"],
-        "number_matching_points": len(rel_errors),
+        "h": h,
+        "number_fitted_points": len(rel_errors),
         "mean_relative_error": mean_rel,
         "rms_relative_error": rms_rel,
         "max_relative_error": max_rel,
         "mean_absolute_error": mean_abs,
-        "max_x_matching_error": max_x_error,
     })
 
 
-# ============================================================
-# Save convergence statistics
-# ============================================================
 
-if convergence_rows:
-    with open(CONVERGENCE_CSV, "w", newline="",) as f:
-        fieldnames = list(    convergence_rows[0].keys())
-        writer = csv.DictWriter(f, fieldnames=fieldnames,)
-        writer.writeheader()
-        writer.writerows(    convergence_rows)
-
-    print()
-    print("Convergence statistics written to:")
-    print(f"  {CONVERGENCE_CSV}")
-
+print()
+print(f"Common fitted convergence order: p = {common_p:.4f}")
 
 # ============================================================
 # Top Plot: bubble-advection data
@@ -863,19 +915,16 @@ ax_conv = ax.inset_axes([0.50, 0.50, 0.48, 0.48])
 # ============================================================
 
 for row in rows:
-    x = np.asarray(
-        row["x"],
+    x = np.asarray(    row["x"],
         dtype=float,
     )
 
-    y = np.asarray(
-        row["f_value"],
+    y = np.asarray(    row["f_value"],
         dtype=float,
     )
 
 
-    mask = (
-        np.isfinite(x)
+    mask = (    np.isfinite(x)
         & np.isfinite(y)
         & (x > 0.0)
         & (y > 0.0)
@@ -886,8 +935,7 @@ for row in rows:
         continue
 
 
-    ax.scatter(
-        x[mask],
+    ax.scatter(    x[mask],
         y[mask],
         s=SCATTER_SIZE,
         marker=DATA_MARKER,
@@ -902,27 +950,19 @@ for row in rows:
 # Top-panel axes
 # ============================================================
 
-ax.set_xlabel(
-    r"Relative bubble length $l_{b,ij}^{*}$ [-]",
-    fontsize=14,
-)
+ax.set_xlabel(r"Relative bubble length $l_{b,ij}^{*}$ [-]",
+    fontsize=14,)
 
-ax.set_ylabel(
-    Y_LABEL,
-    fontsize=14,
-)
+ax.set_ylabel(Y_LABEL,
+    fontsize=14,)
 
-ax.tick_params(
-    axis="both",
+ax.tick_params(axis="both",
     which="major",
-    labelsize=12,
-)
+    labelsize=12,)
 
-ax.tick_params(
-    axis="both",
+ax.tick_params(axis="both",
     which="minor",
-    labelsize=12,
-)
+    labelsize=12,)
 
 ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_xlim(0.0, 2.8)
@@ -956,26 +996,20 @@ for case in RUN_CASES:
             label=rf"${case['h']:.1f}\,\mu m$",))
 
 
-mesh_bbox = (
-    0.02,
-    0.02,
-)
+mesh_bbox = (0.02,
+    0.02,)
 
-p_bbox = (
-    0.98,
-    0.5,
-)
+p_bbox = (0.98,
+    0.5,)
 
 
-mesh_legend = ax.legend(
-    handles=mesh_handles,
+mesh_legend = ax.legend(handles=mesh_handles,
     title="Mesh size $h$",
     loc="lower left",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=12,
-    title_fontsize=12,
-)
+    title_fontsize=12,)
 
 mesh_legend._legend_box.align = "left"
 ax.add_artist(mesh_legend)
@@ -983,11 +1017,11 @@ ax.add_artist(mesh_legend)
 # ============================================================
 # (b) Mesh-convergence error
 #
-# RMS relative deviation from the h = 0.01 reference solution.
+# RMS relative deviation from the extrapolated h -> 0 limit:
 #
-# The reference mesh itself is NOT plotted as E = 0 because
-# that zero is imposed by definition rather than independently
-# demonstrating numerical convergence.
+#     f(h) = f_inf + C h^p
+#
+# No simulated mesh is treated as the exact reference.
 # ============================================================
 
 valid_convergence_rows = [
@@ -995,41 +1029,99 @@ valid_convergence_rows = [
     for item in convergence_rows
     if (
         np.isfinite(item["h"])
-        and np.isfinite(item["rms_relative_error"])
+        and np.isfinite(
+            item["rms_relative_error"]
+        )
         and item["rms_relative_error"] > 0.0
     )
 ]
-valid_convergence_rows.sort(key=lambda item: item["h"])
+
+valid_convergence_rows.sort(
+    key=lambda item: item["h"]
+)
 
 if valid_convergence_rows:
-    h_values = np.asarray([
-        item["h"]
-        for item in valid_convergence_rows
-    ], dtype=float)
-    error_values = 100.0 * np.asarray([
-        item["rms_relative_error"]
-        for item in valid_convergence_rows
-    ], dtype=float)
 
-    # All pressure cases follow the same relative scaling, so this line
-    # represents the common mesh-refinement trend.
+    h_values = np.asarray(
+        [
+            item["h"]
+            for item
+            in valid_convergence_rows
+        ],
+        dtype=float,
+    )
+
+    error_values = (
+        100.0
+        * np.asarray(
+            [
+                item["rms_relative_error"]
+                for item
+                in valid_convergence_rows
+            ],
+            dtype=float,
+        )
+    )
+
+    # ------------------------------------------------------------
+    # Smooth RMS convergence curve implied by the fitted models:
+    #
+    #     f_r(h) = f_inf,r + C_r h^p_r
+    #
+    # Hence, for each radius,
+    #
+    #     e_r(h) = |C_r| h^p_r / |f_inf,r|
+    #
+    # and the plotted curve is the RMS over all fitted radii.
+    # ------------------------------------------------------------
+
+    h_fit = np.logspace(
+        np.log10(min(h_values)),
+        np.log10(max(h_values)),
+        300,
+    )
+
+    relative_coefficients = np.asarray(
+        [
+            np.abs(fit["C"])
+            / np.abs(fit["f_inf"])
+            for fit in power_law_fits
+        ],
+        dtype=float,
+    )
+
+    rms_coefficient = np.sqrt(
+        np.mean(relative_coefficients**2)
+    )
+
+    rms_fit_curve = (
+        100.0
+        * rms_coefficient
+        * h_fit**common_p
+    )
+
     ax_conv.plot(
-        h_values,
-        error_values,
+        h_fit,
+        rms_fit_curve,
         color="0.35",
         linestyle="-",
-        linewidth=1.0,
-        alpha=0.6,
+        linewidth=1.2,
+        alpha=0.8,
         zorder=1,
     )
 
-    # Retain pressure markers and mesh colors for each individual result.
     for item, h_value, error_value in zip(
         valid_convergence_rows,
         h_values,
         error_values,
     ):
-        case = min(RUN_CASES, key=lambda c: abs(c["h"] - h_value))
+
+        case = min(
+            RUN_CASES,
+            key=lambda c:
+                abs(c["h"] - h_value),
+        )
+
         ax_conv.scatter(
             h_value,
             error_value,
@@ -1038,30 +1130,27 @@ if valid_convergence_rows:
             color=case["color"],
             edgecolor="white",
             linewidths=MARKER_LINEWIDTH,
-            zorder=2,)
-
+            zorder=2,
+        )
 
 # ============================================================
 # Bottom-panel axes
 # ============================================================
 
-p_bbox2 = (
-    0.98,
-    0.7,
-)
+p_bbox2 = (0.98,
+    0.7,)
 
-ax_conv.set_xlabel(
-    r"$h$ [$\mu\mathrm{m}$]",
+ax_conv.set_xlabel(r"$h$ [$\mu\mathrm{m}$]",
+    fontsize=12,)
+
+ax_conv.set_ylabel(
+    r"$E_{\mathrm{RMS},\,h\to0}$ [%]",
     fontsize=12,
 )
 
-ax_conv.set_ylabel(r"$E_{\mathrm{RMS}}$ [%]", fontsize=12,)
-
-ax_conv.tick_params(
-    axis="both",
+ax_conv.tick_params(axis="both",
     which="major",
-    labelsize=10,
-)
+    labelsize=10,)
 
 # ============================================================
 # Convergence-axis formatting
@@ -1077,9 +1166,6 @@ ax_conv.set_yscale("log")
 #
 # Current tested values:
 #     1.2, 1.4, 1.6, 2.0, 2.4 um
-#
-# Reference h = 1.2 um is not plotted as an error point,
-# but can still be shown as an axis tick.
 # ------------------------------------------------------------
 
 x_ticks = [
@@ -1102,27 +1188,31 @@ ax_conv.xaxis.set_minor_formatter(NullFormatter())
 #
 # Covers approximately 0.48--2.10 % for the current data.
 # ------------------------------------------------------------
+ax_conv.set_xlim(1.1, 2.5)
 
 if RUN_MODE == "P":
     y_ticks = [
         0.5,
         1.0,
         2.0,
+        4,
+        8,
+        10
     ]
 
-    ax_conv.set_ylim(
-        0.4,
-        2.4,
-    )
+    ax_conv.set_ylim(2, 8)
 
 else:
     y_ticks = [
         5,
         10,
         20,
+        30,
         40,
+        50,
+        60,
     ]
-    ax_conv.set_ylim(4.0, 45.0,)
+    ax_conv.set_ylim(30.0, 60.0,)
 
 ax_conv.yaxis.set_major_locator(FixedLocator(y_ticks))
 ax_conv.yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{y:g}"))
@@ -1139,24 +1229,27 @@ ax_conv.yaxis.set_minor_formatter(NullFormatter())
 ax_conv.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 
 # Do not draw the dense logarithmic minor grid.
-ax_conv.grid(
-    False,
+ax_conv.grid(False,
     which="minor",
-    axis="both",
-)
+    axis="both",)
 
 
 # ------------------------------------------------------------
 # Limits
 # ------------------------------------------------------------
 
-ax_conv.set_xlim(1.2, 2.5)
+median_p = np.median(
+    [
+        fit["p"]
+        for fit
+        in power_law_fits
+    ]
+)
 
-# Reference annotation.
 ax_conv.text(
     0.04,
     0.98,
-    rf"Reference h: ${REFERENCE_H:g}$",
+    rf"$E\propto h^{{{common_p:.2f}}}$",
     transform=ax_conv.transAxes,
     fontsize=9,
     verticalalignment="top",
@@ -1169,10 +1262,8 @@ ax_conv.text(
 
 fig.tight_layout()
 
-OUTPUT_PATH.parent.mkdir(
-    parents=True,
-    exist_ok=True,
-)
+OUTPUT_PATH.parent.mkdir(parents=True,
+    exist_ok=True,)
 
 fig.savefig(OUTPUT_PATH, dpi=300)
 

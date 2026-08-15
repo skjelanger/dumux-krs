@@ -25,21 +25,16 @@ BUBBLE_NOSLIP = True  # True: bubble has no-slip, False: bubble has free-slip
 # mesh_quality = "pill2shortnormal25_quart"
 # RADII = [34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
 
-mesh_quality = "pill2longnormal25_quart"
-RADII = [50, 45, 40, 39, 38, 37, 36, 34, 30, 26, 24, 23, 20]
-
-
+# mesh_quality = "pill2longnormal25_quart"
+# RADII = [50, 45, 40, 39, 38, 37, 36, 34, 30, 26, 24, 23, 20]
 
 # mesh_quality = "pill2normalnormal40_quart"
-# RADII = [64, 62, 60, 58, 55, 50, 45, 42, 40, 38, 35, 30, 25, 20, 15, 10, 6]
-# RADII = [55, 50, 45, 42, 40, 38, 35, 30, 25, 20, 15, 10, 6]
+# RADII = [62, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 6]
 
+mesh_quality = "pill2shortnormal40_quart"
+RADII = [30, 25, 20, 15, 12, 10, 8, 5]
 
-# mesh_quality = "pill2shortnormal40_quart"
-# RADII = [30, 25, 20, 15, 12, 10, 8, 5]
-
-
-GRAVITY = [50] # 1, 50, 100
+GRAVITY = [1] # 1, 50, 100
 PRESSURE = [0] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")

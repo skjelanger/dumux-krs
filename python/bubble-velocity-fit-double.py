@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 
 
 PRESSURE_RUN = "P20"
-GRAVITY_RUN = "G20"
+GRAVITY_RUN = "G21"
 
 MESH_LIST = [
     "pill2normal25_quart",
@@ -69,9 +69,11 @@ PATZEK_KG = 0.5623 / 16.0
 FILM = 0.01
 FAXEN_INTERCEPT = 2.09626
 FAXEN_CURVATURE = 1.0 / (24.0 * PATZEK_KG)
-CORNER_VELOCITY_RATIO = 0.406
-MIN_CLEARANCE = 0.5
+CORNER_VELOCITY_RATIO = 0.41
+MIN_CLEARANCE = 0.05
 MAXFEV = 800000
+
+print("Faxen curvature:", FAXEN_CURVATURE)
 
 MODEL_COLOR = "k"
 MODEL_ALPHA = 0.8
@@ -317,7 +319,7 @@ def draw_observations(axis, observations, values):
             marker=marker_for(observation),
             color=mesh_styles[observation["mesh_q"]]["color"],
             edgecolor="white",
-            linewidths=0.8,
+            linewidths=0.6,
             zorder=3,
         )
 
@@ -445,6 +447,7 @@ def main():
         axis.set_xlim(0.0, 2.8)
     ax.set_ylim(0.9, 2.2)
     ax_error.set_ylim(-error_limit, error_limit)
+    ax_error.set_yticks([-5,5])
 
     mesh_legend = ax.legend(
         handles=mesh_legend_handles(plotted_meshes),
@@ -457,7 +460,7 @@ def main():
 
     dataset_legend = ax.legend(
         handles=forcing_legend_handles(observations),
-        loc="upper right", bbox_to_anchor=(0.98, 0.6), borderaxespad=0.0,
+        loc="upper right", bbox_to_anchor=(0.98, 0.4), borderaxespad=0.0,
         fontsize=12, title_fontsize=12,
     )
     dataset_legend._legend_box.align = "left"

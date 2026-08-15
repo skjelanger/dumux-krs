@@ -484,7 +484,7 @@ for mesh_q in MESH_LIST:
             marker=p_markers.get(P, "o"),
             color=mesh_styles[mesh_q]["color"],
             edgecolor="white",
-            linewidths=0.8,
+            linewidths=0.6,
         )
 
         plotted_meshes.add(mesh_q)
@@ -636,7 +636,7 @@ for mesh_q in MESH_LIST:
             marker=p_markers.get(P, "o"),
             color=mesh_styles[mesh_q]["color"],
             edgecolor="white",
-            linewidths=0.8,
+            linewidths=0.6,
             zorder=2,
         )
 
@@ -712,7 +712,7 @@ mesh_legend = ax.legend(
     handles=mesh_handles,
     title=(
         r"$\quad l_{ij}\,[\mu\mathrm{m}]"
-        r"\quad a_{ij}\,[\mu\mathrm{m}]$"
+        r"\quad r_{ij}\,[\mu\mathrm{m}]$"
     ),
     loc="upper right",
     bbox_to_anchor=(0.98, 0.98),

@@ -33,7 +33,7 @@ from scipy.optimize import curve_fit
 #   f(x) -> 0 as x -> infinity
 # ============================================================
 
-RUN = "G20"
+RUN = "G21"
 P_FIXED = 0
 G_LIST = [1, 50, 100]
 STOKES = True
@@ -67,7 +67,7 @@ mesh_styles = {
 
 g_markers = {
     1: "^",
-    50: "<",
+    50: "^",
     100: "D",
 }
 
@@ -985,11 +985,11 @@ for drow in per_row_plot:
     ax.scatter(
         x[mask],
         y[mask],
-        s=85,
+        s=90,
         marker=g_markers.get(G, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
-        linewidths=0.8,
+        linewidths=0.6,
     )
 
     y_model = best_fit["joint_func"](x[mask], *best_fit["popt"])
@@ -999,11 +999,11 @@ for drow in per_row_plot:
     ax_error.scatter(
         x[mask],
         relative_error,
-        s=80,
+        s=85,
         marker=g_markers.get(G, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
-        linewidths=0.8,
+        linewidths=0.6,
         zorder=2,
     )
 
