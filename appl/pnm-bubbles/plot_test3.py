@@ -4,16 +4,13 @@ from pathlib import Path
 from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter
-import math
+import python_bubblemodel_noslip as bubblemodel_noslip
 
 # -----------------------------
 # Configuration
 # -----------------------------
 rho_g = 1.156
 rho_w = 983.19
-
-USE_NO_SLIP = True
-
 
 # -----------------------------
 # Throat properties
@@ -74,137 +71,6 @@ fields = [
 
 
 import numpy as np
-
-def bubble_length(bubble_radius, throat_radius):
-    if bubble_radius <= 0.0 or throat_radius <= 0.0:
-        return 0.0
-
-    effective_throat_radius = 0.99 * throat_radius
-    if bubble_radius <= effective_throat_radius:
-        return 2.0 * bubble_radius
-
-    x = bubble_radius / effective_throat_radius
-    factor = 1.74744542 - 2.96929401 * x + 2.21788023 * x * x
-    return 2.0 * factor * effective_throat_radius
-
-
-def bubble_curvature_radius(bubble_radius, throat_radius):
-    if bubble_radius <= 0.0 or throat_radius <= 0.0:
-        return 0.0
-
-    effective_throat_radius = 0.99 * throat_radius
-    if bubble_radius <= effective_throat_radius:
-        return bubble_radius
-
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    relative_length = 0.5 * bubble_length_value / effective_throat_radius
-    factor = 0.49360264 * (relative_length ** -3.48675645) + 0.50413401
-    return factor * effective_throat_radius
-
-def conductance_ratio(bubble_radius, throat_radius, throat_length, no_slip=None):
-    if no_slip is None:
-        no_slip = USE_NO_SLIP
-    if bubble_radius <= 0.0 or throat_radius <= 0.0 or throat_length <= 0.0:
-        return 1.0
-
-    # Match the no-slip implementation in bubblemodel-noslip.hh.
-    constexpr_c1 = 0.9964733
-    constexpr_c2 = 0.10827083
-    constexpr_c3 = 0.052515181
-    constexpr_l_inf = 0.21523426
-    constexpr_lambda = 0.14373535
-    film_factor = 0.99
-    pi = math.pi
-    eps = 1e-12
-
-    r = throat_radius
-    r_star = film_factor * r
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * bubble_length_value / r_star
-
-    if not math.isfinite(x) or x <= 0.0:
-        return 1.0
-
-    def clamp01(value):
-        return max(0.0, min(1.0, value))
-
-    def spherical_excess_over_r_star(x_star):
-        x_geom = film_factor * x_star
-        one_minus_x = max(1.0 - x_geom, eps)
-        return (constexpr_c1 * pi / 3.0) * (x_geom ** 3) * (1.0 + constexpr_c2 * x_geom / one_minus_x) / film_factor
-
-    spherical_excess_at_transition = spherical_excess_over_r_star(1.0)
-    kappa_c = 1.0 / (1.0 + spherical_excess_at_transition / 2.0)
-
-    if not math.isfinite(kappa_c) or kappa_c <= 0.0:
-        return 1.0
-
-    excess_over_r_star = 0.0
-    if x <= 1.0:
-        excess_over_r_star = spherical_excess_over_r_star(x)
-    else:
-        exponent = -min(50.0, max(-50.0, (x - 1.0) / constexpr_lambda))
-        cap_length = constexpr_l_inf + (1.0 - constexpr_l_inf) * math.exp(exponent)
-        w = clamp01(cap_length / max(x, eps))
-        excess_over_r_star = 2.0 * x * (w / kappa_c + (1.0 - w) / constexpr_c3 - 1.0)
-
-    if not math.isfinite(excess_over_r_star) or excess_over_r_star < 0.0:
-        return 1.0
-
-    aspect = r_star / throat_length
-    result = 1.0 / (1.0 + aspect * excess_over_r_star)
-
-    if not math.isfinite(result) or result <= 0.0 or result > 1.0:
-        return 1.0
-    return result
-
-
-def buoyancy_velocity(bubble_radius, throat_radius, g, drho, mu_l, mu_g=None, no_slip=None):
-    if no_slip is None:
-        no_slip = USE_NO_SLIP
-    if bubble_radius <= 0.0 or throat_radius <= 0.0 or mu_l <= 0.0:
-        return 0.0
-
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * bubble_length_value / throat_radius
-    xxc = x / 0.99
-
-    if x <= 0.99:
-        factor = 0.9798 * math.exp(-(2.2296 * xxc) - 2.7798 * xxc * xxc * xxc)
-    else:
-        base = 1.0 + 5.9207 * (xxc - 1.0)
-        if base <= 0.0:
-            return 0.0
-        factor = 0.006539 / (base ** 1.4865)
-
-    stokes_velocity = (2.0 / 9.0) * (bubble_radius * bubble_radius * g * drho / mu_l)
-    return factor * stokes_velocity
-
-
-def viscous_pressure(bubble_radius, throat_radius, bubble_velocity, mu_l, no_slip=None):
-    if no_slip is None:
-        no_slip = USE_NO_SLIP
-    if bubble_radius <= 0.0 or throat_radius <= 0.0 or mu_l <= 0.0:
-        return 0.0
-    if bubble_velocity == 0.0:
-        return 0.0
-
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    bubble_curvature_radius_value = bubble_curvature_radius(bubble_radius, throat_radius)
-    if bubble_curvature_radius_value <= 0.0 or bubble_length_value <= 0.0:
-        return 0.0
-
-    x = 0.5 * bubble_length_value / throat_radius
-    xxc = x / 0.99
-
-    if x <= 0.99:
-        pressure_factor = 347.3679 * math.exp(8.7187 * (xxc - 1.0))
-    else:
-        pressure_factor = 347.3679 + 1062.2212 * (xxc - 1.0) ** 0.7609
-
-    scale = bubble_length_value * bubble_velocity * mu_l / (bubble_curvature_radius_value * bubble_curvature_radius_value)
-    result = pressure_factor * scale
-    return result if math.isfinite(result) else 0.0
 
 # -----------------------------
 # Helpers
@@ -412,18 +278,11 @@ for _, ev in moving_events2.iterrows():
     rb = ev["radius"]
     ub = ev["velocity"]
 
-    pressure_velocity = buoyancy_velocity(
+    dp_visc = bubblemodel_noslip.viscous_pressure(
         bubble_radius=rb,
         throat_radius=r_t,
-        g=0.0,
-        drho=rho_w - rho_g,
-        mu_l=mu_w,
-    )
-    dp_visc = viscous_pressure(
-        bubble_radius=rb,
-        throat_radius=r_t,
-        bubble_velocity=pressure_velocity,
-        mu_l=mu_w,
+        gravity_along_throat=0.0,
+        density_difference=rho_w - rho_g,
     )
 
     # For your simple chain: throat i connects pore i -> pore i+1
@@ -483,7 +342,7 @@ for _, ev in conductance_events.iterrows():
     else:
         rb = ev["radius"]
 
-    cr = conductance_ratio(
+    cr = bubblemodel_noslip.conductance_ratio(
         bubble_radius=rb,
         throat_radius=r_t,
         throat_length=L_t,
@@ -529,18 +388,11 @@ for _, ev in moving_events2.iterrows():
     rb = ev["radius"]
     ub = ev["velocity"]
 
-    pressure_velocity = buoyancy_velocity(
+    dp_visc = bubblemodel_noslip.viscous_pressure(
         bubble_radius=rb,
         throat_radius=r_t,
-        g=0.0,
-        drho=rho_w - rho_g,
-        mu_l=mu_w,
-    )
-    dp_visc = viscous_pressure(
-        bubble_radius=rb,
-        throat_radius=r_t,
-        bubble_velocity=pressure_velocity,
-        mu_l=mu_w,
+        gravity_along_throat=0.0,
+        density_difference=rho_w - rho_g,
     )
 
     p0 = throat

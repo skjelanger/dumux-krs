@@ -6,6 +6,8 @@ from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter
 
+import python_bubblemodel_noslip as bubblemodel_noslip
+
 # -----------------------------
 # Configuration
 # -----------------------------
@@ -85,52 +87,20 @@ def throat_gravity_alignment(throat):
     return g * abs(direction[2]) / np.linalg.norm(direction)
 
 
-def bubble_length(bubble_radius, throat_radius):
-    effective_throat_radius = 0.99 * throat_radius
-    if bubble_radius <= effective_throat_radius:
-        return 2.0 * bubble_radius
-
-    x = bubble_radius / effective_throat_radius
-    factor = 1.74744542 - 2.96929401*x + 2.21788023*x*x
-    return 2.0 * factor * effective_throat_radius
-
-
-def advection_velocity(bubble_radius, throat_radius, wetting_velocity):
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * bubble_length_value / throat_radius
-    xxc = x / 0.99
-
-    if x <= 0.99:
-        factor = 1.1507 + 0.9372 * (1.0 - xxc**1.6378)
-    else:
-        shifted_coordinate = (xxc - 1.0) / 0.01651
-        factor = 1.1507 * (
-            0.8985 + (1.0 - 0.8985) * np.exp(-(shifted_coordinate**0.6620))
-        )
-
-    return factor * wetting_velocity
-
-
-def buoyancy_velocity(bubble_radius, throat_radius, gravity_alignment):
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * bubble_length_value / throat_radius
-    xxc = x / 0.99
-
-    if x <= 0.99:
-        factor = 0.9798 * np.exp(-2.2296 * xxc - 2.7798 * xxc**3)
-    else:
-        factor = 0.006539 / (1.0 + 5.9207 * (xxc - 1.0))**1.4865
-
-    stokes_velocity = (
-        (2.0 / 9.0) * bubble_radius**2 * gravity_alignment * (rho_w - rho_g) / mu_w
-    )
-    return factor * stokes_velocity
-
-
 def expected_bubble_velocity(bubble_radius, throat_radius, wetting_velocity, gravity_alignment):
     return (
-        advection_velocity(bubble_radius, throat_radius, wetting_velocity)
-        + buoyancy_velocity(bubble_radius, throat_radius, gravity_alignment)
+        bubblemodel_noslip.advection_velocity(
+            bubble_radius=bubble_radius,
+            throat_radius=throat_radius,
+            water_velocity=wetting_velocity,
+        )
+        + bubblemodel_noslip.buoyancy_velocity(
+            bubble_radius=bubble_radius,
+            throat_radius=throat_radius,
+            g=gravity_alignment,
+            density_difference=rho_w - rho_g,
+            liquid_viscosity=mu_w,
+        )
     )
 
 # -----------------------------
