@@ -12,6 +12,8 @@ from matplotlib.ticker import (
     AutoMinorLocator,
     LogLocator,
     ScalarFormatter,
+    FuncFormatter,
+    NullFormatter,
 )
 
 from PIL import Image
@@ -32,12 +34,14 @@ plt.rcParams.update({
 # User settings
 # ---------------------------------------------------------------------
 
-SUMMARY_CSV = Path("campaign_steady_runs_noslip/campaign_summary.csv")
+SUMMARY_CSV = Path("campaign_steady_runs_noslip/campaign_summary_with_phantom.csv")
 OUT_DIR = Path("campaign_steady_runs_noslip/plots_steady_collapsed_vs_g")
 
 X_LIM = (0.5e-5, 1e-3)
 VALID_STATUSES = {"ok", "existing_parsed"}
 PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 150, 200, 300]
+PLOT_DELETION_PROBABILITY = 0.60
+MEAN_PORE_RADIUS_M = 70e-6
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
@@ -45,11 +49,14 @@ STEADY_DURATION_TOLERANCE_S = 1e-3
 
 FILTER_ESTIMATED_MAX_DT = True
 DT_FILTER_RELATIVE_TOLERANCE = 1e-12
+USE_STOKES_VELOCITY_FOR_DT = True
+
+FILTER_PHANTOM_INVASIONS = False
+MAX_PHANTOM_INVASION_FRACTION = 0.10
 
 # True: error bars show the standard error of the mean.
 # False: error bars show the standard deviation.
 USE_SEM_ERROR_BARS = False
-
 
 # "all_points":
 # Every accepted (seed, max_dt) simulation is one statistical datapoint.
@@ -60,7 +67,6 @@ USE_SEM_ERROR_BARS = False
 AGGREGATION_MODE = "all_points"
 
 MIN_OBSERVATIONS_PER_GRAVITY = 2
-PLOT_RUNTIME = False
 
 MIN_THROAT_LENGTH_BY_SEED_M = {
     30: 8.41567e-05,
@@ -91,6 +97,10 @@ METRIC_COLUMNS = [
     "bubble_gas_exit_rate",
     "continuum_gas_exit_rate",
     "total_gas_exit_rate",
+
+    # phantom-invasion counts
+    "phantom_invasions",
+    "phantom_invasion_fraction",
 
     # Gas production rates
     "bubble_gas_production_rate",
@@ -143,18 +153,11 @@ def column_or_zero(df: pd.DataFrame, column: str) -> pd.Series:
     return pd.Series(0.0, index=df.index, dtype=float)
 
 
-def require_columns(
-    df: pd.DataFrame,
-    columns: list[str],
-    context: str,
-) -> None:
+def require_columns(df: pd.DataFrame, columns: list[str], context: str) -> None:
     missing = [column for column in columns if column not in df.columns]
 
     if missing:
-        raise RuntimeError(
-            f"Missing required columns for {context}: {missing}\n"
-            "Update the runner parser and refresh campaign_summary.csv."
-        )
+        raise RuntimeError(f"Missing required columns for {context}: {missing}\n Update the runner parser and refresh campaign_summary.csv.")
 
 
 def format_number(value, digits: int = 4) -> str:
@@ -181,6 +184,32 @@ def error_statistic_label() -> str:
 
 def error_column(metric: str) -> str:
     return f"{metric}_{error_statistic_suffix()}"
+
+def detachment_radius_ratio_from_g(g_force):
+    """
+    Return R_det / mean pore radius.
+    R_det = [3 r_c sigma / (2 g Delta rho)]^(1/3), where g = G * 9.81.
+    """
+    rho_l = 983.19
+    rho_g = 1.156
+    surface_tension = 0.0662
+    contact_radius = 100e-9
+
+    delta_rho = rho_l - rho_g
+    gravity_acceleration = 9.81 * np.asarray(g_force, dtype=float)
+
+    detachment_radius = (
+        3.0
+        * contact_radius
+        * surface_tension
+        / (
+            2.0
+            * gravity_acceleration
+            * delta_rho
+        )
+    ) ** (1.0 / 3.0)
+
+    return detachment_radius / MEAN_PORE_RADIUS_M
 
 # ---------------------------------------------------------------------
 # Campaign consistency checks
@@ -286,33 +315,19 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
 
     delta_rho = rho_l - rho_g
 
-    require_columns(
-        df,
-        ["g_force", "max_dt", "random_seed"],
-        "estimated maximum timestep calculation",
-    )
+    require_columns(df, ["g_force", "max_dt", "random_seed"], "estimated maximum timestep calculation",)
 
     if df["random_seed"].isna().any():
         raise RuntimeError("One or more rows have no random seed. The seed-specific timestep limit cannot be calculated.")
 
-    non_integer_seed = (
-        df["random_seed"]
-        != df["random_seed"].round()
-    )
+    non_integer_seed = (df["random_seed"] != df["random_seed"].round())
 
     if non_integer_seed.any():
         print("\nRows with non-integer random seeds:")
-        print(
-            df.loc[
-                non_integer_seed,
-                ["run_name", "random_seed"],
-            ].to_string(index=False)
-        )
-
+        print(df.loc[non_integer_seed, ["run_name", "random_seed"]].to_string(index=False))
         raise RuntimeError("Random-seed values must be integers.")
 
     df = df.copy()
-
     df["random_seed_int"] = (df["random_seed"].round().astype(int))
     df["min_throat_length_m"] = (df["random_seed_int"].map(MIN_THROAT_LENGTH_BY_SEED_M))
 
@@ -328,8 +343,9 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
 
         raise RuntimeError(f"No minimum throat length is defined for seeds: {unknown_seeds}")
 
-    gravity_acceleration = 9.81 * df["g_force"]
+    gravity_acceleration = (9.81 * df["g_force"])
 
+    # Detachment radius
     detachment_radius = (
         3.0
         * contact_radius
@@ -341,20 +357,51 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
         )
     ) ** (1.0 / 3.0)
 
-    viscosity_ratio = ((mu_l + mu_g) / (2.0 * mu_l + 3.0 * mu_g))
+    # Reference velocity used for timestep estimate
+    if USE_STOKES_VELOCITY_FOR_DT:
+        # Stokes terminal velocity
+        reference_velocity = (
+            (2.0 / 9.0)
+            * detachment_radius**2
+            * gravity_acceleration
+            * delta_rho
+            / mu_l
+        )
 
-    uHR = ((2.0 / 3.0) * (detachment_radius**2 * gravity_acceleration* delta_rho/ mu_l) * viscosity_ratio)
+        velocity_model = "Stokes"
 
-    df["estimated_max_dt"] = (df["min_throat_length_m"] / (2*uHR))
+    else:
+        # Hadamard-Rybczynski terminal velocity:
+        viscosity_ratio = (
+            (mu_l + mu_g)
+            / (2.0 * mu_l + 3.0 * mu_g)
+        )
+
+        reference_velocity = (
+            (2.0 / 3.0)
+            * detachment_radius**2
+            * gravity_acceleration
+            * delta_rho
+            / mu_l
+            * viscosity_ratio
+        )
+
+        velocity_model = "Hadamard-Rybczynski"
+
+    # Store these diagnostic quantities in the filtered CSV.
+    df["estimated_detachment_radius_m"] = (detachment_radius)
+    df["estimated_reference_velocity_m_s"] = (reference_velocity)
+
+    # Maximum timestep
+    df["estimated_max_dt"] = (df["min_throat_length_m"]/ (2.0 * reference_velocity))
 
     allowed_limit = (df["estimated_max_dt"] * (1.0 + DT_FILTER_RELATIVE_TOLERANCE))
 
-    too_large_mask = (df["max_dt"]> allowed_limit)
-
+    too_large_mask = (df["max_dt"] > allowed_limit)
     before = len(df)
     df = df.loc[~too_large_mask].copy()
 
-    print("\nEstimated maximum timestep filter:")
+    print(f"\nEstimated maximum timestep filter ({velocity_model} velocity):")
     print(f"  Retained: {len(df)} rows")
     print(f"  Dropped:  {before - len(df)} rows")
 
@@ -368,11 +415,55 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
 # Load and process the campaign data
 # ---------------------------------------------------------------------
 
+def filter_by_phantom_invasion_fraction(df: pd.DataFrame) -> pd.DataFrame:
+    require_columns(
+        df,
+        ["phantom_invasions", "invasion_state_changes", "phantom_invasion_fraction"],
+        "phantom-invasion filtering",
+    )
+
+    df = df.copy()
+    missing_mask = (df["phantom_invasion_fraction"].isna())
+
+    too_large_mask = (df["phantom_invasion_fraction"] > MAX_PHANTOM_INVASION_FRACTION)
+    reject_mask = (missing_mask | too_large_mask)
+
+    if too_large_mask.any():
+        print("\nRuns rejected for excessive phantom-invasion fraction:")
+
+        columns_to_print = [
+            column
+            for column in [
+                "run_name",
+                "g_force",
+                "random_seed",
+                "max_dt",
+                "invasion_state_changes",
+                "phantom_invasions",
+                "phantom_invasion_fraction",
+            ]
+            if column in df.columns
+        ]
+
+        rejected = (df.loc[too_large_mask, columns_to_print].sort_values(["g_force","random_seed", "max_dt"]))
+        print(rejected.to_string(index=False, formatters={"phantom_invasion_fraction": lambda value: f"{100.0*value:.2f}%"}))
+
+    before = len(df)
+    df = df.loc[~reject_mask].copy()
+
+    print("\nPhantom-invasion fraction filter:")
+    print(f"  Maximum allowed: {100.0 * MAX_PHANTOM_INVASION_FRACTION:.1f}%")
+    print(f"  Retained: {len(df)} rows")
+    print(f"  Dropped:  {before - len(df)} rows")
+
+    if df.empty:
+        raise RuntimeError("No rows remain after phantom-invasion fraction filtering.")
+
+    return df
+
 def load_data() -> pd.DataFrame:
     if not SUMMARY_CSV.exists():
-        raise FileNotFoundError(
-            f"Could not find {SUMMARY_CSV.resolve()}"
-        )
+        raise FileNotFoundError(f"Could not find {SUMMARY_CSV.resolve()}")
 
     df = pd.read_csv(
         SUMMARY_CSV,
@@ -420,8 +511,22 @@ def load_data() -> pd.DataFrame:
     require_columns(
         df,
         required_filter_columns,
-        "steady-state filtering",
+        ["steady-state filtering",
+        "phantom_invasions",
+        "invasion_state_changes",
+        "phantom-invasion fraction"]
     )
+
+
+    df["phantom_invasion_fraction"] = safe_divide(
+        df["phantom_invasions"],
+        (df["phantom_invasions"] + df["invasion_state_changes"]),
+    )
+
+    # If there were no real or phantom invasion events, define the phantom fraction as zero.
+    no_invasion_events = (df["phantom_invasions"] + df["invasion_state_changes"]) == 0
+
+    df.loc[no_invasion_events, "phantom_invasion_fraction"] = 0.0
 
     if REQUIRE_VALID_STEADY_MEASUREMENT:
         require_columns(
@@ -441,12 +546,25 @@ def load_data() -> pd.DataFrame:
     ).copy()
 
     if PLOT_G_VALUES is not None:
-        df = df.loc[
-            df["g_force"].isin(PLOT_G_VALUES)
-        ].copy()
+        df = df.loc[df["g_force"].isin(PLOT_G_VALUES)].copy()
 
     if df.empty:
         raise RuntimeError("No rows remain after gravity filtering.")
+
+    if PLOT_DELETION_PROBABILITY is not None:
+        require_columns(df, ["deletion_probability"], "deletion-probability filtering")
+
+        deletion_mask = np.isclose(
+            df["deletion_probability"],
+            PLOT_DELETION_PROBABILITY,
+            rtol=0.0,
+            atol=1e-12,
+        )
+
+        df = df.loc[deletion_mask].copy()
+
+        if df.empty:
+            raise RuntimeError(f"No rows remain after deletion-probability filtering for {PLOT_DELETION_PROBABILITY:g}.")
 
     check_unique_simulations(df)
     check_fixed_campaign_parameters(df)
@@ -496,6 +614,11 @@ def load_data() -> pd.DataFrame:
         df = filter_by_estimated_max_dt(df)
     else:
         print("\nEstimated maximum timestep filtering is disabled.")
+
+    if FILTER_PHANTOM_INVASIONS:
+        df = filter_by_phantom_invasion_fraction(df)
+    else:
+        print("\nPhantom-invasion fraction filtering is disabled.")
 
     required_metric_columns = [
         "steady_measurement_duration_s",
@@ -623,7 +746,6 @@ def load_data() -> pd.DataFrame:
         ),
         duration,
     )
-
 
     # -------------------------------------------------------------
     # Gas production rates
@@ -1109,6 +1231,139 @@ def save_metric_vs_gravity(
     plt.close(fig)
     print(f"Wrote {output_path}")
 
+def save_combined_gas_rates_vs_detachment_ratio(
+    df: pd.DataFrame,
+    metrics: list[tuple[str, str]],
+    ylabel: str,
+    filename: str,
+    overlay_path: Path | None = None,
+    overlay_caption: str | None = None,
+    overlay_xy: tuple[float, float] = (0.22, 0.75),
+    overlay_zoom: float = 0.22,
+    overlay_crop: tuple[int, int, int, int] | None = None,
+    overlay_caption_offset_y: float = 0.12,
+) -> None:
+
+    styles = {
+        "Bubble": {
+            "marker": "o",
+            "linestyle": "none",
+        },
+        "Continuum": {
+            "marker": "s",
+            "linestyle": "none",
+        },
+        "Total": {
+            "marker": "^",
+            "linestyle": "none",
+        },
+    }
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    plotted = False
+
+    for metric, label in metrics:
+        mean_column = f"{metric}_mean"
+        error_column_name = error_column(metric)
+        count_column = f"{metric}_count"
+
+        required_columns = [
+            "g_force",
+            mean_column,
+            error_column_name,
+            count_column,
+        ]
+
+        if any(column not in df.columns for column in required_columns):
+            print(
+                f"Skipping {label}: "
+                "missing aggregated columns."
+            )
+            continue
+
+        plot_df = (df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY].dropna(subset=["g_force",mean_column]).copy())
+
+        if plot_df.empty:
+            continue
+
+        plot_df["detachment_radius_ratio"] = (detachment_radius_ratio_from_g(plot_df["g_force"]))
+
+        # G increases as R_det / R_p decreases, so explicitly sort by the plotted x-coordinate.
+        plot_df = plot_df.sort_values( "detachment_radius_ratio")
+
+        ax.errorbar(
+            plot_df["detachment_radius_ratio"],
+            plot_df[mean_column],
+            yerr=plot_df[error_column_name].fillna(0.0),
+            label=label,
+            linestyle=styles[label]["linestyle"],
+            marker=styles[label]["marker"],
+            markersize=6,
+            linewidth=1.8,
+            capsize=3,
+            markeredgewidth=1.5,
+        )
+
+        plotted = True
+        ax.set_xscale("log")
+        ax.set_xlim(0.2, 1.6)
+
+        ax.set_xticks([
+            0.2,
+            0.4,
+            0.8,
+            1.6,
+        ])
+
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:.1f}")) 
+        ax.xaxis.set_minor_formatter(NullFormatter())       
+        ax.set_yscale("linear")
+
+    if not plotted:
+        plt.close(fig)
+        print(f"Skipping {filename}: no valid gas-rate data.")
+        return
+
+    ax.set_xlabel(r"Relative detachment radius $r_{d}/\overline{r}_{p}$ [-]")
+
+    ax.set_ylabel(ylabel)
+    ax.set_ylim(0.0, 5.5e-11)
+    style_axes(ax)
+
+    handles, labels = ax.get_legend_handles_labels()
+
+    ax.legend(
+        handles[::-1],
+        labels[::-1],
+        loc="lower right",
+        bbox_to_anchor=(0.98, 0.05),
+    )
+
+    if overlay_path is not None:
+        add_image_overlay(
+            ax=ax,
+            image_path=overlay_path,
+            caption=overlay_caption,
+            xy=overlay_xy,
+            zoom=overlay_zoom,
+            crop=overlay_crop,
+            caption_offset_y=overlay_caption_offset_y,
+        )
+
+    fig.tight_layout()
+
+    output_path = OUT_DIR / filename
+
+    fig.savefig(
+        output_path,
+        dpi=300,
+        bbox_inches="tight",
+    )
+
+    plt.close(fig)
+
+    print(f"Wrote {output_path}")
+
 def save_combined_gas_rates(
     df: pd.DataFrame,
     metrics: list[tuple[str, str]],
@@ -1365,14 +1620,10 @@ def main() -> None:
 
     print(f"\nWrote {filtered_path}")
 
-    gravity_df = aggregate_by_gravity(filtered_df)
-
     summary_path = (OUT_DIR / "steady_statistics_by_gravity.csv")
-
+    gravity_df = aggregate_by_gravity(filtered_df)
     gravity_df.to_csv(summary_path, index=False,)
-
     print(f"Wrote {summary_path}")
-
     print_gravity_summary(gravity_df)
 
     save_metric_vs_gravity(
@@ -1409,6 +1660,25 @@ def main() -> None:
         overlay_caption_offset_y=0.11,
     )
 
+    save_combined_gas_rates_vs_detachment_ratio(
+        df=gravity_df,
+        metrics=[
+            ("bubble_gas_exit_rate", "Bubble"),
+            ("continuum_gas_exit_rate", "Continuum"),
+            ("total_gas_exit_rate", "Total"),
+        ],
+        ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+        filename=(
+            "01c_steady_gas_exit_rates"
+            "_vs_detachment_radius_ratio.png"
+        ),
+        overlay_path=PNM_OUTLET_IMAGE,
+        overlay_caption="Outlet pores",
+        overlay_xy=(0.82, 0.50),
+        overlay_zoom=0.12,
+        overlay_caption_offset_y=0.11,
+    )
+
     save_combined_gas_rates(
         df=gravity_df,
         metrics=[
@@ -1421,6 +1691,25 @@ def main() -> None:
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
         overlay_xy=(0.20, 0.50),
+        overlay_zoom=0.12,
+        overlay_caption_offset_y=-0.17,
+    )
+
+    save_combined_gas_rates_vs_detachment_ratio(
+        df=gravity_df,
+        metrics=[
+            ("bubble_gas_production_rate", "Bubble"),
+            ("continuum_gas_production_rate", "Continuum"),
+            ("total_gas_production_rate", "Total"),
+        ],
+        ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+        filename=(
+            "02c_steady_gas_production_rates"
+            "_vs_detachment_radius_ratio.png"
+        ),
+        overlay_path=PNM_INLET_IMAGE,
+        overlay_caption="Source pores",
+        overlay_xy=(0.82, 0.50),
         overlay_zoom=0.12,
         overlay_caption_offset_y=-0.17,
     )
@@ -1463,15 +1752,32 @@ def main() -> None:
         ylim=(0.0, 2.0),
     )
 
-    if PLOT_RUNTIME:
-        save_metric_vs_gravity(
-            df=gravity_df,
-            metric="runtime_s",
-            ylabel="Runtime [s]",
-            title=("Mean runtime across accepted timestep cases"),
-            filename=("07_runtime_vs_g.png"),
-            ylim=(0.0, None),
-        )
+    save_metric_vs_gravity(
+        df=gravity_df,
+        metric="runtime_s",
+        ylabel="Runtime [s]",
+        title=("Mean runtime across accepted timestep cases"),
+        filename=("07_runtime_vs_g.png"),
+        ylim=(0.0, None),
+    )
+
+    save_metric_vs_gravity(
+        df=gravity_df,
+        metric="phantom_invasion_fraction",
+        ylabel="Phantom invasion fraction [-]",
+        title="Mean phantom invasion fraction",
+        filename="08_phantom_invasion_fraction_vs_g.png",
+        ylim=(0.0, None),
+    )
+
+    save_metric_vs_gravity(
+        df=gravity_df,
+        metric="phantom_invasions",
+        ylabel="Phantom invasions [-]",
+        title="Mean number of phantom invasions",
+        filename="08b_phantom_invasions_vs_g.png",
+        ylim=(0.0, None),
+    )
 
     print("\nDone.")
 

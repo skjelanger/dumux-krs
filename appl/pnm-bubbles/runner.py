@@ -54,7 +54,6 @@ ENV_OVERRIDES = {
 }
 
 # ---------------------------------------------------------------------
-
 # Parameter sweep
 # ---------------------------------------------------------------------
 
@@ -64,7 +63,6 @@ STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
 RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
 MAX_DTS = [1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
-MAX_DTS = [1e-5, 2e-5, 3e-5] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
 
 # Set this true if you want to overwrite previous run directories.
 OVERWRITE_EXISTING_RUNS = False
@@ -223,6 +221,7 @@ STAT_PATTERNS = {
     "bubbles_exited": r"Bubbles exited:\s+([0-9]+)",
     "bubbles_active_final": r"Bubbles active final:\s+([0-9]+)",
     "multi_throat_jumping_bubbles": r"Multi-throat jumping bubbles:\s+([0-9]+)",
+    "phantom_invasions": r"Phantom invasions:\s+([0-9]+)",
 
     "gas_produced_total_kg": r"Gas produced total:\s+([0-9eE+\-.]+)\s+kg",
     "gas_produced_as_bubbles_kg": r"Gas produced as bubbles:\s+([0-9eE+\-.]+)\s+kg",
