@@ -1,0 +1,110 @@
+[TimeLoop]
+DtInitial = 1e-5 # [s]
+TEnd = 5.0 # [s]
+minDt = 1e-7
+MaxTimeStepSize = 1e-4
+
+[Output]
+VtkTimeInterval = 3e-5
+LoggingTimeInterval = 1e-2
+ParticleLogging = false
+DebugFluxOutput = false
+DebugParticles = false
+DebugCoupling = false
+
+[SteadyState]
+Enable = true
+MinTime = 0.5
+QuietTimeForSteadyState = 0.5
+FluxTolerance = 0.05
+MeasurementTime = 1.0
+StopAfterMeasurement = true
+ResetOnViolation = true
+
+[Grid]
+UpperRight = 2.4e-3 2.4e-3 2.4e-3
+NumPores = 10 10 10
+PoreGeometry = Cube
+ThroatCrossSectionShape = Square
+ParameterType = lognormal
+MeanPoreInscribedRadius = 70e-6
+StandardDeviationPoreInscribedRadius = 20e-6
+BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
+PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
+MinThroatLength = 1e-9
+DeletionProbability = 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60
+Sanitize = true
+DeletionRandomNumberSeed = 32
+ParameterRandomNumberSeed = 22
+
+[Problem]
+Name = pnm_bubbles
+VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
+EnableGravity = true
+gForce = 100.0
+PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
+OxygenFlux = 5.0e-11 # [kg/m^2s]
+ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
+BubbleSource = true
+
+[Component]
+ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
+ContactRadius = 100e-9 # m
+
+[1.Component]
+LiquidDensity = 983.19 # kg/m³
+LiquidDynamicViscosity = 4.656e-4 # Pa*s
+
+[2.Component]
+GasDensity = 1.156 # kg/m³
+GasDynamicViscosity = 2.253e-5 # Pa*s
+
+[Vtk]
+AddVelocity = 1
+
+[Newton]
+MaxSteps = 10
+TargetSteps = 4
+MaxRelativeShift = 1e-9
+Verbosity = 0
+EnableDynamicOutput = false
+
+[InvasionState]
+Verbosity = false
+#AccuracyCriterion = 0.99
+
+[SpatialParams]
+HighSwRegularizationMethod = Spline
+ContactAngle = 0.8727 # rad
+Temperature = 333.15
+SurfaceTension = 0.0662 # N/m
+
+[Particles]
+MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
+RandomSource = false
+FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
+InjectionProbability = 1.0
+ActivateParticlesAtInlet = true
+SingleInjection = false
+TotalParticles = 10000
+
+[BubbleModel]
+SlipCondition = NoSlip
+
+[BubbleVelocityModel]
+UseAdvection = true
+UseBuoyancy = true
+FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
+
+[Advection]
+TransmissibilityInteraction = true
+ViscousPressureCorrection = true
+BubbleCounterFlux = true
+
+[ParticleCoupling]
+Relaxation = 1.0 # RELAXATION IS WONKY! WOULD NOT USE IT JUST YET...
+AbsolutePositionTolerance = 1e-9
+AbsoluteVelocityTolerance = 1e-7
+AbsoluteFluxTolerance = 1e-15
+MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+MinTwoBackSteps = 4 

@@ -18,12 +18,14 @@ import csv
 # User settings
 # ---------------------------------------------------------------------
 
+SHOWCASE = "showcase_large"
+
 # Path to your compiled DuMux executable.
 # Change this to the actual executable name/path.
 EXECUTABLE = Path("../../build-cmake/appl/pnm-bubbles/pnm_bubbles").resolve()
 
 # Base input file to modify for each run.
-BASE_INPUT = Path("showcase.input").resolve()
+BASE_INPUT = Path(f"{SHOWCASE}.input").resolve()
 
 STEADY_RUN = True
 print("Steady run: ", STEADY_RUN)
@@ -33,9 +35,15 @@ print("Slip condition:", SLIP_CONDITION)
 
 # Where all batch runs are written.
 if STEADY_RUN:
-    CAMPAIGN_DIR = Path(f"campaign_steady_runs_{SLIP_CONDITION.lower()}").resolve()
+    if SHOWCASE == "showcase":
+        CAMPAIGN_DIR = Path(f"campaign_steady_runs_{SLIP_CONDITION.lower()}").resolve()
+    else:
+        CAMPAIGN_DIR = Path(f"campaign_steady_runs_{SHOWCASE}_{SLIP_CONDITION.lower()}").resolve()
 else:
-    CAMPAIGN_DIR = Path(f"campaign_runs_{SLIP_CONDITION.lower()}").resolve()
+    if SHOWCASE == "showcase":
+        CAMPAIGN_DIR = Path(f"campaign_runs_{SLIP_CONDITION.lower()}").resolve()
+    else:
+        CAMPAIGN_DIR = Path(f"campaign_runs_{SHOWCASE}_{SLIP_CONDITION.lower()}").resolve()
 
 # Ryzen 7 7700 has 8 physical cores / 16 threads.
 MAX_WORKERS = 7
@@ -64,12 +72,17 @@ DELETION_PROBABILITIES = [0.60]
 RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
 MAX_DTS = [1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
 
+MAX_DTS = [3e-5, 5e-5] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
+G_VALUES = [20, 60, 100, 300]
+RANDOM_SEEDS = [30, 31, 32, 33]
+
 # Set this true if you want to overwrite previous run directories.
 OVERWRITE_EXISTING_RUNS = False
 RERUN_INCOMPLETE_EXISTING_RUNS = False
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
 print("Rerun incomplete existing runs: ", RERUN_INCOMPLETE_EXISTING_RUNS)
+print("Showcase: ", SHOWCASE)
 
 # Per-worker cache for the base input text.
 _BASE_INPUT_TEXT_CACHE: str | None = None
@@ -473,7 +486,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
     base_text = _BASE_INPUT_TEXT_CACHE
     modified_text = make_modified_input(base_text, case)
 
-    input_path = run_dir / "showcase.input"
+    input_path = run_dir / f"{SHOWCASE}.input"
     input_path.write_text(modified_text)
 
     (run_dir / "case.json").write_text(json.dumps(case, indent=2))
