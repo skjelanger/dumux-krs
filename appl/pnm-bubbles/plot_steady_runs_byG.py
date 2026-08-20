@@ -41,7 +41,7 @@ X_LIM = (0.5e-5, 1e-3)
 VALID_STATUSES = {"ok", "existing_parsed"}
 PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 150, 200, 300]
 PLOT_DELETION_PROBABILITY = 0.60
-MEAN_PORE_RADIUS_M = 70e-6
+MEAN_PORE_RADIUS_M = 60e-6
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
@@ -106,6 +106,11 @@ METRIC_COLUMNS = [
     "bubble_gas_production_rate",
     "continuum_gas_production_rate",
     "total_gas_production_rate",
+
+    # Bubble fate/event ratios
+    "bubble_exited_per_created",
+    "bubble_transferred_per_created",
+    "bubble_merged_per_created",
 
     # Existing quantities
     "bubble_exit_ratio",
@@ -645,10 +650,7 @@ def load_data() -> pd.DataFrame:
     if "steady_bubbles_dissolved_total" not in df.columns:
         require_columns(
             df,
-            [
-                "steady_bubbles_dissolved_invaded",
-                "steady_bubbles_dissolved_too_big",
-            ],
+            ["steady_bubbles_dissolved_invaded", "steady_bubbles_dissolved_too_big"],
             "steady dissolved bubble count",
         )
 
@@ -711,16 +713,15 @@ def load_data() -> pd.DataFrame:
     )
 
     if "steady_bubbles_dissolved_total" in df.columns:
-        df[
-            "steady_bubbles_dissolved_total_for_plot"
-        ] = (
-            df["steady_bubbles_dissolved_total"]
-            .combine_first(dissolved_from_components)
-        )
+        df["steady_bubbles_dissolved_total_for_plot"] = (df["steady_bubbles_dissolved_total"].combine_first(dissolved_from_components))
     else:
-        df[
-            "steady_bubbles_dissolved_total_for_plot"
-        ] = dissolved_from_components
+        df["steady_bubbles_dissolved_total_for_plot"] = dissolved_from_components
+
+    created = df["steady_bubbles_created"]
+
+    df["bubble_exited_per_created"] = safe_divide(df["steady_bubbles_exited"], created)
+    df["bubble_transferred_per_created"] = safe_divide(df["steady_bubbles_dissolved_total_for_plot"], created)
+    df["bubble_merged_per_created"] = safe_divide(df["steady_bubbles_merged"], created)
 
     # Recalculate all bubble-event rates directly
     duration = df["steady_measurement_duration_s"]
@@ -790,16 +791,9 @@ def load_data() -> pd.DataFrame:
         duration,
     )
 
-    df[
-        "steady_bubbles_dissolved_rate_for_plot"
-    ] = safe_divide(
-        df["steady_bubbles_dissolved_total_for_plot"],
-        duration,
-    )
+    df["steady_bubbles_dissolved_rate_for_plot"] = safe_divide(df["steady_bubbles_dissolved_total_for_plot"],duration)
 
-    df[
-        "steady_bubbles_active_for_plot"
-    ] = df["steady_bubbles_active_final"]
+    df["steady_bubbles_active_for_plot"] = df["steady_bubbles_active_final"]
 
     return (
         df.sort_values(
@@ -1231,6 +1225,159 @@ def save_metric_vs_gravity(
     plt.close(fig)
     print(f"Wrote {output_path}")
 
+def save_runtime_vs_timestep(
+    df: pd.DataFrame,
+) -> None:
+
+    require_columns(
+        df,
+        [
+            "g_force",
+            "max_dt",
+            "runtime_s",
+        ],
+        "runtime versus timestep plot",
+    )
+
+    plot_df = (
+        df.dropna(
+            subset=[
+                "g_force",
+                "max_dt",
+                "runtime_s",
+            ]
+        )
+        .loc[
+            lambda frame:
+            (frame["max_dt"] > 0.0)
+            & (frame["runtime_s"] > 0.0)
+        ]
+        .copy()
+    )
+
+    if plot_df.empty:
+        print(
+            "Skipping runtime-vs-timestep plot: "
+            "no valid datapoints."
+        )
+        return
+
+    # -------------------------------------------------------------
+    # Aggregate runtime across available simulations at each
+    # (G, max_dt).
+    # -------------------------------------------------------------
+
+    runtime_stats = (
+        plot_df.groupby(
+            [
+                "g_force",
+                "max_dt",
+            ],
+            dropna=False,
+        )
+        .agg(
+            runtime_mean=(
+                "runtime_s",
+                "mean",
+            ),
+            runtime_std=(
+                "runtime_s",
+                "std",
+            ),
+            runtime_count=(
+                "runtime_s",
+                "count",
+            ),
+        )
+        .reset_index()
+        .sort_values(
+            [
+                "g_force",
+                "max_dt",
+            ]
+        )
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(6, 5)
+    )
+
+    plotted = False
+
+    for g_force, sub in runtime_stats.groupby(
+        "g_force"
+    ):
+        sub = sub.sort_values(
+            "max_dt"
+        )
+
+        if sub.empty:
+            continue
+
+        ax.errorbar(
+            sub["max_dt"],
+            sub["runtime_mean"],
+            yerr=sub["runtime_std"].fillna(0.0),
+            marker="o",
+            linestyle="-",
+            markersize=5,
+            linewidth=1.2,
+            capsize=3,
+            label=rf"${g_force:g}\,\mathrm{{G}}$",
+        )
+
+        plotted = True
+
+    if not plotted:
+        plt.close(fig)
+        print(
+            "Skipping runtime-vs-timestep plot: "
+            "nothing could be plotted."
+        )
+        return
+
+    # -------------------------------------------------------------
+    # Axes
+    # -------------------------------------------------------------
+
+    ax.set_xscale("log")
+
+    ax.set_xlabel(
+        r"Maximum timestep $\Delta t_{\max}$ [s]"
+    )
+
+    ax.set_ylabel(
+        "Runtime [s]"
+    )
+
+    ax.set_ylim(
+        bottom=0.0
+    )
+
+    style_axes(ax)
+
+    ax.legend(
+        loc="best",
+        ncol=2,
+    )
+
+    fig.tight_layout()
+
+    output_path = (
+        OUT_DIR
+        / "07b_runtime_vs_max_timestep.png"
+    )
+
+    fig.savefig(
+        output_path,
+        dpi=300,
+        bbox_inches="tight",
+    )
+
+    plt.close(fig)
+
+    print(f"Wrote {output_path}")
+
 def save_combined_gas_rates_vs_detachment_ratio(
     df: pd.DataFrame,
     metrics: list[tuple[str, str]],
@@ -1306,7 +1453,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
 
         plotted = True
         ax.set_xscale("log")
-        ax.set_xlim(0.2, 1.6)
+        ax.set_xlim(0.2, 1.8)
 
         ax.set_xticks([
             0.2,
@@ -1490,26 +1637,114 @@ def save_combined_gas_rates(
     plt.close(fig)
     print(f"Wrote {output_path}")
 
+def save_bubble_fate_ratios_vs_detachment_ratio(df: pd.DataFrame,) -> None:
+    metrics = [
+        ("bubble_exited_per_created", "Exited"),
+        ("bubble_transferred_per_created", "Transferred"),
+        ("bubble_merged_per_created", "Merged"),
+    ]
+
+    styles = {
+        "Exited": {"marker": "o"},
+        "Transferred": {"marker": "s"},
+        "Merged": {"marker": "^"},
+    }
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    plotted = False
+
+    for metric, label in metrics:
+        mean_column = f"{metric}_mean"
+        error_column_name = error_column(metric)
+        count_column = f"{metric}_count"
+
+        required = [
+            "g_force",
+            mean_column,
+            error_column_name,
+            count_column,
+        ]
+
+        if any(column not in df.columns for column in required):
+            continue
+
+        sub = (df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY]
+                .dropna(subset=["g_force",mean_column])
+                .copy()
+        )
+
+        if sub.empty:
+            continue
+
+        sub["detachment_radius_ratio"] = (detachment_radius_ratio_from_g(sub["g_force"]))
+        sub = sub.sort_values("detachment_radius_ratio")
+
+        ax.errorbar(
+            sub["detachment_radius_ratio"],
+            sub[mean_column],
+            yerr=sub[
+                error_column_name
+            ].fillna(0.0),
+            linestyle="none",
+            marker=styles[label]["marker"],
+            markersize=6,
+            linewidth=1.8,
+            capsize=4,
+            markeredgewidth=1.5,
+            label=label,
+        )
+
+        plotted = True
+
+    if not plotted:
+        plt.close(fig)
+        print(
+            "Skipping bubble fate ratio plot: "
+            "no valid quantities."
+        )
+        return
+
+    # -------------------------------------------------------------
+    # X axis
+    # -------------------------------------------------------------
+
+    ax.set_xscale("log")
+    ax.set_xlim(0.2, 1.8)
+
+    ax.set_xticks([
+        0.2,
+        0.4,
+        0.8,
+        1.6,
+    ])
+
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:.1f}"))
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.set_xlabel(r"Relative detachment radius $r_d/\overline{r}_p$ [-]")
+    ax.set_ylabel("Bubble fate ratios [-]")
+    ax.set_ylim(bottom=0.0)
+    style_axes(ax)
+    ax.legend(loc="lower right", bbox_to_anchor=(0.98, 0.05))
+
+    fig.tight_layout()
+    output_path = (OUT_DIR / "03c_steady_bubble_fate_ratios_vs_detachment_radius_ratio.png")
+
+    fig.savefig(
+        output_path,
+        dpi=300,
+        bbox_inches="tight",
+    )
+    plt.close(fig)
+    print(f"Wrote {output_path}")
+
 def save_combined_bubble_rates(
     df: pd.DataFrame,
 ) -> None:
     metrics = [
-        (
-            "steady_bubbles_created_rate_for_plot",
-            "Created",
-        ),
-        (
-            "steady_bubbles_merged_rate_for_plot",
-            "Merged",
-        ),
-        (
-            "steady_bubbles_exited_rate_for_plot",
-            "Exited",
-        ),
-        (
-            "steady_bubbles_dissolved_rate_for_plot",
-            "Transferred",
-        ),
+        ("steady_bubbles_created_rate_for_plot", "Created"),
+        ("steady_bubbles_merged_rate_for_plot", "Merged"),
+        ("steady_bubbles_exited_rate_for_plot", "Exited"),
+        ("steady_bubbles_dissolved_rate_for_plot", "Transferred"),
     ]
 
     fig, ax = plt.subplots(figsize=(6,5))
@@ -1529,18 +1764,10 @@ def save_combined_bubble_rates(
         if any(column not in df.columns for column in required):
             continue
 
-        sub = (
-            df.loc[
-                df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY
-            ]
-            .dropna(
-                subset=[
-                    "g_force",
-                    mean_column,
-                ]
-            )
-            .sort_values("g_force")
-            .copy()
+        sub = (df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY]
+                .dropna(subset=["g_force", mean_column])
+                .sort_values("g_force")
+                .copy()
         )
 
         if sub.empty:
@@ -1594,6 +1821,107 @@ def save_combined_bubble_rates(
     plt.close(fig)
     print(f"Wrote {output_path}")
 
+def save_combined_bubble_rates_vs_detachment_ratio(df: pd.DataFrame,) -> None:
+    metrics = [
+        ("steady_bubbles_created_rate_for_plot", "Created"),
+        ("steady_bubbles_merged_rate_for_plot", "Merged"),
+        ("steady_bubbles_exited_rate_for_plot", "Exited"),
+        ("steady_bubbles_dissolved_rate_for_plot", "Transferred"),
+    ]
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    plotted = False
+
+    for metric, label in metrics:
+        mean_column = f"{metric}_mean"
+        error_column_name = error_column(metric)
+        count_column = f"{metric}_count"
+
+        required = ["g_force", mean_column, error_column_name, count_column]
+
+        if any(column not in df.columns for column in required):
+            continue
+
+        sub = (df.loc[df[count_column] >= MIN_OBSERVATIONS_PER_GRAVITY]
+                .dropna(subset=["g_force", mean_column])
+                .copy()
+        )
+
+        if sub.empty:
+            continue
+
+        # Convert G to relative detachment radius.
+        sub["detachment_radius_ratio"] = (
+            detachment_radius_ratio_from_g(
+                sub["g_force"]
+            )
+        )
+
+        # Increasing x-coordinate from left to right.
+        sub = sub.sort_values(
+            "detachment_radius_ratio"
+        )
+
+        ax.errorbar(
+            sub["detachment_radius_ratio"],
+            sub[mean_column],
+            yerr=sub[
+                error_column_name
+            ].fillna(0.0),
+            linestyle="none",
+            marker="o",
+            linewidth=1.8,
+            markersize=6,
+            capsize=4,
+            label=label,
+        )
+
+        plotted = True
+
+    if not plotted:
+        plt.close(fig)
+        print(
+            "Skipping combined bubble-rate "
+            "detachment-radius plot: "
+            "no valid quantities."
+        )
+        return
+
+    # -------------------------------------------------------------
+    # X axis
+    # -------------------------------------------------------------
+
+    ax.set_xscale("log")
+    ax.set_xlim(0.2, 1.8)
+
+    ax.set_xticks([
+        0.2,
+        0.4,
+        0.8,
+        1.6,
+    ])
+
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:.1f}"))
+    ax.xaxis.set_minor_formatter(NullFormatter())
+
+    ax.set_xlabel(r"Relative detachment radius $r_d/\overline{r}_p$ [-]")
+    ax.set_ylabel("Bubble event rate [1/s]")
+    ax.set_ylim(bottom=0.0)
+    style_axes(ax)
+    ax.legend(loc="upper right")
+
+    fig.tight_layout()
+
+    output_path = (OUT_DIR/ "03b_combined_steady_bubble_rates_vs_detachment_radius_ratio.png")
+
+    fig.savefig(
+        output_path,
+        dpi=300,
+        bbox_inches="tight",
+    )
+
+    plt.close(fig)
+    print(f"Wrote {output_path}")
 
 # ---------------------------------------------------------------------
 # Main
@@ -1619,6 +1947,9 @@ def main() -> None:
     )
 
     print(f"\nWrote {filtered_path}")
+
+    # Runtime dependence on timestep size
+    save_runtime_vs_timestep(filtered_df)
 
     summary_path = (OUT_DIR / "steady_statistics_by_gravity.csv")
     gravity_df = aggregate_by_gravity(filtered_df)
@@ -1674,9 +2005,9 @@ def main() -> None:
         ),
         overlay_path=PNM_OUTLET_IMAGE,
         overlay_caption="Outlet pores",
-        overlay_xy=(0.82, 0.50),
-        overlay_zoom=0.12,
-        overlay_caption_offset_y=0.11,
+        overlay_xy=(0.77, 0.50),
+        overlay_zoom=0.16,
+        overlay_caption_offset_y=0.14,
     )
 
     save_combined_gas_rates(
@@ -1709,12 +2040,14 @@ def main() -> None:
         ),
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
-        overlay_xy=(0.82, 0.50),
-        overlay_zoom=0.12,
-        overlay_caption_offset_y=-0.17,
+        overlay_xy=(0.77, 0.50),
+        overlay_zoom=0.16,
+        overlay_caption_offset_y=-0.20,
     )
 
     save_combined_bubble_rates(gravity_df)
+    save_combined_bubble_rates_vs_detachment_ratio(gravity_df)
+    save_bubble_fate_ratios_vs_detachment_ratio(gravity_df)
 
     save_metric_vs_gravity(
         df=gravity_df,
