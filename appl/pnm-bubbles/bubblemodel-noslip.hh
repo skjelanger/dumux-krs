@@ -169,28 +169,67 @@ Scalar conductanceRatio(Scalar bubbleRadius, Scalar throatRadius, Scalar throatL
 template<class Scalar>
 Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar g, Scalar drho_, Scalar muL_, Scalar muG_)
 {
-    if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
+    (void)muG_;
+
+    if (bubbleRadius <= 0.0 || throatRadius <= 0.0 || muL_ <= 0.0)
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancy: invalid input.");
 
-    const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius );
-    const Scalar x = 0.5*bubbleLength/throatRadius;
-    Scalar factor = 0.0;
-    Scalar xxc = x / 0.99;
+    constexpr double filmFactor = 0.99;
+    constexpr double bohlinSquare = 2.10444;
+    constexpr double happelSquare = 1.903266;
+    constexpr double equivalentRadius = bohlinSquare / happelSquare;
+    constexpr double wallLinear = 2.10443;
+    constexpr double wallQuadratic = 4.42863;
+    constexpr double cornerFilmArea = 4.0 - (2.0 * filmFactor) * (2.0 * filmFactor);
 
-    if (x <= 0.99)
+    constexpr double bypassCoefficient = 8.0707931;
+    constexpr double bypassAreaExponent = 1.3441785;
+    constexpr double bypassLengthExponent = 1.9256598;
+
+    const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius );
+    const Scalar rStar = static_cast<Scalar>(filmFactor) * throatRadius;
+    const Scalar x = bubbleLength / (static_cast<Scalar>(2.0) * rStar);
+
+    if (!std::isfinite(x) || x <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancyVelocity: invalid dimensionless bubble length.");
+
+    const Scalar lambda = static_cast<Scalar>(filmFactor) * x / static_cast<Scalar>(equivalentRadius);
+    const Scalar wall = static_cast<Scalar>(1.0)
+        + static_cast<Scalar>(wallLinear) * lambda
+        + static_cast<Scalar>(wallQuadratic) * lambda * lambda;
+
+    Scalar bubbleArea = 0.0;
+    Scalar wettingArea = 0.0;
+
+    if (x <= static_cast<Scalar>(filmFactor))
     {
-        factor = 0.9669 * std::exp(-(2.1955 * xxc) - 2.7803 * xxc * xxc * xxc);
+        bubbleArea = static_cast<Scalar>(M_PI) * x * x;
+        wettingArea = static_cast<Scalar>(4.0) - bubbleArea;
     }
     else
     {
-        const Scalar base = 1.0 + 6.7077 * (xxc - 1.0);
+        const Scalar curvatureRatio = BubbleModel::curvatureRadius(
+            bubbleRadius,
+            throatRadius
+        ) / rStar;
+        const Scalar cornerArea = static_cast<Scalar>(4.0 * (1.0 - M_PI / 4.0))
+            * curvatureRatio * curvatureRatio;
 
-        if (base <= 0.0)
-            DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancyVelocity: invalid fitted power-law base.");
-
-        factor = 0.006674 / std::pow(base, 1.4403);
+        bubbleArea = static_cast<Scalar>(4.0 - cornerFilmArea) - cornerArea;
+        wettingArea = static_cast<Scalar>(cornerFilmArea) + cornerArea;
     }
-    
+
+    if (!std::isfinite(bubbleArea) || !std::isfinite(wettingArea) || bubbleArea <= 0.0 || wettingArea <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancyVelocity: invalid cross-sectional areas.");
+
+    const Scalar bypass = static_cast<Scalar>(bypassCoefficient)
+        * std::pow(bubbleArea / wettingArea, static_cast<Scalar>(bypassAreaExponent))
+        * std::pow(static_cast<Scalar>(2.0) * x, static_cast<Scalar>(bypassLengthExponent));
+    const Scalar factor = static_cast<Scalar>(1.0) / (wall + bypass);
+
+    if (!std::isfinite(factor) || factor <= 0.0)
+        DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancyVelocity: invalid fitted correction factor.");
+
     const Scalar stokesVelocity = (2.0/9.0) * (bubbleRadius*bubbleRadius * g * drho_ / muL_);
 
     return factor*stokesVelocity;

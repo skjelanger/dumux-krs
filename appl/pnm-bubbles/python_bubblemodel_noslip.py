@@ -28,6 +28,19 @@ C3 = 0.053146973
 L_INF = 0.0200
 LAMBDA = 0.19329302
 
+BOHLIN_SQUARE = 2.10444
+HAPPEL_SQUARE = 1.903266
+EQUIVALENT_RADIUS = BOHLIN_SQUARE / HAPPEL_SQUARE
+WALL_LINEAR = 2.10443
+WALL_QUADRATIC = 4.42863
+FILM_AREA = 4.0 - (2.0 * FILM_FACTOR) ** 2
+GENERIC_CURVATURE_COEFFICIENT = 0.49104979
+GENERIC_CURVATURE_EXPONENT = 3.5388862
+GENERIC_CURVATURE_OFFSET = 0.50761251
+BYPASS_COEFFICIENT = 8.0707931
+BYPASS_AREA_EXPONENT = 1.3441785
+BYPASS_LENGTH_EXPONENT = 1.9256598
+
 _EPS = 1e-12
 
 
@@ -41,7 +54,7 @@ def bubble_length(bubble_radius: float, throat_radius: float) -> float:
         return 2.0 * bubble_radius
 
     x = bubble_radius / r_star
-    factor = 1.74744542 - 2.96929401 * x + 2.21788023 * x * x
+    factor = 1.82321196 - 3.09445091 * x + 2.26890731 * x * x
     result = 2.0 * factor * r_star
 
     if not math.isfinite(result) or result <= 0.0:
@@ -58,6 +71,26 @@ def relative_bubble_length(bubble_radius: float, throat_radius: float) -> float:
         raise ValueError("relative_bubble_length: invalid result")
 
     return x
+
+
+def curvature_radius(bubble_radius: float, throat_radius: float) -> float:
+    if bubble_radius <= 0.0 or throat_radius <= 0.0:
+        raise ValueError("curvature_radius: invalid input")
+
+    r_star = FILM_FACTOR * throat_radius
+    if bubble_radius <= r_star:
+        return bubble_radius
+
+    x = relative_bubble_length(bubble_radius, throat_radius)
+    result = (
+        GENERIC_CURVATURE_COEFFICIENT * x**(-GENERIC_CURVATURE_EXPONENT)
+        + GENERIC_CURVATURE_OFFSET
+    ) * r_star
+
+    if not math.isfinite(result) or result <= 0.0:
+        raise ValueError("curvature_radius: invalid result")
+
+    return result
 
 
 def phi(bubble_radius: float, throat_radius: float) -> float:
@@ -236,22 +269,35 @@ def buoyancy_velocity(
     if bubble_radius <= 0.0 or throat_radius <= 0.0 or liquid_viscosity <= 0.0:
         raise ValueError("buoyancy_velocity: invalid input")
 
-    bubble_length_value = bubble_length(bubble_radius, throat_radius)
-    x = 0.5 * bubble_length_value / throat_radius
-    xxc = x / FILM_FACTOR
+    x = relative_bubble_length(bubble_radius, throat_radius)
+    lambda_value = FILM_FACTOR * x / EQUIVALENT_RADIUS
+    wall = 1.0 + WALL_LINEAR * lambda_value + WALL_QUADRATIC * lambda_value**2
 
     if x <= FILM_FACTOR:
-        factor = 0.9669 * math.exp(
-            -(2.1955 * xxc)
-            - 2.7803 * xxc**3
-        )
+        bubble_area = math.pi * x**2
+        wetting_area = 4.0 - bubble_area
     else:
-        base = 1.0 + 6.7077 * (xxc - 1.0)
+        curvature_ratio = curvature_radius(bubble_radius, throat_radius) / (
+            FILM_FACTOR * throat_radius
+        )
+        corner_area = 4.0 * (1.0 - math.pi / 4.0) * curvature_ratio**2
+        bubble_area = 4.0 - FILM_AREA - corner_area
+        wetting_area = FILM_AREA + corner_area
 
-        if base <= 0.0:
-            raise ValueError("buoyancy_velocity: invalid fitted power-law base")
+    if (
+        not math.isfinite(bubble_area)
+        or not math.isfinite(wetting_area)
+        or bubble_area <= 0.0
+        or wetting_area <= 0.0
+    ):
+        raise ValueError("buoyancy_velocity: invalid cross-sectional areas")
 
-        factor = 0.006674 / base**1.4403
+    bypass = (
+        BYPASS_COEFFICIENT
+        * (bubble_area / wetting_area) ** BYPASS_AREA_EXPONENT
+        * (2.0 * x) ** BYPASS_LENGTH_EXPONENT
+    )
+    factor = 1.0 / (wall + bypass)
 
     stokes_velocity = (
         (2.0 / 9.0)

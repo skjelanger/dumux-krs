@@ -59,7 +59,7 @@ Scalar length(Scalar bubbleRadius, Scalar throatRadius)
         return 2.0*bubbleRadius;
 
     const Scalar x = bubbleRadius/effectiveThroatRadius;
-    const Scalar factor = 1.74744542 - 2.96929401*x + 2.21788023*x*x;
+    const Scalar factor = 1.82321196 - 3.09445091*x + 2.26890731*x*x;
     const Scalar bubbleLength = 2.0*factor*effectiveThroatRadius;
 
     if (bubbleLength <= 0.0)
@@ -82,7 +82,7 @@ Scalar curvatureRadius(Scalar bubbleRadius, Scalar throatRadius)
 
     const Scalar bubbleLength = length(bubbleRadius, throatRadius);
     const Scalar relativeLength = 0.5*bubbleLength/effectiveThroatRadius;
-    const Scalar factor = 0.49360264 * std::pow(relativeLength, -3.48675645) + 0.50413401;
+    const Scalar factor = 0.49104979 * std::pow(relativeLength, -3.5388862) + 0.50761251;
     const Scalar curvatureRadius = factor*effectiveThroatRadius;
 
     if (curvatureRadius <= 0.0)
