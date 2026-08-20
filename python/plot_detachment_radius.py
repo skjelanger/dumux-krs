@@ -61,7 +61,7 @@ def style_axes(ax):
 
     ax.grid(
         True,
-        which="both",
+        which="major",
         alpha=0.25,
     )
 
@@ -148,32 +148,13 @@ ax.set_xlim(
 ax.tick_params(axis="both", which="major", labelsize=12)
 ax.tick_params(axis="both", which="minor", labelsize=12)
 
-ax.set_ylim(
-    3,
-    200,
-)
+ax.set_ylim(3, 200)
 
-ax.set_xlabel(
-    r"Contact radius $R_c$ [$\mathrm{\mu m}$]",
-    fontsize=AXIS_LABEL_FONTSIZE,
-)
+ax.set_xlabel(r"Contact radius $r_c$ [$\mathrm{\mu m}$]", fontsize=AXIS_LABEL_FONTSIZE)
+ax.set_ylabel(r"Detachment radius $r_d$ [$\mathrm{\mu m}$]", fontsize=AXIS_LABEL_FONTSIZE)
 
-ax.set_ylabel(
-    r"Detachment radius $R_d$ [$\mathrm{\mu m}$]",
-    fontsize=AXIS_LABEL_FONTSIZE,
-)
-
-ax.xaxis.set_major_formatter(
-    FuncFormatter(
-        lambda value, position: f"{value:g}"
-    )
-)
-
-ax.yaxis.set_major_formatter(
-    FuncFormatter(
-        lambda value, position: f"{value:g}"
-    )
-)
+ax.xaxis.set_major_formatter(FuncFormatter(lambda value, position: f"{value:g}"))
+ax.yaxis.set_major_formatter(FuncFormatter(lambda value, position: f"{value:g}"))
 
 style_axes(ax)
 

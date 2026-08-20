@@ -21,54 +21,59 @@ from scipy.optimize import curve_fit
 # ============================================================
 
 MESH_LIST = [
-    "pill2normal25_quart",
-    "pill2short25_quart",
-    "pill2normal40_quart",
-    "pill2short40_quart",
-    "pill2normal50_quart",
+    "pill2normalnormal25_quart",
+    "pill2shortnormal25_quart",
+    "pill2longnormal25_quart",
+    "pill2normalnormal40_quart",
+    "pill2shortnormal40_quart",
 ]
 
-mesh_labels = {
-    "pill2normal25_quart": "$r_{ij}: 25µm,\, l_{ij}: 200µm$",
-    "pill2short25_quart": "$r_{ij}: 25µm,\, l_{ij}: 100µm$",
-    "pill2normal40_quart": "$r_{ij}: 40µm,\, l_{ij}: 200µm$",
-    "pill2short40_quart": "$r_{ij}: 40µm,\, l_{ij}: 100µm$",
-    "pill2normal50_quart": "$r_{ij}: 50µm,\, l_{ij}: 200µm$",
+mesh_styles = {
+    "pill2normalnormal25_quart": dict(color="C0"),
+    "pill2shortnormal25_quart": dict(color="C1"),
+    "pill2longnormal25_quart": dict(color="C2"),
+    "pill2normalnormal40_quart": dict(color="C4"),
+    "pill2shortnormal40_quart": dict(color="C5"),
 }
 
-mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-    "pill2short25_quart": dict(color="C5"),
-    "pill2short40_quart": dict(color="C6"),
+mesh_labels = {
+    "pill2normalnormal25_quart": "$r_{ij}: 25µm,\, l_{ij}: 200µm$",
+    "pill2shortnormal25_quart": "$r_{ij}: 25µm,\, l_{ij}: 100µm$",
+    "pill2longnormal25_quart": "$r_{ij}: 25µm,\, l_{ij}: 300µm$",
+    "pill2normalnormal40_quart": "$r_{ij}: 40µm,\, l_{ij}: 200µm$",
+    "pill2shortnormal40_quart": "$r_{ij}: 40µm,\, l_{ij}: 100µm$",
 }
 
 MAXFEV = 50000
 XCUT = (1.0)
+
+MODEL_COLOR = "k"
+MODEL_ALPHA = 0.8
+MODEL_LW = 1.5
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "pill2normal25_quart" in mesh_quality or "pill2short25_quart" in mesh_quality:
+    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
         return 25.0
-    elif "pill2normal40_quart" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
         return 40.0
-    elif "pill2normal50_quart" in mesh_quality:
+    if "normal50" in mesh_quality:
         return 50.0
-    else:
-        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+    raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
-    if "normal" in mesh_quality:
+    if "normalnormal" in mesh_quality or "pill2normal" in mesh_quality:
         return 200.0
-    elif "short" in mesh_quality:
+    if "short" in mesh_quality:
         return 100.0
-    else:
-        raise RuntimeError(f"Throat radius not found for {mesh_quality}")
+    if "long" in mesh_quality:
+        return 300.0
+    raise RuntimeError(f"Throat length not found for {mesh_quality}")
+
 
 
 def load_mesh_summary(mesh_quality: str):
@@ -347,10 +352,9 @@ for mesh_q in MESH_LIST:
     ax.scatter(
         x,
         y,
-        s=60,
-        edgecolors="k",
+        s=80,
+        edgecolor="white",
         linewidths=0.6,
-        alpha=0.8,
         label=mesh_labels.get(mesh_q, mesh_q),
         **mesh_styles.get(mesh_q, {}),
     )
@@ -415,21 +419,13 @@ valid_fit = np.isfinite(yfit)
 ax.plot(
     xfit[valid_fit],
     yfit[valid_fit],
-    color="C3",
+    color=MODEL_COLOR,
     linestyle="--",
-    linewidth=2.0,
-    label=f"Best fit: {best['name']}",
+    linewidth=MODEL_LW,
+    alpha=MODEL_ALPHA,
+    label=f"Model fit",
 )
 
-# ax.axvline(
-#     XCUT,
-#     color="k",
-#     linestyle=":",
-#     linewidth=1.5,
-#     label=rf"$x_c={XCUT:.3f}$",
-# )
-
-#ax.set_title("Curvature radius")
 ax.set_xlabel("Relative bubble length $l_{b,ij}^*$ [-]", fontsize=14)
 ax.set_ylabel("Relative curvature radius $r_c/r_{ij}^*$ [-]", fontsize=14)
 
@@ -439,12 +435,12 @@ ax.tick_params(axis="both", which="minor", labelsize=12)
 ax.set_xticks([0, 0.5, 1.0, 1.5, 2.0, 2.5])
 ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0, 1.25])
 
-ax.set_xlim(0.1, 2.5)
-ax.set_ylim(0.0, 1.25)
+ax.set_xlim(0.0, 2.5)
+ax.set_ylim(0.0, 1.0)
 ax.grid(True)
 
-mesh_bbox = (0.98, 0.98)
-l_bbox = (0.5, 0.98)
+mesh_bbox = (0.98, 0.02)
+l_bbox = (0.02, 0.98)
 
 # pressure and throat handles
 mesh_handles = []
@@ -461,7 +457,9 @@ for k in MESH_LIST:
             color=mesh_styles[k]["color"],
             linestyle="None",
             marker="o",
-            markersize=7,
+            markeredgecolor="white",
+            markeredgewidth=0.8,
+            markersize=9,
             label=rf"${Lt:.0f}\qquad {Rt:.0f}$",
         )
     )
@@ -472,7 +470,7 @@ mesh_legend = ax.legend(
         #"Throat geometry\n"
         r"$\quad l_{ij}\,[\mu\mathrm{m}]\quad r_{ij}\,[\mu\mathrm{m}]$"
     ),
-    loc="upper right",
+    loc="lower right",
     bbox_to_anchor=mesh_bbox,
     borderaxespad=0.0,
     fontsize=12,
@@ -493,9 +491,10 @@ fit_handles = [
     # ),
     Line2D(
         [0], [0],
-        color="C3",
+        color=MODEL_COLOR,
         linestyle="--",
-        linewidth=2.2,
+        linewidth=MODEL_LW,
+        alpha=MODEL_ALPHA,
         label=f"Model fit",
     ),
 ]
@@ -503,7 +502,7 @@ fit_handles = [
 lines_legend = ax.legend(
     handles= fit_handles,
     #title="Model fits",
-    loc="upper center",
+    loc="upper left",
     bbox_to_anchor=l_bbox,
     borderaxespad=0.0,
     fontsize=12

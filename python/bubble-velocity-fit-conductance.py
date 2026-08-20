@@ -79,7 +79,7 @@ MODEL_USE_MESH_COLORS = True
 
 MODEL_COLOR = "k"
 MODEL_ALPHA = 0.8
-MODEL_LW = 1.5
+MODEL_LW = 1.6
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -739,8 +739,8 @@ ax.add_artist(mesh_legend)
 
 fit_legend = ax.legend(
     handles=fit_handles,
-    loc="upper center",
-    bbox_to_anchor=(0.50, 0.98),
+    loc="lower left",
+    bbox_to_anchor=(0.02, 0.02),
     borderaxespad=0.0,
     fontsize=12,
 )

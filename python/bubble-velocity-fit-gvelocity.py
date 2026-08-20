@@ -11,26 +11,14 @@ from scipy.optimize import curve_fit
 
 
 # ============================================================
-# Search velocity scalings:
+# Fit the normalized buoyancy velocity:
 #
-#   y_scaled = |Ub / Uscale|
-#              * (Rc/(0.5Lb))^n
-#              * (Rt/Lt)^m
+#   f_buoy = |Ub / Uscale|
 #
 # Uscale is either the Stokes or Hadamard-Rybczynski velocity.
 #
-# Several monotonic low-branch functions are tested, including
-# explicit linear-only and cubic-only logarithmic decays. For every
-# candidate, the complete low-plus-high model is fitted jointly.
-# The fitted low branch determines the common value at XCUT, and
-# that value is used as the amplitude of the high rational tail.
-#
-# Every candidate therefore satisfies:
-#
-#   f(0) is fitted
-#   f_low(XCUT) = f_high(XCUT) exactly
-#   f(x) decreases monotonically on both branches
-#   f(x) -> 0 as x -> infinity
+# The model combines a rescaled Bohlin-inspired wall resistance
+# with a three-parameter corner-bypass resistance.
 # ============================================================
 
 RUN = "G21"
@@ -73,7 +61,7 @@ g_markers = {
 
 MODEL_COLOR = "k"
 MODEL_ALPHA = 0.8
-MODEL_LW = 1.5
+MODEL_LW = 1.6
 
 muw = 4.656e-4
 mun = 2.253e-5
@@ -83,15 +71,24 @@ sigma = 0.0662
 
 film_thickness_factor = 0.99
 
-X_MIN_FIT = 0.0
 MAXFEV = 200000
-XCUT = 1.0
 
+# Pill geometry and analytical small-bubble wall corrections.
+XC = film_thickness_factor
+FILM_AREA = 4.0 - (2.0 * XC) ** 2
+BOHLIN_SQ = 2.10444
+HAPPEL_SQ = 1.903266
+EQUIV = BOHLIN_SQ / HAPPEL_SQ
+WALL_INV = (1.0, 2.10443, 4.42863)
+
+# Curvature-radius fit from plot_rclb.py, with x = l_b^*.
+RC_INF = 0.51389196
+RC_COEFFICIENT = 0.48602611
+RC_EXPONENT = 3.65354073
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
-
 
 # ============================================================
 # IO helpers
@@ -307,16 +304,7 @@ def rmse_log(y_true, y_pred):
     if np.count_nonzero(mask) == 0:
         return np.inf
 
-    return float(
-        np.sqrt(
-            np.mean(
-                (
-                    np.log(y_true[mask])
-                    - np.log(y_pred[mask])
-                )**2
-            )
-        )
-    )
+    return float(np.sqrt(np.mean((np.log(y_true[mask]) - np.log(y_pred[mask]))**2)))
 
 
 def make_log_fit_func(func):
@@ -327,470 +315,67 @@ def make_log_fit_func(func):
     return wrapped
 
 
-
-# ============================================================
-# Continuous candidate models
-# ============================================================
-
-def scaled_coordinate(x):
-    """Return the low-branch coordinate s = x/XCUT clipped to [0, 1]."""
+def rc_over_r(x):
+    """Pill corner curvature radius normalized by the effective throat radius."""
     x = np.asarray(x, dtype=float)
-    return np.clip(x / XCUT, 0.0, 1.0)
+    result = np.zeros_like(x)
+    mask = x > XC
+    result[mask] = (RC_INF + RC_COEFFICIENT * x[mask] ** (-RC_EXPONENT))
+    return result
 
 
-def low_log_linear(x, y0, A):
-    """
-    f_L(x) = y0 exp[-A (x/XCUT)]
-
-    This is the linear-only logarithmic decay model. It has a
-    nonzero initial slope when A > 0 and is positive and monotonic.
-    """
-    s = scaled_coordinate(x)
-    return y0 * np.exp(-A * s)
-
-
-def low_log_cubic(x, y0, D):
-    """
-    f_L(x) = y0 exp[-D (x/XCUT)^3]
-
-    This is the cubic-only logarithmic decay model. It has zero
-    slope at x = 0 and becomes progressively steeper near XCUT.
-    """
-    s = scaled_coordinate(x)
-    return y0 * np.exp(-D * s**3)
-
-
-def low_stretched_exponential(x, y0, A, p):
-    """
-    f_L(x) = y0 exp[-A (x/XCUT)^p]
-
-    Positive and monotonically decreasing for y0, A, p > 0.
-    The lower bound p > 1 gives zero slope as x -> 0.
-    """
-    s = scaled_coordinate(x)
-    return y0 * np.exp(-A * s**p)
-
-
-def low_anchored_power(x, y_cut, delta_y, p):
-    """
-    f_L(x) = y_cut + delta_y [1 - (x/XCUT)^p]
-
-    f_L(0) = y_cut + delta_y
-    f_L(XCUT) = y_cut
-    """
-    s = scaled_coordinate(x)
-    return y_cut + delta_y * (1.0 - s**p)
-
-
-def low_rational_power(x, y0, A, p, q):
-    """
-    f_L(x) = y0 / [1 + A (x/XCUT)^p]^q
-
-    Positive and monotonically decreasing for positive parameters.
-    """
-    s = scaled_coordinate(x)
-    return y0 / (1.0 + A * s**p)**q
-
-
-def low_two_term_log_decay(x, y0, A, D):
-    """
-    f_L(x) = y0 exp[-A s - D s^3], where s = x/XCUT.
-
-    For y0 > 0 and A, D >= 0:
-      - f_L is positive,
-      - f_L is monotonically decreasing,
-      - f_L(0) = y0,
-      - f_L(XCUT) = y0 exp(-A - D).
-    """
-    s = scaled_coordinate(x)
-    return y0 * np.exp(-A*s - D*s**3)
-
-
-def log_linear_p0(y0_guess, y_cut_guess):
-    A_guess = max(np.log(y0_guess / y_cut_guess), 1e-3)
-    return (y0_guess, A_guess)
-
-
-def log_cubic_p0(y0_guess, y_cut_guess):
-    D_guess = max(np.log(y0_guess / y_cut_guess), 1e-3)
-    return (y0_guess, D_guess)
-
-
-def stretched_exponential_p0(y0_guess, y_cut_guess):
-    A_guess = max(np.log(y0_guess / y_cut_guess), 1e-3)
-    return (y0_guess, A_guess, 2.0)
-
-
-def anchored_power_p0(y0_guess, y_cut_guess):
-    return (
-        y_cut_guess,
-        max(y0_guess - y_cut_guess, 1e-4),
-        2.0,
-    )
-
-
-def rational_power_p0(y0_guess, y_cut_guess):
-    A_guess = max(y0_guess / y_cut_guess - 1.0, 1e-3)
-    return (y0_guess, A_guess, 2.0, 1.0)
-
-
-def two_term_log_decay_p0(y0_guess, y_cut_guess):
-    total_decay = max(
-        np.log(y0_guess / y_cut_guess),
-        1e-3,
-    )
+def areas(x):
+    """Bubble and wetting areas normalized by the effective throat radius squared."""
+    x = np.asarray(x, dtype=float)
+    corner = 4.0 * (1.0 - np.pi / 4.0) * rc_over_r(x) ** 2
+    sphere_bubble = np.pi * np.minimum(x, 1.0) ** 2
+    pill_bubble = 4.0 - FILM_AREA - corner
 
     return (
-        y0_guess,
-        0.75*total_decay,
-        0.25*total_decay,
+        np.where(x <= XC, sphere_bubble, pill_bubble),
+        np.where(x <= XC, 4.0 - sphere_bubble, FILM_AREA + corner),
     )
 
 
-LOW_MODEL_SPECS = [
-    {
-        "name": "linear-only log decay",
-        "func": low_log_linear,
-        "param_names": ("y0", "A"),
-        "p0_builder": log_linear_p0,
-        "lower": (1e-8, 1e-8),
-        "upper": (10.0, 50.0),
-        "value_at_zero": lambda pars: pars[0],
-        "value_at_cut": lambda pars: pars[0] * np.exp(-pars[1]),
-    },
-    {
-        "name": "cubic-only log decay",
-        "func": low_log_cubic,
-        "param_names": ("y0", "D"),
-        "p0_builder": log_cubic_p0,
-        "lower": (1e-8, 1e-8),
-        "upper": (10.0, 50.0),
-        "value_at_zero": lambda pars: pars[0],
-        "value_at_cut": lambda pars: pars[0] * np.exp(-pars[1]),
-    },
-    {
-        "name": "stretched exponential",
-        "func": low_stretched_exponential,
-        "param_names": ("y0", "A", "p"),
-        "p0_builder": stretched_exponential_p0,
-        "lower": (1e-8, 1e-8, 1.01),
-        "upper": (10.0, 50.0, 20.0),
-        "value_at_zero": lambda pars: pars[0],
-        "value_at_cut": lambda pars: pars[0] * np.exp(-pars[1]),
-    },
-    {
-        "name": "anchored power decay",
-        "func": low_anchored_power,
-        "param_names": ("y_cut", "delta_y", "p"),
-        "p0_builder": anchored_power_p0,
-        "lower": (1e-10, 0.0, 1.01),
-        "upper": (10.0, 10.0, 20.0),
-        "value_at_zero": lambda pars: pars[0] + pars[1],
-        "value_at_cut": lambda pars: pars[0],
-    },
-    {
-        "name": "rational power decay",
-        "func": low_rational_power,
-        "param_names": ("y0", "A", "p", "q"),
-        "p0_builder": rational_power_p0,
-        "lower": (1e-8, 1e-8, 1.01, 0.05),
-        "upper": (10.0, 1e4, 20.0, 20.0),
-        "value_at_zero": lambda pars: pars[0],
-        "value_at_cut": lambda pars: pars[0] / (1.0 + pars[1])**pars[3],
-    },
-    {
-        "name": "two-term log decay",
-        "func": low_two_term_log_decay,
-        "param_names": ("y0", "A", "D"),
-        "p0_builder": two_term_log_decay_p0,
-        "lower": (1e-8, 0.0, 0.0),
-        "upper": (10.0, 50.0, 50.0),
-        "value_at_zero": lambda pars: pars[0],
-        "value_at_cut": lambda pars: (pars[0] * np.exp(-pars[1] - pars[2])),
-    },
-]
+def lambda_square(x):
+    """Sphere confinement based on the physical square-duct half-width."""
+    return film_thickness_factor * np.asarray(x, dtype=float)
 
 
-def fit_high_branch(x, y_cut, B_high, n_high):
-    """
-    Rational high-x tail anchored at the value from the low branch:
-
-        f_H(x) = y_cut / [1 + B_high(x/XCUT - 1)]^n_high
-
-    Thus f_H(XCUT) = y_cut exactly and f_H -> 0 for large x.
-    """
+def f_buoy_happel(x, a, n, m):
+    """Happel-Bart square-duct wall resistance plus corner bypass."""
     x = np.asarray(x, dtype=float)
-    z = np.maximum(x / XCUT - 1.0, 0.0)
-    return y_cut / (1.0 + B_high * z)**n_high
+    bubble_area, wetting_area = areas(x)
+    wall = 1.0 + HAPPEL_SQ * lambda_square(x)
+    bypass = a * (bubble_area / wetting_area) ** n * (2.0 * x) ** m
+    return 1.0 / (wall + bypass)
 
 
-def make_joint_piecewise_function(spec):
-    """Create a complete continuous model for one low-branch candidate."""
-    n_low_parameters = len(spec["param_names"])
-
-    def joint_model(x, *parameters):
-        low_parameters = parameters[:n_low_parameters]
-        B_high, n_high = parameters[n_low_parameters:]
-
-        y_low = spec["func"](x, *low_parameters)
-        y_cut = float(spec["value_at_cut"](low_parameters))
-        y_high = fit_high_branch(x, y_cut, B_high, n_high)
-
-        x_array = np.asarray(x, dtype=float)
-        return np.where(x_array <= XCUT, y_low, y_high)
-
-    return joint_model
+def f_buoy_happel_limit(x):
+    """Direct Happel-Bart square-duct limit without corner bypass."""
+    return 1.0 / (1.0 + HAPPEL_SQ * lambda_square(x))
 
 
-def valid_branch_data(x, y, high_branch=False):
+def f_buoy_bohlin(x, a, n, m):
+    """Rescaled Bohlin-inspired wall resistance plus corner bypass."""
     x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
-
-    mask = (
-        np.isfinite(x)
-        & np.isfinite(y)
-        & (y > 0.0)
-    )
-
-    if high_branch:
-        mask &= x > XCUT
-    else:
-        mask &= x > X_MIN_FIT
-        mask &= x <= XCUT
-
-    return x[mask], y[mask]
+    bubble_area, wetting_area = areas(x)
+    lam = lambda_square(x) / EQUIV
+    wall = WALL_INV[0] + WALL_INV[1] * lam + WALL_INV[2] * lam**2
+    bypass = a * (bubble_area / wetting_area) ** n * (2.0 * x) ** m
+    return 1.0 / (wall + bypass)
 
 
-def estimate_endpoint_values(x_low, y_low, x_high, y_high):
-    """Data-driven initial estimates of f(0) and f(XCUT)."""
-    low_order = np.argsort(x_low)
-    low_count = min(12, len(x_low))
-    y0_guess = float(np.median(y_low[low_order[:low_count]]))
-    y0_guess = np.clip(y0_guess, 1e-6, 10.0)
+def f_buoy_bohlin_limit(x):
+    """Rescaled Bohlin-inspired quadratic resistance without corner bypass."""
+    x = np.asarray(x, dtype=float)
+    lam = lambda_square(x) / EQUIV
+    return 1.0 / (WALL_INV[0] + WALL_INV[1] * lam + WALL_INV[2] * lam**2)
 
-    x_data = np.concatenate([x_low, x_high])
-    y_data = np.concatenate([y_low, y_high])
-    nearest_indices = np.argsort(np.abs(x_data - XCUT))[:12]
-    y_cut_guess = float(np.median(y_data[nearest_indices]))
-    y_cut_guess = np.clip(y_cut_guess, 1e-12, 0.999999 * y0_guess)
-
-    return y0_guess, y_cut_guess
-
-
-def fit_joint_candidate(spec, x_low, y_low, x_high, y_high):
-    """Fit one complete low-plus-high continuous candidate in log space."""
-    x_low, y_low = valid_branch_data(x_low, y_low, high_branch=False)
-    x_high, y_high = valid_branch_data(x_high, y_high, high_branch=True)
-
-    if len(x_low) < 4 or len(x_high) < 4:
-        return None
-
-    x_data = np.concatenate([x_low, x_high])
-    y_data = np.concatenate([y_low, y_high])
-
-    y0_guess, y_cut_guess = estimate_endpoint_values(
-        x_low,
-        y_low,
-        x_high,
-        y_high,
-    )
-
-    low_p0 = tuple(spec["p0_builder"](y0_guess, y_cut_guess))
-    p0 = low_p0 + (5.0, 1.5)
-    lower_bounds = tuple(spec["lower"]) + (1e-8, 0.05)
-    upper_bounds = tuple(spec["upper"]) + (1e4, 50.0)
-
-    joint_func = make_joint_piecewise_function(spec)
-
-    try:
-        popt, pcov = curve_fit(
-            make_log_fit_func(joint_func),
-            x_data,
-            np.log(y_data),
-            p0=p0,
-            bounds=(lower_bounds, upper_bounds),
-            maxfev=MAXFEV,
-        )
-    except Exception as error:
-        return {
-            "name": spec["name"],
-            "failed": True,
-            "error": str(error),
-        }
-
-    n_low_parameters = len(spec["param_names"])
-    low_parameters = np.asarray(popt[:n_low_parameters], dtype=float)
-    B_high, n_high = popt[n_low_parameters:]
-
-    y_zero = float(spec["value_at_zero"](low_parameters))
-    y_cut = float(spec["value_at_cut"](low_parameters))
-
-    y_pred_low = spec["func"](x_low, *low_parameters)
-    y_pred_high = fit_high_branch(x_high, y_cut, B_high, n_high)
-    y_pred_all = joint_func(x_data, *popt)
-
-    rmse_low = rmse_log(y_low, y_pred_low)
-    rmse_high = rmse_log(y_high, y_pred_high)
-    rmse_all = rmse_log(y_data, y_pred_all)
-    mean_rmse = 0.5 * (rmse_low + rmse_high)
-
-    if (
-        not np.isfinite(y_zero)
-        or not np.isfinite(y_cut)
-        or y_zero <= 0.0
-        or y_cut <= 0.0
-    ):
-        return {
-            "name": spec["name"],
-            "failed": True,
-            "error": "non-positive endpoint produced by fitted parameters",
-        }
-
-    return {
-        "name": spec["name"],
-        "spec": spec,
-        "joint_func": joint_func,
-        "popt": popt,
-        "pcov": pcov,
-        "low_parameters": low_parameters,
-        "B_high": float(B_high),
-        "n_high": float(n_high),
-        "y_zero": y_zero,
-        "y_cut": y_cut,
-        "rmse_low": rmse_low,
-        "rmse_high": rmse_high,
-        "rmse_all": rmse_all,
-        "mean_rmse": mean_rmse,
-        "n_parameters": len(popt),
-        "failed": False,
-    }
-
-
-def fit_all_joint_models(x_low, y_low, x_high, y_high, branch_name=""):
-    """Fit, print, rank, and return all continuous candidate combinations."""
-    x_low_valid, _ = valid_branch_data(x_low, y_low, high_branch=False)
-    x_high_valid, _ = valid_branch_data(x_high, y_high, high_branch=True)
-
-    print("\n" + "=" * 140)
-    print(f"Continuous candidate fits for {branch_name}")
-    print(f"Low points : {len(x_low_valid)}")
-    print(f"High points: {len(x_high_valid)}")
-    print("=" * 140)
-
-    results = []
-
-    for spec in LOW_MODEL_SPECS:
-        result = fit_joint_candidate(
-            spec,
-            x_low,
-            y_low,
-            x_high,
-            y_high,
-        )
-
-        if result is None:
-            print(f"{spec['name']:28s} FAILED: not enough valid data")
-            continue
-
-        if result["failed"]:
-            print(f"{spec['name']:28s} FAILED: {result['error']}")
-            continue
-
-        results.append(result)
-
-        print(
-            f"{result['name']:28s} "
-            f"total={result['rmse_all']:.8g}  "
-            f"low={result['rmse_low']:.8g}  "
-            f"high={result['rmse_high']:.8g}  "
-            f"mean={result['mean_rmse']:.8g}  "
-            f"f(0)={result['y_zero']:.8g}  "
-            f"f(xc)={result['y_cut']:.8g}  "
-            f"params={np.array2string(result['popt'], precision=8)}"
-        )
-
-    results.sort(key=lambda item: item["rmse_all"])
-
-    if not results:
-        return []
-
-    print("-" * 140)
-    print(
-        f"BEST {branch_name}: {results[0]['name']}  "
-        f"total={results[0]['rmse_all']:.8g}  "
-        f"low={results[0]['rmse_low']:.8g}  "
-        f"high={results[0]['rmse_high']:.8g}"
-    )
-
-    return results
-
-
-def format_low_equation(fit_result):
-    """Format the selected low model for the existing plot text box."""
-    name = fit_result["name"]
-    pars = fit_result["low_parameters"]
-
-    if name == "linear-only log decay":
-        y0, A = pars
-        return (
-            r"$f_L(x)=y_0\exp[-A(x/x_c)]$"
-            "\n"
-            rf"$y_0={y0:.3g}$, $A={A:.3g}$"
-        )
-
-    if name == "cubic-only log decay":
-        y0, D = pars
-        return (
-            r"$f_L(x)=y_0\exp[-D(x/x_c)^3]$"
-            "\n"
-            rf"$y_0={y0:.3g}$, $D={D:.3g}$"
-        )
-
-    if name == "stretched exponential":
-        y0, A, p = pars
-        return (
-            r"$f_L(x)=y_0\exp[-A(x/x_c)^p]$"
-            "\n"
-            rf"$y_0={y0:.3g}$, $A={A:.3g}$, $p={p:.3g}$"
-        )
-
-    if name == "anchored power decay":
-        y_cut, delta_y, p = pars
-        return (
-            r"$f_L(x)=y_c+\Delta y[1-(x/x_c)^p]$"
-            "\n"
-            rf"$y_c={y_cut:.3g}$, $\Delta y={delta_y:.3g}$, "
-            rf"$p={p:.3g}$"
-        )
-
-    if name == "rational power decay":
-        y0, A, p, q = pars
-        return (
-            r"$f_L(x)=\frac{y_0}{[1+A(x/x_c)^p]^q}$"
-            "\n"
-            rf"$y_0={y0:.3g}$, $A={A:.3g}$, "
-            rf"$p={p:.3g}$, $q={q:.3g}$"
-        )
-
-    if name == "two-term log decay":
-        y0, A, D = pars
-
-        return (
-            r"$f_L(x)=y_0\exp[-A(x/x_c)-D(x/x_c)^3]$"
-            "\n"
-            rf"$y_0={y0:.3g}$, $A={A:.3g}$, $D={D:.3g}$"
-        )
-
-    return (
-        fit_result["name"]
-        + "\n"
-        + np.array2string(pars, precision=4)
-    )
 
 # ============================================================
 # Load data
 # ============================================================
-
 
 rows = []
 plotted_meshes = set()
@@ -845,10 +430,8 @@ if not rows:
 # ============================================================
 
 def collect_fit_data(rows):
-    all_x_low = []
-    all_y_low = []
-    all_x_high = []
-    all_y_high = []
+    all_x = []
+    all_y = []
     per_row_plot = []
 
     for row in rows:
@@ -858,18 +441,12 @@ def collect_fit_data(rows):
         base_mask = (
             np.isfinite(x)
             & np.isfinite(y)
-            & (x > X_MIN_FIT)
+            & (x > 0.0)
             & (y > 0.0)
         )
 
-        low_mask = base_mask & (x <= XCUT)
-        high_mask = base_mask & (x > XCUT)
-
-        all_x_low.extend(x[low_mask].tolist())
-        all_y_low.extend(y[low_mask].tolist())
-
-        all_x_high.extend(x[high_mask].tolist())
-        all_y_high.extend(y[high_mask].tolist())
+        all_x.extend(x[base_mask].tolist())
+        all_y.extend(y[base_mask].tolist())
 
         per_row_plot.append({
             "mesh_q": row["mesh_q"],
@@ -879,81 +456,43 @@ def collect_fit_data(rows):
         })
 
     return (
-        np.asarray(all_x_low, dtype=float),
-        np.asarray(all_y_low, dtype=float),
-        np.asarray(all_x_high, dtype=float),
-        np.asarray(all_y_high, dtype=float),
+        np.asarray(all_x, dtype=float),
+        np.asarray(all_y, dtype=float),
         per_row_plot,
     )
 
 normalization_label = "|Ub/Us|" if STOKES else "|Ub/UHR|"
+x_fit_data, y_fit_data, per_row_plot = collect_fit_data(rows)
+
+if len(x_fit_data) < 4:
+    raise RuntimeError("Not enough valid data for the rescaled Bohlin buoyancy fit.")
+
+bohlin_parameters, bohlin_covariance = curve_fit(
+    make_log_fit_func(f_buoy_bohlin),
+    x_fit_data,
+    np.log(y_fit_data),
+    p0=(1.0, 1.0, 1.0),
+    bounds=((0.0, 0.0, 0.0), (1e6, 20.0, 20.0)),
+    maxfev=MAXFEV,
+)
+
+a_fit, n_fit, m_fit = bohlin_parameters
+fit_rmse = rmse_log(
+    y_fit_data,
+    f_buoy_bohlin(x_fit_data, *bohlin_parameters),
+)
+
 print(f"Fitting direct buoyancy velocity normalization: {normalization_label}")
-print(f"Split point: XCUT = {XCUT:.8f}")
-print(f"Low-model candidates: {len(LOW_MODEL_SPECS)}")
-
-x_low, y_low, x_high, y_high, per_row_plot = collect_fit_data(rows)
-candidate_results = fit_all_joint_models(
-    x_low,
-    y_low,
-    x_high,
-    y_high,
-    branch_name=normalization_label,
-)
-if not candidate_results:
-    raise RuntimeError("No valid continuous split candidates found.")
-
-best_fit = candidate_results[0]
-best_spec = best_fit["spec"]
-low_parameters_fit = best_fit["low_parameters"]
-B_high_fit = best_fit["B_high"]
-n_high_fit = best_fit["n_high"]
-y_zero_fit = best_fit["y_zero"]
-y_cut_fit = best_fit["y_cut"]
-
-print("\nBest overall continuous split fit")
-print("=" * 180)
-print(f"Selected low model: {best_fit['name']}")
-print(f"Normalization    : {normalization_label}")
-print(f"Total RMSE       : {best_fit['rmse_all']:.8g}")
-print(f"Mean RMSE        : {best_fit['mean_rmse']:.8g}")
-print(f"Low RMSE         : {best_fit['rmse_low']:.8g}")
-print(f"High RMSE        : {best_fit['rmse_high']:.8g}")
-print(f"f(0)             : {y_zero_fit:.8g}")
-print(f"f(XCUT)          : {y_cut_fit:.8g}")
-print("f(infinity)      : 0")
-print(
-    "Low parameters  : "
-    + ", ".join(
-        f"{name}={value:.8g}"
-        for name, value in zip(
-            best_spec["param_names"],
-            low_parameters_fit,
-        )
-    )
-)
-print(f"High parameters : B={B_high_fit:.8g}, n={n_high_fit:.8g}")
-print(f"All parameters  : {best_fit['popt']}")
-
-print(f"\nFinal fitted function for {normalization_label}")
-print("=" * 180)
-print(f"f(x) = f_L(x) for x <= {XCUT:g}")
-print(format_low_equation(best_fit))
-print(f"f(x) = f_H(x) for x > {XCUT:g}")
-print(r"$f_H(x)=f_L(x_c)/[1+B(x/x_c-1)]^n$")
-print(f"B={B_high_fit:.8g}, n={n_high_fit:.8g}")
-
-print(f"\nCandidate ranking for {normalization_label}")
-print("=" * 180)
-for i, result in enumerate(candidate_results, start=1):
-    print(
-        f"{i:2d}. {result['name']:28s} "
-        f"total={result['rmse_all']:.8g}  "
-        f"low={result['rmse_low']:.8g}  "
-        f"high={result['rmse_high']:.8g}  "
-        f"f(0)={result['y_zero']:.8g}  "
-        f"f(XCUT)={result['y_cut']:.8g}"
-    )
-
+print("\nRescaled Bohlin-inspired wall-correction fit")
+print("=" * 100)
+print(f"RMSE [log] : {fit_rmse:.8g}")
+print(f"a          : {a_fit:.8g}")
+print(f"n          : {n_fit:.8g}")
+print(f"m          : {m_fit:.8g}")
+print("\nf_buoy(x) = 1 / [1 + 2.10443 lambda + 4.42863 lambda^2")
+print("                 + a (Ab/Aw)^n (2x)^m]")
+print(f"lambda_square = {film_thickness_factor} x")
+print(f"lambda = lambda_square / {EQUIV:.8g}")
 
 # ============================================================
 # Plot best split case
@@ -985,21 +524,21 @@ for drow in per_row_plot:
     ax.scatter(
         x[mask],
         y[mask],
-        s=90,
+        s=92,
         marker=g_markers.get(G, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
         linewidths=0.6,
     )
 
-    y_model = best_fit["joint_func"](x[mask], *best_fit["popt"])
+    y_model = f_buoy_bohlin(x[mask], *bohlin_parameters)
     relative_error = 100.0 * (y[mask] / y_model - 1.0)
     relative_errors.extend(relative_error.tolist())
 
     ax_error.scatter(
         x[mask],
         relative_error,
-        s=85,
+        s=87,
         marker=g_markers.get(G, "o"),
         color=mesh_styles[mesh_q]["color"],
         edgecolor="white",
@@ -1008,54 +547,39 @@ for drow in per_row_plot:
     )
 
 
-# Selected low fit, including x = 0.
-xfit_low = np.linspace(
-    0.0,
-    XCUT,
-    800,
-)
-
-yfit_low = best_spec["func"](
-    xfit_low,
-    *low_parameters_fit,
-)
-
-valid_low = np.isfinite(yfit_low) & (yfit_low > 0.0)
+xfit = np.linspace(0.0, max(3.0, float(np.max(x_fit_data))), 800)
+yfit = f_buoy_bohlin(xfit, *bohlin_parameters)
+valid_fit = np.isfinite(yfit) & (yfit > 0.0)
 
 ax.plot(
-    xfit_low[valid_low],
-    yfit_low[valid_low],
+    xfit[valid_fit],
+    yfit[valid_fit],
     color=MODEL_COLOR,
     linestyle="--",
     linewidth=MODEL_LW,
-    label=f"Low fit: {best_fit['name']}",
+    label="Model fit",
     alpha=MODEL_ALPHA,
 )
 
-# High fit starts exactly at XCUT with the low fit's cutoff value.
-xfit_high = np.linspace(
-    XCUT,
-    max(3.0, float(np.max(x_high))),
-    800,
+xfit_limits = np.linspace(0.0, XC, 400)
+ax.plot(
+    xfit_limits,
+    f_buoy_bohlin_limit(xfit_limits),
+    color="C3",
+    linestyle="--",
+    linewidth=2.0,
+    label="Bohlin limit",
+    zorder=10,
 )
-
-yfit_high = fit_high_branch(
-    xfit_high,
-    y_cut_fit,
-    B_high_fit,
-    n_high_fit,
-)
-
-valid_high = np.isfinite(yfit_high) & (yfit_high > 0.0)
 
 ax.plot(
-    xfit_high[valid_high],
-    yfit_high[valid_high],
-    color=MODEL_COLOR,
+    xfit_limits,
+    f_buoy_happel_limit(xfit_limits),
+    color="C6",
     linestyle="--",
-    linewidth=MODEL_LW,
-    label="High fit: continuous rational tail",
-    alpha=MODEL_ALPHA,
+    linewidth=2.0,
+    label="Happel-Bart limit",
+    zorder=9,
 )
 
 
@@ -1140,7 +664,7 @@ g_handles = [
 
 mesh_bbox = (0.98, 0.98)
 g_bbox = (0.02, 0.02)
-l_bbox = (0.50, 0.98)
+l_bbox = (0.02, 0.02)
 
 mesh_legend = ax.legend(
     handles=mesh_handles,
@@ -1182,11 +706,27 @@ fit_handles = [
         label="Model fit",
         alpha=MODEL_ALPHA,
     ),
+    Line2D(
+        [0],
+        [0],
+        color="C3",
+        linestyle="--",
+        linewidth=2.0,
+        label="Rescaled Bohlin",
+    ),
+    Line2D(
+        [0],
+        [0],
+        color="C6",
+        linestyle="--",
+        linewidth=2.0,
+        label="Happel-Bart",
+    ),
 ]
 
 lines_legend = ax.legend(
     handles=fit_handles,
-    loc="upper center",
+    loc="lower left",
     bbox_to_anchor=l_bbox,
     borderaxespad=0.0,
     fontsize=12,

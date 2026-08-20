@@ -69,7 +69,7 @@ PATZEK_KG = 0.5623 / 16.0
 FILM = 0.01
 FAXEN_INTERCEPT = 2.09626
 FAXEN_CURVATURE = 1.0 / (24.0 * PATZEK_KG)
-CORNER_VELOCITY_RATIO = 0.41
+CORNER_VELOCITY_RATIO = 0.428
 MIN_CLEARANCE = 0.05
 MAXFEV = 800000
 
@@ -270,15 +270,19 @@ def areas(x):
         np.where(spherical, 4.0 - sphere, wall_films + corners),
     )
 
+def lambda_square(x):
+    return (1.0 - FILM) * np.asarray(x, dtype=float)
 
 def phi(x, parameters):
     plateau, c4, cp, exponent_power = parameters
     x = np.asarray(x, dtype=float)
     span = FAXEN_INTERCEPT - plateau
+    lam_sq = lambda_square(x)
+
     exponent = (
-        (FAXEN_CURVATURE / span) * x ** 2
-        + c4 * x ** 4
-        + cp * x ** exponent_power
+        (FAXEN_CURVATURE / span) * lam_sq**2
+        + c4 * x**4
+        + cp * x**exponent_power
     )
     return plateau + span * np.exp(-np.clip(exponent, 0.0, 700.0))
 
@@ -426,11 +430,14 @@ def main():
         zorder=12,
     )
     faxen_mask = xfit <= 0.55
+    lam_sq = lambda_square(xfit[faxen_mask])
+
     ax.plot(
-        xfit[faxen_mask], FAXEN_INTERCEPT - FAXEN_CURVATURE * xfit[faxen_mask] ** 2,
-        color="C3", linestyle="--", linewidth=3, label="Faxén limit", zorder=10,
+        xfit[faxen_mask], 
+        FAXEN_INTERCEPT - FAXEN_CURVATURE * lam_sq**2,
+        color="C3", linestyle="--", linewidth=2.2, label="Faxén limit", zorder=10,
     )
-    ax.axhline(parameters[0], color="C3", linestyle=":", linewidth=3, 
+    ax.axhline(parameters[0], color="C6", linestyle="--", linewidth=2, 
         label="Corner-flow limit", zorder=10)
 
     errors = relative_error(predicted, measured)
