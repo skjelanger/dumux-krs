@@ -17,4 +17,6 @@ dune_symlink_to_source_files(FILES
     test7.input
     test8.input
     showcase.input
+    showcase_large.input
+    showcase_larger.input
 )
