@@ -351,59 +351,83 @@ df["pW_no_hydro"] = df["pW"] + rho_w * g * (df["z"] - 0.0009)
 # -----------------------------
 # Pressure-model deviation summary
 # -----------------------------
-pressure_tol = 1e-15
+pressure_abs_tol = 1e-10
+pressure_rel_tol = 1e-10
 largest_pressure_deviation = None
 largest_velocity_deviation = None
-valid_pressure_rows = df[
+pressure_comparison_rows = df[
     df["pW_no_hydro"].notna()
     & df["pW_reconstructed"].notna()
-    & (
-        (df["pW_no_hydro"].abs() > pressure_tol)
-        | (df["pW_reconstructed"].abs() > pressure_tol)
-    )
 ].copy()
 
-valid_pressure_rows["pressureError"] = (
-    valid_pressure_rows["pW_no_hydro"]
-    - valid_pressure_rows["pW_reconstructed"]
+pressure_comparison_rows["pressureError"] = (
+    pressure_comparison_rows["pW_no_hydro"]
+    - pressure_comparison_rows["pW_reconstructed"]
 )
-valid_pressure_rows["pressureErrorPercent"] = np.where(
-    valid_pressure_rows["pW_no_hydro"].abs() > pressure_tol,
-    100.0 * valid_pressure_rows["pressureError"].abs()
-    / valid_pressure_rows["pW_no_hydro"].abs(),
+pressure_comparison_rows["pressureScale"] = np.maximum(
+    pressure_comparison_rows["pW_no_hydro"].abs(),
+    pressure_comparison_rows["pW_reconstructed"].abs(),
+)
+pressure_comparison_rows["pressureErrorPercent"] = np.where(
+    pressure_comparison_rows["pressureScale"] > pressure_abs_tol,
+    100.0 * pressure_comparison_rows["pressureError"].abs()
+    / pressure_comparison_rows["pressureScale"],
     np.nan,
 )
-
-print("\nPressure-model deviation summary:")
-print(
-    "pore | step | time [ms] | pressure [Pa] | "
-    "model pressure [Pa] | Δpressure [Pa] | Δpressure [%]"
+pressure_comparison_rows["pressureMatches"] = np.isclose(
+    pressure_comparison_rows["pW_no_hydro"],
+    pressure_comparison_rows["pW_reconstructed"],
+    atol=pressure_abs_tol,
+    rtol=pressure_rel_tol,
 )
-print("-" * 120)
+pressure_deviation_rows = pressure_comparison_rows[
+    ~pressure_comparison_rows["pressureMatches"]
+]
 
-for _, row in valid_pressure_rows.iterrows():
-    error_percent = row["pressureErrorPercent"]
-    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
-    print(
-        f"{int(row['poreDofIdx']):>4} | {int(row['step']):>4} | "
-        f"{row['time']*1e3:>8.3f} | {row['pW_no_hydro']:>13.6e} | "
-        f"{row['pW_reconstructed']:>19.6e} | {row['pressureError']:>14.6e} | "
-        f"{error_percent_str:>13}"
-    )
-
-if not valid_pressure_rows.empty:
-    worst_pressure_row = valid_pressure_rows.loc[
-        valid_pressure_rows["pressureError"].abs().idxmax()
+if not pressure_comparison_rows.empty:
+    worst_pressure_row = pressure_comparison_rows.loc[
+        pressure_comparison_rows["pressureError"].abs().idxmax()
     ]
     worst_percent = worst_pressure_row["pressureErrorPercent"]
     worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+    pressure_status = (
+        "within tolerance"
+        if worst_pressure_row["pressureMatches"]
+        else "outside tolerance"
+    )
     largest_pressure_deviation = (
         "Largest pressure-model deviation: "
         f"|Δpressure|={abs(worst_pressure_row['pressureError']):.6e} "
-        f"({worst_percent_str}) at pore {int(worst_pressure_row['poreDofIdx'])}, "
+        f"({worst_percent_str}, {pressure_status}) at pore "
+        f"{int(worst_pressure_row['poreDofIdx'])}, "
         f"step {int(worst_pressure_row['step'])}, "
         f"time {worst_pressure_row['time']*1e3:.3f} ms"
     )
+
+print("\nPressure-model deviation summary:")
+if pressure_deviation_rows.empty:
+    max_absolute_error = pressure_comparison_rows["pressureError"].abs().max()
+    print(
+        f"All {len(pressure_comparison_rows)} pressure values match within "
+        f"atol={pressure_abs_tol:.1e} Pa and rtol={pressure_rel_tol:.1e}. "
+        f"Maximum raw |Δpressure|={max_absolute_error:.6e} Pa."
+    )
+else:
+    print(
+        "pore | step | time [ms] | pressure [Pa] | "
+        "model pressure [Pa] | Δpressure [Pa] | Δpressure [%]"
+    )
+    print("-" * 120)
+
+    for _, row in pressure_deviation_rows.iterrows():
+        error_percent = row["pressureErrorPercent"]
+        error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:8.3f}"
+        print(
+            f"{int(row['poreDofIdx']):>4} | {int(row['step']):>4} | "
+            f"{row['time']*1e3:>8.3f} | {row['pW_no_hydro']:>13.6e} | "
+            f"{row['pW_reconstructed']:>19.6e} | {row['pressureError']:>14.6e} | "
+            f"{error_percent_str:>13}"
+        )
 
 # -----------------------------
 # Analytical flux: pressure difference
@@ -939,8 +963,7 @@ bubble_legend = axes[1].legend(
 
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test4.png", dpi=300)
-if largest_pressure_deviation is not None:
-    print(largest_pressure_deviation)
-if largest_velocity_deviation is not None:
-    print(largest_velocity_deviation)
+print("\nOverall model-deviation summary:")
+print(largest_pressure_deviation or "No valid pressure-model comparisons.")
+print(largest_velocity_deviation or "No valid velocity-model comparisons.")
 plt.show()

@@ -536,7 +536,7 @@ axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]", fontsize=12)
 
 axes[-1].set_xlim(0, 30e-3)
 axes[0].set_ylim(0, 7e-14)
-axes[1].set_ylim(0.03, 0.06)
+axes[1].set_ylim(0.03, 0.064)
 
 axes[0].set_yticks([
     0,

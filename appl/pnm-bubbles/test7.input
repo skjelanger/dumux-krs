@@ -3,7 +3,7 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
 TEnd = 0.04 # [s]
-minDt = 1e-5
+minDt = 1e-8
 MaxTimeStepSize = 5e-4
 
 [Output]
@@ -92,6 +92,5 @@ BubbleCounterFlux = true
 [ParticleCoupling]
 Relaxation = 1.0
 AbsolutePositionTolerance = 1e-9
-AbsoluteVelocityTolerance = 1e-6
 AbsoluteFluxTolerance = 1e-15
 MaxIterations = 20 # set to 0 if fixed point iteration should not be used.
