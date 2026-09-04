@@ -8,7 +8,7 @@ MaxTimeStepSize = 2.5e-3
 
 [Output]
 VtkTimeInterval = 2e-3
-LoggingTimeInterval = 2e-3
+LoggingTimeInterval = 1e-8
 ParticleLogging = true
 DebugFluxOutput = true
 DebugParticles = true
