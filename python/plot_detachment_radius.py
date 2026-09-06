@@ -94,7 +94,7 @@ for i, gravity_multiplier in enumerate(GRAVITY_MULTIPLIERS):
         markevery=55,
         markersize=5.5,
         linewidth=1.8,
-        label=fr"$G={gravity_multiplier:g}$",
+        label=fr"$\Gamma={gravity_multiplier:g}$",
     )
 
 ax.set_xscale("log")
