@@ -62,6 +62,7 @@ private:
             case EventType::Dissolved:     return "dissolved";
             case EventType::Exited:        return "exited";
             case EventType::Moving:        return "moving";
+            case EventType::Stuck:        return "stuck";
         }
 
         return "unknown";

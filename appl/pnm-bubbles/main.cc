@@ -373,6 +373,17 @@ int main(int argc, char** argv)
         }
     );
 
+    particleAlgorithm->setThroatPressureDropCallback(
+        [&](std::size_t throatIdx)
+        {
+            const auto poreS0 = problem->poreDofIdxS0(throatIdx);
+            const auto poreS1 = problem->poreDofIdxS1(throatIdx);
+
+            // Positive pressure drop drives from S0 -> S1.
+            return x[poreS0][Indices::pressureIdx] - x[poreS1][Indices::pressureIdx];
+        }
+    );
+
     std::vector<Scalar> wettingFluxForParticles(leafGridView.size(0), 0.0);
 
     std::vector<Scalar> throatWettingFlux(leafGridView.size(0), 0.0);
@@ -613,7 +624,6 @@ int main(int argc, char** argv)
 
     const Scalar loggingTimeInterval = getParam<Scalar>("Output.LoggingTimeInterval");
     Scalar nextGasExitWriteTime = restartTime + loggingTimeInterval;
-    Scalar nextCouplingDebugTime = restartTime + loggingTimeInterval;
 
     auto writeGasExitRow =
     [&](Scalar time,
@@ -949,25 +959,6 @@ auto gasBalanceSatisfied =
         const auto tStart = timeLoop->time();
         const auto tEndStep = tStart + dtStep;
 
-        const Scalar couplingDebugEps = 1e-12 * std::max<Scalar>(1.0, std::abs(tEndStep));
-
-        bool periodicCouplingDebugDue = false;
-
-        if (!debugCoupling)
-        {
-            periodicCouplingDebugDue = loggingTimeInterval <= 0.0
-                || tEndStep + couplingDebugEps >= nextCouplingDebugTime
-                || tEndStep + couplingDebugEps >= tEnd;
-
-            if (periodicCouplingDebugDue && loggingTimeInterval > 0.0)
-            {
-                while (nextCouplingDebugTime <= tEndStep + couplingDebugEps)
-                    nextCouplingDebugTime += loggingTimeInterval;
-            }
-        }
-
-        const bool debugCouplingThisStep = debugCoupling || periodicCouplingDebugDue;
-
         // Prepare the Problem for the new physical timestep.
         problem->setPrevBubbleVolume();              // prev = accepted V_n
         problem->setCurrentDt(dtStep);               // dt of this attempted step
@@ -1006,7 +997,7 @@ auto gasBalanceSatisfied =
 
             if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
             {
-                if (debugCouplingThisStep)
+                if (debugCoupling)
                     std::cout << "\n[Newton] reduced timestep internally: "
                         << dtBeforeNewton << " -> " << dtAfterNewton
                         << ". Restarting timestep.\n";
@@ -1031,7 +1022,7 @@ auto gasBalanceSatisfied =
 
             for (int outerCouplingIter = 0; outerCouplingIter < maxOuterCouplingIter; ++outerCouplingIter)
             {
-                if (debugCouplingThisStep && outerCouplingIter > 0)
+                if (debugCoupling && outerCouplingIter > 0)
                     std::cout << "\n[Outer coupling iter " << outerCouplingIter
                         << ", selected destructive events=" << selectedDestructiveEvents.size() << "]\n";
 
@@ -1053,7 +1044,7 @@ auto gasBalanceSatisfied =
 
                 for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
                 {
-                    if (debugCouplingThisStep && couplingIter >= 2)
+                    if (debugCoupling && couplingIter >= 2)
                         std::cout << "[Coupling iter " << couplingIter << "]\n";
 
                     // reset bubbles to their initial state (as well as their impact on the PNM)
@@ -1074,7 +1065,7 @@ auto gasBalanceSatisfied =
 
                     if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
                     {
-                        if (debugCouplingThisStep)
+                        if (debugCoupling)
                             std::cout << "\n[Newton] reduced timestep internally: "
                                 << dtBeforeNewton << " -> " << dtAfterNewton
                                 << ". Restarting full particle coupling timestep.\n";
@@ -1099,10 +1090,11 @@ auto gasBalanceSatisfied =
                         exactParticleConverged =
                             err.sameActiveParticles
                             && err.sameDetachedState
+                            && err.sameStuckState
                             && err.maxGlobalPositionError < absPositionTol
                             && singleFluxError < absFluxTol;
 
-                        if (debugCouplingThisStep && (couplingIter >= 2 || outerCouplingIter > 0))
+                        if (debugCoupling && (couplingIter >= 2 || outerCouplingIter > 0))
                             std::cout << "Convergence check:"
                                 << "\n   m   vs m-1:"
                                 << " sameActive=" << std::boolalpha << err.sameActiveParticles
@@ -1132,6 +1124,7 @@ auto gasBalanceSatisfied =
                         const bool currentMatchesTwoBack =
                             currentVsTwoBackErr.sameActiveParticles
                             && currentVsTwoBackErr.sameDetachedState
+                            && currentVsTwoBackErr.sameStuckState
                             && currentVsTwoBackErr.maxGlobalPositionError < absPositionTol
                             && twoBackFluxError < absFluxTol;
 
@@ -1140,12 +1133,13 @@ auto gasBalanceSatisfied =
                         const bool previousMatchesThreeBack =
                             previousVsThreeBackErr.sameActiveParticles
                             && previousVsThreeBackErr.sameDetachedState
+                            && previousVsThreeBackErr.sameStuckState
                             && previousVsThreeBackErr.maxGlobalPositionError < absPositionTol
                             && threeBackFluxError < absFluxTol;
 
                         twoBackConverged = currentMatchesTwoBack && previousMatchesThreeBack;
 
-                        if (debugCouplingThisStep && (couplingIter >= 2 || outerCouplingIter > 0))
+                        if (debugCoupling && (couplingIter >= 2 || outerCouplingIter > 0))
                             std::cout << " Two-state convergence check:"
                                 << "\n   m   vs m-2:"
                                 << " sameActive=" << std::boolalpha << currentVsTwoBackErr.sameActiveParticles
@@ -1177,7 +1171,7 @@ auto gasBalanceSatisfied =
                         // For equal-sized, unequal sets, the normalized event order provides a deterministic tie-break.
                         advanceToPreferredTwoCycleEventState = previousStatePreferred;
 
-                        if (debugCouplingThisStep)
+                        if (debugCoupling)
                             std::cout << " Two-cycle event state selection: current=" << currentPredictedDestructiveEvents.size()
                                 << ", previous=" << previousPredictedDestructiveEvents.size()
                                 << "; preferring " << (previousStatePreferred ? "previous" : "current")
@@ -1186,7 +1180,7 @@ auto gasBalanceSatisfied =
 
                     if (exactParticleConverged || (twoBackConverged && !advanceToPreferredTwoCycleEventState))
                     {
-                        if (debugCouplingThisStep && (couplingIter >= 2 || outerCouplingIter > 0))
+                        if (debugCoupling && (couplingIter >= 2 || outerCouplingIter > 0))
                         {
                             if (exactParticleConverged)
                                     std::cout << " Coupling converged exact after " << couplingIter << " iterations.\n";
@@ -1234,7 +1228,7 @@ auto gasBalanceSatisfied =
 
                 if (destructiveEventSelectionChanged)
                 {
-                    if (debugCouplingThisStep)
+                    if (debugCoupling)
                     {
                         const auto selectedMergeCount = std::count_if(
                             selectedDestructiveEvents.begin(),
@@ -1270,7 +1264,7 @@ auto gasBalanceSatisfied =
                 {
                     destructiveEventMismatch = true;
 
-                    if (debugCouplingThisStep)
+                    if (debugCoupling)
                     {
                         std::cout << " Not all selected destructive events were resolved.\n";
 
@@ -1295,7 +1289,7 @@ auto gasBalanceSatisfied =
                 const bool invasionChanged = nonLinearSolver.updateInvasionState(x);
                 if (invasionChanged)
                 {
-                    if (debugCouplingThisStep)
+                    if (debugCoupling)
                         std::cout << " Invasion state changed after event agreement; replaying the full fixed point.\n";
                     continue;
                 }
@@ -1315,7 +1309,7 @@ auto gasBalanceSatisfied =
                 timeLoop->setTimeStepSize(restartDt);
                 nonLinearSolver.setAutomaticInvasionUpdates(true);
 
-                if (debugCouplingThisStep)
+                if (debugCoupling)
                     std::cout << "Newton retrying same physical time with dt=" << restartDt << ".\n";
 
                 continue; // restart outer time-loop iteration
@@ -1328,7 +1322,7 @@ auto gasBalanceSatisfied =
 
                 if (destructiveEventMismatch)
                     std::cout << "\n WARNING: destructive event predictions changed during outer coupling\n";
-                else if (debugCouplingThisStep)
+                else if (debugCoupling)
                     std::cout << "Particle/event coupling did not converge after "
                         << maxOuterCouplingIter << " outer iterations."
                         << "Reducing dt: " << dtStep << " -> " << reducedDt
@@ -1393,7 +1387,7 @@ auto gasBalanceSatisfied =
                 steadyQuietStartTime = tEndStep;
                 steadyBalanceStatsReference = currentGasStats;
 
-                if (debugCouplingThisStep)
+                if (debugCoupling)
                     std::cout << " Invasion state changed at t=" << tEndStep
                         << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
 
@@ -1405,7 +1399,7 @@ auto gasBalanceSatisfied =
 
                     ++steadyStateViolations;
 
-                    if (debugCouplingThisStep)
+                    if (debugCoupling)
                         std::cout << "\n========== STEADY STATE VIOLATED ==========\n"
                             << "Violation time: " << tEndStep << " s\n"
                             << "Previous steady state time: " << steadyStateTime << " s\n"
@@ -1446,7 +1440,7 @@ auto gasBalanceSatisfied =
 
                 const bool balanced = gasBalanceSatisfied(balance);
 
-                if (debugCouplingThisStep)
+                if (debugCoupling)
                     std::cout << "\n========== STEADY STATE CANDIDATE ==========\n"
                         << "Window: " << balance.duration << " s\n"
                         << "Gas source mass: " << balance.producedMass << " kg\n"
@@ -1483,7 +1477,7 @@ auto gasBalanceSatisfied =
                 const auto measurementBalance = gasBalanceOverWindow(steadyGasStatsStart, currentGasStats, measurementDuration);
                 const bool measurementBalanced = gasBalanceSatisfied(measurementBalance);
 
-                if (debugCouplingThisStep)
+                if (debugCoupling)
                     std::cout
                         << "\n========== STEADY MEASUREMENT CHECK ==========\n"
                         << "Measurement duration: " << measurementDuration << " s\n"
@@ -1504,7 +1498,7 @@ auto gasBalanceSatisfied =
                         stopBecauseSteadyState = true;
                         steadyStopTime = tEndStep;
             
-                        if (debugCouplingThisStep)
+                        if (debugCoupling)
                             std::cout << "\n========== STEADY STATE STOP ==========\n"
                                 << "Dynamic steady state confirmed.\n"
                                 << "Steady state time: " << steadyStateTime << " s\n"
@@ -1519,7 +1513,7 @@ auto gasBalanceSatisfied =
                     steadyMeasurementValid = false;
                     ++steadyStateViolations;
 
-                    if (debugCouplingThisStep)
+                    if (debugCoupling)
                         std::cout << "\n========== STEADY STATE REJECTED ==========\n"
                             << "Gas source and outlet rates no longer "
                             << "satisfy the tolerance.\n"
@@ -1634,7 +1628,7 @@ auto gasBalanceSatisfied =
         timeLoop->setTimeStepSize(std::min(maxDt, std::max(suggestedDt, minDt)));
 
         // report statistics of this time step
-        if (debugCouplingThisStep)
+        if (debugCoupling)
         {
             std::cout << " Particles active=" << particleAlgorithm->cloud()->size(true) << ".\n";
             timeLoop->reportTimeStep();  
