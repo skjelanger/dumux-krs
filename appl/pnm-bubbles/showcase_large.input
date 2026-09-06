@@ -5,12 +5,12 @@ minDt = 1e-8
 MaxTimeStepSize = 1e-4
 
 [Output]
-VtkTimeInterval = 5e-1
-LoggingTimeInterval = 1e-5
+VtkTimeInterval = 5e-2
+LoggingTimeInterval = 5e-2
 ParticleLogging = false
 DebugFluxOutput = false
 DebugParticles = false
-DebugCoupling = true
+DebugCoupling = false
 
 [SteadyState]
 Enable = true
@@ -67,7 +67,7 @@ MinSteps = 1
 MaxSteps = 10
 TargetSteps = 4
 MaxRelativeShift = 1e-9
-Verbosity = 1
+Verbosity = 0
 EnableDynamicOutput = false
 
 [InvasionState]

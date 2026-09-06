@@ -1,16 +1,16 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 5.0 # [s]
+TEnd = 10.0 # [s]
 minDt = 1e-8
 MaxTimeStepSize = 1e-4
 
 [Output]
-VtkTimeInterval = 1e-2
-LoggingTimeInterval = 1e-2
+VtkTimeInterval = 5e-2
+LoggingTimeInterval = 5e-2
 ParticleLogging = false
 DebugFluxOutput = false
 DebugParticles = false
-DebugCoupling = true
+DebugCoupling = false
 
 [SteadyState]
 Enable = true

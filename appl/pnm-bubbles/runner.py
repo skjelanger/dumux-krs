@@ -54,30 +54,38 @@ IN_FLIGHT_FACTOR = 3
 # Write partial summary periodically instead of every completed run.
 PARTIAL_WRITE_EVERY_N_RESULTS = 1
 
-# Optional: avoid hidden OpenMP oversubscription.
+# Force each DuMux simulation to use at most one computational thread.
 ENV_OVERRIDES = {
+    # DuMux thread control
+    "DUMUX_NUM_THREADS": "1",
+
+    # OpenMP thread control
     "OMP_NUM_THREADS": "1",
+    "OMP_THREAD_LIMIT": "1",
+    "OMP_DYNAMIC": "FALSE",
+
+    # Common threaded linear-algebra backends
     "OPENBLAS_NUM_THREADS": "1",
     "MKL_NUM_THREADS": "1",
+    "BLIS_NUM_THREADS": "1",
 }
+
+print(f"Parallel simulations: {MAX_WORKERS}")
+print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 
 # ---------------------------------------------------------------------
 # Parameter sweep
 # ---------------------------------------------------------------------
 
-G_VALUES = [1, 20, 40, 60, 80, 100, 150, 200, 300] # 1, 20, 40, 60, 80, 100, 200, 300
+G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300] # 1, 20, 40, 60, 80, 100, 200, 300
 MEAN_PORE_RADII = [60e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
 RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
 MAX_DTS = [1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
 
-MAX_DTS = [3e-5, 5e-5] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
-G_VALUES = [20, 60, 100, 300]
-RANDOM_SEEDS = [30, 31, 32, 33]
-
 # Set this true if you want to overwrite previous run directories.
-OVERWRITE_EXISTING_RUNS = False
+OVERWRITE_EXISTING_RUNS = True
 RERUN_INCOMPLETE_EXISTING_RUNS = False
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
@@ -234,7 +242,6 @@ STAT_PATTERNS = {
     "bubbles_exited": r"Bubbles exited:\s+([0-9]+)",
     "bubbles_active_final": r"Bubbles active final:\s+([0-9]+)",
     "multi_throat_jumping_bubbles": r"Multi-throat jumping bubbles:\s+([0-9]+)",
-    "phantom_invasions": r"Phantom invasions:\s+([0-9]+)",
 
     "gas_produced_total_kg": r"Gas produced total:\s+([0-9eE+\-.]+)\s+kg",
     "gas_produced_as_bubbles_kg": r"Gas produced as bubbles:\s+([0-9eE+\-.]+)\s+kg",
