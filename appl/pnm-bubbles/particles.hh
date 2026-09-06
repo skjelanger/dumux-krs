@@ -720,12 +720,7 @@ private:
             else
                 throw std::runtime_error("UNHANDLED DESTRUCTIVE EVENT TYPE!");
 
-            cloud_->deactivateParticle(*particle);
-            pd.remainingTime = 0.0;
-            pd.velocity = 0.0;
-            pd.volume = 0.0;
-            pd.detached = false;
-            pd.stuck = false;
+            deactivateParticle_(*particle, pd);
 
             handledSurvivors.insert(survivorId);
             resolvedDestructiveEvents_.push_back(selectedEvent);
@@ -1183,6 +1178,13 @@ private:
 
             // Calculate bubble velocity in the current throat.
             pd.velocity = bubbleVelocityModel_(throatIdx, pd.volume);
+
+            if (pd.velocity == 0.0)
+            {
+                pd.remainingTime = 0.0;
+                updateGlobalBubblePosition_(particle, pd);
+                return;
+            }
             
             const Scalar dsdt = pd.velocity / L; // how much s advances per time
 
@@ -1394,9 +1396,7 @@ private:
             );
 
             // move bubble volume to the next SCV, without any counterflux.
-            const auto nextLocalDofIdx = entryS == 0.0
-                ? problem_->localDofIdxS0(nextThroatIdx)
-                : problem_->localDofIdxS1(nextThroatIdx);
+            const auto nextLocalDofIdx = entryS == 0.0 ? problem_->localDofIdxS0(nextThroatIdx) : problem_->localDofIdxS1(nextThroatIdx);
 
             if (nextThroatIdx != throatIdx)
             {
@@ -1930,9 +1930,7 @@ private:
         }
     }
 
-    bool predictDissolveTooBigIfNeeded_(
-    std::size_t bubbleId,
-    ParticleData& pd)
+    bool predictDissolveTooBigIfNeeded_(std::size_t bubbleId, ParticleData& pd)
     {
         if (pd.volume <= 0.0)
             return false;
@@ -1945,8 +1943,8 @@ private:
         const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius_(throatIdx));
         const Scalar poreToPoreDistance = poreToPoreDistance_(throatIdx);
 
-        const bool tooBigForPore = bubbleRadius >= poreRadius;
-        const bool tooLongForRepresentation = bubbleLength >= poreToPoreDistance;
+        const bool tooBigForPore = bubbleRadius >= poreRadius && pd.stuck;
+        const bool tooLongForRepresentation = bubbleLength > poreToPoreDistance;
 
         if (!tooBigForPore && !tooLongForRepresentation)
             return false;
@@ -1954,13 +1952,13 @@ private:
         if (debugParticles_)
         {
             std::cout << "[Throat " << throatIdx << "] Bubble " << bubbleId
-                << " is too large for its current representation."
+                << " cannot be represented."
                 << " bubbleRadius=" << bubbleRadius
                 << ", poreRadius=" << poreRadius
                 << ", bubbleLength=" << bubbleLength
                 << ", poreToPoreDistance=" << poreToPoreDistance
                 << ", tooBigForPore=" << std::boolalpha << tooBigForPore
-                << ", tooLong=" << tooLongForRepresentation
+                << ", tooLongForRepresentation=" << tooLongForRepresentation
                 << ". Predicting DissolveTooBig.\n";
         }
 
@@ -1978,482 +1976,300 @@ private:
         return true;
     }
 
+    struct MergeLocation
+    {
+        std::size_t throatIdx;
+        Scalar s;
+    };
+
+    std::size_t localDofAtPore_( std::size_t throatIdx, std::size_t poreDofIdx) const
+    {
+        if (problem_->poreDofIdxS0(throatIdx) == poreDofIdx)
+            return problem_->localDofIdxS0(throatIdx);
+
+        if (problem_->poreDofIdxS1(throatIdx) == poreDofIdx)
+            return problem_->localDofIdxS1(throatIdx);
+
+        DUNE_THROW(Dune::InvalidStateException, "Throat is not connected to requested pore");
+    }
+
+    Scalar distanceFromPore_(const ParticleData& pd, std::size_t poreDofIdx) const
+    {
+        const auto throatIdx = pd.elementIdx;
+        const Scalar L = poreToPoreDistance_(throatIdx);
+
+        if (problem_->poreDofIdxS0(throatIdx) == poreDofIdx)
+            return pd.s * L;
+
+        if (problem_->poreDofIdxS1(throatIdx) == poreDofIdx)
+            return (1.0 - pd.s) * L;
+
+        DUNE_THROW(Dune::InvalidStateException, "Bubble throat is not connected to shared pore");
+    }
+
+    Scalar sFromDistanceFromPore_(std::size_t throatIdx, std::size_t poreDofIdx, Scalar distance) const
+    {
+        const Scalar L = poreToPoreDistance_(throatIdx);
+        const Scalar xi = std::clamp(distance / L, Scalar(0.0), Scalar(1.0));
+
+        if (problem_->poreDofIdxS0(throatIdx) == poreDofIdx)
+            return xi;
+
+        if (problem_->poreDofIdxS1(throatIdx) == poreDofIdx)
+            return 1.0 - xi;
+
+        DUNE_THROW(Dune::InvalidStateException, "Throat is not connected to shared pore");
+    }
+
+    MergeLocation mergedLocation_(const ParticleData& a, const ParticleData& b, std::size_t sharedPoreIdx) const
+    {
+        const Scalar totalVolume = a.volume + b.volume;
+
+        if (totalVolume <= 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "Cannot merge bubbles with zero total volume");
+
+        // Same throat: ordinary volume-weighted center.
+        if (a.elementIdx == b.elementIdx)
+            return {a.elementIdx, (a.volume*a.s + b.volume*b.s) / totalVolume};
+
+        if (sharedPoreIdx == invalidIndex_)
+            DUNE_THROW(Dune::InvalidStateException, "Cross-throat merge has no shared pore");
+
+        const Scalar dA = distanceFromPore_(a, sharedPoreIdx);
+        const Scalar dB = distanceFromPore_(b, sharedPoreIdx);
+
+        // A is negative, B is positive along the broken A-pore-B path.
+        const Scalar qMerged = (-a.volume*dA + b.volume*dB) / totalVolume;
+
+        if (qMerged <= 0.0)
+            return {a.elementIdx, sFromDistanceFromPore_(a.elementIdx, sharedPoreIdx,-qMerged)};
+
+        return {b.elementIdx, sFromDistanceFromPore_(b.elementIdx, sharedPoreIdx, qMerged)};
+    }
+
+    void transferMergeContribution_(const ParticleData& source,
+        Scalar sourceVolume,
+        const MergeLocation& destination,
+        std::size_t sharedPoreIdx)
+    {
+        const auto sourceThroat = source.elementIdx;
+        const auto destThroat = destination.throatIdx;
+        const auto oldLocalDof = source.s < 0.5 ? problem_->localDofIdxS0(sourceThroat) : problem_->localDofIdxS1(sourceThroat);
+        const auto newLocalDof = destination.s < 0.5 ? problem_->localDofIdxS0(destThroat) : problem_->localDofIdxS1(destThroat);
+
+        // Same throat: only SCV bookkeeping may be necessary.
+        if (sourceThroat == destThroat)
+        {
+            if (oldLocalDof != newLocalDof)
+                problem_->moveBubbleVolume(sourceThroat, oldLocalDof, newLocalDof, sourceVolume);
+            return;
+        }
+
+        if (sharedPoreIdx == invalidIndex_)
+            DUNE_THROW(Dune::InvalidStateException, "Cross-throat merge has no shared pore");
+
+        const auto sourcePoreLocal = localDofAtPore_(sourceThroat, sharedPoreIdx);
+        const auto destPoreLocal = localDofAtPore_(destThroat, sharedPoreIdx);
+
+        // Bring the absorbed contribution to the common pore in its original throat.
+        if (oldLocalDof != sourcePoreLocal)
+            problem_->moveBubbleVolume(sourceThroat, oldLocalDof, sourcePoreLocal, sourceVolume);
+
+        // Representation transfer across the pore itself.
+        problem_->removeBubbleVolume(sourceThroat, sourcePoreLocal, sourceVolume);
+        problem_->addBubbleVolume(destThroat, destPoreLocal, sourceVolume);
+
+        // If the new center belongs to the other half of the destination throat, move the contribution there.
+        if (destPoreLocal != newLocalDof)
+            problem_->moveBubbleVolume(destThroat, destPoreLocal, newLocalDof, sourceVolume);
+    }
+
+    std::size_t chooseMergeSurvivor_(std::size_t firstId, std::size_t secondId) const
+    {
+        const auto& a = data_[firstId];
+        const auto& b = data_[secondId];
+
+        // Preserve your existing preference for an already-stuck ID.
+        if (a.stuck != b.stuck)
+            return a.stuck ? firstId : secondId;
+
+        if (a.volume != b.volume)
+            return a.volume > b.volume ? firstId : secondId;
+
+        return std::min(firstId, secondId);
+    }
+
+    void deactivateParticle_(Particle& particle, ParticleData& pd)
+    {
+        cloud_->deactivateParticle(particle);
+        pd.remainingTime = 0.0;
+        pd.velocity = 0.0;
+        pd.volume = 0.0;
+        pd.detached = false;
+        pd.stuck = false;
+    }
+
+    bool mergePair_(const DestructiveEvent& event,
+        std::size_t firstId, std::size_t secondId,
+        Particle& firstParticle, Particle& secondParticle)
+    {
+        if (firstId == secondId)
+            return true;
+
+        // Snapshot because data_ will be modified below.
+        const ParticleData firstOld = data_[firstId];
+        const ParticleData secondOld = data_[secondId];
+
+        const Scalar totalVolume = firstOld.volume + secondOld.volume;
+
+        if (totalVolume <= 0.0)
+            return false;
+
+        const bool sameThroat = firstOld.elementIdx == secondOld.elementIdx;
+        const auto sharedPoreIdx = sameThroat ? invalidIndex_ : event.sharedPoreIdx;
+
+        MergeLocation location;
+
+        // Important current-model exception: pd.stuck currently requires s == 0 or 1 in moveParticle_().
+        if (firstOld.stuck || secondOld.stuck)
+        {
+            const auto anchorId = chooseMergeSurvivor_(firstId, secondId);
+            const auto& anchor = anchorId == firstId ? firstOld : secondOld;
+            location = {anchor.elementIdx, anchor.s};
+        }
+        else
+        {
+            location = mergedLocation_(firstOld, secondOld, sharedPoreIdx);
+        }
+
+        const auto keepId = chooseMergeSurvivor_(firstId, secondId);
+        const auto killId = keepId == firstId ? secondId : firstId;
+        auto& keepParticle = keepId == firstId ? firstParticle : secondParticle;
+        auto& killParticle = killId == firstId ? firstParticle : secondParticle;
+        auto& keepData = data_[keepId];
+        auto& killData = data_[killId];
+
+        // Put both old contributions into the final representation.
+        transferMergeContribution_(firstOld, firstOld.volume, location, sharedPoreIdx);
+        transferMergeContribution_(secondOld, secondOld.volume, location, sharedPoreIdx);
+
+        const Scalar mergedRemainingTime = (firstOld.volume*firstOld.remainingTime + secondOld.volume*secondOld.remainingTime) / totalVolume;
+        const bool mergedStuck = firstOld.stuck || secondOld.stuck;
+
+        keepData.elementIdx = location.throatIdx;
+        keepData.s = location.s;
+        keepData.volume = totalVolume;
+        keepData.detached = true;
+        keepData.stuck = mergedStuck;
+
+        if (mergedStuck)
+        {
+            keepData.remainingTime = 0.0;
+            keepData.velocity = 0.0;
+        }
+        else
+        {
+            keepData.remainingTime = mergedRemainingTime;
+            keepData.velocity = bubbleVelocityModel_(location.throatIdx, totalVolume);
+        }
+
+        updateGlobalBubblePosition_(keepParticle, keepData);
+        deactivateParticle_(killParticle, killData);
+
+        mergedSurvivorByBubbleId_[firstId] = keepId;
+        mergedSurvivorByBubbleId_[secondId] = keepId;
+
+        ++bubbleCounters_.merged;
+
+        emitBubblePoreEvent_(
+            BubblePoreEvent::Type::Merged,
+            keepId,
+            totalVolume,
+            sharedPoreIdx,
+            sharedPoreIdx,
+            killId == firstId ? firstOld.elementIdx : secondOld.elementIdx,
+            location.throatIdx
+        );
+
+        return true;
+    }
+
     void applySelectedMergeEvents_()
     {
-        std::unordered_map<std::size_t, std::vector<std::size_t>> byThroat;
-        cloud_->forEachActiveParticle([&](const auto& particle)
+        std::unordered_map<std::size_t, Particle*> activeParticles;
+
+        cloud_->forEachActiveParticle([&](auto& particle)
         {
-            const auto id = particle.id();
-            const auto& pd = data_[particle.id()];
-            if (pd.detached && !terminalEventPredictedFor_(id))
-                byThroat[pd.elementIdx].push_back(id);
+            activeParticles[particle.id()] = &particle;
         });
 
-        for (auto& [throatIdx, ids] : byThroat)
+        std::unordered_set<std::size_t> touchedBubbleIds;
+
+        const auto applyMergeEvent = [&](const DestructiveEvent& event)
         {
-            std::sort(ids.begin(), ids.end(), [&](std::size_t a, std::size_t b)
-            {
-                return data_[a].s < data_[b].s;
-            });
-            if (ids.size() < 2)
-                continue;
+            if (!destructiveEventPredicted_(event))
+                return;
 
-            // edges are defined between consecutive particles in the sorted list
-            std::vector<bool> selectedEdges(ids.size() - 1, false);
-            std::vector<DestructiveEvent> edgeEvents(ids.size() - 1);
-            for (std::size_t edgeIdx = 0; edgeIdx + 1 < ids.size(); ++edgeIdx)
-            {
-                const auto idA = ids[edgeIdx];
-                const auto idB = ids[edgeIdx + 1];
-                edgeEvents[edgeIdx] = {
-                    DestructiveEventType::Merge,
-                    std::min(idA, idB),
-                    std::max(idA, idB),
-                    throatIdx,
-                    invalidIndex_,
-                    throatIdx,
-                    invalidIndex_
-                };
-                selectedEdges[edgeIdx] = destructiveEventPredicted_(edgeEvents[edgeIdx])
-                    && std::binary_search(
-                        selectedDestructiveEvents_.begin(),
-                        selectedDestructiveEvents_.end(),
-                        edgeEvents[edgeIdx]
-                    );
-            }
+            const auto firstId = mergedSurvivor_(event.bubbleId);
+            const auto secondId = mergedSurvivor_(event.otherBubbleId);
 
-            std::size_t componentBegin = 0;
-            while (componentBegin + 1 < ids.size())
-            {
-                if (!selectedEdges[componentBegin])
-                {
-                    ++componentBegin;
-                    continue;
-                }
-
-                std::size_t componentEnd = componentBegin + 1;
-                while (componentEnd < selectedEdges.size() && selectedEdges[componentEnd])
-                    ++componentEnd;
-
-                std::size_t keepId = ids[componentBegin];
-                Scalar totalVolume = 0.0;
-                Scalar volumeWeightedS = 0.0;
-                Scalar volumeWeightedRemainingTime = 0.0;
-                Scalar volumeInS0 = 0.0;
-                Scalar volumeInS1 = 0.0;
-                std::unordered_map<std::size_t, Particle*> particlesById;
-
-                cloud_->forEachActiveParticle([&](auto& particle)
-                {
-                    if (std::find(ids.begin() + componentBegin,
-                                ids.begin() + componentEnd + 1,
-                                particle.id())
-                                != ids.begin() + componentEnd + 1)
-                        particlesById[particle.id()] = &particle;
-                });
-
-                std::size_t stuckAnchorId = invalidIndex_;
-                bool componentHasStuckBubble = false;
-                Scalar stuckS = 0.0;
-                for (std::size_t idx = componentBegin; idx <= componentEnd; ++idx)
-                {
-                    const auto id = ids[idx];
-                    const auto& pd = data_[id];
-
-                    if (pd.volume > data_[keepId].volume
-                        || (pd.volume == data_[keepId].volume && id < keepId))
-                        keepId = id;
-
-                    totalVolume += pd.volume;
-                    volumeWeightedS += pd.volume * pd.s;
-                    volumeWeightedRemainingTime += pd.volume * pd.remainingTime;
-                    (pd.s < 0.5 ? volumeInS0 : volumeInS1) += pd.volume;
-
-                    if (pd.stuck)
-                    {
-                        if (!componentHasStuckBubble)
-                        {
-                            componentHasStuckBubble = true;
-                            stuckS = pd.s;
-                            stuckAnchorId = id;
-                        }
-                        else
-                        {
-                            if (std::abs(pd.s - stuckS) > 1e-12)
-                                DUNE_THROW(Dune::InvalidStateException,"Merge component contains stuck bubbles at different throat entrances");
-
-                            const auto& anchorPd = data_[stuckAnchorId];
-                            if (pd.volume > anchorPd.volume || (pd.volume == anchorPd.volume && id < stuckAnchorId))
-                                stuckAnchorId = id;
-                        }
-                    }
-                }
-
-                if (componentHasStuckBubble)
-                    keepId = stuckAnchorId;
-
-                const Scalar mergedS = componentHasStuckBubble ? stuckS : volumeWeightedS / totalVolume;
-                auto& keepPd = data_[keepId];
-                keepPd.s = mergedS;
-                keepPd.volume = totalVolume;
-                keepPd.stuck = componentHasStuckBubble;
-
-                if (keepPd.stuck)
-                {
-                    keepPd.remainingTime = 0.0;
-                    keepPd.velocity = 0.0;
-                }
-                else
-                {
-                    keepPd.remainingTime = volumeWeightedRemainingTime / totalVolume;
-                    keepPd.velocity = bubbleVelocityModel_(throatIdx, totalVolume);
-                }
-
-                const auto localDofIdxS0 = problem_->localDofIdxS0(throatIdx);
-                const auto localDofIdxS1 = problem_->localDofIdxS1(throatIdx);
-                const bool finalIsS0 = mergedS < 0.5;
-                const Scalar movedVolume = finalIsS0 ? volumeInS1 : volumeInS0;
-                if (movedVolume > 0.0)
-                    problem_->moveBubbleVolume(
-                        throatIdx,
-                        finalIsS0 ? localDofIdxS1 : localDofIdxS0,
-                        finalIsS0 ? localDofIdxS0 : localDofIdxS1,
-                        movedVolume
-                    );
-
-                if (const auto it = particlesById.find(keepId); it != particlesById.end())
-                    updateGlobalBubblePosition_(*it->second, keepPd);
-
-                for (std::size_t idx = componentBegin; idx <= componentEnd; ++idx)
-                {
-                    const auto id = ids[idx];
-                    mergedSurvivorByBubbleId_[id] = keepId;
-                    if (id == keepId)
-                        continue;
-                    if (const auto it = particlesById.find(id); it != particlesById.end())
-                        cloud_->deactivateParticle(*it->second);
-                    data_[id].remainingTime = 0.0;
-                    data_[id].velocity = 0.0;
-                    data_[id].volume = 0.0;
-                    data_[id].detached = false;
-                    data_[id].stuck = false;
-                }
-
-                bubbleCounters_.merged += componentEnd - componentBegin;
-                emitBubblePoreEvent_(
-                    BubblePoreEvent::Type::Merged,
-                    keepId,
-                    totalVolume,
-                    invalidIndex_,
-                    invalidIndex_,
-                    throatIdx,
-                    throatIdx
-                );
-                for (std::size_t edgeIdx = componentBegin; edgeIdx < componentEnd; ++edgeIdx)
-                    resolvedDestructiveEvents_.push_back(edgeEvents[edgeIdx]);
-
-                predictDissolveTooBigIfNeeded_(keepId, keepPd);
-                componentBegin = componentEnd + 1;
-            }
-        }
-
-        // Cross-throat merge events are applied at their shared pore after all
-        // same-throat merge components have been resolved.
-        for (const auto& selectedEvent : selectedDestructiveEvents_)
-        {
-            if (selectedEvent.type != DestructiveEventType::Merge
-                || selectedEvent.sharedPoreIdx == invalidIndex_
-                || !destructiveEventPredicted_(selectedEvent))
-                continue;
-
-            const auto firstId = mergedSurvivor_(selectedEvent.bubbleId);
-            const auto secondId = mergedSurvivor_(selectedEvent.otherBubbleId);
+            // Already part of the same merged component.
             if (firstId == secondId)
             {
-                continue;
+                resolvedDestructiveEvents_.push_back(event);
+                return;
             }
 
-            Particle* firstParticle = nullptr;
-            Particle* secondParticle = nullptr;
-            cloud_->forEachActiveParticle([&](auto& particle)
-            {
-                if (particle.id() == firstId)
-                    firstParticle = &particle;
-                else if (particle.id() == secondId)
-                    secondParticle = &particle;
-            });
+            const auto firstIt = activeParticles.find(firstId);
+            const auto secondIt = activeParticles.find(secondId);
 
-            if (!firstParticle || !secondParticle)
-                continue;
+            if (firstIt == activeParticles.end() || secondIt == activeParticles.end())
+                return;
 
-            // Every event handled here belongs to the contact graph predicted
-            // before any merge was applied. Resolve all edges in that graph as
-            // one logical component. Contacts created by these merges were not
-            // predicted and therefore wait for the next outer iteration.
-            if (data_[firstId].elementIdx == data_[secondId].elementIdx)
-            {
-                auto& firstData = data_[firstId];
-                auto& secondData = data_[secondId];
+            if (!mergePair_(event, firstId, secondId, *firstIt->second, *secondIt->second))
+                return;
 
-                const auto throatIdx = firstData.elementIdx;
+            touchedBubbleIds.insert(firstId);
+            touchedBubbleIds.insert(secondId);
 
-                // Prefer to keep the bubble which is stuck. If not choose the bigger bubble.
-                bool keepFirst;
-                if (firstData.stuck != secondData.stuck)
-                    keepFirst = firstData.stuck;
-                else                    
-                    keepFirst = firstData.volume > secondData.volume
-                        || (firstData.volume == secondData.volume && firstId < secondId);
+            const auto survivorId = mergedSurvivor_(firstId);
+            const auto killedId = survivorId == firstId ? secondId : firstId;
 
-                const auto keepId = keepFirst ? firstId : secondId;
-                const auto killId = keepFirst ? secondId : firstId;
+            activeParticles.erase(killedId);
 
-                auto* keepParticle = keepFirst ? firstParticle : secondParticle;
-                auto* killParticle = keepFirst ? secondParticle : firstParticle;
+            mergedSurvivorByBubbleId_[event.bubbleId] = survivorId;
+            mergedSurvivorByBubbleId_[event.otherBubbleId] = survivorId;
 
-                auto& keepData = data_[keepId];
-                auto& killData = data_[killId];
+            resolvedDestructiveEvents_.push_back(event);
+        };
 
-                const bool firstStuck = firstData.stuck;
-                const bool secondStuck = secondData.stuck;
-                const bool mergedStuck = firstStuck || secondStuck;
-
-                const Scalar keepVolume = keepData.volume;
-                const Scalar killVolume = killData.volume;
-                const Scalar totalVolume = keepVolume + killVolume;
-
-                Scalar mergedS;
-
-                if (firstStuck && secondStuck)
-                {
-                    if (std::abs(firstData.s - secondData.s) > 1e-12)
-                        DUNE_THROW(Dune::InvalidStateException, "Cannot merge stuck bubbles located at opposite throat entrances");
-
-                    mergedS = firstData.s;
-                }
-                else if (firstStuck)
-                    mergedS = firstData.s;
-                else if (secondStuck)
-                    mergedS = secondData.s;
-                else
-                    mergedS = (firstData.volume * firstData.s + secondData.volume * secondData.s) / totalVolume;
-
-                const Scalar mergedRemainingTime =
-                    (keepVolume * keepData.remainingTime
-                + killVolume * killData.remainingTime)
-                    / totalVolume;
-
-                const auto oldKeepLocalDofIdx =
-                    keepData.s < 0.5
-                    ? problem_->localDofIdxS0(throatIdx)
-                    : problem_->localDofIdxS1(throatIdx);
-
-                const auto oldKillLocalDofIdx =
-                    killData.s < 0.5
-                    ? problem_->localDofIdxS0(throatIdx)
-                    : problem_->localDofIdxS1(throatIdx);
-
-                const auto newLocalDofIdx =
-                    mergedS < 0.5
-                    ? problem_->localDofIdxS0(throatIdx)
-                    : problem_->localDofIdxS1(throatIdx);
-
-                // Move each old contribution if necessary so all merged volume
-                // is stored in the SCV containing the final merged center.
-                if (oldKeepLocalDofIdx != newLocalDofIdx)
-                    problem_->moveBubbleVolume(
-                        throatIdx,
-                        oldKeepLocalDofIdx,
-                        newLocalDofIdx,
-                        keepVolume
-                    );
-
-                if (oldKillLocalDofIdx != newLocalDofIdx)
-                    problem_->moveBubbleVolume(
-                        throatIdx,
-                        oldKillLocalDofIdx,
-                        newLocalDofIdx,
-                        killVolume
-                    );
-
-                keepData.s = mergedS;
-                keepData.volume = totalVolume;
-                keepData.detached = true;
-                keepData.stuck = mergedStuck;
-
-                if (mergedStuck)
-                {
-                    keepData.remainingTime = 0.0;
-                    keepData.velocity = 0.0;
-                }
-                else
-                {
-                    keepData.remainingTime = mergedRemainingTime;
-                    keepData.velocity = bubbleVelocityModel_(throatIdx, totalVolume);
-                }
-
-                updateGlobalBubblePosition_(*keepParticle, keepData);
-
-                cloud_->deactivateParticle(*killParticle);
-                killData.remainingTime = 0.0;
-                killData.velocity = 0.0;
-                killData.volume = 0.0;
-                killData.detached = false;
-                killData.stuck = false;
-
-                mergedSurvivorByBubbleId_[firstId] = keepId;
-                mergedSurvivorByBubbleId_[secondId] = keepId;
-                mergedSurvivorByBubbleId_[selectedEvent.bubbleId] = keepId;
-                mergedSurvivorByBubbleId_[selectedEvent.otherBubbleId] = keepId;
-
-                bubbleCounters_.merged++;
-
-                emitBubblePoreEvent_(
-                    BubblePoreEvent::Type::Merged,
-                    keepId,
-                    totalVolume,
-                    invalidIndex_,
-                    invalidIndex_,
-                    throatIdx,
-                    throatIdx
-                );
-
-                resolvedDestructiveEvents_.push_back(selectedEvent);
-                predictDissolveTooBigIfNeeded_(keepId, keepData);
-                continue;
-            }
-
-
-            auto& firstData = data_[firstId];
-            auto& secondData = data_[secondId];
-
-            const bool firstStuck = firstData.stuck;
-            const bool secondStuck = secondData.stuck;
-            const bool mergedStuck = firstStuck || secondStuck;
-
-            bool keepFirst;
-
-            if (firstStuck != secondStuck)
-            {
-                // The already-stuck bubble anchors the merge.
-                keepFirst = firstStuck;
-            }
-            else
-            {
-                keepFirst = firstData.volume > secondData.volume
-                    || (firstData.volume == secondData.volume
-                        && firstId < secondId);
-            }
-
-            const auto keepId = keepFirst ? firstId : secondId;
-            const auto killId = keepFirst ? secondId : firstId;
-            auto* keepParticle = keepFirst ? firstParticle : secondParticle;
-            auto* killParticle = keepFirst ? secondParticle : firstParticle;
-            auto& keepData = data_[keepId];
-            auto& killData = data_[killId];
-
-            const auto keepThroatIdx = keepData.elementIdx;
-            const auto killThroatIdx = killData.elementIdx;
-            std::size_t killSharedPoreLocalDofIdx = invalidIndex_;
-            if (problem_->poreDofIdxS0(killThroatIdx) == selectedEvent.sharedPoreIdx)
-                killSharedPoreLocalDofIdx = problem_->localDofIdxS0(killThroatIdx);
-            else if (problem_->poreDofIdxS1(killThroatIdx) == selectedEvent.sharedPoreIdx)
-                killSharedPoreLocalDofIdx = problem_->localDofIdxS1(killThroatIdx);
-            else
-                continue;
-
-            // For a merge across a pore, retain the already-stuck bubble's
-            // throat if one exists; otherwise retain the larger bubble's throat.
-            Scalar mergedS = 0.0;
-            std::size_t keepLocalDofIdx = invalidIndex_;
-            if (problem_->poreDofIdxS0(keepThroatIdx) == selectedEvent.sharedPoreIdx)
-            {
-                mergedS = 0.0;
-                keepLocalDofIdx = problem_->localDofIdxS0(keepThroatIdx);
-            }
-            else if (problem_->poreDofIdxS1(keepThroatIdx) == selectedEvent.sharedPoreIdx)
-            {
-                mergedS = 1.0;
-                keepLocalDofIdx = problem_->localDofIdxS1(keepThroatIdx);
-            }
-            else
-                continue;
-
-            const auto oldKeepLocalDofIdx = keepData.s < 0.5 ? problem_->localDofIdxS0(keepThroatIdx) : problem_->localDofIdxS1(keepThroatIdx);
-            const auto oldKillLocalDofIdx = killData.s < 0.5 ? problem_->localDofIdxS0(killThroatIdx) : problem_->localDofIdxS1(killThroatIdx);
-
-            const Scalar keepVolume = keepData.volume;
-            const Scalar killVolume = killData.volume;
-            const Scalar totalVolume = keepVolume + killVolume;
-            const Scalar mergedRemainingTime = (keepVolume * keepData.remainingTime + killVolume * killData.remainingTime) / totalVolume;
-
-            if (oldKeepLocalDofIdx != keepLocalDofIdx)
-                problem_->moveBubbleVolume(
-                    keepThroatIdx,
-                    oldKeepLocalDofIdx,
-                    keepLocalDofIdx,
-                    keepVolume
-                );
-
-            // Move the absorbed bubble to the shared pore in its source throat
-            // before transferring it. This preserves its along-throat
-            // bubble counterflux.
-            if (oldKillLocalDofIdx != killSharedPoreLocalDofIdx)
-                problem_->moveBubbleVolume(
-                    killThroatIdx,
-                    oldKillLocalDofIdx,
-                    killSharedPoreLocalDofIdx,
-                    killVolume
-                );
-
-            // The representation transfer happens at one pore and therefore
-            // adds no further along-throat counterflux.
-            problem_->removeBubbleVolume(killThroatIdx, killSharedPoreLocalDofIdx, killVolume);
-            problem_->addBubbleVolume(keepThroatIdx, keepLocalDofIdx, killVolume);
-
-            keepData.s = mergedS;
-            keepData.volume = totalVolume;
-            keepData.detached = true;
-            keepData.stuck = mergedStuck;
-
-            if (mergedStuck)
-            {
-                keepData.remainingTime = 0.0;
-                keepData.velocity = 0.0;
-            }
-            else
-            {
-                keepData.remainingTime = mergedRemainingTime;
-                keepData.velocity = bubbleVelocityModel_(keepThroatIdx, totalVolume);
-            }
-            updateGlobalBubblePosition_(*keepParticle, keepData);
-
-            cloud_->deactivateParticle(*killParticle);
-            killData.remainingTime = 0.0;
-            killData.velocity = 0.0;
-            killData.volume = 0.0;
-            killData.detached = false;
-            killData.stuck = false;
-
-            mergedSurvivorByBubbleId_[firstId] = keepId;
-            mergedSurvivorByBubbleId_[secondId] = keepId;
-            mergedSurvivorByBubbleId_[selectedEvent.bubbleId] = keepId;
-            mergedSurvivorByBubbleId_[selectedEvent.otherBubbleId] = keepId;
-
-            bubbleCounters_.merged++;
-            emitBubblePoreEvent_(
-                BubblePoreEvent::Type::Merged,
-                keepId,
-                totalVolume,
-                selectedEvent.sharedPoreIdx,
-                selectedEvent.sharedPoreIdx,
-                killThroatIdx,
-                keepThroatIdx
-            );
-            resolvedDestructiveEvents_.push_back(selectedEvent);
-
-            predictDissolveTooBigIfNeeded_(keepId, keepData);
+        // 1. Same-throat merges first.
+        for (const auto& event : selectedDestructiveEvents_)
+        {
+            if (event.type == DestructiveEventType::Merge && event.sharedPoreIdx == invalidIndex_)
+                applyMergeEvent(event);
         }
+
+        // 2. Cross-throat merges afterwards.
+        for (const auto& event : selectedDestructiveEvents_)
+        {
+            if (event.type == DestructiveEventType::Merge && event.sharedPoreIdx != invalidIndex_)
+                applyMergeEvent(event);
+        }
+
+        // Check only the FINAL merged bubbles for the representation-length limit.
+        std::unordered_set<std::size_t> finalSurvivors;
+
+        for (const auto id : touchedBubbleIds)
+        {
+            const auto survivorId = mergedSurvivor_(id);
+
+            if (activeParticles.count(survivorId))
+                finalSurvivors.insert(survivorId);
+        }
+
+        for (const auto survivorId : finalSurvivors)
+            predictDissolveTooBigIfNeeded_(survivorId, data_[survivorId]);
     }
 
     void constructBubbleThroatState_()
