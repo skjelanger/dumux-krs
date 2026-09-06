@@ -1084,15 +1084,6 @@ private:
         auto& pd = data_[particle.id()];
         Scalar iteration = 0;            
 
-        if (pd.detached && pd.remainingTime > 0.0)
-        {
-            if (predictDissolveTooBigIfNeeded_(particle.id(), pd))
-            {
-                updateGlobalBubblePosition_(particle, pd);
-                return;
-            }
-        }
-
         // first check if stuck bubbles should be dissolved or made mobile.
         if (pd.stuck && pd.detached && pd.remainingTime > 0.0)
         {
@@ -1141,12 +1132,6 @@ private:
         // loop over non-stuck bubbles and move them.
         while (pd.remainingTime > 0.0 && pd.detached && !pd.stuck)
         {
-            if (predictDissolveTooBigIfNeeded_(particle.id(), pd))
-            {
-                updateGlobalBubblePosition_(particle, pd);
-                return;
-            }
-
             iteration += 1;
             if (iteration > 2)
             {
@@ -1930,35 +1915,32 @@ private:
         }
     }
 
-    bool predictDissolveTooBigIfNeeded_(std::size_t bubbleId, ParticleData& pd)
+    bool predictDissolveStuckTooBigIfNeeded_(std::size_t bubbleId, ParticleData& pd)
     {
-        if (pd.volume <= 0.0)
+        if (pd.volume <= 0.0 || !pd.stuck)
             return false;
 
         const auto throatIdx = pd.elementIdx;
-        const auto localDofIdx = pd.s < 0.5 ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
+        std::size_t localDofIdx;
+        if (pd.s <= 0.0)
+            localDofIdx = problem_->localDofIdxS0(throatIdx);
+        else if (pd.s >= 1.0)
+            localDofIdx = problem_->localDofIdxS1(throatIdx);
+        else
+            DUNE_THROW(Dune::InvalidStateException, "predictDissolveStuckTooBigIfNeeded_: stuck bubble is not at a throat endpoint");
 
         const Scalar bubbleRadius = sphericalRadius_(pd.volume);
         const Scalar poreRadius = poreRadius_(throatIdx, localDofIdx);
-        const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius_(throatIdx));
-        const Scalar poreToPoreDistance = poreToPoreDistance_(throatIdx);
 
-        const bool tooBigForPore = bubbleRadius >= poreRadius && pd.stuck;
-        const bool tooLongForRepresentation = bubbleLength > poreToPoreDistance;
-
-        if (!tooBigForPore && !tooLongForRepresentation)
+        if (bubbleRadius < poreRadius)
             return false;
 
         if (debugParticles_)
         {
-            std::cout << "[Throat " << throatIdx << "] Bubble " << bubbleId
-                << " cannot be represented."
+            std::cout << "[Throat " << throatIdx << "] Stuck bubble " << bubbleId
+                << " is too large for the pore."
                 << " bubbleRadius=" << bubbleRadius
                 << ", poreRadius=" << poreRadius
-                << ", bubbleLength=" << bubbleLength
-                << ", poreToPoreDistance=" << poreToPoreDistance
-                << ", tooBigForPore=" << std::boolalpha << tooBigForPore
-                << ", tooLongForRepresentation=" << tooLongForRepresentation
                 << ". Predicting DissolveTooBig.\n";
         }
 
@@ -2269,7 +2251,11 @@ private:
         }
 
         for (const auto survivorId : finalSurvivors)
-            predictDissolveTooBigIfNeeded_(survivorId, data_[survivorId]);
+        {
+            auto& pd = data_[survivorId];
+            if (pd.stuck)
+                predictDissolveStuckTooBigIfNeeded_(survivorId, pd);
+        }
     }
 
     void constructBubbleThroatState_()
