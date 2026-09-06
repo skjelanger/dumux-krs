@@ -17,7 +17,7 @@ mu_n = 2.253e-5         # Oxygen
 sigma_w = 0.0662
 
 # Contact angle
-theta_deg = 40.0
+theta_deg = 0.0
 theta = math.radians(theta_deg)
 
 # Standard gravitational acceleration [m/s^2]
@@ -274,7 +274,7 @@ def dimensionless_numbers(gamma: float) -> dict[str, float]:
     a_eff = gamma * g0
     r_d = detachment_radius(gamma)
     r_b = (2.0 ** (1.0 / 3.0)) * r_d # bubble with twice the volume of the detachment bubble
-    r_b = r_d
+    #r_b = r_d
     u_stokes = stokes_velocity(r_b, a_eff, delta_rho, mu_w)
     u_buoy = buoyancy_velocity(
         bubble_radius=r_b,
@@ -293,9 +293,9 @@ def dimensionless_numbers(gamma: float) -> dict[str, float]:
     Bo = (
         delta_rho
         * a_eff
-        * l_ij
         * r_ij
-        / (sigma_w * math.cos(theta))
+        * r_ij
+        / (sigma_w)
     )
 
     relative_length = relative_bubble_length(r_b, r_ij)
