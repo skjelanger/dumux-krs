@@ -2,9 +2,9 @@
 
 [TimeLoop]
 DtInitial = 1e-4 # [s]
-TEnd = 0.4 # [s]
+TEnd = 0.08 # [s]
 minDt = 1e-5
-MaxTimeStepSize = 2.8e-3
+MaxTimeStepSize = 1e-3
 
 [Output]
 VtkTimeInterval = 2e-3

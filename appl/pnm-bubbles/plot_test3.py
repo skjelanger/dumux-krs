@@ -257,18 +257,6 @@ moving_events2 = moving_events2[
     .isin(exit_keys)
 ].copy()
 
-conductance_events = []
-for _, group in moving_events2.groupby(["step", "bubbleId"], sort=False):
-    changed_rows = group[group["event"] == "changed_throat"]
-    if not changed_rows.empty:
-        conductance_events.append(changed_rows.iloc[-1])
-    else:
-        moving_rows = group[group["event"] == "moving"]
-        if not moving_rows.empty:
-            conductance_events.append(moving_rows.iloc[-1])
-
-conductance_events = pd.DataFrame(conductance_events).reset_index(drop=True)
-
 for _, ev in moving_events2.iterrows():
     if ev["velocity"] <= 0.0:
         continue
@@ -296,14 +284,249 @@ for _, ev in moving_events2.iterrows():
 
 # -----------------------------
 # Conductance ratios per throat and step
+# Persistent bubble-state reconstruction
 # -----------------------------
 n_throats = len(selected_pores) - 1
 throat_pairs = list(zip(selected_pores[:-1], selected_pores[1:]))
 
+plotted_steps = sorted(int(s) for s in df["step"].unique())
+plotted_step_set = set(plotted_steps)
+
 throat_conductance_ratio_by_step = {
     step: np.ones(n_throats)
-    for step in sorted(df["step"].unique())
+    for step in plotted_steps
 }
+
+
+def int_or_none(value):
+    if pd.isna(value):
+        return None
+    return int(float(value))
+
+
+def radius_from_event_or_volume(ev):
+    if not pd.isna(ev.get("radius", np.nan)):
+        return float(ev["radius"])
+
+    if not pd.isna(ev.get("volume", np.nan)):
+        volume = float(ev["volume"])
+        return (3.0 * volume / (4.0 * np.pi))**(1.0 / 3.0)
+
+    return None
+
+
+# Persistent state of each bubble.
+#
+# Important:
+#   A "stuck" event changes the bubble's represented throat to toThroat.
+#   That state persists through later timesteps even though no new
+#   "moving" event is emitted.
+bubble_state = {}
+
+events_state = (
+    events_all_raw
+    .sort_values(["step", "time"], kind="stable")
+    .copy()
+)
+
+event_steps = set(
+    int(s)
+    for s in events_state["step"].dropna().unique()
+)
+
+# Replay all event steps, including steps before the first plotted one,
+# so that the state is correct if plotting starts partway through a run.
+replay_steps = sorted(event_steps | plotted_step_set)
+
+for step in replay_steps:
+
+    step_events = events_state[
+        events_state["step"] == step
+    ]
+
+    # ---------------------------------------------------------
+    # Update persistent bubble state from this timestep's events
+    # ---------------------------------------------------------
+    for _, ev in step_events.iterrows():
+
+        event = ev["event"]
+
+        if pd.isna(ev["bubbleId"]):
+            continue
+
+        bubble_id = int(ev["bubbleId"])
+
+        # Terminal events remove the bubble completely.
+        if event in ["dissolved", "exited"]:
+            bubble_state.pop(bubble_id, None)
+            continue
+
+        state = bubble_state.setdefault(
+            bubble_id,
+            {
+                "throat": None,
+                "radius": None,
+                "volume": None,
+                "detached": False,
+                "stuck": False,
+                "detached_step": None,
+            }
+        )
+
+        # Always update available geometric information.
+        if not pd.isna(ev.get("volume", np.nan)):
+            state["volume"] = float(ev["volume"])
+
+        radius = radius_from_event_or_volume(ev)
+        if radius is not None:
+            state["radius"] = radius
+
+        from_throat = int_or_none(ev.get("fromThroat", np.nan))
+        to_throat = int_or_none(ev.get("toThroat", np.nan))
+
+        # -----------------------------------------------------
+        # Event-specific state transitions
+        # -----------------------------------------------------
+        if event == "created":
+
+            if to_throat is not None:
+                state["throat"] = to_throat
+            elif from_throat is not None:
+                state["throat"] = from_throat
+
+            state["detached"] = False
+            state["stuck"] = False
+
+        elif event in ["growth", "grew"]:
+
+            if state["throat"] is None:
+                if to_throat is not None:
+                    state["throat"] = to_throat
+                elif from_throat is not None:
+                    state["throat"] = from_throat
+
+        elif event == "detached":
+
+            if to_throat is not None:
+                state["throat"] = to_throat
+            elif from_throat is not None:
+                state["throat"] = from_throat
+
+            state["detached"] = True
+            state["stuck"] = False
+            state["detached_step"] = step
+
+        elif event == "moving":
+
+            if from_throat is not None:
+                state["throat"] = from_throat
+            elif to_throat is not None:
+                state["throat"] = to_throat
+
+            state["detached"] = True
+            state["stuck"] = False
+
+        elif event == "changed_throat":
+
+            # After changing throat, the bubble belongs to toThroat.
+            if to_throat is not None:
+                state["throat"] = to_throat
+            elif from_throat is not None:
+                state["throat"] = from_throat
+
+            state["detached"] = True
+            state["stuck"] = False
+
+        elif event == "stuck":
+
+            # CRITICAL:
+            #
+            # The C++ Stuck event transfers the bubble representation
+            # from the source throat to the preferred target throat.
+            #
+            # Therefore:
+            #
+            #   fromThroat = old/source throat
+            #   toThroat   = blocked/preferred throat
+            #
+            # Conductance must therefore be assigned to toThroat.
+            if to_throat is not None:
+                state["throat"] = to_throat
+            elif from_throat is not None:
+                state["throat"] = from_throat
+
+            state["detached"] = True
+            state["stuck"] = True
+
+        elif event == "changed_pore":
+
+            # Changed pore does not by itself define a new throat.
+            # A changed_throat event, when relevant, does that.
+            pass
+
+        elif event == "merged":
+
+            # No merge occurs in test3.
+            #
+            # Keep the survivor's latest state here. For tests involving
+            # merges, this can later be made fully merge-aware using the
+            # survivor/absorbed IDs in the merge log.
+            pass
+
+    # No output row for this step -> nothing to reconstruct.
+    if step not in plotted_step_set:
+        continue
+
+    # ---------------------------------------------------------
+    # Construct throat conductance state at END of timestep
+    # ---------------------------------------------------------
+    ratios = np.ones(n_throats)
+
+    step_rows = df[df["step"] == step]
+
+    for bubble_id, state in bubble_state.items():
+
+        # Growing bubbles in the pore body do not restrict a throat.
+        if not state["detached"]:
+            continue
+
+        throat = state["throat"]
+        rb = state["radius"]
+
+        if throat is None or rb is None:
+            continue
+
+        if throat < 0 or throat >= n_throats:
+            continue
+
+        cr = bubblemodel_noslip.conductance_ratio(
+            bubble_radius=rb,
+            throat_radius=r_t,
+            throat_length=L_t,
+        )
+
+        # Only the timestep in which the bubble initially detaches may
+        # have a fractional conductance-active duration.
+        #
+        # Once detached -- including while stuck -- the conductance
+        # effect persists for the complete subsequent timestep.
+        if state["detached_step"] == step:
+            active_fraction = conductance_active_fraction(
+                step_rows,
+                events_all_raw,
+                bottom_pore,
+            )
+        else:
+            active_fraction = 1.0
+
+        effective_ratio = (
+            1.0
+            + (cr - 1.0) * active_fraction
+        )
+
+        ratios[throat] *= effective_ratio
+
+    throat_conductance_ratio_by_step[step] = ratios.copy()
 
 def event_current_throat(ev):
     """
@@ -322,38 +545,6 @@ def event_current_throat(ev):
     return None
 
 
-for _, ev in conductance_events.iterrows():
-    step = ev["step"]
-
-    if step not in throat_conductance_ratio_by_step:
-        continue
-
-    throat = event_current_throat(ev)
-    if throat is None:
-        continue
-
-    if throat < 0 or throat >= n_throats:
-        continue
-
-    if pd.isna(ev["radius"]):
-        if pd.isna(ev["volume"]):
-            continue
-        rb = (3.0 * ev["volume"] / (4.0 * np.pi))**(1.0 / 3.0)
-    else:
-        rb = ev["radius"]
-
-    cr = bubblemodel_noslip.conductance_ratio(
-        bubble_radius=rb,
-        throat_radius=r_t,
-        throat_length=L_t,
-    )
-
-    step_rows = df[df["step"] == step]
-    step_dt = float(step_rows.iloc[0]["dt"]) if not step_rows.empty else 0.0
-    active_fraction = conductance_active_fraction(step_rows, events_all, bottom_pore)
-    effective_ratio = 1.0 + (cr - 1.0) * active_fraction
-
-    throat_conductance_ratio_by_step[step][throat] *= effective_ratio
 
 # -----------------------------
 # Reconstructed pressure profile
@@ -805,7 +996,7 @@ axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
 axes[0].set_ylabel(r"Wetting flux [$\mathrm{m}^3/\mathrm{s}$]", fontsize=12)
 axes[1].set_ylabel(r"Pressure [$\mathrm{Pa}$]", fontsize=12)
 
-axes[-1].set_xlim(0, 220e-3)
+axes[-1].set_xlim(0, 60e-3)
 axes[0].set_ylim(-1.2e-9, 1.2e-9)
 axes[1].set_ylim(0, 11)
 

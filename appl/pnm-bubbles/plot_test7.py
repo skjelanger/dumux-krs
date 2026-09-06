@@ -1033,7 +1033,7 @@ axes[1].set_ylabel(r"Bubble volume "
     r"[$\mathrm{m}^3$]",
     fontsize=12,)
 
-axes[-1].set_xlim(0.0, 0.046)
+axes[-1].set_xlim(0.0, 0.035)
 axes[0].set_ylim(-1e-10, 1e-10)
 axes[1].set_ylim(0.0, 1.8e-12)
 

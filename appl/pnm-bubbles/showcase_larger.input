@@ -63,6 +63,7 @@ GasDynamicViscosity = 2.253e-5 # Pa*s
 AddVelocity = 1
 
 [Newton]
+MinSteps = 1
 MaxSteps = 10
 TargetSteps = 4
 MaxRelativeShift = 1e-9

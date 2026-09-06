@@ -30,7 +30,7 @@ mu_w = 4.656e-4
 # throat 0: pore 0 -> pore 1
 # throat 1: pore 1 -> pore 2
 # throat 2: pore 2 -> pore 3
-throat_radii = np.array([50e-6, 40e-6, 30e-6])
+throat_radii = np.array([70e-6, 60e-6, 50e-6])
 throat_lengths = np.array([3e-4, 3e-4, 3e-4])
 
 P_bottom = 10.0
@@ -59,6 +59,7 @@ events_to_plot = [
     "merged",
     "dissolved",
     "exited",
+    "stuck",
 ]
 
 pore_styles = {
@@ -77,6 +78,7 @@ event_styles = {
     "merged":         {"color": "k", "label": "Merged", "linestyle": "-.", "marker": "none"},
     #"dissolved":      {"color": "k", "label": "Dissolved", "linestyle": "--", "marker": "d"},
     "exited":         {"color": "k", "label": "Exited", "linestyle": ":", "marker": "none"},
+    "stuck":         {"color": "k", "label": "Stuck", "linestyle": "--", "marker": "none"},
 }
 
 bubble_styles = {
@@ -95,6 +97,20 @@ fields = [
 # -----------------------------
 # Helpers
 # -----------------------------
+def event_current_throat(ev):
+    # A changed-throat or stuck event stores the bubble in toThroat.
+    if ev["event"] in ["changed_throat", "stuck"] and not pd.isna(ev["toThroat"]):
+        return int(ev["toThroat"])
+
+    # For cross-throat merges, toThroat is the surviving throat.
+    if ev["event"] == "merged" and not pd.isna(ev["toThroat"]):
+        return int(ev["toThroat"])
+
+    if not pd.isna(ev["fromThroat"]):
+        return int(ev["fromThroat"])
+
+    return None
+
 def valid_pore(value):
     return not pd.isna(value)
 
@@ -171,106 +187,337 @@ bottom_pore = min(selected_pores)
 top_pore = max(selected_pores)
 
 # -----------------------------
-# Conductance ratios per throat and step
+# Bubble hydraulic state per throat and step
+#
+# Match ParticleAlgorithm::constructBubbleThroatState_():
+#
+#   all detached bubbles:
+#       -> contribute excess length / conductance reduction
+#
+#   moving detached bubbles:
+#       -> additionally contribute viscous pressure
+#
+#   stuck detached bubbles:
+#       -> NO viscous pressure
+#
+# A stuck state persists until the bubble becomes mobile, dissolves,
+# exits, etc.
 # -----------------------------
 df["analyticalPressureFlux"] = 0.0
 
 throat_pairs = list(zip(selected_pores[:-1], selected_pores[1:]))
 n_throats = len(throat_pairs)
-
-throat_conductance_ratio_by_step = {
-    step: np.ones(n_throats)
-    for step in sorted(df["step"].unique())
-}
-
-throat_viscous_pressure_by_step = {
-    step: np.zeros(n_throats)
-    for step in sorted(df["step"].unique())
-}
+plotted_steps = sorted(df["step"].unique())
 
 
-def event_current_throat(ev):
-    if ev["event"] == "changed_throat" and not pd.isna(ev["toThroat"]):
-        return int(ev["toThroat"])
-
-    if not pd.isna(ev["fromThroat"]):
-        return int(ev["fromThroat"])
-
-    return None
-
-
+# -----------------------------
+# Final freely-moving state in each step
+# -----------------------------
 moving_events2 = (
     events_all_raw[
-        (events_all_raw["event"].isin(["detached", "moving", "changed_throat", "changed_pore"]))
+        events_all_raw["event"].isin([
+            "detached",
+            "moving",
+            "changed_throat",
+            "changed_pore",
+        ])
     ]
     .assign(
         _statePriority=lambda d: d["event"].map({
             "detached": 0,
             "changed_throat": 1,
             "moving": 2,
-            # If pore change is logged in this step, treat it as the final
-            # state so the destination-pore throat reduction is active for
-            # the reconstructed full-step flux in this timestep.
             "changed_pore": 3,
         }).fillna(-1)
     )
-    # Prefer physically settled moving states over transition states.
-    .sort_values(["step", "bubbleId", "_statePriority", "time", "_eventOrder"], kind="mergesort")
+    .sort_values(
+        ["step", "bubbleId", "_statePriority", "time", "_eventOrder"],
+        kind="mergesort",
+    )
     .groupby(["step", "bubbleId"], as_index=False)
     .tail(1)
     .drop(columns=["_statePriority"])
     .copy()
 )
 
-exit_keys = set(
+
+# Terminal bubbles must not contribute to the final hydraulic state.
+terminal_keys = set(
     events_all_raw.loc[
-        events_all_raw["event"] == "exited",
-        ["step", "bubbleId"]
+        events_all_raw["event"].isin(["dissolved", "exited"]),
+        ["step", "bubbleId"],
     ].itertuples(index=False, name=None)
 )
 
 moving_events2 = moving_events2[
     ~moving_events2[["step", "bubbleId"]]
     .apply(tuple, axis=1)
-    .isin(exit_keys)
+    .isin(terminal_keys)
 ].copy()
 
+
+# -----------------------------
+# Persistent stuck states
+# -----------------------------
+#
+# A stuck event is only emitted when the Stuck event is applied.
+# If the bubble remains stuck in subsequent physical timesteps,
+# ParticleAlgorithm does not emit another Stuck event.
+#
+# Therefore the Python reconstruction must explicitly carry the
+# stuck state forward.
+# -----------------------------
+active_stuck = {}
+stuck_state_by_step = {}
+
+state_events = (
+    events_all_raw[
+        events_all_raw["event"].isin([
+            "created",
+            "detached",
+            "moving",
+            "changed_throat",
+            "changed_pore",
+            "merged",
+            "stuck",
+            "dissolved",
+            "exited",
+        ])
+    ]
+    .sort_values(
+        ["step", "time", "_eventOrder"],
+        kind="mergesort",
+    )
+    .copy()
+)
+
+all_state_steps = sorted(
+    set(state_events["step"].dropna().unique())
+    | set(plotted_steps)
+)
+
+for step in all_state_steps:
+    step_events = state_events[state_events["step"] == step]
+
+    for _, ev in step_events.iterrows():
+        if pd.isna(ev["bubbleId"]):
+            continue
+
+        bubble_id = int(ev["bubbleId"])
+        event = ev["event"]
+
+        if event == "stuck":
+            throat = event_current_throat(ev)
+
+            if throat is None:
+                continue
+
+            active_stuck[bubble_id] = {
+                "bubbleId": bubble_id,
+                "throat": throat,
+                "volume": ev["volume"],
+                "radius": ev["radius"],
+            }
+
+        elif event in [
+            "created",
+            "detached",
+            "moving",
+            "changed_throat",
+            "changed_pore",
+        ]:
+            # If a previously-stuck bubble starts moving again,
+            # ParticleAlgorithm sets pd.stuck = false and then emits
+            # a Moving event.
+            active_stuck.pop(bubble_id, None)
+
+        elif event == "merged":
+            # In the C++ merge logic, an existing stuck bubble wins
+            # as the survivor/anchor. Therefore if this survivor was
+            # already stuck, it remains stuck but its volume changes.
+            if bubble_id in active_stuck:
+                state = active_stuck[bubble_id]
+
+                throat = event_current_throat(ev)
+                if throat is not None:
+                    state["throat"] = throat
+
+                if not pd.isna(ev["volume"]):
+                    state["volume"] = ev["volume"]
+
+                if "radius" in ev and not pd.isna(ev["radius"]):
+                    state["radius"] = ev["radius"]
+
+        elif event in ["dissolved", "exited"]:
+            active_stuck.pop(bubble_id, None)
+
+    if step in plotted_steps:
+        stuck_state_by_step[step] = {
+            bubble_id: state.copy()
+            for bubble_id, state in active_stuck.items()
+        }
+
+
+# If a bubble finishes this step stuck, discard any earlier Moving
+# state from that same step.
+stuck_keys = {
+    (step, bubble_id)
+    for step, states in stuck_state_by_step.items()
+    for bubble_id in states
+}
+
+if not moving_events2.empty:
+    moving_events2 = moving_events2[
+        ~moving_events2[["step", "bubbleId"]]
+        .apply(tuple, axis=1)
+        .isin(stuck_keys)
+    ].copy()
+
+
+# -----------------------------
+# Excess length / conductance reduction
+# -----------------------------
+#
+# IMPORTANT:
+# This follows the actual C++ implementation:
+#
+#     E_total = sum(E_i)
+#     conductanceRatio = L / (L + E_total)
+#
+# Do NOT multiply individual conductance ratios.
+# -----------------------------
+throat_excess_length_by_step = {
+    step: np.zeros(n_throats)
+    for step in plotted_steps
+}
+
+throat_conductance_ratio_by_step = {
+    step: np.ones(n_throats)
+    for step in plotted_steps
+}
+
+
+def radius_from_values(radius, volume):
+    if not pd.isna(radius):
+        return float(radius)
+
+    if pd.isna(volume):
+        return None
+
+    return (3.0 * float(volume) / (4.0 * np.pi))**(1.0 / 3.0)
+
+
+def add_bubble_conductance_reduction(step, throat, rb):
+    if step not in throat_excess_length_by_step:
+        return
+
+    if throat < 0 or throat >= n_throats:
+        return
+
+    L = throat_lengths[throat]
+
+    # We can recover excess length exactly from the single-bubble
+    # conductance ratio:
+    #
+    #     cr = L/(L + E)
+    #  => E = L*(1/cr - 1)
+    cr_single = bubblemodel_noslip.conductance_ratio(
+        bubble_radius=rb,
+        throat_radius=throat_radii[throat],
+        throat_length=L,
+    )
+
+    if (
+        not np.isfinite(cr_single)
+        or cr_single <= 0.0
+        or cr_single > 1.0
+    ):
+        raise ValueError(
+            f"Invalid single-bubble conductance ratio "
+            f"at step={step}, throat={throat}: {cr_single}"
+        )
+
+    excess_length = L * (1.0 / cr_single - 1.0)
+
+    throat_excess_length_by_step[step][throat] += excess_length
+
+
+# Moving bubbles reduce conductance.
 for _, ev in moving_events2.iterrows():
     step = ev["step"]
-
-    if step not in throat_conductance_ratio_by_step:
-        continue
 
     throat = event_current_throat(ev)
     if throat is None:
         continue
 
-    if throat < 0 or throat >= n_throats:
+    rb = radius_from_values(ev["radius"], ev["volume"])
+    if rb is None:
         continue
 
-    rb = ev["radius"]
-    if pd.isna(rb):
-        if pd.isna(ev["volume"]):
-            continue
-        rb = (3.0 * ev["volume"] / (4.0 * np.pi))**(1.0 / 3.0)
-
-    cr = bubblemodel_noslip.conductance_ratio(
-        bubble_radius=rb,
-        throat_radius=throat_radii[throat],
-        throat_length=throat_lengths[throat],
+    add_bubble_conductance_reduction(
+        step,
+        throat,
+        rb,
     )
 
-    throat_conductance_ratio_by_step[step][throat] *= cr
+
+# Stuck bubbles reduce conductance in exactly the same way.
+for step, states in stuck_state_by_step.items():
+    for bubble_id, state in states.items():
+        throat = state["throat"]
+
+        rb = radius_from_values(
+            state["radius"],
+            state["volume"],
+        )
+
+        if rb is None:
+            continue
+
+        add_bubble_conductance_reduction(
+            step,
+            throat,
+            rb,
+        )
+
+
+# Convert accumulated excess lengths to the combined throat ratio.
+for step in plotted_steps:
+    for throat in range(n_throats):
+        L = throat_lengths[throat]
+        E = throat_excess_length_by_step[step][throat]
+
+        cr = L / (L + E)
+
+        if (
+            not np.isfinite(cr)
+            or cr <= 0.0
+            or cr > 1.0
+        ):
+            raise ValueError(
+                f"Invalid combined conductance ratio "
+                f"at step={step}, throat={throat}: {cr}"
+            )
+
+        throat_conductance_ratio_by_step[step][throat] = cr
 
 
 # -----------------------------
-# Viscous pressure drops per throat and step
-# Use the same final bubble state per step as conductance.
-# Do not require logged event velocity, because dp_visc uses buoyancy velocity only.
+# Viscous pressure drops
+#
+# Match:
+#
+#     if (!pd.stuck)
+#         viscousPressureDrop += ...
+#
+# Therefore ONLY freely-moving bubbles contribute here.
 # -----------------------------
-moving_pressure_events = moving_events2.copy()
+throat_viscous_pressure_by_step = {
+    step: np.zeros(n_throats)
+    for step in plotted_steps
+}
 
-for _, ev in moving_pressure_events.iterrows():
+for _, ev in moving_events2.iterrows():
     step = ev["step"]
 
     if step not in throat_viscous_pressure_by_step:
@@ -283,11 +530,13 @@ for _, ev in moving_pressure_events.iterrows():
     if throat < 0 or throat >= n_throats:
         continue
 
-    rb = ev["radius"]
-    if pd.isna(rb):
-        if pd.isna(ev["volume"]):
-            continue
-        rb = (3.0 * ev["volume"] / (4.0 * np.pi))**(1.0 / 3.0)
+    rb = radius_from_values(
+        ev["radius"],
+        ev["volume"],
+    )
+
+    if rb is None:
+        continue
 
     dp_visc = bubblemodel_noslip.viscous_pressure(
         bubble_radius=rb,
@@ -584,8 +833,48 @@ if not velocity_events.empty:
     velocity_events = velocity_events[
         ~velocity_events[["step", "bubbleId"]]
         .apply(tuple, axis=1)
-        .isin(exit_keys)
+        .isin(terminal_keys)
     ].copy()
+
+# -----------------------------
+# Add persistent stuck bubbles to velocity plot at u = 0
+# -----------------------------
+step_time = (
+    df.groupby("step")["time"]
+    .first()
+    .to_dict()
+)
+
+stuck_velocity_rows = []
+
+for step, states in stuck_state_by_step.items():
+    if step not in step_time:
+        continue
+
+    for bubble_id in states:
+        stuck_velocity_rows.append({
+            "step": step,
+            "bubbleId": bubble_id,
+            "time": step_time[step],
+            "velocity": 0.0,
+        })
+
+if stuck_velocity_rows:
+    stuck_velocity_events = pd.DataFrame(stuck_velocity_rows)
+
+    velocity_events = pd.concat(
+        [
+            velocity_events,
+            stuck_velocity_events,
+        ],
+        ignore_index=True,
+        sort=False,
+    )
+
+    velocity_events = velocity_events.sort_values(
+        ["bubbleId", "time"],
+        kind="mergesort",
+    )
 
 # -----------------------------
 # Plot
@@ -678,22 +967,25 @@ axes[-1].set_xlabel(r"Time [$\mathrm{ms}$]", fontsize=12)
 axes[0].set_ylabel(r"Flux in/out [$\mathrm{m}^3/\mathrm{s}$]", fontsize=12)
 axes[1].set_ylabel(r"Bubble velocity [$\mathrm{m/s}$]", fontsize=12)
 
-axes[-1].set_xlim(0, 0.35)
-axes[0].set_ylim(-0.5e-10, 0.5e-10)
-axes[1].set_ylim(0.002, 0.0045)
+axes[-1].set_xlim(0, 0.06)
+axes[0].set_ylim(-3.3e-10, 3.3e-10)
+axes[1].set_ylim(0.0, 0.03)
 
-# axes[0].set_yticks([
-#     -1e-10,
-#     -5e-11,
-#     0.0,
-#     5e-11,
-#     1e-10,
-# ])
+axes[0].set_yticks([
+    -3e-10,
+    -2e-10,
+    -1e-10,
+    0.0,
+    1e-10,
+    2e-10,
+    3e-10,
+])
 
 axes[1].set_yticks([
-    0.002,
-    0.003,
-    0.004,
+    0.0,
+    0.01,
+    0.02,
+    0.03,
 ])
 
 # cleanup spines
