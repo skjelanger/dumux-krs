@@ -80,6 +80,7 @@ dist
 *_state.fe
 
 # ignore generated data
+bubble_vtks/
 python/bubble-velocity-data/
 appl/bubble-velocity/mesh/
 appl/pnm-bubbles/campaign_runs
