@@ -23,13 +23,12 @@ theta = math.radians(theta_deg)
 # Standard gravitational acceleration [m/s^2]
 g0 = 9.81
 
-
 # ============================================================
 # GEOMETRY
 # ============================================================
 
 # Typical throat inscribed radius [m]
-r_ij = 60e-6            # 60 µm
+r_ij = 70e-6            # 60 µm
 
 # Typical throat length [m]
 l_ij = 200e-6           # 200 µm

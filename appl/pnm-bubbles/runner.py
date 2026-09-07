@@ -18,7 +18,7 @@ import csv
 # User settings
 # ---------------------------------------------------------------------
 
-SHOWCASE = "showcase_large"
+SHOWCASE = "showcase"
 
 # Path to your compiled DuMux executable.
 # Change this to the actual executable name/path.
@@ -78,14 +78,16 @@ print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 # ---------------------------------------------------------------------
 
 G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300] # 1, 20, 40, 60, 80, 100, 200, 300
-MEAN_PORE_RADII = [60e-6]
+MEAN_PORE_RADII = [70e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
 RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
-MAX_DTS = [1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
+MAX_DTS = [1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 7e-5, 1e-4, 2e-4, 3e-4, 4e-4, 5e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
+
+MAX_DTS = [1e-4]
 
 # Set this true if you want to overwrite previous run directories.
-OVERWRITE_EXISTING_RUNS = True
+OVERWRITE_EXISTING_RUNS = False
 RERUN_INCOMPLETE_EXISTING_RUNS = False
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
@@ -197,11 +199,13 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     text = set_param(text, "Grid", "ParameterRandomNumberSeed", case["random_seed"])
 
     text = set_param(text, "Output", "ParticleLogging", "false")
-
     text = set_param(text, "Output", "DebugFluxOutput", "false")
     text = set_param(text, "Output", "DebugParticles", "false")
     text = set_param(text, "Output", "DebugCoupling", "false")
     text = set_param(text, "InvasionState", "Verbosity", "false")
+
+    text = set_param(text, "Output", "VtkTimeInterval", "1e-1")
+    text = set_param(text, "Output", "LoggingTimeInterval", "1e-1")
 
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
@@ -210,15 +214,9 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
         text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
         text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
         text = set_param(text, "SteadyState", "ResetOnViolation", "true")
-
-        text = set_param(text, "Output", "VtkTimeInterval", "1e-1")
-        text = set_param(text, "Output", "LoggingTimeInterval", "1e-1")
-
-        text = set_param(text, "TimeLoop", "TEnd", "6.0")
+        text = set_param(text, "TimeLoop", "TEnd", "10.0")
     else:
         text = set_param(text, "SteadyState", "Enable", "false")
-        text = set_param(text, "Output", "VtkTimeInterval", "1e-2")
-        text = set_param(text, "Output", "LoggingTimeInterval", "1e-2")
         text = set_param(text, "TimeLoop", "TEnd", "2.0")
 
     return text
