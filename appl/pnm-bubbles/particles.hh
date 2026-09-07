@@ -613,38 +613,28 @@ private:
 
             if (selectedEvent.type == DestructiveEventType::Stuck)
             {
-                const auto targetThroatIdx = selectedEvent.otherThroatIdx;
                 const auto sharedPoreIdx = selectedEvent.sharedPoreIdx;
 
-                if (targetThroatIdx == invalidIndex_ || sharedPoreIdx == invalidIndex_)
-                    DUNE_THROW(Dune::InvalidStateException, "Stuck event is missing target throat or shared pore");
+                if (sharedPoreIdx == invalidIndex_)
+                    DUNE_THROW(Dune::InvalidStateException, "Stuck event is missing shared pore");
 
-                Scalar targetS;
-                std::size_t targetLocalDofIdx;
-
-                if (problem_->poreDofIdxS0(targetThroatIdx) == sharedPoreIdx)
+                // The bubble must still be sitting at the endpoint where the Stuck event was predicted.
+                if (localDofIdx != selectedEvent.localDofIdx)
                 {
-                    targetS = 0.0;
-                    targetLocalDofIdx = problem_->localDofIdxS0(targetThroatIdx);
-                }
-                else if (problem_->poreDofIdxS1(targetThroatIdx) == sharedPoreIdx)
-                {
-                    targetS = 1.0;
-                    targetLocalDofIdx = problem_->localDofIdxS1(targetThroatIdx);
-                }
-                else
-                    DUNE_THROW(Dune::InvalidStateException, "Stuck-event target throat is not connected to shared pore");
-
-                // Transfer the bubble representation from the old SCV to the new SCV
-                // This does not contribute to the bubble counterflux.
-                if (pd.elementIdx != targetThroatIdx || localDofIdx != targetLocalDofIdx)
-                {
-                    problem_->removeBubbleVolume(pd.elementIdx, localDofIdx, pd.volume);
-                    problem_->addBubbleVolume(targetThroatIdx, targetLocalDofIdx, pd.volume);
+                    if (debugParticles_)
+                        std::cout << "[Destructive event] Bubble " << survivorId
+                            << " is not at the expected local dof " << selectedEvent.localDofIdx
+                            << ". Skipping Stuck event.\n";
+                    continue;
                 }
 
-                pd.elementIdx = targetThroatIdx;
-                pd.s = targetS;
+                const auto actualPoreIdx = poreDofIdx_(pd.elementIdx, localDofIdx);
+
+                if (actualPoreIdx != sharedPoreIdx)
+                    DUNE_THROW(Dune::InvalidStateException, "Stuck bubble endpoint does not match shared pore");
+
+                // Keep the bubble represented on the throat it arrived through.
+                // Do not move bubble volume to a preferred outgoing throat.
                 pd.velocity = 0.0;
                 pd.remainingTime = 0.0;
                 pd.detached = true;
@@ -652,7 +642,7 @@ private:
 
                 updateGlobalBubblePosition_(*particle, pd);
 
-                bubbleCounters_.stuck++;
+                ++bubbleCounters_.stuck;
 
                 emitBubblePoreEvent_(
                     BubblePoreEvent::Type::Stuck,
@@ -660,8 +650,8 @@ private:
                     pd,
                     sharedPoreIdx,
                     sharedPoreIdx,
-                    selectedEvent.throatIdx,
-                    targetThroatIdx
+                    pd.elementIdx,
+                    pd.elementIdx
                 );
 
                 handledSurvivors.insert(survivorId);
@@ -1084,39 +1074,58 @@ private:
         auto& pd = data_[particle.id()];
         Scalar iteration = 0;            
 
-        // first check if stuck bubbles should be dissolved or made mobile.
+        // First check whether a stuck bubble can leave its pore again.
         if (pd.stuck && pd.detached && pd.remainingTime > 0.0)
         {
-            const auto throatIdx = pd.elementIdx;
-            const auto localDofIdx = pd.s <= 0.0 ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
+            const auto sourceThroatIdx = pd.elementIdx;
 
-            if (isInvaded_(throatIdx))
+            std::size_t sourceLocalDofIdx;
+            std::size_t poreDofIdx;
+
+            if (pd.s <= 0.0)
+            {
+                sourceLocalDofIdx = problem_->localDofIdxS0(sourceThroatIdx);
+                poreDofIdx = problem_->poreDofIdxS0(sourceThroatIdx);
+            }
+            else if (pd.s >= 1.0)
+            {
+                sourceLocalDofIdx = problem_->localDofIdxS1(sourceThroatIdx);
+                poreDofIdx = problem_->poreDofIdxS1(sourceThroatIdx);
+            }
+            else
+                DUNE_THROW(Dune::InvalidStateException, "Stuck bubble is not located at a throat endpoint");
+
+            bool dissolveCurrentBubble = false;
+            DestructiveEventType dissolutionType = DestructiveEventType::DissolveInvaded;
+
+            // Re-evaluate ALL throats connected to the pore.
+            const auto next = pickNextThroat_(
+                sourceThroatIdx,
+                sourceLocalDofIdx,
+                poreDofIdx,
+                pd.volume,
+                dissolveCurrentBubble,
+                dissolutionType
+            );
+
+            if (!next && dissolveCurrentBubble)
             {
                 predictDestructiveEvent_({
-                    DestructiveEventType::DissolveInvaded,
+                    dissolutionType,
                     particle.id(),
                     invalidIndex_,
-                    throatIdx,
-                    localDofIdx
+                    sourceThroatIdx,
+                    sourceLocalDofIdx
                 });
 
                 pd.remainingTime = 0.0;
                 pd.velocity = 0.0;
+                updateGlobalBubblePosition_(particle, pd);
                 return;
             }
 
-            std::size_t poreDofIdx;
-
-            if (pd.s <= 0.0)
-                poreDofIdx = problem_->poreDofIdxS0(throatIdx);
-            else if (pd.s >= 1.0)
-                poreDofIdx = problem_->poreDofIdxS1(throatIdx);
-            else
-                DUNE_THROW(Dune::InvalidStateException, "Stuck bubble is not located at a throat entrance");
-
-            const auto entry = evaluateThroatChoice_(throatIdx, poreDofIdx, pd.volume );
-
-            if (!entry.canEnter)
+            // Still cannot leave the pore.
+            if (!next || !next->canEnter)
             {
                 pd.velocity = 0.0;
                 pd.remainingTime = 0.0;
@@ -1124,9 +1133,45 @@ private:
                 return;
             }
 
+            // Bubble has become mobile again.
+            const auto nextThroatIdx = next->throatIdx;
+            const auto entryS = next->entryS;
+            const auto nextLocalDofIdx = entryS == 0.0 ? problem_->localDofIdxS0(nextThroatIdx) : problem_->localDofIdxS1(nextThroatIdx);
+
             if (debugParticles_)
-                std::cout << "[Throat " << throatIdx << "] Bubble " << particle.id() << " overcame entry pressure and became mobile.\n";
+            {
+                std::cout << "[Pore " << poreDofIdx << "] Stuck bubble " << particle.id()
+                    << " became mobile and enters throat " << nextThroatIdx
+                    << ", entryS=" << entryS
+                    << ", uAway=" << next->uAway
+                    << ".\n";
+            }
+
+            // Representation transfer across the pore. This is not bubble counterflux.
+            if (sourceThroatIdx != nextThroatIdx || sourceLocalDofIdx != nextLocalDofIdx)
+            {
+                problem_->removeBubbleVolume(sourceThroatIdx, sourceLocalDofIdx, pd.volume);
+                problem_->addBubbleVolume(nextThroatIdx, nextLocalDofIdx, pd.volume);
+            }
+
+            emitBubblePoreEvent_(
+                BubblePoreEvent::Type::ChangedThroat,
+                particle,
+                pd,
+                poreDofIdx,
+                poreDofIdx,
+                sourceThroatIdx,
+                nextThroatIdx
+            );
+
+            pd.elementIdx = nextThroatIdx;
+            pd.s = entryS;
             pd.stuck = false;
+
+            updateGlobalBubblePosition_(particle, pd);
+
+            // Do not set remainingTime to zero.
+            // The normal movement loop below can now use the remaining time.
         }
 
         // loop over non-stuck bubbles and move them.
@@ -2270,7 +2315,10 @@ private:
         cloud_->forEachActiveParticle([&](const auto& p)
         {
             const auto& pd = data_[p.id()];
-            if (!pd.detached)
+            // TODO: Struck bubbles might impact throat conductance somehow?
+            // But this leads to oscillating stuck throats, as the destructive event can easily change between outer iterations.
+            // Also, the bubbles are located at the pore-centre, so impact just one throat is somewhat wrong...
+            if (!pd.detached) 
                 return;
 
             const auto throatIdx = pd.elementIdx;

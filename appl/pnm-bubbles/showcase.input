@@ -1,8 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
 TEnd = 10.0 # [s]
-minDt = 1e-8
-MaxTimeStepSize = 1e-4
+minDt = 1e-9
+MaxTimeStepSize = 4e-4
 
 [Output]
 VtkTimeInterval = 5e-2
@@ -34,8 +34,8 @@ PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
 DeletionProbability = 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60
 Sanitize = true
-DeletionRandomNumberSeed = 32
-ParameterRandomNumberSeed = 22
+DeletionRandomNumberSeed = 31
+ParameterRandomNumberSeed = 31
 
 [Problem]
 Name = pnm_bubbles

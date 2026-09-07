@@ -1100,6 +1100,7 @@ auto gasBalanceSatisfied =
                                 << " sameActive=" << std::boolalpha << err.sameActiveParticles
                                 << ", sameThroats=" << err.sameThroats
                                 << ", sameDetached=" << err.sameDetachedState
+                                << ", sameStuck=" << err.sameStuckState
                                 << ", posError=" << err.maxGlobalPositionError
                                 << ", velError=" << err.maxVelocityError
                                 << ", singleFluxError=" << singleFluxError << ".\n";
@@ -1145,6 +1146,7 @@ auto gasBalanceSatisfied =
                                 << " sameActive=" << std::boolalpha << currentVsTwoBackErr.sameActiveParticles
                                 << ", sameThroats=" << currentVsTwoBackErr.sameThroats
                                 << ", sameDetached=" << currentVsTwoBackErr.sameDetachedState
+                                << ", sameStuck=" << currentVsTwoBackErr.sameStuckState
                                 << ", posError=" << currentVsTwoBackErr.maxGlobalPositionError
                                 << ", velError=" << currentVsTwoBackErr.maxVelocityError
                                 << ", fluxError=" << twoBackFluxError
@@ -1152,6 +1154,7 @@ auto gasBalanceSatisfied =
                                 << " sameActive=" << previousVsThreeBackErr.sameActiveParticles
                                 << ", sameThroats=" << previousVsThreeBackErr.sameThroats
                                 << ", sameDetached=" << previousVsThreeBackErr.sameDetachedState
+                                << ", sameStuck=" << previousVsThreeBackErr.sameStuckState
                                 << ", posError=" << previousVsThreeBackErr.maxGlobalPositionError
                                 << ", velError=" << previousVsThreeBackErr.maxVelocityError
                                 << ", fluxError=" << threeBackFluxError
@@ -1251,6 +1254,26 @@ auto gasBalanceSatisfied =
                             << selectedDestructiveEvents.size() << " -> " << updatedDestructiveEvents.size()
                             << " events, merge events " << selectedMergeCount << " -> " << updatedMergeCount
                             << "; replaying the full fixed point.\n";
+
+
+                        const auto printEvents = [&](const char* label, const auto& events)
+                        {
+                            std::cout << "  " << label << ":\n";
+
+                            for (const auto& event : events)
+                            {
+                                std::cout << ParticleAlgorithm<GridGeometry, SpatialParams, Problem >::destructiveEventName(event.type)
+                                    << " bubble=" << event.bubbleId
+                                    << " otherBubble=" << event.otherBubbleId
+                                    << " throat=" << event.throatIdx
+                                    << " localDof=" << event.localDofIdx
+                                    << " otherThroat=" << event.otherThroatIdx
+                                    << " sharedPore=" << event.sharedPoreIdx << "\n";
+                            }
+                        };
+
+                    printEvents("selected", selectedDestructiveEvents);
+                    printEvents("predicted", updatedDestructiveEvents);
                     }
 
                     selectedDestructiveEvents = std::move(updatedDestructiveEvents);
