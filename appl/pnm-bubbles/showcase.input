@@ -15,9 +15,9 @@ DebugCoupling = false
 [SteadyState]
 Enable = true
 MinTime = 0.5
-QuietTimeForSteadyState = 0.5
-FluxTolerance = 0.05
-MeasurementTime = 1.0
+QuietTimeForSteadyState = 0.5 # Invasion topology must remain unchanged for at least this long
+FluxTolerance = 0.05        # Relative difference allowed between gas production and outlet rates
+MeasurementTime = 1.0       # Statistics are collected for this long after a steady-state has been confirmed
 StopAfterMeasurement = true
 ResetOnViolation = true
 
@@ -34,8 +34,8 @@ PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
 DeletionProbability = 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60
 Sanitize = true
-DeletionRandomNumberSeed = 31
-ParameterRandomNumberSeed = 31
+DeletionRandomNumberSeed = 40
+ParameterRandomNumberSeed = 40
 
 [Problem]
 Name = pnm_bubbles
