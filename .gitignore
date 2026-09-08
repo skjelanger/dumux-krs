@@ -79,6 +79,11 @@ dist
 *.csv
 *_state.fe
 
+# ignore paraview files
+*.pvsm
+*.pvd
+*.vtp
+
 # ignore generated data
 bubble_vtks/
 python/bubble-velocity-data/
