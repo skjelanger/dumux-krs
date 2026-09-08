@@ -34,14 +34,14 @@ plt.rcParams.update({
 # User settings
 # ---------------------------------------------------------------------
 
-SUMMARY_CSV = Path("campaign_steady_runs_noslip/campaign_summary_with_phantom.csv")
+SUMMARY_CSV = Path("campaign_steady_runs_noslip/campaign_summary.csv")
 OUT_DIR = Path("campaign_steady_runs_noslip/plots_steady_collapsed_vs_g")
 
-X_LIM = (0.5e-5, 1e-3)
 VALID_STATUSES = {"ok", "existing_parsed"}
-PLOT_G_VALUES = [1, 20, 40, 60, 80, 100, 150, 200, 300]
+PLOT_G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
+PLOT_MAX_DTS = [5e-5]
 PLOT_DELETION_PROBABILITY = 0.60
-MEAN_PORE_RADIUS_M = 60e-6
+MEAN_PORE_RADIUS_M = 70e-6
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
@@ -51,12 +51,18 @@ FILTER_ESTIMATED_MAX_DT = True
 DT_FILTER_RELATIVE_TOLERANCE = 1e-12
 USE_STOKES_VELOCITY_FOR_DT = True
 
-FILTER_PHANTOM_INVASIONS = False
-MAX_PHANTOM_INVASION_FRACTION = 0.10
-
 # True: error bars show the standard error of the mean.
 # False: error bars show the standard deviation.
 USE_SEM_ERROR_BARS = False
+
+# show every accepted simulation as an individual point
+PLOT_INDIVIDUAL_POINTS = False
+
+# Keep large, overlapping uncertainty ranges visible without letting them
+# dominate the mean markers or individual observations.
+ERROR_BAR_ALPHA = 0.6
+ERROR_BAR_LINEWIDTH = 1.5
+ERROR_BAR_CAPSIZE = 2.5
 
 # "all_points":
 # Every accepted (seed, max_dt) simulation is one statistical datapoint.
@@ -97,10 +103,6 @@ METRIC_COLUMNS = [
     "bubble_gas_exit_rate",
     "continuum_gas_exit_rate",
     "total_gas_exit_rate",
-
-    # phantom-invasion counts
-    "phantom_invasions",
-    "phantom_invasion_fraction",
 
     # Gas production rates
     "bubble_gas_production_rate",
@@ -400,71 +402,106 @@ def filter_by_estimated_max_dt(df: pd.DataFrame) -> pd.DataFrame:
     # Maximum timestep
     df["estimated_max_dt"] = (df["min_throat_length_m"]/ (2.0 * reference_velocity))
 
-    allowed_limit = (df["estimated_max_dt"] * (1.0 + DT_FILTER_RELATIVE_TOLERANCE))
+    allowed_limit = (
+        df["estimated_max_dt"]
+        * (1.0 + DT_FILTER_RELATIVE_TOLERANCE)
+    )
 
-    too_large_mask = (df["max_dt"] > allowed_limit)
+    # Ratio > 1 means the chosen timestep is larger than the
+    # estimated maximum timestep.
+    df["dt_to_estimated_limit_ratio"] = (
+        df["max_dt"]
+        / df["estimated_max_dt"]
+    )
+
+    # Determine which simulations violate the timestep criterion.
+    too_large_mask = (
+        df["max_dt"] > allowed_limit
+    )
+
+    excluded_df = (
+        df.loc[
+            too_large_mask,
+            [
+                "run_name",
+                "g_force",
+                "random_seed_int",
+                "max_dt",
+                "estimated_max_dt",
+                "dt_to_estimated_limit_ratio",
+                "min_throat_length_m",
+                "estimated_reference_velocity_m_s",
+            ],
+        ]
+        .sort_values(
+            [
+                "g_force",
+                "random_seed_int",
+                "max_dt",
+            ]
+        )
+        .copy()
+    )
+
     before = len(df)
+
+    print(
+        f"\nEstimated maximum timestep filter "
+        f"({velocity_model} velocity):"
+    )
+
+    if not excluded_df.empty:
+        print("\nExcluded simulations:")
+        print(
+            excluded_df.to_string(
+                index=False,
+                formatters={
+                    "g_force":
+                        lambda x: f"{x:g}",
+
+                    "random_seed_int":
+                        lambda x: f"{int(x)}",
+
+                    "max_dt":
+                        lambda x: f"{x:.6e}",
+
+                    "estimated_max_dt":
+                        lambda x: f"{x:.6e}",
+
+                    "dt_to_estimated_limit_ratio":
+                        lambda x: f"{x:.3f}",
+
+                    "min_throat_length_m":
+                        lambda x: f"{x:.6e}",
+
+                    "estimated_reference_velocity_m_s":
+                        lambda x: f"{x:.6e}",
+                },
+            )
+        )
+    else:
+        print(
+            "\nNo simulations were excluded "
+            "by the timestep criterion."
+        )
+
+    # Only filter AFTER the excluded simulations have been recorded.
     df = df.loc[~too_large_mask].copy()
 
-    print(f"\nEstimated maximum timestep filter ({velocity_model} velocity):")
-    print(f"  Retained: {len(df)} rows")
+    print(f"\n  Retained: {len(df)} rows")
     print(f"  Dropped:  {before - len(df)} rows")
 
     if df.empty:
-        raise RuntimeError("No rows remain after applying the estimated maximum timestep filter.")
+        raise RuntimeError(
+            "No rows remain after applying the "
+            "estimated maximum timestep filter."
+        )
 
     return df
-
 
 # ---------------------------------------------------------------------
 # Load and process the campaign data
 # ---------------------------------------------------------------------
-
-def filter_by_phantom_invasion_fraction(df: pd.DataFrame) -> pd.DataFrame:
-    require_columns(
-        df,
-        ["phantom_invasions", "invasion_state_changes", "phantom_invasion_fraction"],
-        "phantom-invasion filtering",
-    )
-
-    df = df.copy()
-    missing_mask = (df["phantom_invasion_fraction"].isna())
-
-    too_large_mask = (df["phantom_invasion_fraction"] > MAX_PHANTOM_INVASION_FRACTION)
-    reject_mask = (missing_mask | too_large_mask)
-
-    if too_large_mask.any():
-        print("\nRuns rejected for excessive phantom-invasion fraction:")
-
-        columns_to_print = [
-            column
-            for column in [
-                "run_name",
-                "g_force",
-                "random_seed",
-                "max_dt",
-                "invasion_state_changes",
-                "phantom_invasions",
-                "phantom_invasion_fraction",
-            ]
-            if column in df.columns
-        ]
-
-        rejected = (df.loc[too_large_mask, columns_to_print].sort_values(["g_force","random_seed", "max_dt"]))
-        print(rejected.to_string(index=False, formatters={"phantom_invasion_fraction": lambda value: f"{100.0*value:.2f}%"}))
-
-    before = len(df)
-    df = df.loc[~reject_mask].copy()
-
-    print("\nPhantom-invasion fraction filter:")
-    print(f"  Maximum allowed: {100.0 * MAX_PHANTOM_INVASION_FRACTION:.1f}%")
-    print(f"  Retained: {len(df)} rows")
-    print(f"  Dropped:  {before - len(df)} rows")
-
-    if df.empty:
-        raise RuntimeError("No rows remain after phantom-invasion fraction filtering.")
-
-    return df
 
 def load_data() -> pd.DataFrame:
     if not SUMMARY_CSV.exists():
@@ -517,21 +554,8 @@ def load_data() -> pd.DataFrame:
         df,
         required_filter_columns,
         ["steady-state filtering",
-        "phantom_invasions",
-        "invasion_state_changes",
-        "phantom-invasion fraction"]
+        "invasion_state_changes"]
     )
-
-
-    df["phantom_invasion_fraction"] = safe_divide(
-        df["phantom_invasions"],
-        (df["phantom_invasions"] + df["invasion_state_changes"]),
-    )
-
-    # If there were no real or phantom invasion events, define the phantom fraction as zero.
-    no_invasion_events = (df["phantom_invasions"] + df["invasion_state_changes"]) == 0
-
-    df.loc[no_invasion_events, "phantom_invasion_fraction"] = 0.0
 
     if REQUIRE_VALID_STEADY_MEASUREMENT:
         require_columns(
@@ -551,10 +575,51 @@ def load_data() -> pd.DataFrame:
     ).copy()
 
     if PLOT_G_VALUES is not None:
-        df = df.loc[df["g_force"].isin(PLOT_G_VALUES)].copy()
+        df = df.loc[
+            df["g_force"].isin(PLOT_G_VALUES)
+        ].copy()
 
     if df.empty:
-        raise RuntimeError("No rows remain after gravity filtering.")
+        raise RuntimeError(
+            "No rows remain after gravity filtering."
+        )
+
+    # -------------------------------------------------------------
+    # Maximum timestep filtering
+    # -------------------------------------------------------------
+
+    if PLOT_MAX_DTS is not None:
+        dt_mask = np.zeros(len(df), dtype=bool)
+
+        for max_dt in PLOT_MAX_DTS:
+            dt_mask |= np.isclose(
+                df["max_dt"],
+                max_dt,
+                rtol=1e-12,
+                atol=0.0,
+            )
+
+        df = df.loc[dt_mask].copy()
+
+        if df.empty:
+            raise RuntimeError(
+                "No rows remain after maximum-timestep filtering "
+                f"for PLOT_MAX_DTS = {PLOT_MAX_DTS}."
+            )
+
+    print("\nMaximum timestep selection:")
+    print(
+        "  Requested:",
+        ", ".join(f"{dt:.4e}" for dt in PLOT_MAX_DTS)
+    )
+    print(
+        "  Retained:",
+        ", ".join(
+            f"{dt:.4e}"
+            for dt in sorted(df["max_dt"].unique())
+        )
+    )
+    print(f"  Rows: {len(df)}")
 
     if PLOT_DELETION_PROBABILITY is not None:
         require_columns(df, ["deletion_probability"], "deletion-probability filtering")
@@ -619,11 +684,6 @@ def load_data() -> pd.DataFrame:
         df = filter_by_estimated_max_dt(df)
     else:
         print("\nEstimated maximum timestep filtering is disabled.")
-
-    if FILTER_PHANTOM_INVASIONS:
-        df = filter_by_phantom_invasion_fraction(df)
-    else:
-        print("\nPhantom-invasion fraction filtering is disabled.")
 
     required_metric_columns = [
         "steady_measurement_duration_s",
@@ -1149,8 +1209,81 @@ def style_axes(ax) -> None:
     )
 
 
+def soften_error_bars(errorbar) -> None:
+    """Fade only the uncertainty artists, leaving mean markers opaque."""
+    _, cap_lines, bar_collections = errorbar.lines
+
+    for artist in (*cap_lines, *bar_collections):
+        artist.set_alpha(ERROR_BAR_ALPHA)
+
+def add_individual_seed_points(
+    ax,
+    raw_df: pd.DataFrame,
+    y_column: str,
+    color,
+    marker: str = "o",
+    alpha: float = 0.45,
+    marker_size: float = 28,
+    jitter: bool = True,
+    jitter_seed: int = 12345,
+    label: str | None = "Individual seeds",
+) -> None:
+    required = ["g_force", y_column]
+    missing = [col for col in required if col not in raw_df.columns]
+
+    if missing:
+        print(
+            f"Skipping raw seed points for {y_column}: "
+            f"missing columns {missing}"
+        )
+        return
+
+    points = raw_df.dropna(
+        subset=["g_force", y_column]
+    ).copy()
+
+    if points.empty:
+        return
+
+    x = points["g_force"].to_numpy(dtype=float)
+
+    if jitter:
+        rng = np.random.default_rng(jitter_seed)
+
+        jitter_scale = np.maximum(
+            0.25,
+            0.015 * x,
+        )
+
+        x = (
+            x
+            + rng.uniform(
+                -1.0,
+                1.0,
+                size=len(x),
+            )
+            * jitter_scale
+        )
+
+        x = np.maximum(x, 0.05)
+
+    ax.scatter(
+        x,
+        points[y_column].to_numpy(dtype=float),
+        s=marker_size,
+        marker=marker,
+        facecolors="none",
+        edgecolors=color,
+        linewidths=1.0,
+        alpha=alpha,
+        zorder=1,
+        label=label,
+    )
+
+
 def save_metric_vs_gravity(
     df: pd.DataFrame,
+    raw_df: pd.DataFrame,
     metric: str,
     ylabel: str,
     title: str,
@@ -1185,7 +1318,7 @@ def save_metric_vs_gravity(
 
     fig, ax = plt.subplots(figsize=(6,5))
 
-    ax.errorbar(
+    mean_plot = ax.errorbar(
         plot_df["g_force"],
         plot_df[mean_column],
         yerr=plot_df[error_column_name].fillna(0.0),
@@ -1193,9 +1326,28 @@ def save_metric_vs_gravity(
         marker="o",
         markersize=7,
         linewidth=1.8,
-        capsize=4,
+        elinewidth=ERROR_BAR_LINEWIDTH,
+        capsize=ERROR_BAR_CAPSIZE,
+        capthick=ERROR_BAR_LINEWIDTH,
         label=f"Mean ± {error_statistic_label()}",
+        zorder=3,
     )
+    soften_error_bars(mean_plot)
+
+    mean_color = mean_plot.lines[0].get_color()
+
+    if PLOT_INDIVIDUAL_POINTS:
+        add_individual_seed_points(
+            ax=ax,
+            raw_df=raw_df,
+            y_column=metric,
+            color=mean_color,
+            marker="o",
+            alpha=0.45,
+            marker_size=28,
+            jitter=False,
+            label="Individual seeds",
+        )
 
     ax.set_xlabel(r"Gravity multiplier $\mathrm{G}$ [-]")
     ax.set_ylabel(ylabel)
@@ -1314,7 +1466,7 @@ def save_runtime_vs_timestep(
         if sub.empty:
             continue
 
-        ax.errorbar(
+        runtime_plot = ax.errorbar(
             sub["max_dt"],
             sub["runtime_mean"],
             yerr=sub["runtime_std"].fillna(0.0),
@@ -1322,9 +1474,12 @@ def save_runtime_vs_timestep(
             linestyle="-",
             markersize=5,
             linewidth=1.2,
-            capsize=3,
+            elinewidth=ERROR_BAR_LINEWIDTH,
+            capsize=ERROR_BAR_CAPSIZE,
+            capthick=ERROR_BAR_LINEWIDTH,
             label=rf"${g_force:g}\,\mathrm{{G}}$",
         )
+        soften_error_bars(runtime_plot)
 
         plotted = True
 
@@ -1383,6 +1538,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
     metrics: list[tuple[str, str]],
     ylabel: str,
     filename: str,
+    raw_df: pd.DataFrame | None = None,
     overlay_path: Path | None = None,
     overlay_caption: str | None = None,
     overlay_xy: tuple[float, float] = (0.22, 0.75),
@@ -1438,7 +1594,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
         # G increases as R_det / R_p decreases, so explicitly sort by the plotted x-coordinate.
         plot_df = plot_df.sort_values( "detachment_radius_ratio")
 
-        ax.errorbar(
+        mean_plot = ax.errorbar(
             plot_df["detachment_radius_ratio"],
             plot_df[mean_column],
             yerr=plot_df[error_column_name].fillna(0.0),
@@ -1447,9 +1603,45 @@ def save_combined_gas_rates_vs_detachment_ratio(
             marker=styles[label]["marker"],
             markersize=6,
             linewidth=1.8,
-            capsize=3,
+            elinewidth=ERROR_BAR_LINEWIDTH,
+            capsize=ERROR_BAR_CAPSIZE,
+            capthick=ERROR_BAR_LINEWIDTH,
             markeredgewidth=1.5,
+            zorder=3,
         )
+        soften_error_bars(mean_plot)
+
+        series_color = mean_plot.lines[0].get_color()
+
+        if PLOT_INDIVIDUAL_POINTS and raw_df is not None:
+            raw_points = (
+                raw_df.dropna(
+                    subset=[
+                        "g_force",
+                        metric,
+                    ]
+                )
+                .copy()
+            )
+
+            if not raw_points.empty:
+                raw_points["detachment_radius_ratio"] = (
+                    detachment_radius_ratio_from_g(
+                        raw_points["g_force"]
+                    )
+                )
+
+                ax.scatter(
+                    raw_points["detachment_radius_ratio"],
+                    raw_points[metric],
+                    s=24,
+                    marker=styles[label]["marker"],
+                    facecolors="none",
+                    edgecolors=series_color,
+                    linewidths=1.0,
+                    alpha=0.35,
+                    zorder=1,
+                )
 
         plotted = True
         ax.set_xscale("log")
@@ -1516,6 +1708,7 @@ def save_combined_gas_rates(
     metrics: list[tuple[str, str]],
     ylabel: str,
     filename: str,
+    raw_df: pd.DataFrame | None = None,
     overlay_path: Path | None = None,
     overlay_caption: str | None = None,
     overlay_xy: tuple[float, float] = (0.22, 0.75),
@@ -1574,7 +1767,7 @@ def save_combined_gas_rates(
         if plot_df.empty:
             continue
 
-        ax.errorbar(
+        mean_plot = ax.errorbar(
             plot_df["g_force"],
             plot_df[mean_column],
             yerr=plot_df[error_column_name].fillna(0.0),
@@ -1583,9 +1776,28 @@ def save_combined_gas_rates(
             marker=styles[label]["marker"],
             markersize=6,
             linewidth=1.8,
-            capsize=3,
+            elinewidth=ERROR_BAR_LINEWIDTH,
+            capsize=ERROR_BAR_CAPSIZE,
+            capthick=ERROR_BAR_LINEWIDTH,
             markeredgewidth=1.5,
+            zorder=3,
         )
+        soften_error_bars(mean_plot)
+
+        series_color = mean_plot.lines[0].get_color()
+
+        if PLOT_INDIVIDUAL_POINTS and raw_df is not None:
+            add_individual_seed_points(
+                ax=ax,
+                raw_df=raw_df,
+                y_column=metric,
+                color=series_color,
+                marker=styles[label]["marker"],
+                alpha=0.35,
+                marker_size=24,
+                jitter=False,
+                label=None,
+            )
 
         plotted = True
 
@@ -1679,7 +1891,7 @@ def save_bubble_fate_ratios_vs_detachment_ratio(df: pd.DataFrame,) -> None:
         sub["detachment_radius_ratio"] = (detachment_radius_ratio_from_g(sub["g_force"]))
         sub = sub.sort_values("detachment_radius_ratio")
 
-        ax.errorbar(
+        mean_plot = ax.errorbar(
             sub["detachment_radius_ratio"],
             sub[mean_column],
             yerr=sub[
@@ -1689,10 +1901,13 @@ def save_bubble_fate_ratios_vs_detachment_ratio(df: pd.DataFrame,) -> None:
             marker=styles[label]["marker"],
             markersize=6,
             linewidth=1.8,
-            capsize=4,
+            elinewidth=ERROR_BAR_LINEWIDTH,
+            capsize=ERROR_BAR_CAPSIZE,
+            capthick=ERROR_BAR_LINEWIDTH,
             markeredgewidth=1.5,
             label=label,
         )
+        soften_error_bars(mean_plot)
 
         plotted = True
 
@@ -1739,6 +1954,7 @@ def save_bubble_fate_ratios_vs_detachment_ratio(df: pd.DataFrame,) -> None:
 
 def save_combined_bubble_rates(
     df: pd.DataFrame,
+    raw_df: pd.DataFrame | None = None,
 ) -> None:
     metrics = [
         ("steady_bubbles_created_rate_for_plot", "Created"),
@@ -1773,7 +1989,7 @@ def save_combined_bubble_rates(
         if sub.empty:
             continue
 
-        ax.errorbar(
+        mean_plot = ax.errorbar(
             sub["g_force"],
             sub[mean_column],
             yerr=sub[error_column_name].fillna(0.0),
@@ -1781,9 +1997,28 @@ def save_combined_bubble_rates(
             marker="o",
             linewidth=1.8,
             markersize=6,
-            capsize=4,
+            elinewidth=ERROR_BAR_LINEWIDTH,
+            capsize=ERROR_BAR_CAPSIZE,
+            capthick=ERROR_BAR_LINEWIDTH,
             label=label,
+            zorder=3,
         )
+        soften_error_bars(mean_plot)
+
+        series_color = mean_plot.lines[0].get_color()
+
+        if PLOT_INDIVIDUAL_POINTS and raw_df is not None:
+            add_individual_seed_points(
+                ax=ax,
+                raw_df=raw_df,
+                y_column=metric,
+                color=series_color,
+                marker="o",
+                alpha=0.35,
+                marker_size=24,
+                jitter=False,
+                label=None,
+            )
 
         plotted = True
 
@@ -1821,7 +2056,10 @@ def save_combined_bubble_rates(
     plt.close(fig)
     print(f"Wrote {output_path}")
 
-def save_combined_bubble_rates_vs_detachment_ratio(df: pd.DataFrame,) -> None:
+def save_combined_bubble_rates_vs_detachment_ratio(
+    df: pd.DataFrame,
+    raw_df: pd.DataFrame | None = None,
+) -> None:
     metrics = [
         ("steady_bubbles_created_rate_for_plot", "Created"),
         ("steady_bubbles_merged_rate_for_plot", "Merged"),
@@ -1862,19 +2100,53 @@ def save_combined_bubble_rates_vs_detachment_ratio(df: pd.DataFrame,) -> None:
             "detachment_radius_ratio"
         )
 
-        ax.errorbar(
+        mean_plot = ax.errorbar(
             sub["detachment_radius_ratio"],
             sub[mean_column],
-            yerr=sub[
-                error_column_name
-            ].fillna(0.0),
+            yerr=sub[error_column_name].fillna(0.0),
             linestyle="none",
             marker="o",
             linewidth=1.8,
             markersize=6,
-            capsize=4,
+            elinewidth=ERROR_BAR_LINEWIDTH,
+            capsize=ERROR_BAR_CAPSIZE,
+            capthick=ERROR_BAR_LINEWIDTH,
             label=label,
+            zorder=3,
         )
+        soften_error_bars(mean_plot)
+
+        series_color = mean_plot.lines[0].get_color()
+
+        if PLOT_INDIVIDUAL_POINTS and raw_df is not None:
+            raw_points = (
+                raw_df.dropna(
+                    subset=[
+                        "g_force",
+                        metric,
+                    ]
+                )
+                .copy()
+            )
+
+            if not raw_points.empty:
+                raw_points["detachment_radius_ratio"] = (
+                    detachment_radius_ratio_from_g(
+                        raw_points["g_force"]
+                    )
+                )
+
+                ax.scatter(
+                    raw_points["detachment_radius_ratio"],
+                    raw_points[metric],
+                    s=24,
+                    marker="o",
+                    facecolors="none",
+                    edgecolors=series_color,
+                    linewidths=1.0,
+                    alpha=0.35,
+                    zorder=1,
+                )
 
         plotted = True
 
@@ -1936,6 +2208,7 @@ def main() -> None:
     print(
         f"Plot error bars: {error_statistic_label()}"
     )
+    print(f"Plot individual points: {PLOT_INDIVIDUAL_POINTS}")
 
     filtered_df = load_data()
 
@@ -1959,6 +2232,7 @@ def main() -> None:
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric="bubble_exit_ratio",
         ylabel=("Bubble gas exit ratio [-]"),
         title=("Bubble gas exit fraction"),
@@ -1968,6 +2242,7 @@ def main() -> None:
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric="bubble_production_ratio",
         ylabel=("Bubble gas production ratio [-]"),
         title=("Bubble gas production fraction"),
@@ -1977,6 +2252,7 @@ def main() -> None:
 
     save_combined_gas_rates(
         df=gravity_df,
+        raw_df=filtered_df,
         metrics=[
             ("bubble_gas_exit_rate", "Bubble"),
             ("continuum_gas_exit_rate", "Continuum"),
@@ -1993,6 +2269,7 @@ def main() -> None:
 
     save_combined_gas_rates_vs_detachment_ratio(
         df=gravity_df,
+        raw_df=filtered_df,
         metrics=[
             ("bubble_gas_exit_rate", "Bubble"),
             ("continuum_gas_exit_rate", "Continuum"),
@@ -2012,6 +2289,7 @@ def main() -> None:
 
     save_combined_gas_rates(
         df=gravity_df,
+        raw_df=filtered_df,
         metrics=[
             ("bubble_gas_production_rate", "Bubble"),
             ("continuum_gas_production_rate", "Continuum"),
@@ -2021,13 +2299,14 @@ def main() -> None:
         filename="02b_steady_gas_production_rates_vs_g.png",
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
-        overlay_xy=(0.20, 0.50),
-        overlay_zoom=0.12,
-        overlay_caption_offset_y=-0.17,
+        overlay_xy=(0.77, 0.50),
+        overlay_zoom=0.16,
+        overlay_caption_offset_y=0.14,
     )
 
     save_combined_gas_rates_vs_detachment_ratio(
         df=gravity_df,
+        raw_df=filtered_df,
         metrics=[
             ("bubble_gas_production_rate", "Bubble"),
             ("continuum_gas_production_rate", "Continuum"),
@@ -2045,12 +2324,19 @@ def main() -> None:
         overlay_caption_offset_y=-0.20,
     )
 
-    save_combined_bubble_rates(gravity_df)
-    save_combined_bubble_rates_vs_detachment_ratio(gravity_df)
+    save_combined_bubble_rates(
+        df=gravity_df,
+        raw_df=filtered_df,
+    )
+    save_combined_bubble_rates_vs_detachment_ratio(
+        df=gravity_df,
+        raw_df=filtered_df,
+    )
     save_bubble_fate_ratios_vs_detachment_ratio(gravity_df)
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric=("steady_bubbles_active_for_plot"),
         ylabel=("Active bubbles [-]"),
         title=("Mean active bubble count at end of steady-state measurement"),
@@ -2060,6 +2346,7 @@ def main() -> None:
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric=("two_back_acceptance_ratio"),
         ylabel=("Two-cycle acceptance ratio [-]"),
         title=("Mean steady-state two-cycle acceptance fraction"),
@@ -2069,6 +2356,7 @@ def main() -> None:
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric=("steady_coupling_timestep_reductions_rate"),
         ylabel=("Timestep reduction rate [1/s]"),
         title=("Mean steady-state coupling timestep reduction rate"),
@@ -2078,37 +2366,21 @@ def main() -> None:
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric="steady_state_time_s",
         ylabel=("Steady-state detection time [s]"),
         title=("Mean steady-state detection time"),
         filename=("06_steady_state_detection_time_vs_g.png"),
-        ylim=(0.0, 2.0),
+        ylim=(0.0, 10.0),
     )
 
     save_metric_vs_gravity(
         df=gravity_df,
+        raw_df=filtered_df,
         metric="runtime_s",
         ylabel="Runtime [s]",
         title=("Mean runtime across accepted timestep cases"),
         filename=("07_runtime_vs_g.png"),
-        ylim=(0.0, None),
-    )
-
-    save_metric_vs_gravity(
-        df=gravity_df,
-        metric="phantom_invasion_fraction",
-        ylabel="Phantom invasion fraction [-]",
-        title="Mean phantom invasion fraction",
-        filename="08_phantom_invasion_fraction_vs_g.png",
-        ylim=(0.0, None),
-    )
-
-    save_metric_vs_gravity(
-        df=gravity_df,
-        metric="phantom_invasions",
-        ylabel="Phantom invasions [-]",
-        title="Mean number of phantom invasions",
-        filename="08b_phantom_invasions_vs_g.png",
         ylim=(0.0, None),
     )
 

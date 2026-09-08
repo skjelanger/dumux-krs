@@ -572,15 +572,15 @@ ax.plot(
     zorder=10,
 )
 
-ax.plot(
-    xfit_limits,
-    f_buoy_happel_limit(xfit_limits),
-    color="C6",
-    linestyle="--",
-    linewidth=2.0,
-    label="Happel-Bart limit",
-    zorder=9,
-)
+# ax.plot(
+#     xfit_limits,
+#     f_buoy_happel_limit(xfit_limits),
+#     color="C6",
+#     linestyle="--",
+#     linewidth=2.0,
+#     label="Happel-Bart limit",
+#     zorder=9,
+# )
 
 
 # ax.set_title("Bubble buoyancy velocity", fontsize=12,)
@@ -712,16 +712,16 @@ fit_handles = [
         color="C3",
         linestyle="--",
         linewidth=2.0,
-        label="Rescaled Bohlin",
+        label="Bohlin limit",
     ),
-    Line2D(
-        [0],
-        [0],
-        color="C6",
-        linestyle="--",
-        linewidth=2.0,
-        label="Happel-Bart",
-    ),
+    # Line2D(
+    #     [0],
+    #     [0],
+    #     color="C6",
+    #     linestyle="--",
+    #     linewidth=2.0,
+    #     label="Happel-Bart",
+    # ),
 ]
 
 lines_legend = ax.legend(
