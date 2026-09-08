@@ -78,16 +78,19 @@ print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 # ---------------------------------------------------------------------
 
 G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300] # 1, 20, 40, 60, 80, 100, 200, 300
+DETACHMENT_RADII = []
 MEAN_PORE_RADII = [70e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
 RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
 MAX_DTS = [1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 7e-5, 1e-4, 2e-4, 3e-4, 4e-4, 5e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
 
-MAX_DTS = [1e-4]
+MAX_DTS = [5e-5]
+RANDOM_SEEDS=[39]
+G_VALUES=[100]
 
 # Set this true if you want to overwrite previous run directories.
-OVERWRITE_EXISTING_RUNS = False
+OVERWRITE_EXISTING_RUNS = True
 RERUN_INCOMPLETE_EXISTING_RUNS = False
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
@@ -97,7 +100,6 @@ print("Showcase: ", SHOWCASE)
 # Per-worker cache for the base input text.
 _BASE_INPUT_TEXT_CACHE: str | None = None
 
-
 def init_worker(base_input_path: str) -> None:
     global _BASE_INPUT_TEXT_CACHE
     _BASE_INPUT_TEXT_CACHE = Path(base_input_path).read_text()
@@ -106,6 +108,31 @@ def init_worker(base_input_path: str) -> None:
 # ---------------------------------------------------------------------
 # Input-file editing helpers
 # ---------------------------------------------------------------------
+def remove_param(text: str, section: str, key: str) -> str:
+    """
+    Remove key from [section] if it exists.
+    If the key is absent, leave the text unchanged.
+    """
+    section_pattern = re.compile(
+        rf"(^\[{re.escape(section)}\]\s*$)(.*?)(?=^\[|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+
+    match = section_pattern.search(text)
+    if not match:
+        raise ValueError(f"Section [{section}] not found")
+
+    header = match.group(1)
+    body = match.group(2)
+
+    key_pattern = re.compile(
+        rf"^\s*{re.escape(key)}\s*=.*(?:\n|$)",
+        re.MULTILINE,
+    )
+
+    new_body = key_pattern.sub("", body, count=1)
+
+    return text[:match.start()] + header + new_body + text[match.end():]
 
 def set_param(text: str, section: str, key: str, value: Any) -> str:
     """
@@ -180,13 +207,10 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     text = base_text
 
     text = set_param(text, "BubbleModel", "SlipCondition", SLIP_CONDITION)
-
     text = set_param(text, "Problem", "gForce", case["g_force"])
-
     text = set_param(text, "TimeLoop", "MaxTimeStepSize", case["max_dt"])
 
-    # Optional but recommended:
-    # keep initial dt no larger than max dt
+    # Keep initial dt no larger than max dt
     dt_initial = min(float(get_current_value(base_text, "TimeLoop", "DtInitial")), case["max_dt"])
     text = set_param(text, "TimeLoop", "DtInitial", f"{dt_initial:g}")
 
@@ -207,6 +231,13 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     text = set_param(text, "Output", "VtkTimeInterval", "1e-1")
     text = set_param(text, "Output", "LoggingTimeInterval", "1e-1")
 
+    if case["detachment_radius"] is None:
+        # Leave FixedDetachmentRadius unspecified so the C++ model
+        # calculates the detachment radius from gForce.
+        text = remove_param(text, "Component", "FixedDetachmentRadius", )
+    else:
+        text = set_param(text, "Component", "FixedDetachmentRadius", case["detachment_radius"])
+
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
         text = set_param(text, "SteadyState", "MinTime", "0.5")
@@ -214,6 +245,7 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
         text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
         text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
         text = set_param(text, "SteadyState", "ResetOnViolation", "true")
+        text = set_param(text, "SteadyState", "FluxTolerance", "0.02")
         text = set_param(text, "TimeLoop", "TEnd", "10.0")
     else:
         text = set_param(text, "SteadyState", "Enable", "false")
@@ -555,17 +587,33 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
 def make_cases() -> list[dict[str, Any]]:
     cases = []
 
-    for g_force, mean_r, std_r, del_prob, seed, max_dt in itertools.product(
+    detachment_radii = DETACHMENT_RADII if DETACHMENT_RADII else [None]
+
+    for (g_force,
+        detachment_radius,
+        mean_r,
+        std_r,
+        del_prob,
+        seed,
+        max_dt,
+    ) in itertools.product(
         G_VALUES,
+        detachment_radii,
         MEAN_PORE_RADII,
         STD_PORE_RADII,
         DELETION_PROBABILITIES,
         RANDOM_SEEDS,
         MAX_DTS,
     ):
+
+        if detachment_radius is None:
+            rd_name = ""
+        else:
+            rd_name = f"_rd{detachment_radius:.0e}"
         run_name = (
             f"{SLIP_CONDITION}_"
             f"G{g_force:g}"
+            f"{rd_name}"        
             f"_mean{mean_r:.0e}"
             f"_std{std_r:.0e}"
             f"_del{del_prob:g}"
@@ -577,6 +625,7 @@ def make_cases() -> list[dict[str, Any]]:
             "run_name": run_name,
             "run_dir": str(CAMPAIGN_DIR / run_name),
             "g_force": g_force,
+            "detachment_radius": detachment_radius,
             "mean_pore_radius": mean_r,
             "std_pore_radius": std_r,
             "deletion_probability": del_prob,
@@ -601,7 +650,7 @@ def row_key(row: dict[str, Any]) -> str:
     Unique identity of a run.
 
     run_name is best because it contains:
-      g, mean radius, std radius, deletion probability, seed, max_dt.
+    g, detachment radius, mean radius, std radius, deletion probability, seed, max_dt.
     """
     key = row.get("run_name", "")
 

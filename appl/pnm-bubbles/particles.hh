@@ -769,7 +769,7 @@ private:
                         // dissolve bubbles in the invaded throat or invaded source pore.
                         if (inletThroatInvaded)
                             dissolveBubblesInThroat_(throatIdx);
-                        else if (inletPoreInvaded)
+                        else
                             dissolveBubblesInPore_(poreDofIdx);
 
                         break;
@@ -1321,12 +1321,44 @@ private:
 
             if (problem_->isInletThroat(throatIdx) && leavesThroughS0)
             {
-                if (debugParticles_)
-                    std::cout << "[Throat " << throatIdx << "] Bubble " << particle.id() << " reached inlet again.\n";
                 pd.s = 0.0;
-                // pd.velocity = 0.0;
-                // TODO: mark as detached here?
+
+                const Scalar bubbleRadius = sphericalRadius_(pd.volume);
+                const Scalar poreRadius = poreRadius_(throatIdx, localDofIdx);
+
+                if (debugParticles_)
+                    std::cout << "[Throat " << throatIdx << "] Bubble " << particle.id()
+                            << " reached inlet again."
+                            << " bubbleRadius=" << bubbleRadius
+                            << ", poreRadius=" << poreRadius << ".\n";
+
+                // If the returning bubble can no longer be represented in the inlet pore, dissolve it
+                if (bubbleRadius >= poreRadius)
+                {
+                    if (debugParticles_)
+                        std::cout << "[Throat " << throatIdx << "] Returning inlet bubble " << particle.id()
+                                << " is too large for pore " << poreDofIdx
+                                << ". Predicting DissolveTooBig.\n";
+
+                    predictDestructiveEvent_({
+                        DestructiveEventType::DissolveTooBig,
+                        particle.id(),
+                        invalidIndex_,
+                        throatIdx,
+                        localDofIdx
+                    });
+
+                    pd.remainingTime = 0.0;
+                    pd.velocity = 0.0;
+
+                    updateGlobalBubblePosition_(particle, pd);
+                    return;
+                }
+
+                // Bubble fits in the inlet pore. Keep the existing inlet-return behavior.
                 pd.remainingTime = 0.0;
+                pd.velocity = 0.0;
+
                 updateGlobalBubblePosition_(particle, pd);
                 bubbleCounters_.stuckInlet++;
                 return;
