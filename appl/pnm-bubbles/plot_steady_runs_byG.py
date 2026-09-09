@@ -125,6 +125,7 @@ METRIC_COLUMNS = [
     "two_back_acceptance_ratio",
     "steady_coupling_timestep_reductions_rate",
     "steady_state_time_s",
+    "final_simulation_time_s",
     "steady_measurement_duration_s",
     "runtime_s",
 ]
@@ -699,6 +700,7 @@ def load_data() -> pd.DataFrame:
         "steady_bubbles_exited",
         "steady_bubbles_active_final",
         "steady_state_time_s",
+        "final_simulation_time_s",
     ]
 
     require_columns(
@@ -2372,6 +2374,16 @@ def main() -> None:
         title=("Mean steady-state detection time"),
         filename=("06_steady_state_detection_time_vs_g.png"),
         ylim=(0.0, 10.0),
+    )
+
+    save_metric_vs_gravity(
+        df=gravity_df,
+        raw_df=filtered_df,
+        metric="final_simulation_time_s",
+        ylabel="Final simulated time [s]",
+        title="Mean final simulation time",
+        filename="06b_final_simulation_time_vs_g.png",
+        ylim=(0.0, None),
     )
 
     save_metric_vs_gravity(
