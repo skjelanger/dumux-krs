@@ -12,18 +12,20 @@ from pathlib import Path
 import matplotlib
 import numpy as np
 from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter, NullFormatter
-
+from matplotlib.ticker import (
+    FixedLocator,
+    FuncFormatter,
+    NullFormatter,
+)
 matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
 from collections import defaultdict
-from scipy.optimize import minimize_scalar
 
 # ============================================================
 # Configuration
 # ============================================================
 
-RUN_MODE = "P"  # "P" = pressure/advection, "G" = gravity/buoyancy.
+RUN_MODE = "G"  # "P" = pressure/advection, "G" = gravity/buoyancy.
 
 # Pressure and gravity length studies were produced in separate campaigns.
 PRESSURE_RUN = 20
@@ -49,23 +51,26 @@ RUN_CASES = [
         "mesh_quality": "pill2shortnormal25_quart",
         "throat_length_um": 100.0,
         "color": "C1",
+        "marker": "o" if RUN_MODE == "P" else "^",
     },
     {
         "name": "normal",
         "mesh_quality": "pill2normalnormal25_quart",
         "throat_length_um": 200.0,
         "color": "C2",
+        "marker": "d" if RUN_MODE == "P" else "<",
     },
     {
         "name": "long",
         "mesh_quality": "pill2longnormal25_quart",
         "throat_length_um": 300.0,
         "color": "C0",
+        "marker": "p" if RUN_MODE == "P" else ">",
     },
 ]
 
-SCATTER_SIZE = 80
-MARKER_LINEWIDTH = 0.8
+SCATTER_SIZE = 90
+MARKER_LINEWIDTH = 0.0
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
@@ -90,8 +95,6 @@ elif RUN_MODE == "G":
     Y_LIMITS = (5e-5, 1.0)
 else:
     raise ValueError("RUN_MODE must be either 'P' or 'G'.")
-
-DATA_MARKER = "o" if RUN_MODE == "P" else "^"
 
 OUTPUT_PATH = PAPER_DIR / f"{OUTPUT_BASENAME}.png"
 CONVERGENCE_CSV = SCRIPT_DIR / CSV_BASENAME
@@ -185,7 +188,7 @@ def load_dataset(run_dir: str, mesh_quality: str):
 
 
 def relative_bubble_length(radii_um, summary):
-    """Return x = 0.5 L_b / (0.99 r_ij)."""
+    """Return x = 0.5 l_b / (0.99 r_ij)."""
     x = np.full_like(radii_um, np.nan, dtype=float)
     for index, radius_um in enumerate(radii_um):
         record = summary.get(int(round(float(radius_um))))
@@ -296,6 +299,7 @@ for case in RUN_CASES:
             "mesh_quality": case["mesh_quality"],
             "throat_length_um": case["throat_length_um"],
             "color": case["color"],
+            "marker": case["marker"],
             "forcing": forcing,
             "R": radii_um[mask],
             "x": x[mask],
@@ -315,219 +319,37 @@ if missing_datasets:
 
 
 # ============================================================
-# Asymptotic throat-length fit
-#
-# For each bubble radius:
-#
-#     f_r(L) = f_inf,r + C_r L^(-p)
-#
-# One common convergence order p is fitted across all bubble
-# radii. Each radius has its own f_inf,r and C_r.
-#
-# Only radii available for every throat length are included.
-# Different forcing magnitudes are combined after normalization.
+# Throat-length convergence relative to longest simulated throat
 # ============================================================
 
-FIT_P_MIN = 0.001
-FIT_P_MAX = 6.0
-MIN_FIT_POINTS = len(RUN_CASES)
+REFERENCE_CASE = max(
+    RUN_CASES,
+    key=lambda case: case["throat_length_um"],
+)
 
-def fit_common_length_scale(point_series):
-    """
-    Fit
+REFERENCE_NAME = REFERENCE_CASE["name"]
+REFERENCE_LENGTH = float(
+    REFERENCE_CASE["throat_length_um"]
+)
 
-        f_r(L) = f_inf,r + C_r exp(-L/lambda)
+print()
+print("=" * 110)
+print(
+    f"Throat-length convergence relative to "
+    f"l_ref = {REFERENCE_LENGTH:.0f} um"
+)
+print("=" * 110)
 
-    using one common decay length lambda for all bubble radii.
-    Each radius has its own f_inf and C.
-    """
-
-    complete_series = {}
-
-    for radius_key, samples in point_series.items():
-
-        by_length = defaultdict(list)
-
-        for sample in samples:
-            by_length[
-                sample["throat_length_um"]
-            ].append(sample["f"])
-
-        if len(by_length) < MIN_FIT_POINTS:
-            continue
-
-        lengths = np.asarray(
-            sorted(by_length),
-            dtype=float,
-        )
-
-        values = np.asarray(
-            [
-                np.mean(by_length[length])
-                for length in lengths
-            ],
-            dtype=float,
-        )
-
-        complete_series[radius_key] = (
-            lengths,
-            values,
-        )
-
-    if not complete_series:
-        raise RuntimeError(
-            "No complete throat-length series available."
-        )
-
-    def solve_radius(lengths, values, decay_length):
-
-        decay = np.exp(
-            -lengths / decay_length
-        )
-
-        A = np.column_stack([
-            np.ones_like(lengths),
-            decay,
-        ])
-
-        coeff, _, _, _ = np.linalg.lstsq(
-            A,
-            values,
-            rcond=None,
-        )
-
-        f_inf = coeff[0]
-        C = coeff[1]
-        predicted = A @ coeff
-
-        return f_inf, C, predicted
-
-    def objective(log_decay_length):
-
-        # Optimize log(lambda), which guarantees lambda > 0.
-        decay_length = np.exp(log_decay_length)
-
-        total = 0.0
-
-        for lengths, values in complete_series.values():
-
-            f_inf, C, predicted = solve_radius(
-                lengths,
-                values,
-                decay_length,
-            )
-
-            scale = np.maximum(
-                np.abs(values),
-                1e-12,
-            )
-
-            total += np.sum(
-                (
-                    (values - predicted)
-                    / scale
-                )**2
-            )
-
-        return total
-
-    min_length = min(
-        case["throat_length_um"]
-        for case in RUN_CASES
-    )
-
-    max_length = max(
-        case["throat_length_um"]
-        for case in RUN_CASES
-    )
-
-    # Broad diagnostic bounds.
-    LAMBDA_MIN = 0.05 * min_length
-    LAMBDA_MAX = 20.0 * max_length
-
-    result = minimize_scalar(
-        objective,
-        bounds=(
-            np.log(LAMBDA_MIN),
-            np.log(LAMBDA_MAX),
-        ),
-        method="bounded",
-    )
-
-    if not result.success:
-        raise RuntimeError(
-            "Common length-scale fit failed."
-        )
-
-    decay_length = float(
-        np.exp(result.x)
-    )
-
-    bound_tol = 1.01
-
-    if (
-        decay_length <= bound_tol * LAMBDA_MIN
-        or decay_length >= LAMBDA_MAX / bound_tol
-    ):
-        print(
-            "\nWARNING: fitted decay length is near a bound: "
-            f"lambda={decay_length:.6g} um, "
-            f"bounds=[{LAMBDA_MIN:g}, {LAMBDA_MAX:g}] um"
-        )
-
-    fits = []
-
-    for radius_key, (
-        lengths,
-        values,
-    ) in sorted(complete_series.items()):
-
-        f_inf, C, predicted = solve_radius(
-            lengths,
-            values,
-            decay_length,
-        )
-
-        if (
-            not np.isfinite(f_inf)
-            or f_inf <= 0.0
-        ):
-            continue
-
-        fits.append({
-            "radius_um": radius_key,
-            "f_inf": float(f_inf),
-            "C": float(C),
-            "decay_length_um": decay_length,
-            "lengths": lengths,
-            "f": values,
-            "predicted": predicted,
-            "rmse": float(
-                np.sqrt(
-                    np.mean(
-                        (values - predicted)**2
-                    )
-                )
-            ),
-        })
-
-    return decay_length, fits
 
 # ------------------------------------------------------------
-# Collect the same bubble radius across throat lengths.
+# Average normalized response for each (case, radius).
+#
+# This permits multiple forcing amplitudes if present.
 # ------------------------------------------------------------
 
-point_series = defaultdict(list)
+values_by_case_radius = defaultdict(list)
 
 for row in rows:
-
-    throat_length_um = float(
-        row["throat_length_um"]
-    )
-
-    forcing = float(
-        row["forcing"]
-    )
 
     radii = np.asarray(
         row["R"],
@@ -539,10 +361,7 @@ for row in rows:
         dtype=float,
     )
 
-    for radius_um, value in zip(
-        radii,
-        values,
-    ):
+    for radius_um, value in zip(radii, values):
 
         if not (
             np.isfinite(radius_um)
@@ -551,212 +370,112 @@ for row in rows:
         ):
             continue
 
-        radius_key = int(
-            round(radius_um)
-        )
+        radius_key = int(round(radius_um))
 
-        point_series[radius_key].append({
-            "throat_length_um": throat_length_um,
-            "f": float(value),
-            "forcing": forcing,
-        })
+        values_by_case_radius[
+            (row["case_name"], radius_key)
+        ].append(float(value))
+
+
+mean_value = {
+    key: float(np.mean(values))
+    for key, values in values_by_case_radius.items()
+}
 
 
 # ------------------------------------------------------------
-# Fit the common asymptotic length dependence.
+# Radii available in the reference case.
 # ------------------------------------------------------------
 
-print()
-print("=" * 110)
-print(
-    "Asymptotic throat-length convergence: "
-    "f_r(L) = f_inf,r + C_r L^(-p)"
-)
-print("=" * 110)
-
-decay_length_um, length_fits = (
-    fit_common_length_scale(
-        point_series
-    )
-)
-
-if not length_fits:
-    raise RuntimeError(
-        "No valid throat-length convergence fits were obtained."
-    )
-
-print()
-print(
-    "Asymptotic throat-length model: "
-    "f_r(L) = f_inf,r + C_r exp(-L/lambda)"
-)
-
-print(
-    f"Common fitted decay length: "
-    f"lambda = {decay_length_um:.3f} um"
-)
-
-for fit in length_fits:
-    print(
-        f"R={fit['radius_um']:3d} um  "
-        f"f_inf={fit['f_inf']:.8g}  "
-        f"C={fit['C']:.8g}  "
-        f"RMSE={fit['rmse']:.3e}"
-    )
-
-for fit in length_fits:
-
-    print(
-        f"R={fit['radius_um']:3d} um  "
-        f"f_inf={fit['f_inf']:.8g}  "
-        f"C={fit['C']:.8g}  "
-        f"RMSE={fit['rmse']:.3e}"
-    )
-
-
-# ============================================================
-# Actual error at each simulated throat length relative to
-# the extrapolated L -> infinity solution.
-# ============================================================
-
-errors_by_length = defaultdict(list)
-absolute_errors_by_length = defaultdict(list)
-
-for fit in length_fits:
-
-    f_inf = fit["f_inf"]
-
-    for length, value in zip(
-        fit["lengths"],
-        fit["f"],
-    ):
-
-        abs_error = abs(
-            value - f_inf
-        )
-
-        rel_error = (
-            abs_error
-            / abs(f_inf)
-        )
-
-        errors_by_length[
-            float(length)
-        ].append(rel_error)
-
-        absolute_errors_by_length[
-            float(length)
-        ].append(abs_error)
+reference_radii = {
+    radius
+    for case_name, radius in mean_value
+    if case_name == REFERENCE_NAME
+}
 
 
 convergence_rows = []
 
-print()
-print("=" * 110)
-print(
-    "Throat-length error relative to "
-    "extrapolated L -> infinity solution"
-)
-print("=" * 110)
-
 for case in RUN_CASES:
 
-    length = float(
-        case["throat_length_um"]
+    case_name = case["name"]
+    length = float(case["throat_length_um"])
+
+    common_radii = sorted(
+        radius
+        for radius in reference_radii
+        if (case_name, radius) in mean_value
     )
 
-    rel_errors = np.asarray(
-        errors_by_length.get(
-            length,
-            [],
-        ),
-        dtype=float,
-    )
-
-    abs_errors = np.asarray(
-        absolute_errors_by_length.get(
-            length,
-            [],
-        ),
-        dtype=float,
-    )
-
-    if len(rel_errors) == 0:
+    if not common_radii:
         continue
 
-    mean_rel = float(
-        np.mean(rel_errors)
+    current = np.asarray(
+        [
+            mean_value[(case_name, radius)]
+            for radius in common_radii
+        ],
+        dtype=float,
     )
 
-    rms_rel = float(
-        np.sqrt(
-            np.mean(
-                rel_errors**2
-            )
-        )
+    reference = np.asarray(
+        [
+            mean_value[(REFERENCE_NAME, radius)]
+            for radius in common_radii
+        ],
+        dtype=float,
     )
 
-    max_rel = float(
-        np.max(rel_errors)
+    valid = (
+        np.isfinite(current)
+        & np.isfinite(reference)
+        & (reference != 0.0)
     )
 
-    mean_abs = float(
-        np.mean(abs_errors)
+    if not np.any(valid):
+        continue
+
+    difference = current[valid] - reference[valid]
+    pointwise_relative_error = (
+        difference / reference[valid]
+    )
+    rms_relative_error = float(
+        np.sqrt(np.mean(pointwise_relative_error**2))
+    )
+
+    max_absolute_difference = float(
+        np.max(np.abs(difference))
+    )
+    max_relative_error = float(
+        np.max(np.abs(pointwise_relative_error))
     )
 
     print(
-        f"{case['name']:8s} "
+        f"{case_name:8s} "
         f"L={length:5.0f} um  "
-        f"N={len(rel_errors):3d}  "
-        f"mean={100.0*mean_rel:8.4f}%  "
-        f"RMS={100.0*rms_rel:8.4f}%  "
-        f"max={100.0*max_rel:8.4f}%"
+        f"N={np.count_nonzero(valid):3d}  "
+        f"RMS relative error={100.0*rms_relative_error:8.4f}%  "
+        f"max relative error={100.0*max_relative_error:8.4f}%  "
+        f"max |df|={max_absolute_difference:.6e}"
     )
 
     convergence_rows.append({
         "run_mode": RUN_MODE,
-        "mesh_name": case["name"],
+        "mesh_name": case_name,
         "throat_length_um": length,
-        "number_fitted_points": len(rel_errors),
-        "mean_relative_error": mean_rel,
-        "rms_relative_error": rms_rel,
-        "max_relative_error": max_rel,
-        "mean_absolute_error": mean_abs,
-        "decay_length_um": decay_length_um,
+        "reference_length_um": REFERENCE_LENGTH,
+        "number_matched_radii": int(np.count_nonzero(valid)),
+        "rms_relative_error": rms_relative_error,
+        "max_relative_error": max_relative_error,
+        "max_absolute_difference": max_absolute_difference,
     })
-
-
-if convergence_rows:
-
-    with CONVERGENCE_CSV.open(
-        "w",
-        newline="",
-    ) as handle:
-
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=list(
-                convergence_rows[0]
-            ),
-        )
-
-        writer.writeheader()
-        writer.writerows(
-            convergence_rows
-        )
-
-    print()
-    print(
-        "Length-convergence statistics "
-        f"written to: {CONVERGENCE_CSV}"
-    )
 
 # ============================================================
 # Plot data overlap and deviations from the long-throat reference
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(6, 5))
-ax_error = ax.inset_axes([0.50, 0.50, 0.48, 0.48])
+fig, ax = plt.subplots(figsize=(4.8, 6))
+ax_error = ax.inset_axes([0.50, 0.58, 0.48, 0.40])
 
 for row in rows:
     mask = (
@@ -767,7 +486,7 @@ for row in rows:
     )
     ax.scatter(
         row["x"][mask], row["f_value"][mask], s=SCATTER_SIZE,
-        marker=DATA_MARKER, color=row["color"], edgecolor="white",
+        marker=row['marker'], color=row["color"], edgecolor="white",
         linewidths=MARKER_LINEWIDTH,
     )
 
@@ -775,24 +494,31 @@ ax.set_xlabel(r"Relative bubble length $l_{b,ij}^{*}$ [-]", fontsize=14)
 ax.set_ylabel(Y_LABEL, fontsize=14)
 ax.set_xlim(0.0, 2.8)
 ax.set_ylim(*Y_LIMITS)
-ax.grid(True)
-ax.tick_params(axis="both", which="major", labelsize=12)
-ax.tick_params(axis="both", which="minor", labelsize=12)
+ax.grid(
+    True,
+    linewidth=0.5,
+    alpha=0.5,
+    color="0.75",
+    which="major",
+)
+ax.tick_params(axis="both", which="major", labelsize=13)
+ax.tick_params(axis="both", which="minor", labelsize=13)
 if RUN_MODE == "G":
     ax.set_yscale("log")
 
 length_handles = [
     Line2D(
-        [0], [0], color=case["color"], linestyle="None", marker=DATA_MARKER,
+        [0], [0], color=case["color"], linestyle="None", marker=case['marker'],
         markerfacecolor=case["color"], markeredgecolor="white",
         markeredgewidth=MARKER_LINEWIDTH, markersize=9,
-        label=rf"${case['throat_length_um']:.0f}\,\mu\mathrm{{m}}$",
+        label=rf"${case['throat_length_um']:.0f}$",
     )
     for case in RUN_CASES if case["name"] in loaded_cases
 ]
 length_legend = ax.legend(
-    handles=length_handles, title="Throat length", loc="lower left",
-    bbox_to_anchor=(0.02, 0.02), borderaxespad=0.0, fontsize=12, title_fontsize=12,
+    handles=length_handles, 
+    title="$l_{ij}\,[\mu \mathrm{m}]$", loc="lower left",
+    bbox_to_anchor=(0.02, 0.02), borderaxespad=0.0, fontsize=13, title_fontsize=13,
 )
 length_legend._legend_box.align = "left"
 ax.add_artist(length_legend)
@@ -800,134 +526,109 @@ ax.add_artist(length_legend)
 if convergence_rows:
 
     convergence_rows.sort(
-        key=lambda row:
-            row["throat_length_um"]
+        key=lambda row: row["throat_length_um"]
     )
 
-    lengths = np.asarray(
-        [
-            row["throat_length_um"]
-            for row in convergence_rows
-        ],
-        dtype=float,
-    )
+    for result in convergence_rows:
 
-    errors = (
-        100.0
-        * np.asarray(
-            [
-                row["rms_relative_error"]
-                for row in convergence_rows
-            ],
-            dtype=float,
+        length = result["throat_length_um"]
+
+        error = (
+            100.0
+            * result["rms_relative_error"]
         )
-    )
-
-    # --------------------------------------------------------
-    # Smooth asymptotic RMS curve.
-    #
-    # For each radius:
-    #
-    #     f_r(L) = f_inf,r + C_r L^(-p)
-    #
-    # so
-    #
-    #     e_r(L) = |C_r| L^(-p) / |f_inf,r|.
-    #
-    # Therefore
-    #
-    #     E_RMS(L)
-    #       = sqrt(mean[(C_r/f_inf,r)^2]) L^(-p).
-    # --------------------------------------------------------
-
-    length_fit = np.logspace(
-        np.log10(min(lengths)),
-        np.log10(max(lengths)),
-        300,
-    )
-
-    relative_coefficients = np.asarray(
-        [
-            np.abs(fit["C"])
-            / np.abs(fit["f_inf"])
-            for fit in length_fits
-        ],
-        dtype=float,
-    )
-
-    rms_coefficient = np.sqrt(
-        np.mean(
-            relative_coefficients**2
-        )
-    )
-
-    rms_fit_curve = (
-        100.0
-        * rms_coefficient
-        * np.exp(
-            -length_fit / decay_length_um
-        )
-    )
-
-    ax_error.plot(
-        length_fit,
-        rms_fit_curve,
-        color="0.35",
-        linewidth=1.2,
-        alpha=0.8,
-        zorder=1,
-    )
-
-    # Actual numerical errors at L=100, 200, 300 um.
-    for result, length, error in zip(
-        convergence_rows,
-        lengths,
-        errors,
-    ):
 
         case = next(
             case
             for case in RUN_CASES
-            if case["name"]
-            == result["mesh_name"]
+            if case["name"] == result["mesh_name"]
         )
 
         ax_error.scatter(
             length,
             error,
             s=SCATTER_SIZE,
-            marker=DATA_MARKER,
+            marker=case['marker'],
             color=case["color"],
             edgecolor="white",
             linewidths=MARKER_LINEWIDTH,
             zorder=2,
         )
 
-ax_error.set_xlabel(r"$L_{ij}$ [$\mu\mathrm{m}$]", fontsize=12)
-ax_error.set_ylabel(r"$E_{\mathrm{RMS},\,L\to\infty}$ [%]", fontsize=12)
-ax_error.set_xscale("log")
-ax_error.set_yscale("log")
+ax_error.set_xlabel(
+    r"$l_{ij}$ [$\mu\mathrm{m}$]",
+    fontsize=13,
+)
+
+ax_error.set_ylabel(
+    r"$E_{\mathrm{RMS},\,l_{\mathrm{ref}}}$ [%]",
+    fontsize=13,
+)
+
 ax_error.set_xlim(80.0, 350.0)
-# ax_error.set_ylim(0.01, 1.0)
-ax_error.set_xticks([100.0, 200.0, 300.0])
-ax_error.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
-ax_error.xaxis.set_minor_formatter(NullFormatter())
-ax_error.yaxis.set_minor_formatter(NullFormatter())
-ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
-ax_error.grid(False, which="minor")
-ax_error.tick_params(axis="both", which="major", labelsize=10)
+ax_error.set_ylim(bottom=0.0)
+
+ax_error.set_xticks([
+    100.0,
+    200.0,
+    300.0,
+])
+
+ax_error.xaxis.set_major_formatter(
+    FuncFormatter(lambda value, _: f"{value:g}")
+)
+
+y_ticks = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25]
+ax_error.yaxis.set_major_locator(
+    FixedLocator(
+        y_ticks
+    )
+)
+
+ax_error.yaxis.set_major_formatter(
+    FuncFormatter(
+        lambda value, position:
+            f"{value:.2g}"
+    )
+)
+ax_error.yaxis.set_minor_formatter(
+    NullFormatter()
+)
+
+ax_error.grid(
+    True,
+    linewidth=0.5,
+    alpha=0.5,
+    color="0.75",
+    which="major",
+)
+
+ax_error.tick_params(
+    axis="both",
+    which="major",
+    labelsize=13,
+)
+reference_h=300
 ax_error.text(
     0.04,
-    0.98,
-    rf"$E\propto e^{{-L/\lambda}}$, $\lambda={decay_length_um:.0f}\,\mu\mathrm{{m}}$",
+    0.04,
+    rf"$l_\mathrm{{ref}}={{{reference_h:g}}}\,\mu\mathrm{{m}}$",
     transform=ax_error.transAxes,
-    fontsize=9,
-    verticalalignment="top",
+    fontsize=13,
+    verticalalignment="bottom",
     horizontalalignment="left",
 )
 
+with CONVERGENCE_CSV.open("w", newline="") as handle:
+    fieldnames = list(convergence_rows[0]) if convergence_rows else []
+    if fieldnames:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(convergence_rows)
+        print(f"Convergence CSV written to: {CONVERGENCE_CSV}")
+
 PAPER_DIR.mkdir(parents=True, exist_ok=True)
-fig.tight_layout()
+fig.subplots_adjust(left=0.17, right=0.97, bottom=0.11, top=0.97)
 fig.savefig(OUTPUT_PATH, dpi=300)
 print(f"\nPlot written to: {OUTPUT_PATH}")
 
