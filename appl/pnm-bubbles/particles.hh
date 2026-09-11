@@ -68,6 +68,7 @@ class ParticleAlgorithm
         std::size_t dissolvedInvaded = 0;
         std::size_t stuck = 0;
         std::size_t dissolvedTooBig = 0;
+        std::size_t predictedDissolveTooLong = 0;
         std::size_t stuckInlet = 0;
         std::size_t exited = 0;
     };
@@ -721,9 +722,6 @@ private:
         if (problem_->inletThroats().empty())        
             throw std::runtime_error("NO INLET THROATS FOUND!");
 
-        if (cloud_->size(true) >= cloud_->size(false))
-            throw std::runtime_error("PARTICLE POOL IS FULLL!");
-
         // main injection loop
         for (const auto throatIdx : problem_->inletThroats())
         {
@@ -732,8 +730,6 @@ private:
             Scalar sn = 0.0, Vp = 0.0, growthTime = dt;
             std::tie(sn, Vp) = getPoreGasInfo_(throatIdx, localDofIdx);
             const Scalar poreRadius = poreRadius_(throatIdx, localDofIdx);
-            const Scalar r_t = throatRadius_(throatIdx);
-            const Scalar L_t = poreToPoreDistance_(throatIdx);
 
             // loop until growth time is over (this allows a bubble to detach and then a new to form in the same timestep)
             while (growthTime > 0.0)
@@ -755,8 +751,7 @@ private:
                         std::cout << "[Pore " << poreDofIdx << "] "
                             << "throatInvaded=" << std::boolalpha << inletThroatInvaded
                             << ", poreInvaded=" << inletPoreInvaded
-                            << ", detachment radius bigger than pore="
-                            << (detachmentRadius_ >= poreRadius)
+                            << ", detachment radius bigger than pore=" << (detachmentRadius_ >= poreRadius)
                             << ". Dissolving source directly.\n";
 
                     problem_->addGasMass(throatIdx, localDofIdx, gasSourceMass);
@@ -783,7 +778,6 @@ private:
                     problem_->gasStats().continuumGasMassAdded += gasSourceMass;
 
                     dissolveBubblesInPore_(poreDofIdx);
-
                     break;
                 }
 
@@ -809,14 +803,43 @@ private:
                 if (existingParticle && existingBubbleId)
                 {
                     auto& pd = data_[*existingBubbleId];
-                    const bool wasBlockedAtStart = (
-                        !pd.detached
-                        && pd.stuck
-                        && pd.volume >= detachmentVolume_
-                    );
                     const auto totalGasVolume = sourceVolume + pd.volume;
 
-                    if (totalGasVolume < detachmentVolume_)
+                    // Existing bubble already bigger than detachment volume (before growth).
+                    // check for detachment, and if not, add the entire time-step mass to the bubble.
+                    if (pd.volume >= detachmentVolume_)
+                    {
+                        pd.volume = totalGasVolume;
+                        pd.remainingTime = 0.0;
+                        pd.velocity = 0.0;
+                        growthTime = 0.0;
+
+                        const bool canDetach = initialThroatEntryAllowed_(*existingParticle, pd, throatIdx, poreDofIdx);
+
+                        pd.detached = canDetach;
+                        pd.stuck = !canDetach;
+
+                        if (canDetach)
+                        {
+                            if (debugParticles_)
+                                std::cout << "[Throat " << throatIdx
+                                    << "] Bubble " << *existingBubbleId
+                                    << " detached before growth, with radius " << sphericalRadius_(pd.volume) << ".\n";
+
+                            emitBubblePoreEvent_(
+                                BubblePoreEvent::Type::Detached,
+                                *existingParticle,
+                                pd,
+                                poreDofIdx,
+                                poreDofIdx,
+                                throatIdx,
+                                throatIdx
+                            );
+                        }
+                    }
+                    // bubble volume is smaller than detachment volume
+                    // check if the bubble can grow entire timestep without detaching.
+                    else if (totalGasVolume < detachmentVolume_)
                     {
                         pd.volume = totalGasVolume;
                         pd.remainingTime = 0.0;
@@ -824,97 +847,57 @@ private:
                         if (debugParticlesInjection_)
                             std::cout << "[Throat " << throatIdx << "] " << "Updating bubble " << *existingBubbleId << " with new mass, new radius: " << sphericalRadius_(pd.volume) << "\n";              
                     }
-                    else
+                    else // Bubble reaches detachment size during the remaining source time.
                     {
-                        if (wasBlockedAtStart)
+                        const Scalar sourceVolumeRate = sourceVolume / growthTime;
+                        const Scalar neededVolume = detachmentVolume_ - pd.volume;
+                        const Scalar tGrow = neededVolume / sourceVolumeRate;
+
+                        // Consume only the gas/time required to reach V_det.
+                        pd.volume = detachmentVolume_;
+                        sourceVolume = neededVolume;
+                        gasSourceMass = sourceVolume * rhoG_;
+                        waterSinkMass = gasSourceMass * reactionRatio_;
+                        growthTime = std::max(Scalar(0.0), growthTime - tGrow);
+
+                        const bool canDetach = initialThroatEntryAllowed_(*existingParticle, pd, throatIdx, poreDofIdx);
+
+                        if (canDetach)
                         {
-                            // A previous entry attempt failed. Add all gas
-                            // supplied in this step, then retry entry using
-                            // the bubble's complete updated volume.
-                            pd.volume = totalGasVolume;
-                            pd.remainingTime = 0.0;
+                            pd.remainingTime = growthTime;
+                            pd.detached = true;
+                            pd.stuck = false;
                             pd.velocity = 0.0;
-                            growthTime = 0.0;
 
-                            const bool canDetach = initialThroatEntryAllowed_(
-                                *existingParticle, pd, throatIdx, poreDofIdx
+                            if (debugParticles_)
+                                std::cout << "[Throat " << throatIdx
+                                        << "] Bubble " << *existingBubbleId
+                                        << " grew to detachment radius " << sphericalRadius_(pd.volume)
+                                        << " and detached. Remaining growth time: " << growthTime << ".\n";
+
+                            emitBubblePoreEvent_(
+                                BubblePoreEvent::Type::Detached,
+                                *existingParticle,
+                                pd,
+                                poreDofIdx,
+                                poreDofIdx,
+                                throatIdx,
+                                throatIdx
                             );
-
-                            pd.detached = canDetach;
-                            pd.stuck = !canDetach;
-
-                            if (canDetach)
-                            {
-                                if (debugParticles_)
-                                    std::cout << "[Throat " << throatIdx
-                                        << "] Previously blocked source bubble "
-                                        << *existingBubbleId
-                                        << " detached at its full radius "
-                                        << sphericalRadius_(pd.volume) << ".\n";
-
-                                emitBubblePoreEvent_(
-                                    BubblePoreEvent::Type::Detached,
-                                    *existingParticle,
-                                    pd,
-                                    poreDofIdx,
-                                    poreDofIdx,
-                                    throatIdx,
-                                    throatIdx
-                                );
-                            }
                         }
                         else
                         {
-                            const Scalar sourceVolumeRate = sourceVolume / growthTime;
-                            const Scalar neededVolume = std::max(Scalar(0.0), detachmentVolume_ - pd.volume);
-                            const Scalar tGrow = neededVolume / sourceVolumeRate;
-                            pd.volume = detachmentVolume_;
-                            const bool canDetach = initialThroatEntryAllowed_(
-                                *existingParticle, pd, throatIdx, poreDofIdx
-                            );
-
-                            if (canDetach)
-                            {
-                                sourceVolume = neededVolume;
-                                gasSourceMass = sourceVolume * rhoG_;
-                                waterSinkMass = gasSourceMass * reactionRatio_;
-                                pd.remainingTime = growthTime - tGrow;
-                                pd.detached = true;
-                                pd.stuck = false;
-                                pd.velocity = 0.0;
-                                growthTime -= tGrow;
-
-                                if (debugParticles_)
-                                    std::cout << "[Throat " << throatIdx << "] Bubble "
-                                        << *existingBubbleId << " grew and detached, new radius:"
-                                        << sphericalRadius_(pd.volume) << ".\n";
-
-                                emitBubblePoreEvent_(
-                                    BubblePoreEvent::Type::Detached,
-                                    *existingParticle,
-                                    pd,
-                                    poreDofIdx,
-                                    poreDofIdx,
-                                    throatIdx,
-                                    throatIdx
-                                );
-                            }
-                            else
-                            {
-                                // Entry failed: retain the entire gas supplied in
-                                // this step in the source-attached bubble.
-                                pd.volume = totalGasVolume;
-                                pd.remainingTime = 0.0;
-                                pd.detached = false;
-                                pd.stuck = true;
-                                pd.velocity = 0.0;
-                                growthTime = 0.0;
-                            }
+                            // Stop exactly at V_det. The next while-iteration finds this same bubble with
+                            // V >= V_det and lets it grow for the remaining source time.
+                            pd.remainingTime = 0.0;
+                            pd.detached = false;
+                            pd.stuck = true;
+                            pd.velocity = 0.0;
                         }
                     }
 
+                    // Existing bubble is done growing. Time for logistics.
                     const Scalar bubbleRadius = sphericalRadius_(pd.volume);
-                    const Scalar bubbleLength = BubbleModel::length(sphericalRadius_(pd.volume), r_t);
                     
                     problem_->addBubbleVolume(throatIdx, localDofIdx, sourceVolume); // adding source volume as bubble volume
                     problem_->addLiquidMass(throatIdx, localDofIdx, -waterSinkMass);
@@ -931,7 +914,8 @@ private:
                         invalidIndex_
                     );
 
-                    if (bubbleRadius >= poreRadius || bubbleLength >= L_t)
+                    // Dissolve bubble if it is too large for the throat.
+                    if (bubbleRadius >= poreRadius)
                     {
                         predictDestructiveEvent_({
                             DestructiveEventType::DissolveTooBig,
@@ -943,23 +927,12 @@ private:
 
                         pd.remainingTime = 0.0;
 
-                        updateGlobalBubblePosition_(
-                            *existingParticle,
-                            pd
-                        );
-
-                        // If this bubble already detached, only the gas required
-                        // to create it has been consumed. Continue processing any
-                        // remaining source duration.
-                        if (pd.detached && growthTime > 0.0)
-                            continue;
-
-                        break;
+                        updateGlobalBubblePosition_(*existingParticle, pd);
                     }
 
                     updateGlobalBubblePosition_(*existingParticle, pd);
 
-                    if (pd.detached && growthTime > 0.0)
+                    if (growthTime > 0.0)
                         continue;
                     else
                         break;
@@ -971,6 +944,9 @@ private:
                     break;
 
                 // we can actually nucleate a new bubble, 
+                if (cloud_->size(true) >= cloud_->size(false))
+                    throw std::runtime_error("PARTICLE POOL IS FULLL!");
+
                 auto& particle = cloud_->spawnParticle();
                 auto& pd = data_[particle.id()];
                 pd.elementIdx = throatIdx;
@@ -991,31 +967,31 @@ private:
                     if (debugParticlesInjection_)
                         std::cout << "[Throat " << throatIdx << "] " << "New bubble spawned with radius: " << bubbleRadius << "\n";
                 }
-                else
+                else // spawn and grow bubble until detachment.
                 {
+                    // modified growth calculation for detachment
                     const Scalar sourceVolumeRate = sourceVolume / growthTime;
                     const Scalar tGrow = detachmentVolume_ / sourceVolumeRate;
+                    growthTime = std::max(Scalar(0.0), growthTime - tGrow);
+                    sourceVolume = detachmentVolume_;
+                    gasSourceMass = sourceVolume * rhoG_;
+                    waterSinkMass = gasSourceMass * reactionRatio_;
+
                     pd.volume = detachmentVolume_;
+                    pd.velocity = 0.0;
+
                     bubbleRadius = sphericalRadius_(detachmentVolume_);
-                    const bool canDetach = initialThroatEntryAllowed_(
-                        particle, pd, throatIdx, poreDofIdx
-                    );
+                    const bool canDetach = initialThroatEntryAllowed_(particle, pd, throatIdx, poreDofIdx);
 
                     if (canDetach)
                     {
-                        sourceVolume = detachmentVolume_;
-                        gasSourceMass = sourceVolume * rhoG_;
-                        waterSinkMass = gasSourceMass * reactionRatio_;
-                        pd.remainingTime = growthTime - tGrow;
                         pd.detached = true;
                         pd.stuck = false;
-                        pd.velocity = 0.0;
-                        growthTime -= tGrow;
+                        pd.remainingTime = growthTime;
 
                         if (debugParticles_)
                             std::cout << "[Throat " << throatIdx
-                                << "] Spawned bubble detached with radius: "
-                                << bubbleRadius << ".\n";
+                                << "] Spawned bubble detached with radius: " << bubbleRadius << ".\n";
 
                         emitBubblePoreEvent_(
                             BubblePoreEvent::Type::Detached,
@@ -1029,19 +1005,16 @@ private:
                     }
                     else
                     {
-                        // The bubble remains attached and retains all gas
-                        // produced over this timestep.
-                        pd.volume = sourceVolume;
-                        bubbleRadius = sphericalRadius_(pd.volume);
-                        pd.remainingTime = 0.0;
+                        // Remain at exactly V_det for now. Next while-iteration grows this blocked bubble.
                         pd.detached = false;
                         pd.stuck = true;
-                        pd.velocity = 0.0;
-                        growthTime = 0.0;
+                        pd.remainingTime = 0.0;
+
+                        if (debugParticles_)
+                            std::cout << "[Throat " << throatIdx
+                                << "] Spawned bubble stuck with radius: " << bubbleRadius << ".\n";
                     }
                 }
-
-                const Scalar bubbleLength = BubbleModel::length(bubbleRadius, r_t);
 
                 updateGlobalBubblePosition_(particle, pd);
                 problem_->addBubbleVolume(throatIdx, localDofIdx, sourceVolume);
@@ -1191,6 +1164,12 @@ private:
         // loop over non-stuck bubbles and move them.
         while (pd.remainingTime > 0.0 && pd.detached && !pd.stuck)
         {
+            if (predictDissolveTooLongIfNeeded_(particle.id(), pd))
+            {
+                updateGlobalBubblePosition_(particle, pd);
+                return;
+            }
+
             iteration += 1;
             if (iteration > 2)
             {
@@ -2073,6 +2052,44 @@ private:
         return true;
     }
 
+    bool predictDissolveTooLongIfNeeded_(std::size_t bubbleId, ParticleData& pd)
+    {
+        if (pd.volume <= 0.0 || !pd.detached || terminalEventPredictedFor_(bubbleId))
+            return false;
+
+        const auto throatIdx = pd.elementIdx;
+        const Scalar bubbleLength = BubbleModel::length(sphericalRadius_(pd.volume), throatRadius_(throatIdx));
+        const Scalar poreToPoreDistance = poreToPoreDistance_(throatIdx);
+
+        if (bubbleLength < poreToPoreDistance)
+            return false;
+
+        const auto localDofIdx = pd.s < 0.5 ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
+
+        if (debugParticles_)
+        {
+            std::cout << "[Throat " << throatIdx << "] Bubble " << bubbleId
+                << " is longer than the pore-to-pore distance."
+                << " bubbleLength=" << bubbleLength
+                << ", poreToPoreDistance=" << poreToPoreDistance
+                << ". Predicting DissolveTooBig.\n";
+        }
+
+        predictDestructiveEvent_({
+            DestructiveEventType::DissolveTooBig,
+            bubbleId,
+            invalidIndex_,
+            throatIdx,
+            localDofIdx
+        });
+        bubbleCounters_.predictedDissolveTooLong++;
+
+        pd.remainingTime = 0.0;
+        pd.velocity = 0.0;
+
+        return true;
+    }
+
     struct MergeLocation
     {
         std::size_t throatIdx;
@@ -2368,6 +2385,9 @@ private:
         for (const auto survivorId : finalSurvivors)
         {
             auto& pd = data_[survivorId];
+            if (predictDissolveTooLongIfNeeded_(survivorId, pd))
+                continue;
+
             if (pd.stuck)
                 predictDissolveStuckTooBigIfNeeded_(survivorId, pd);
         }

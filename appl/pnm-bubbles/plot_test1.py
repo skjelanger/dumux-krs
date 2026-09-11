@@ -84,17 +84,17 @@ def plot_events(ax, events):
 # -----------------------------
 # Load and prepare data
 # -----------------------------
-df = pd.read_csv(pore_csv)
+df_all = pd.read_csv(pore_csv)
 events_all_raw = pd.read_csv(event_csv)
 
-df = df.sort_values(["poreDofIdx", "time"])
+df_all = df_all.sort_values(["poreDofIdx", "time"])
 events_all_raw = events_all_raw.sort_values("time")
 
 # Keep all events for reconstruction
 events_for_state = events_all_raw.copy()
 
 # Filter only the plotted data/events
-df = df[df["step"] > 1].copy()
+df = df_all[df_all["step"] > 1].copy()
 events_all = events_all_raw[events_all_raw["step"] > 1].copy()
 
 df = df[df["poreDofIdx"].isin(selected_pores)].copy()
@@ -127,7 +127,7 @@ for _, row in df.iterrows():
 
     source_volume_flux = (
         (row["bubbleInjectedGasMass"] / rho_g)
-        - (row["liquidMassSource"] / rho_w)
+        + (row["liquidMassSource"] / rho_w)
     ) / row["dt"]
 
     if source_volume_flux == 0.0:
@@ -169,37 +169,25 @@ for _, ev in movement_events.iterrows():
 # Analytical bubble volume
 # -----------------------------
 first_step = df["step"].min()
+previous_rows = df_all[df_all["step"] < first_step]
 
 current_volume = {}
 for pore in selected_pores:
-    d0 = df[(df["step"] == first_step) & (df["poreDofIdx"] == pore)]
-    current_volume[pore] = 0.0 if d0.empty else float(d0["bubbleVolume"].iloc[0])
+    pore_previous_rows = previous_rows[previous_rows["poreDofIdx"] == pore]
+    current_volume[pore] = 0.0 if pore_previous_rows.empty else float(pore_previous_rows["bubbleVolume"].iloc[-1])
 
 for step in sorted(df["step"].unique()):
     step_rows = df[df["step"] == step]
     step_events = events_all[events_all["step"] == step]
-
-    source_added_volume = 0.0
 
     for _, row in step_rows.iterrows():
         pore = int(row["poreDofIdx"])
         if pore in current_volume:
             added = row["bubbleInjectedGasMass"] / rho_g
             current_volume[pore] += added
-            source_added_volume += added
 
     for _, ev in step_events.iterrows():
         event = ev["event"]
-
-        if event == "created":
-            if not valid_pore(ev["fromPore"]):
-                continue
-
-            pore = int(ev["fromPore"])
-            volume = ev["volume"]
-
-            if pore in current_volume:
-                current_volume[pore] += volume
 
         if event == "changed_pore":
             if not valid_pore(ev["fromPore"]) or not valid_pore(ev["toPore"]):

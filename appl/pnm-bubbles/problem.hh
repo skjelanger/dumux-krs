@@ -65,8 +65,6 @@ public:
         oxygenFlux_ = getParam<Scalar>("Problem.OxygenFlux"); // [kg/m²s]
         clSurfaceArea_ = getParam<Scalar>("Problem.ClSurfaceArea"); // [m²]
         bubbleSource_ = getParam<bool>("Problem.BubbleSource");
-        randomSource_ = getParam<bool>("Particles.RandomSource");
-
         debugOutput_ = getParam<bool>("Particles.DebugOutput", false);
 
         // Count how many SCVs belong to bottom boundary pores
@@ -218,7 +216,7 @@ public:
         PrimaryVariables values(0.0);
 
         // Ordinary source term
-        if (!bubbleSource_ && !randomSource_)
+        if (!bubbleSource_)
         {
             if (isBottomBoundaryPore_(scv)) {
                 Scalar poreSource = scvSourceTerm_; // [kg/m³s]
@@ -477,7 +475,7 @@ public:
                 s.bubbleInjectedGasMass += bubbleInjectedGasMass_[eIdx][localDofIdx];
 
                 // Ordinary continuum source: kg/m³/s -> kg over current dt
-                if (!bubbleSource_ && !randomSource_ && isBottomBoundaryPore_(scv)) // TODO: does this have to check if bottom pore? Can we remove it altogeher?
+                if (!bubbleSource_ && isBottomBoundaryPore_(scv)) // TODO: does this have to check if bottom pore? Can we remove it altogeher?
                 {
                     const Scalar m = scvSourceTerm_ * scv.volume() * currentDt_;
                     s.gasMassSource += m;
@@ -826,7 +824,7 @@ private:
     mutable std::vector<Scalar> particleAdvectionWettingFlux_;
     Scalar currentDt_ = 0.0; // [s]
     std::vector<std::vector<int>>   rankedThroatsOfPore_;  // eIdx list, best->worst
-    bool bubbleSource_, randomSource_;
+    bool bubbleSource_;
     bool debugOutput_ = false;
     std::vector<bool> bubblesInThroatCached_;
     std::vector<Scalar> viscousPressureDropInThroatCached_;

@@ -1756,6 +1756,7 @@ auto gasBalanceSatisfied =
     std::cout << "Bubbles dissolvedInvaded:     " << c.dissolvedInvaded << "\n";
     std::cout << "Bubbles stuck:                " << c.stuck << "\n";
     std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
+    std::cout << "Bubbles predictedTooLong:     " << c.predictedDissolveTooLong << "\n";
     std::cout << "Bubbles stuckInlet:           " << c.stuckInlet << "\n";
     std::cout << "Bubbles exited:               " << c.exited << "\n";
     std::cout << "Bubbles active final: " << particleAlgorithm->cloud()->size(true) << "\n";
@@ -1804,6 +1805,7 @@ auto gasBalanceSatisfied =
             const auto steadyMerged = cFinal.merged - steadyCountersStart.merged;
             const auto steadyDissolvedInvaded = cFinal.dissolvedInvaded - steadyCountersStart.dissolvedInvaded;
             const auto steadyDissolvedTooBig = cFinal.dissolvedTooBig - steadyCountersStart.dissolvedTooBig;
+            const auto steadyPredictedTooLong = cFinal.predictedDissolveTooLong - steadyCountersStart.predictedDissolveTooLong;
             const auto steadyDissolvedTotal = steadyDissolvedInvaded + steadyDissolvedTooBig;
             const auto steadyStuck = cFinal.stuck - steadyCountersStart.stuck;
             const auto steadyStuckInlet = cFinal.stuckInlet - steadyCountersStart.stuckInlet;
@@ -1831,6 +1833,7 @@ auto gasBalanceSatisfied =
             std::cout << "Steady bubbles merged: " << steadyMerged << "\n";
             std::cout << "Steady bubbles dissolvedInvaded: " << steadyDissolvedInvaded << "\n";
             std::cout << "Steady bubbles dissolvedTooBig: " << steadyDissolvedTooBig << "\n";
+            std::cout << "Steady bubbles predictedTooLong: " << steadyPredictedTooLong << "\n";
             std::cout << "Steady bubbles dissolved total: " << steadyDissolvedTotal << "\n";
             std::cout << "Steady bubbles stuck: " << steadyStuck << "\n";
             std::cout << "Steady bubbles stuckInlet: " << steadyStuckInlet << "\n";
