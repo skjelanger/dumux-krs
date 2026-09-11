@@ -85,9 +85,10 @@ DELETION_PROBABILITIES = [0.60]
 RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] # 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
 MAX_DTS = [1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 7e-5, 1e-4, 2e-4, 3e-4, 4e-4, 5e-4, 8e-4] # [7e-6, 9e-6, 1e-5, 2e-5, 3e-5, 5e-5, 7e-5, 9e-5, 1e-4, 2e-4, 3e-4, 4e-4, 8e-4]
 
-MAX_DTS = [5e-5]
-# RANDOM_SEEDS=[39]
-# G_VALUES=[100]
+# MAX_DTS = [5e-5]
+G_VALUES = [100]
+RANDOM_SEEDS = [31]
+
 
 # Set this true if you want to overwrite previous run directories.
 OVERWRITE_EXISTING_RUNS = True
@@ -134,9 +135,16 @@ def remove_param(text: str, section: str, key: str) -> str:
 
     return text[:match.start()] + header + new_body + text[match.end():]
 
-def set_param(text: str, section: str, key: str, value: Any) -> str:
+def set_param(
+    text: str,
+    section: str,
+    key: str,
+    value: Any,
+    add_if_missing: bool = False,
+) -> str:
     """
     Replace key inside [section], preserving trailing comments when possible.
+    Optionally insert the key at the start of an existing section.
     """
     value_str = str(value)
 
@@ -159,6 +167,11 @@ def set_param(text: str, section: str, key: str, value: Any) -> str:
 
     key_match = key_pattern.search(body)
     if not key_match:
+        if add_if_missing:
+            leading_newline = "" if body.startswith("\n") else "\n"
+            new_body = f"\n{key} = {value_str}{leading_newline}{body}"
+            return text[:match.start()] + header + new_body + text[match.end():]
+
         raise ValueError(f"Key {key} not found in section [{section}]")
 
     def replace_key(m: re.Match) -> str:
@@ -236,7 +249,13 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
         # calculates the detachment radius from gForce.
         text = remove_param(text, "Component", "FixedDetachmentRadius", )
     else:
-        text = set_param(text, "Component", "FixedDetachmentRadius", case["detachment_radius"])
+        text = set_param(
+            text,
+            "Component",
+            "FixedDetachmentRadius",
+            case["detachment_radius"],
+            add_if_missing=True,
+        )
 
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
