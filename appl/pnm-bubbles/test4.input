@@ -67,7 +67,6 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-RandomSource = false
 FixedBubbleSize = 50e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true

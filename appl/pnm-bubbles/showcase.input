@@ -82,7 +82,6 @@ SurfaceTension = 0.0662 # N/m
 
 [Particles]
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-RandomSource = false
 FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
