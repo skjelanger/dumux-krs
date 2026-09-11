@@ -426,8 +426,8 @@ def main() -> None:
     ax.set_xlim(0.28, 2.8)
     ax.set_ylim(5e-2, 1.2)
     ax.set_yscale("log")
-    ax.tick_params(axis="both", which="major", labelsize=12)
-    ax.tick_params(axis="both", which="minor", labelsize=12)
+    ax.tick_params(axis="both", which="major", labelsize=13)
+    ax.tick_params(axis="both", which="minor", labelsize=13)
     ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 
     mesh_handles = [
@@ -520,7 +520,7 @@ def main() -> None:
         r"$E_{\mathrm{RMS},\,h_{\min}}$ [%]",
         fontsize=13,
     )
-    ax_conv.tick_params(axis="both", which="major", labelsize=12)
+    ax_conv.tick_params(axis="both", which="major", labelsize=13)
 
     h_ticks = sorted({float(row["h"]) for row in convergence_rows})
     ax_conv.xaxis.set_major_locator(FixedLocator(h_ticks))
@@ -570,7 +570,7 @@ def main() -> None:
             rf"$h_\mathrm{{ref}}={{{min(h_ticks):g}}}\,\mu\mathrm{{m}}$"
         ),
         transform=ax_conv.transAxes,
-        fontsize=11,
+        fontsize=13,
         verticalalignment="top",
         horizontalalignment="left",
     )

@@ -2003,13 +2003,13 @@ def main() -> None:
     ax.tick_params(
         axis="both",
         which="major",
-        labelsize=12,
+        labelsize=13,
     )
 
     ax.tick_params(
         axis="both",
         which="minor",
-        labelsize=12,
+        labelsize=13,
     )
 
     ax.grid(
@@ -2237,7 +2237,7 @@ def main() -> None:
     ax_conv.tick_params(
         axis="both",
         which="major",
-        labelsize=12,
+        labelsize=13,
     )
 
 

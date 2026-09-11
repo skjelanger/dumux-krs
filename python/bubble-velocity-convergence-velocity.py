@@ -791,18 +791,18 @@ ax.set_ylabel(Y_LABEL,
 
 ax.tick_params(axis="both",
     which="major",
-    labelsize=12)
+    labelsize=13)
 
 ax.tick_params(axis="both",
     which="minor",
-    labelsize=12)
+    labelsize=13)
 
 ax.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax.set_xlim(0.0, 2.8)
 ax.set_ylim(*Y_LIMITS)
 
-ax.tick_params(axis="both", which="major", labelsize=12)
-ax.tick_params(axis="both", which="minor", labelsize=12)
+ax.tick_params(axis="both", which="major", labelsize=13)
+ax.tick_params(axis="both", which="minor", labelsize=13)
 
 if "G" in RUN_MODE:
     ax.set_yscale("log")
@@ -943,7 +943,7 @@ ax_conv.set_ylabel(
 
 ax_conv.tick_params(axis="both",
     which="major",
-    labelsize=12)
+    labelsize=13)
 
 # ============================================================
 # Convergence-axis formatting
