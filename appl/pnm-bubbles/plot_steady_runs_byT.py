@@ -28,10 +28,8 @@ plt.rcParams.update({
 # User settings
 # =====================================================================
 
-# Prefer the file containing phantom-invasion information, but fall back
-# to the ordinary campaign summary if necessary.
+
 SUMMARY_CSV_CANDIDATES = [
-    Path("campaign_steady_runs_noslip/campaign_summary_with_phantom.csv"),
     Path("campaign_steady_runs_noslip/campaign_summary.csv"),
 ]
 
