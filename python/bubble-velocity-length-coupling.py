@@ -2125,9 +2125,7 @@ def main() -> None:
         )
     )
 
-
     reference_h = float(np.max(h_values))
-
 
     # --------------------------------------------------------
     # Actual raw-observation RMS errors
