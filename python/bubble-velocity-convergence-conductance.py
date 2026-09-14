@@ -6,14 +6,14 @@ For every mesh level, the plotted quantity is the same as in
 
     c_b / c_a = abs(c_numerical / c_single_phase).
 
-Matched raw observations are compared directly with the finest available
-mesh. The nonzero RMS errors are fitted with E(h) = C h**p in log space.
+Matched raw observations are extrapolated with
+``f(h) = f_inf + C h**p``. The RMS errors are measured relative to the
+Richardson-extrapolated ``h -> 0`` values and fitted with ``E(h) = C h**p``.
 """
 
 from __future__ import annotations
 
 import csv
-from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
@@ -24,6 +24,8 @@ import numpy as np
 
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter
+
+from richardson_extrapolation import richardson_reference_errors
 
 
 # ============================================================
@@ -240,7 +242,7 @@ def load_observations(case: dict) -> list[dict]:
 
 
 # ============================================================
-# Finest-mesh reference error
+# Richardson-extrapolated reference error
 # ============================================================
 
 def observation_key(observation: dict) -> int:
@@ -249,38 +251,24 @@ def observation_key(observation: dict) -> int:
     return observation["radius_um"]
 
 
-def convergence_errors(cases: list[dict]) -> list[dict]:
-    finest_case = min(cases, key=lambda item: item["h"])
-    reference_h = float(finest_case["h"])
-
-    reference_samples = defaultdict(list)
-    for observation in finest_case["observations"]:
-        reference_samples[observation_key(observation)].append(
-            observation["y"]
-        )
-    reference_values = {
-        key: float(np.mean(values))
-        for key, values in reference_samples.items()
-    }
+def convergence_errors(cases: list[dict]) -> tuple[list[dict], dict]:
+    # Every value is the same bounded, dimensionless conductance ratio.
+    # Absolute residuals therefore give each observation its natural weight;
+    # relative weighting would over-emphasize the smallest conductances and
+    # can drive the nonlinear Richardson order to the singular p -> 0 limit.
+    richardson = richardson_reference_errors(
+        cases,
+        observation_key,
+        residual_scaling="absolute",
+    )
+    relative_errors_by_h = richardson["relative_errors_by_h"]
+    absolute_errors_by_h = richardson["absolute_errors_by_h"]
 
     output = []
     for case in cases:
-        samples = defaultdict(list)
-        for observation in case["observations"]:
-            samples[observation_key(observation)].append(observation["y"])
-
-        relative_errors = []
-        absolute_errors = []
-        for key, values in samples.items():
-            if key not in reference_values:
-                continue
-            measured = float(np.mean(values))
-            reference = reference_values[key]
-            if not np.isfinite(reference) or abs(reference) <= 1e-12:
-                continue
-            absolute_error = abs(measured - reference)
-            absolute_errors.append(absolute_error)
-            relative_errors.append(absolute_error / abs(reference))
+        h = float(case["h"])
+        relative_errors = relative_errors_by_h.get(h, [])
+        absolute_errors = absolute_errors_by_h.get(h, [])
 
         if not relative_errors:
             continue
@@ -290,7 +278,8 @@ def convergence_errors(cases: list[dict]) -> list[dict]:
         output.append(
             {
                 **case,
-                "reference_h": reference_h,
+                "richardson_order": richardson["order"],
+                "number_extrapolated_series": richardson["number_series"],
                 "number_observations": int(relative_errors.size),
                 "mean_relative_error": float(np.mean(relative_errors)),
                 "rms_relative_error": float(
@@ -301,7 +290,7 @@ def convergence_errors(cases: list[dict]) -> list[dict]:
             }
         )
 
-    return output
+    return output, richardson
 
 
 def write_convergence_csv(rows: list[dict]) -> None:
@@ -309,7 +298,8 @@ def write_convergence_csv(rows: list[dict]) -> None:
         "mesh_name",
         "mesh_quality",
         "h_um",
-        "reference_h_um",
+        "richardson_order",
+        "number_extrapolated_series",
         "number_observations",
         "mean_relative_error",
         "rms_relative_error",
@@ -325,7 +315,8 @@ def write_convergence_csv(rows: list[dict]) -> None:
                     "mesh_name": row["name"],
                     "mesh_quality": row["mesh_quality"],
                     "h_um": row["h"],
-                    "reference_h_um": row["reference_h"],
+                    "richardson_order": row["richardson_order"],
+                    "number_extrapolated_series": row["number_extrapolated_series"],
                     "number_observations": row["number_observations"],
                     "mean_relative_error": row["mean_relative_error"],
                     "rms_relative_error": row["rms_relative_error"],
@@ -383,17 +374,21 @@ def main() -> None:
     if len(cases) < 2:
         raise RuntimeError("At least two mesh levels are required.")
 
-    convergence_rows = convergence_errors(cases)
+    convergence_rows, richardson = convergence_errors(cases)
     if len(convergence_rows) < 3:
         raise RuntimeError("At least three convergence rows are required.")
 
     print()
     print("=" * 110)
     print(
-        "Raw-conductance error relative to the finest available mesh "
-        f"(h={min(case['h'] for case in cases):g} um)"
+        "Raw-conductance error relative to the Richardson-extrapolated "
+        "h -> 0 solution"
     )
     print("=" * 110)
+    print(
+        f"Common Richardson order: p={richardson['order']:.4f} "
+        f"from {richardson['number_series']} matched physical cases"
+    )
     for row in sorted(
         convergence_rows,
         key=lambda item: item["h"],
@@ -470,7 +465,7 @@ def main() -> None:
     valid_rows.sort(key=lambda item: item["h"])
     if len(valid_rows) < 2:
         raise RuntimeError(
-            "At least two nonzero finest-mesh errors are required."
+            "At least two nonzero Richardson-reference errors are required."
         )
 
     h_values = np.asarray([row["h"] for row in valid_rows], dtype=float)
@@ -517,7 +512,7 @@ def main() -> None:
     ax_conv.set_yscale("log")
     ax_conv.set_xlabel(r"$h$ [$\mu\mathrm{m}$]", fontsize=13)
     ax_conv.set_ylabel(
-        r"$E_{\mathrm{RMS},\,h_{\min}}$ [%]",
+        r"$E_{\mathrm{RMS},\,h\to0}$ [%]",
         fontsize=13,
     )
     ax_conv.tick_params(axis="both", which="major", labelsize=13)
@@ -565,9 +560,9 @@ def main() -> None:
         0.04,
         0.98,
         (
-            rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
-            "\n"
-            rf"$h_\mathrm{{ref}}={{{min(h_ticks):g}}}\,\mu\mathrm{{m}}$"
+            # rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
+            # "\n"
+            rf"Richardson: $p={richardson['order']:.1f}$"
         ),
         transform=ax_conv.transAxes,
         fontsize=13,
@@ -576,7 +571,7 @@ def main() -> None:
     )
 
     fig.subplots_adjust(
-        left=0.17,
+        left=0.18,
         right=0.97,
         bottom=0.11,
         top=0.97,

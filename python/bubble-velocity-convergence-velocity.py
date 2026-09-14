@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter, FixedLocator, NullFormatter
 
-from collections import defaultdict
+from richardson_extrapolation import richardson_reference_errors
 
 # ============================================================
 # Mesh-convergence plot for bubble advection velocity
@@ -31,8 +31,8 @@ from collections import defaultdict
 #
 #     x = 0.5 L_b / (0.99 R_t)
 #
-# The finest available mesh is used as the reference solution
-# for the convergence errors.
+# A generalized Richardson extrapolation supplies the h -> 0
+# reference solution for the convergence errors.
 # ============================================================
 
 
@@ -610,7 +610,7 @@ if missing_datasets:
 
 
 # ============================================================
-# Finest-mesh reference comparison
+# Richardson-extrapolated reference comparison
 # ============================================================
 
 # ------------------------------------------------------------
@@ -621,90 +621,39 @@ if missing_datasets:
 # physical bubble.
 # ------------------------------------------------------------
 
-point_series = defaultdict(list)
-
-for row in rows:
-
-    h = float(row["h"])
-    forcing = float(row["forcing"])
-    R_values = np.asarray(row["R"], dtype=float)
-    f_values = np.asarray(row["f_value"], dtype=float)
-    x_values = np.asarray(row["x"], dtype=float)
-
-    for R, x_value, f_value in zip(R_values, x_values, f_values):
-        if not (np.isfinite(R) and np.isfinite(x_value) and np.isfinite(f_value)):
+richardson_cases = []
+for case in RUN_CASES:
+    observations = []
+    for row in rows:
+        if not np.isclose(float(row["h"]), float(case["h"])):
             continue
+        for radius, value in zip(row["R"], row["f_value"]):
+            if np.isfinite(radius) and np.isfinite(value):
+                observations.append(
+                    {"radius_um": int(round(float(radius))), "y": float(value)}
+                )
+    if observations:
+        richardson_cases.append({**case, "observations": observations})
 
-        # Radius values in these datasets are nominal integer microns.
-        # Using the rounded radius gives a robust common-case key.
-        radius_key = int(round(R))
-
-        key = radius_key
-
-        point_series[key].append({
-            "h": h,
-            "f": float(f_value),
-            "x": float(x_value),
-            "forcing": forcing,
-            "run_name": row["run_name"],
-        })
-
-
-# ------------------------------------------------------------
-# Compare each matched raw observation with the finest mesh.
-# Values from multiple forcing levels are averaged at a given
-# radius, consistent with the normalized forcing-independent
-# quantity used by this script.
-# ------------------------------------------------------------
-
-finest_h = min(
-    sample["h"]
-    for samples in point_series.values()
-    for sample in samples
+richardson = richardson_reference_errors(
+    richardson_cases,
+    lambda observation: observation["radius_um"],
+    residual_scaling="absolute",
 )
-
-reference_values = {}
-for radius_key, samples in point_series.items():
-    finest_values = [
-        sample["f"]
-        for sample in samples
-        if np.isclose(sample["h"], finest_h)
-    ]
-    if finest_values:
-        reference_values[radius_key] = float(np.mean(finest_values))
-
-errors_by_h = defaultdict(list)
-absolute_errors_by_h = defaultdict(list)
-
-for radius_key, samples in point_series.items():
-    if radius_key not in reference_values:
-        continue
-
-    reference = reference_values[radius_key]
-    if not np.isfinite(reference) or abs(reference) <= 1e-12:
-        continue
-
-    by_h = defaultdict(list)
-    for sample in samples:
-        by_h[float(sample["h"])].append(sample["f"])
-
-    for h, values in by_h.items():
-        measured = float(np.mean(values))
-        abs_error = abs(measured - reference)
-        rel_error = abs_error / abs(reference)
-        errors_by_h[h].append(rel_error)
-        absolute_errors_by_h[h].append(abs_error)
+errors_by_h = richardson["relative_errors_by_h"]
+absolute_errors_by_h = richardson["absolute_errors_by_h"]
 
 
 convergence_rows = []
 
 print()
 print("=" * 110)
-print(
-    "Mesh error relative to the finest available mesh "
-    f"(h={finest_h:g} um)"
-)
+print("Mesh error relative to the Richardson-extrapolated h -> 0 solution")
 print("=" * 110)
+print(
+    f"Common Richardson order: p={richardson['order']:.4f} "
+    f"from {richardson['number_series']} matched physical cases"
+)
 
 for case in RUN_CASES:
     h = float(case["h"])
@@ -736,12 +685,12 @@ for case in RUN_CASES:
         "rms_relative_error": rms_rel,
         "max_relative_error": max_rel,
         "mean_absolute_error": mean_abs,
-        "reference_h": finest_h,
+        "richardson_order": richardson["order"],
     })
 
 # ============================================================
 # Top Plot: bubble-advection data
-# Inset: RMS relative error against the finest available mesh
+# Inset: RMS relative error against the extrapolated h -> 0 solution
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(4.8, 6))
@@ -845,9 +794,7 @@ ax.add_artist(mesh_legend)
 # ============================================================
 # (b) Mesh-convergence error
 #
-# RMS relative deviation from the finest available mesh.
-# The finest mesh has exactly zero error and therefore cannot
-# be shown or fitted on the logarithmic error axis.
+# RMS relative deviation from the Richardson-extrapolated h -> 0 limit.
 # ============================================================
 
 valid_convergence_rows = [
@@ -868,7 +815,7 @@ valid_convergence_rows.sort(
 
 if len(valid_convergence_rows) < 2:
     raise RuntimeError(
-        "At least two nonzero finest-mesh reference errors are required."
+        "At least two nonzero Richardson-reference errors are required."
     )
 
 h_values = np.asarray(
@@ -937,7 +884,7 @@ ax_conv.set_xlabel(r"$h$ [$\mu\mathrm{m}$]",
     fontsize=13)
 
 ax_conv.set_ylabel(
-    r"$E_{\mathrm{RMS},\,h_{\min}}$ [%]",
+    r"$E_{\mathrm{RMS},\,h\to0}$ [%]",
     fontsize=13,
 )
 
@@ -1019,9 +966,9 @@ ax_conv.text(
     0.04,
     0.98,
     (
-        rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
-        "\n"
-        rf"$h_\mathrm{{ref}}={{{finest_h:g}}}\,\mu\mathrm{{m}}$"
+        # rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
+        # "\n"
+        rf"Richardson: $p={richardson['order']:.1f}$"
     ),
     transform=ax_conv.transAxes,
     fontsize=13,
@@ -1034,7 +981,7 @@ ax_conv.text(
 # ============================================================
 
 fig.subplots_adjust(
-    left=0.17,
+    left=0.18,
     right=0.97,
     bottom=0.11,
     top=0.97,

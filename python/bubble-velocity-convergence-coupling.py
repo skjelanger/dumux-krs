@@ -12,19 +12,9 @@ For mesh size h, this gives
 
     Phi_h(x).
 
-The convergence error shown in the inset is measured directly
-against the finest available mesh:
-
-    E_RMS(h)
-        = sqrt(
-            mean_x[
-                ((Phi_i(h) - Phi_i(h_min)) / Phi_i(h_min))^2
-            ]
-          ).
-
-Consequently, the finest mesh has zero reference error. This is a
-finest-mesh comparison, not an estimate of the absolute discretization
-error of that finest mesh.
+The convergence error shown in the inset is measured against a generalized
+Richardson extrapolation, ``Phi(h) = Phi_inf + C h**p``. No simulated mesh is
+treated as the exact reference.
 
 Important:
     Every convergence level should contain the same physical dataset:
@@ -60,6 +50,8 @@ from matplotlib.ticker import (
 from scipy.optimize import (
     curve_fit,
 )
+
+from richardson_extrapolation import richardson_reference_errors
 
 
 # ============================================================
@@ -1442,47 +1434,15 @@ def fit_one_coupling_case(
 
 def observation_reference_errors(
     fitted_cases: list[dict],
-) -> list[dict]:
-    """Aggregate raw-observation errors relative to the finest mesh."""
+) -> tuple[list[dict], dict]:
+    """Aggregate raw-observation errors relative to Richardson limits."""
 
-    finest_case = min(
+    richardson = richardson_reference_errors(
         fitted_cases,
-        key=lambda item: item["h"],
+        physical_observation_key,
+        residual_scaling="absolute",
     )
-    reference_h = float(finest_case["h"])
-
-    reference_samples = {}
-    for observation in finest_case["observations"]:
-        key = physical_observation_key(observation)
-        reference_samples.setdefault(key, []).append(observation["y"])
-
-    reference_values = {
-        key: float(np.mean(values))
-        for key, values in reference_samples.items()
-    }
-
-    errors_by_h = {}
-    for case in fitted_cases:
-        samples = {}
-        for observation in case["observations"]:
-            key = physical_observation_key(observation)
-            samples.setdefault(key, []).append(observation["y"])
-
-        relative_errors = []
-        for key, values in samples.items():
-            if key not in reference_values:
-                continue
-
-            measured = float(np.mean(values))
-            reference = reference_values[key]
-            if not np.isfinite(reference) or abs(reference) <= 1e-12:
-                continue
-
-            relative_errors.append(
-                abs(measured - reference) / abs(reference)
-            )
-
-        errors_by_h[float(case["h"])] = relative_errors
+    errors_by_h = richardson["relative_errors_by_h"]
 
     rows = []
     for case in fitted_cases:
@@ -1508,11 +1468,12 @@ def observation_reference_errors(
                     np.sqrt(np.mean(relative_errors**2))
                 ),
                 "max_relative_error": float(np.max(relative_errors)),
-                "reference_h": reference_h,
+                "richardson_order": richardson["order"],
+                "number_extrapolated_series": richardson["number_series"],
             }
         )
 
-    return rows
+    return rows, richardson
 
 
 # ============================================================
@@ -1543,7 +1504,8 @@ def write_convergence_csv(
         "c4_uncertainty",
         "cp_uncertainty",
         "p_uncertainty",
-        "reference_h_um",
+        "richardson_order",
+        "number_extrapolated_series",
         "mean_relative_error",
         "rms_relative_error",
         "max_relative_error",
@@ -1625,8 +1587,11 @@ def write_convergence_csv(
                     "p_uncertainty":
                         uncertainty[2],
 
-                    "reference_h_um":
-                        row["reference_h"],
+                    "richardson_order":
+                        row["richardson_order"],
+
+                    "number_extrapolated_series":
+                        row["number_extrapolated_series"],
 
                     "mean_relative_error":
                         row[
@@ -1903,7 +1868,7 @@ def main() -> None:
     )
 
 
-    convergence_rows = observation_reference_errors(
+    convergence_rows, richardson = observation_reference_errors(
         fitted_cases,
     )
 
@@ -1919,11 +1884,16 @@ def main() -> None:
 
     print(
         "Raw-observation error relative to the "
-        "finest available mesh"
+        "Richardson-extrapolated h -> 0 solution"
     )
 
     print(
         "=" * 110
+    )
+
+    print(
+        f"Common Richardson order: p={richardson['order']:.4f} "
+        f"from {richardson['number_series']} matched physical cases"
     )
 
     for row in sorted(
@@ -2156,14 +2126,11 @@ def main() -> None:
     #
     #     E(h) = C h^p,
     #
-    # by linear least squares in log space. The finest reference
-    # remains in the scatter plot, but its exact zero cannot enter
-    # the regression because log(0) is undefined.
-    reference_h = float(np.min(h_values))
+    # by linear least squares in log space.
     fit_mask = error_values > 0.0
     if np.count_nonzero(fit_mask) < 2:
         raise RuntimeError(
-            "At least two nonzero mesh-reference errors are required "
+            "At least two nonzero Richardson-reference errors are required "
             "for the convergence power-law fit."
         )
 
@@ -2230,7 +2197,7 @@ def main() -> None:
     )
 
     ax_conv.set_ylabel(
-        r"$E_{\mathrm{RMS},\,h_{\min}}$ [%]",
+        r"$E_{\mathrm{RMS},\,h\to0}$ [%]",
         fontsize=13,
     )
 
@@ -2286,27 +2253,31 @@ def main() -> None:
     # Dynamic inset limits
     # --------------------------------------------------------
 
-    ax_conv.set_xlim(
-        0.95
-        * np.min(
-            h_values
-        ),
-        1.05
-        * np.max(
-            h_values
-        ),
-    )
 
-    positive_errors = error_values[error_values > 0.0]
+    x_ticks = [
+        1.2,
+        1.4,
+        1.6,
+        2.0,
+        2.4,
+    ]
+
+    ax_conv.xaxis.set_major_locator(FixedLocator(x_ticks))
+    ax_conv.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:g}"))
+
+    # Never show scientific notation on minor log ticks.
+    ax_conv.xaxis.set_minor_formatter(NullFormatter())
+
+
+    ax_conv.set_xlim(1.1, 2.5)
     minimum_error = min(
-        float(np.min(positive_errors)),
+        float(np.min(error_values)),
         float(np.min(error_fit)),
     )
     maximum_error = max(
         float(np.max(error_values)),
         float(np.max(error_fit)),
     )
-
     ax_conv.set_ylim(
         minimum_error / 1.25,
         maximum_error * 1.25,
@@ -2315,22 +2286,13 @@ def main() -> None:
     y_ticks = np.geomspace(
         minimum_error,
         maximum_error,
-        4,
+        5,
     )
-    ax_conv.yaxis.set_major_locator(
-        FixedLocator(
-            y_ticks
-        )
-    )
-    ax_conv.yaxis.set_major_formatter(
-        FuncFormatter(
-            lambda value, position:
-                f"{value:.2g}"
-        )
-    )
-    ax_conv.yaxis.set_minor_formatter(
-        NullFormatter()
-    )
+    ax_conv.yaxis.set_major_locator(FixedLocator(y_ticks))
+    ax_conv.yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{y:.2g}"))
+
+    # Remove labels such as 1.8 x 10^-1 etc.
+    ax_conv.yaxis.set_minor_formatter(NullFormatter())
 
 
     # --------------------------------------------------------
@@ -2353,16 +2315,16 @@ def main() -> None:
 
 
     # --------------------------------------------------------
-    # Finest-mesh reference annotation
+    # Richardson-reference annotation
     # --------------------------------------------------------
 
     ax_conv.text(
         0.04,
         0.97,
         (
-            rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
-            "\n"
-            rf"$h_\mathrm{{ref}}={{{min(h_ticks):g}}}\,\mu\mathrm{{m}}$"
+            # rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
+            # "\n"
+            rf"Richardson: $p={richardson['order']:.1f}$"
         ),
         transform=ax_conv.transAxes,
         fontsize=13,
@@ -2376,7 +2338,7 @@ def main() -> None:
     # ========================================================
 
     fig.subplots_adjust(
-        left=0.17,
+        left=0.18,
         right=0.97,
         bottom=0.11,
         top=0.97,
