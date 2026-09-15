@@ -51,6 +51,12 @@ MODEL_COLOR = "k"
 MODEL_ALPHA = 0.8
 MODEL_LW = 1.5
 
+# Keep the canvas and axes rectangle identical to plot_bubble_length.py.  Using
+# tight_layout() here would make the axes size depend on the label/tick widths.
+FIGSIZE = (6, 5)
+FIG_DPI = 300
+SUBPLOT_MARGINS = dict(left=0.14, right=0.97, bottom=0.14, top=0.97)
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
@@ -335,7 +341,8 @@ def format_equation(name, popt):
 # Load and plot data
 # ============================================================
 
-fig, ax = plt.subplots(figsize=(6, 5))
+fig, ax = plt.subplots(figsize=FIGSIZE)
+fig.subplots_adjust(**SUBPLOT_MARGINS)
 
 plotted_meshes = set()
 all_x = []
@@ -533,6 +540,5 @@ fit_text = (
 #     ),
 # )
 
-plt.tight_layout()
-plt.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/curvature_radius.png', dpi=300)
+fig.savefig('/mnt/c/Users/Kristoffer/Pictures/paper2/curvature_radius.png', dpi=FIG_DPI)
 plt.show()
