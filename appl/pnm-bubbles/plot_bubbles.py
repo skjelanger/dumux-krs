@@ -1,235 +1,263 @@
+#!/usr/bin/env python3
+"""Overlay bubble-radius distributions from one or more G runs."""
+
+from __future__ import annotations
+
+import argparse
 import re
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-from pathlib import Path
-from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter
-from matplotlib.colors import LogNorm
+from matplotlib.ticker import LogFormatterMathtext, LogLocator, NullFormatter
 
-# -----------------------------
-# Configuration
-# -----------------------------
-base_path = Path("../../build-cmake/appl/pnm-bubbles")
-hist_csv = base_path / "bubble_hist.csv"
+plt.rcParams.update({
+    "font.size": 12,
+    "axes.labelsize": 14,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+    "legend.fontsize": 12,
+})
 
-save_path = "/mnt/c/Users/Kristoffer/Pictures/paper2/bubble_hist_timeseries.png"
-
-use_log_color = False
-show_quantiles = True
-
-xlim_ms = None       # e.g. (0, 2000)
-radius_ylim_um = None  # e.g. (1, 60)
-
-# -----------------------------
-# Helpers
-# -----------------------------
-def compute_edges_from_centers(x):
-    x = np.asarray(x, dtype=float)
-
-    if len(x) == 1:
-        return np.array([x[0] - 0.5, x[0] + 0.5])
-
-    mids = 0.5 * (x[:-1] + x[1:])
-
-    edges = np.empty(len(x) + 1, dtype=float)
-    edges[1:-1] = mids
-    edges[0] = x[0] - (mids[0] - x[0])
-    edges[-1] = x[-1] + (x[-1] - mids[-1])
-
-    return edges
-
-
-def parse_bin_edges(bin_columns):
-    parsed = []
-
-    for col in bin_columns:
-        idx_match = re.search(r"bin\[(\d+)\]", col)
-        edge_match = re.match(r"bin\[\d+\]_(.+?)_to_(.+)", col)
-
-        if idx_match is None or edge_match is None:
-            continue
-
-        idx = int(idx_match.group(1))
-        lo = float(edge_match.group(1))
-        hi = float(edge_match.group(2))
-
-        parsed.append((idx, col, lo, hi))
-
-    parsed.sort(key=lambda x: x[0])
-
-    sorted_cols = [p[1] for p in parsed]
-    lower_edges = [p[2] for p in parsed]
-    upper_edges = [p[3] for p in parsed]
-
-    if not sorted_cols:
-        raise ValueError("No histogram bin columns could be parsed.")
-
-    radius_edges = np.array(lower_edges + [upper_edges[-1]], dtype=float)
-
-    return sorted_cols, radius_edges
-
-
-# -----------------------------
-# Load data
-# -----------------------------
-df = pd.read_csv(hist_csv)
-df = df.sort_values("time").reset_index(drop=True)
-
-bin_cols = [c for c in df.columns if c.startswith("bin[")]
-bin_cols, radius_edges = parse_bin_edges(bin_cols)
-
-# Use milliseconds everywhere on x-axis
-df["time_ms"] = 1e3 * df["time"]
-time_ms = df["time_ms"].to_numpy()
-time_edges_ms = compute_edges_from_centers(time_ms)
-
-radius_edges_um = 1e6 * radius_edges
-
-# counts shape must be (nBins, nTimes)
-counts = df[bin_cols].to_numpy(dtype=float).T
-
-# -----------------------------
-# Plot
-# -----------------------------
-fig, axes = plt.subplots(
-    2, 1,
-    figsize=(9, 6.4),
-    sharex=True,
-    gridspec_kw={"height_ratios": [0.9, 1.4]},
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_LOG_DIR = (SCRIPT_DIR / "../../build-cmake/appl/pnm-bubbles").resolve()
+G_FILE_PATTERN = re.compile(r"bubble_reynolds_G(.+)\.csv$")
+DEFAULT_G_VALUES = (10, 100, 300)
+PLOT_COLORS = ("C0", "C1", "C2", "C4")
+DEFAULT_OUTPUT = Path(
+    "/mnt/c/Users/Kristoffer/Pictures/paper2/bubble_size_distribution.png"
 )
 
-# -----------------------------
-# 1) Number of active bubbles
-# -----------------------------
-ax = axes[0]
 
-ax.plot(
-    df["time_ms"],
-    df["nActive"],
-    color="C0",
-    linestyle="-",
-    marker="none",
-    markersize=4.5,
-    linewidth=1.7,
-)
-
-ax.set_ylabel("Active bubbles [-]")
-ax.spines[["top", "right"]].set_visible(False)
-
-# -----------------------------
-# 2) Radius distribution heatmap
-# -----------------------------
-ax = axes[1]
-
-counts_masked = np.ma.masked_where(counts <= 0, counts)
-
-if use_log_color and np.nanmax(counts) > 1:
-    mesh = ax.pcolormesh(
-        time_edges_ms,
-        radius_edges_um,
-        counts_masked,
-        shading="auto",
-        cmap="viridis",
-        norm=LogNorm(vmin=1, vmax=np.nanmax(counts)),
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "csv",
+        nargs="*",
+        type=Path,
+        help="Bubble CSVs (default: 10 G, 100 G, and 300 G)",
     )
-else:
-    mesh = ax.pcolormesh(
-        time_edges_ms,
-        radius_edges_um,
-        counts,
-        shading="auto",
-        cmap="viridis",
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        help="Output image (default: bubble_size_distribution.png)",
     )
-
-ax.set_yscale("log")
-ax.set_ylabel(r"Bubble radius [$\mu$m]")
-ax.set_xlabel(r"Time [$\mathrm{ms}$]")
-ax.spines[["top", "right"]].set_visible(False)
-
-# -----------------------------
-# Quantile overlays
-# -----------------------------
-quantile_handles = []
-
-if show_quantiles and {"p10", "p50", "p90"}.issubset(df.columns):
-    ax.plot(
-        df["time_ms"],
-        1e6 * df["p10"],
-        linestyle="--",
-        linewidth=1.4,
-        color="white",
-        alpha=0.95,
+    timestep_group = parser.add_mutually_exclusive_group()
+    timestep_group.add_argument(
+        "--step",
+        type=int,
+        help="Accepted timestep to plot (default: latest step in each CSV)",
     )
-
-    ax.plot(
-        df["time_ms"],
-        1e6 * df["p50"],
-        linestyle="-",
-        linewidth=2.0,
-        color="white",
-        alpha=0.95,
+    timestep_group.add_argument(
+        "--all-steps",
+        action="store_true",
+        help="Plot all accumulated observations from every accepted timestep",
     )
-
-    ax.plot(
-        df["time_ms"],
-        1e6 * df["p90"],
-        linestyle="--",
-        linewidth=1.4,
-        color="white",
-        alpha=0.95,
+    parser.add_argument("--bins", type=int, default=50)
+    parser.add_argument(
+        "--log-x",
+        action="store_true",
+        help="Use logarithmic bubble-radius bins and x-axis",
     )
+    parser.add_argument(
+        "--linear-y",
+        action="store_true",
+        help="Use a linear frequency axis instead of the default logarithmic axis",
+    )
+    parser.add_argument(
+        "--no-show",
+        action="store_true",
+        help="Save the plot without opening an interactive window",
+    )
+    return parser.parse_args()
 
-    quantile_handles = [
-        Line2D([0], [0], color="white", linestyle="-", linewidth=2.0, label="p50"),
-        Line2D([0], [0], color="white", linestyle="--", linewidth=1.5, label="p10 / p90"),
-    ]
 
-# -----------------------------
-# Colorbar
-# -----------------------------
-cbar = fig.colorbar(mesh, ax=ax, pad=0.02)
-cbar.set_label("Bubble count per radius bin [-]")
+def gravity_value(csv_path: Path) -> float | None:
+    match = G_FILE_PATTERN.fullmatch(csv_path.name)
+    if match is None:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
 
-# -----------------------------
-# Formatting
-# -----------------------------
-axes[-1].xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:.0f}"))
 
-if xlim_ms is not None:
-    axes[-1].set_xlim(*xlim_ms)
+def run_label(csv_path: Path) -> str:
+    gravity = gravity_value(csv_path)
+    return f"G = {gravity:g}" if gravity is not None else csv_path.stem
 
-if radius_ylim_um is not None:
-    axes[1].set_ylim(*radius_ylim_um)
 
-for ax in axes:
-    ax.spines[["top", "right"]].set_visible(False)
+def resolve_csvs(csv_paths: list[Path]) -> list[Path]:
+    if csv_paths:
+        resolved = [path.resolve() for path in csv_paths]
+    else:
+        resolved = [
+            DEFAULT_LOG_DIR / f"bubble_reynolds_G{gravity:g}.csv"
+            for gravity in DEFAULT_G_VALUES
+        ]
 
-axes[0].legend(
-    handles=[
-        Line2D(
-            [0], [0],
-            color="C0",
-            linestyle="-",
-            marker="o",
-            markersize=5,
-            linewidth=1.7,
-            label="Active bubbles",
+    if not resolved:
+        raise FileNotFoundError(
+            f"No bubble CSV files selected in {DEFAULT_LOG_DIR}"
         )
-    ],
-    loc="upper right",
-    fontsize=10,
-    handlelength=2.5,
-)
 
-if quantile_handles:
-    axes[1].legend(
-        handles=quantile_handles,
-        loc="upper right",
-        fontsize=10,
-        handlelength=2.5,
+    missing = [path for path in resolved if not path.exists()]
+    if missing:
+        raise FileNotFoundError(f"Could not find: {missing}")
+
+    return resolved
+
+
+def load_selected_step(
+    csv_path: Path,
+    requested_step: int | None,
+    all_steps: bool,
+) -> tuple[pd.DataFrame, int | None]:
+    data = pd.read_csv(csv_path)
+    required = {"bubbleRadius", "bubbleId", "step"}
+    missing = sorted(required.difference(data.columns))
+    if missing:
+        raise RuntimeError(f"{csv_path}: missing required columns: {missing}")
+
+    data["bubbleRadius"] = pd.to_numeric(data["bubbleRadius"], errors="coerce")
+    data["step"] = pd.to_numeric(data["step"], errors="coerce")
+    data = data.loc[
+        np.isfinite(data["bubbleRadius"])
+        & (data["bubbleRadius"] > 0.0)
+        & data["step"].notna()
+    ].copy()
+    if data.empty:
+        raise RuntimeError(f"{csv_path}: no valid bubble-radius samples found")
+
+    available_steps = data["step"].astype(int)
+    if all_steps:
+        return data, None
+
+    selected_step = requested_step if requested_step is not None else int(available_steps.max())
+    selected = data.loc[data["step"] == selected_step].copy()
+    if selected.empty:
+        raise RuntimeError(
+            f"{csv_path}: no samples for step {selected_step}; "
+            f"available range is {available_steps.min()} to {available_steps.max()}"
+        )
+
+    return selected, selected_step
+
+
+def common_bin_edges(values: list[np.ndarray], bins: int, logarithmic: bool) -> np.ndarray:
+    combined = np.concatenate(values)
+    value_min = float(combined.min())
+    value_max = float(combined.max())
+
+    if value_min == value_max:
+        delta = 0.1 * value_min
+        value_min -= delta
+        value_max += delta
+
+    if logarithmic:
+        return np.geomspace(value_min, value_max, bins + 1)
+    return np.linspace(value_min, value_max, bins + 1)
+
+
+def main() -> None:
+    args = parse_args()
+    if args.bins < 1:
+        raise ValueError("--bins must be at least 1")
+
+    csv_paths = resolve_csvs(args.csv)
+    datasets = []
+    for csv_path in csv_paths:
+        data, selected_step = load_selected_step(
+            csv_path,
+            args.step,
+            args.all_steps,
+        )
+        radii_um = 1e6 * data["bubbleRadius"].to_numpy(dtype=float)
+        datasets.append((csv_path, data, selected_step, radii_um))
+
+    bin_edges = common_bin_edges(
+        [dataset[3] for dataset in datasets], args.bins, args.log_x
     )
 
-plt.tight_layout()
-plt.savefig(save_path, dpi=300, bbox_inches="tight")
-plt.show()
+    fig, ax = plt.subplots(figsize=(6, 5))
+
+    for index, (csv_path, data, selected_step, values) in enumerate(datasets):
+        color = PLOT_COLORS[index % len(PLOT_COLORS)]
+        mean = float(np.mean(values))
+        label = f"{run_label(csv_path)} (mean {mean:.3g} µm)"
+
+        ax.hist(
+            values,
+            bins=bin_edges,
+            histtype="step",
+            color=color,
+            linewidth=2.0,
+            label=label,
+        )
+        # ax.axvline(mean, color=color, linewidth=1.3, linestyle="--", alpha=0.85)
+
+        median = float(np.median(values))
+        q10, q90 = np.quantile(values, [0.1, 0.9])
+        print(f"\n{run_label(csv_path)}: {csv_path}")
+        if selected_step is None:
+            steps = data["step"].astype(int)
+            print(f"  Selected steps:  all ({steps.min()} to {steps.max()})")
+        else:
+            print(f"  Selected step:   {selected_step}")
+        if "time" in data.columns:
+            times = pd.to_numeric(data["time"], errors="coerce").dropna().unique()
+            if times.size == 1:
+                print(f"  Time:            {times[0]:.8g} s")
+        print(f"  Samples:         {values.size}")
+        print(f"  Unique bubbles:  {data['bubbleId'].nunique()}")
+        print(f"  Minimum:         {values.min():.8g} µm")
+        print(f"  10th percentile: {q10:.8g} µm")
+        print(f"  Mean:            {mean:.8g} µm")
+        print(f"  Median:          {median:.8g} µm")
+        print(f"  90th percentile: {q90:.8g} µm")
+        print(f"  Maximum:         {values.max():.8g} µm")
+
+    selected_steps = {dataset[2] for dataset in datasets}
+
+    if args.log_x:
+        ax.set_xscale("log")
+    if not args.linear_y:
+        ax.set_yscale("log")
+        ax.set_ylim(bottom=0.5)
+        ax.yaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0,)))
+        ax.yaxis.set_major_formatter(LogFormatterMathtext(base=10.0))
+        ax.yaxis.set_minor_formatter(NullFormatter())
+
+    ax.set_xlabel(r"Bubble radius [$\mu$m]")
+    ax.set_ylabel("Number of observations [-]")
+    # ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(top=False, right=False)
+    ax.grid(True, which="both", alpha=0.25)
+    ax.legend(frameon=True)
+    fig.tight_layout()
+
+    output = args.output or DEFAULT_OUTPUT
+    output = output.resolve()
+    if args.all_steps:
+        selection_suffix = "all_timesteps"
+    elif args.step is not None:
+        selection_suffix = f"step{args.step}"
+    else:
+        selection_suffix = "final_timestep"
+    output = output.with_name(
+        f"{output.stem}_{selection_suffix}{output.suffix}"
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output, dpi=300, bbox_inches="tight")
+    print(f"\nWrote {output}")
+
+    if args.no_show:
+        plt.close(fig)
+    else:
+        plt.show()
+
+
+if __name__ == "__main__":
+    main()

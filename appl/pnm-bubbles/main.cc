@@ -41,9 +41,9 @@
 #include <type_traits>
 #include <iomanip>
 #include <limits>
+#include <sstream>
 
 #include "particles.hh"
-#include "bubble-logger.hh"
 #include "porebody-logger.hh"
 #include "bubble-event-logger.hh"
 
@@ -570,19 +570,25 @@ int main(int argc, char** argv)
 
     particleAlgorithm->updateInletSourceDistribution();
 
-    // create logger
-    Dumux::Particles::BubbleHistogramLogger bubbleLog(
-        "bubble_hist.csv",
-        40,          // bins
-        1e-6,        // rMin
-        200e-6,      // rMax
-        true,        // log bins
-        true         // quantiles
-    );
-    
     const bool particleLogging = getParam<bool>("Output.ParticleLogging");
     Dumux::Particles::PoreBodyLogger poreBodyLog("pore_body_timeseries.csv");
     Dumux::Particles::BubbleEventLogger bubblePoreEventLog("bubble_pore_events.csv");
+
+    std::ofstream bubbleReynoldsLog;
+    if (particleLogging && mpiHelper.rank() == 0)
+    {
+        std::ostringstream fileName;
+        fileName << "bubble_reynolds_G"
+                 << std::setprecision(8)
+                 << std::defaultfloat
+                 << getParam<Scalar>("Problem.gForce")
+                 << ".csv";
+        bubbleReynoldsLog.open(fileName.str());
+        bubbleReynoldsLog << std::setprecision(17);
+        bubbleReynoldsLog
+            << "time,dt,step,bubbleId,throatIdx,s,bubbleRadius,bubbleVelocityS0ToS1,"
+            << "liquidVelocityS0ToS1,relativeVelocity,reynoldsNumber\n";
+    }
 
     std::ofstream throatFluxLog;
     if (particleLogging && mpiHelper.rank() == 0)
@@ -782,7 +788,6 @@ int main(int argc, char** argv)
     }, "bubbleDetached");
 
     particleWriter.write(0.0);
-    bubbleLog.write(0.0, *particleAlgorithm);
 
     // Write VTK/particle output only every fixed physical time interval.
     const Scalar vtkTimeInterval = getParam<Scalar>("Output.VtkTimeInterval");
@@ -790,9 +795,7 @@ int main(int argc, char** argv)
 
     Scalar nextParticleLogWriteTime = restartTime + loggingTimeInterval;
 
-    // TODO:SET TIMELOOP POIONTER TO PROBLEM
     const int spawningStep = std::max(getParam<int>("Particles.SpawningStep", 2), 1);
-
     const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations");
     const Scalar absPositionTol = getParam<Scalar>("ParticleCoupling.AbsolutePositionTolerance");
     const Scalar absFluxTol = getParam<Scalar>("ParticleCoupling.AbsoluteFluxTolerance");
@@ -968,6 +971,14 @@ auto gasBalanceSatisfied =
                 << "==============================================\n";
         }
     };
+
+    // Reynolds counters
+    const Scalar rhoL = getParam<Scalar>("1.Component.LiquidDensity");
+    const Scalar muL = getParam<Scalar>("1.Component.LiquidDynamicViscosity");
+    Scalar reynoldsSum = 0.0;
+    Scalar reynoldsMin = 0.0;
+    Scalar reynoldsMax = 0.0;
+    std::size_t reynoldsCount = 0;
     
     timeLoop->start(); do
     {
@@ -1387,6 +1398,49 @@ auto gasBalanceSatisfied =
         xOld = x;
         gridVariables->advanceTimeStep();
 
+        if (particleLogging)
+        {
+            particleAlgorithm->cloud()->forEachActiveParticle(
+                [&](const auto& particle)
+                {
+                    const auto& pd = particleAlgorithm->data()[particle.id()];
+
+                    // Restrict the statistic to mobile bubbles inside throats.
+                    if (!pd.detached || pd.stuck)
+                        return;
+
+                    const auto throatIdx = pd.elementIdx;
+                    const Scalar liquidVelocity = wettingFluxForParticles[throatIdx] / throatArea[throatIdx];
+                    const Scalar bubbleRadius = particleAlgorithm->bubbleRadius(pd);
+                    const Scalar relativeVelocity = std::abs(pd.velocity - liquidVelocity);
+                    const Scalar bubbleReynolds = rhoL * relativeVelocity * (2.0*bubbleRadius) / muL;
+
+                    if (mpiHelper.rank() == 0)
+                    {
+                        bubbleReynoldsLog
+                            << tEndStep << ","
+                            << dtStep << ","
+                            << timeLoop->timeStepIndex() << ","
+                            << particle.id() << ","
+                            << throatIdx << ","
+                            << pd.s << ","
+                            << bubbleRadius << ","
+                            << pd.velocity << ","
+                            << liquidVelocity << ","
+                            << relativeVelocity << ","
+                            << bubbleReynolds << "\n";
+                    }
+
+                    reynoldsSum += bubbleReynolds;
+                    ++reynoldsCount;
+                    if (bubbleReynolds < reynoldsMin || reynoldsCount == 1)
+                        reynoldsMin = bubbleReynolds;
+                    if (bubbleReynolds > reynoldsMax || reynoldsCount == 1)
+                        reynoldsMax = bubbleReynolds;
+                }
+            );
+        }
+
         // compute bubble exit mass from accepted events
         const Scalar bubbleGasExitMassStep = std::max<Scalar>(
             0.0,
@@ -1612,9 +1666,6 @@ auto gasBalanceSatisfied =
             // Expensive periodic diagnostics: histogram + all throat rows + all pore rows
             if (detailedParticleLoggingDue)
             {
-                if (mpiHelper.rank() == 0)
-                    bubbleLog.write(outputTime, *particleAlgorithm);
-
                 // Expensive: loops over every throat and evaluates both phases.
                 updateThroatPhaseFluxes(x);
                 writeThroatFluxRows(
@@ -1762,6 +1813,20 @@ auto gasBalanceSatisfied =
     std::cout << "Bubbles active final: " << particleAlgorithm->cloud()->size(true) << "\n";
     std::cout << "Multi-throat jumping bubbles: " << c.multipleThroatJumps << "\n";
     std::cout << "=====================================\n";
+
+    if (particleLogging)
+    {
+        std::cout << "\n========== REYNOLDS ==========\n";
+        if (reynoldsCount > 0)
+        {
+            std::cout << "Mean bubble Reynolds number: " << reynoldsSum/reynoldsCount << "\n";
+            std::cout << "Min bubble Reynolds number: " << reynoldsMin << "\n";
+            std::cout << "Max bubble Reynolds number: " << reynoldsMax << "\n";
+        }
+        else
+            std::cout << "Mean bubble Reynolds number: nan\n";
+        std::cout << "=====================================\n";
+    }
 
     const auto& s = problem->gasStats();
 
