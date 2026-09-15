@@ -1,4 +1,21 @@
 #!/usr/bin/env python3
+import os
+
+# Keep every stage of pill-mesh generation single-threaded. Subprocesses
+# inherit these limits, and they are set before NumPy/VTK initialize their
+# optional OpenMP, BLAS, or TBB backends.
+for variable in (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "BLIS_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "TBB_NUM_THREADS",
+    "VTK_SMP_MAX_THREADS",
+):
+    os.environ[variable] = "1"
+os.environ["OMP_DYNAMIC"] = "FALSE"
+
 import subprocess
 from pathlib import Path
 import shutil
@@ -19,8 +36,6 @@ import re
 import traceback
 from datetime import datetime
 import shutil
-import os
-
 def append_summary_csv(csv_path: Path, row: dict):
     csv_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -280,7 +295,7 @@ def cgal_bubble_all_radii(
         "pill2normalcoarser25_quart": dict(h=0.05), # direct CGAL mesh size in internal units
         "pill2normalcoarse25_quart": dict(h=0.04), # direct CGAL mesh size in internal units
         "pill2normalokay25_quart": dict(h=0.035), # direct CGAL mesh size in internal units
-        "pill2normalfine25_quart": dict(h=0.02), # direct CGAL mesh size in internal units
+        "pill2normalfine25_quart": dict(h=0.025), # direct CGAL mesh size in internal units
         "pill2normalfiner25_quart": dict(h=0.01), # direct CGAL mesh size in internal units
         }
 
@@ -627,7 +642,7 @@ if __name__ == "__main__":
         },
     }
 
-    mesh_quality = "pill2extremenormal25_quart"
+    mesh_quality = "pill2normalfine25_quart"
 
     if mesh_quality not in RUN_CONFIGS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(RUN_CONFIGS)}")
