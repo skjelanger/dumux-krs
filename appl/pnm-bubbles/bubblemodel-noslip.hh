@@ -175,10 +175,10 @@ Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar g, Scal
         DUNE_THROW(Dune::InvalidStateException, "BubbleModel::NoSlip::buoyancy: invalid input.");
 
     constexpr double filmFactor = 0.99;
-    constexpr double bohlinSquare = 2.10444;
+    constexpr double bohlinSquare = 2.10444; // number by Faxen 1920
     constexpr double happelSquare = 1.903266;
     constexpr double equivalentRadius = bohlinSquare / happelSquare;
-    constexpr double wallLinear = 2.10443;
+    constexpr double wallLinear = 2.10443; // number by Bohlin 1960
     constexpr double wallQuadratic = 4.42863;
     constexpr double cornerFilmArea = 4.0 - (2.0 * filmFactor) * (2.0 * filmFactor);
 
