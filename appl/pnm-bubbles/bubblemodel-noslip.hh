@@ -23,9 +23,9 @@ Scalar phi(Scalar bubbleRadius, Scalar throatRadius)
     constexpr double KG     = 0.5623 / 16.0;
 
     // Fitted transition parameters.
-    constexpr double c4 = 0.484;
-    constexpr double cp = 0.508;
-    constexpr double p  = 20.11;
+    constexpr double c4 = 0.466;
+    constexpr double cp = 0.569;
+    constexpr double p  = 15.55;
 
     const Scalar rStar = static_cast<Scalar>(filmFactor) * throatRadius;
 
@@ -93,11 +93,11 @@ Scalar excessLength(Scalar bubbleRadius, Scalar throatRadius)
     if (bubbleRadius <= 0.0 || throatRadius <= 0.0)
         DUNE_THROW( Dune::InvalidStateException, "BubbleModel::NoSlip::excessLength: invalid input." );
 
-    constexpr double C1     = 0.80816292;
-    constexpr double C2     = 0.15089077;
-    constexpr double C3     = 0.053146973;
-    constexpr double lInf   = 0.0200;
-    constexpr double lambda = 0.19329302;
+    constexpr double C1     = 0.708;
+    constexpr double C2     = 0.160;
+    constexpr double C3     = 0.054;
+    constexpr double lInf   = 0.293;
+    constexpr double lambda = 0.209;
 
     constexpr double filmFactor = 0.99;
     constexpr double eps = 1e-12;
@@ -182,9 +182,9 @@ Scalar buoyancyVelocity(Scalar bubbleRadius, Scalar throatRadius, Scalar g, Scal
     constexpr double wallQuadratic = 4.42863;
     constexpr double cornerFilmArea = 4.0 - (2.0 * filmFactor) * (2.0 * filmFactor);
 
-    constexpr double bypassCoefficient = 8.0707931;
-    constexpr double bypassAreaExponent = 1.3441785;
-    constexpr double bypassLengthExponent = 1.9256598;
+    constexpr double bypassCoefficient = 8.106;
+    constexpr double bypassAreaExponent = 1.333;
+    constexpr double bypassLengthExponent = 1.864;
 
     const Scalar bubbleLength = BubbleModel::length(bubbleRadius, throatRadius );
     const Scalar rStar = static_cast<Scalar>(filmFactor) * throatRadius;

@@ -32,30 +32,19 @@ G_FIXED = 0
 P_LIST = [-25, 25, -50, 50]
 
 MESH_LIST = [
-    "pill2normal25_quart",
-    "pill2short25_quart",
-    "pill2normal40_quart",
-    "pill2short40_quart",
-    "pill2normal50_quart",
-    "pill2normalnormal25_quart",
-    "pill2shortnormal25_quart",
-    "pill2longnormal25_quart",
-    "pill2normalnormal40_quart",
-    "pill2shortnormal40_quart",
+    "pill2normalfiner25_quart",
+    "pill2shortfiner25_quart",
+    "pill2longfiner25_quart",
+    "pill2normalfiner40_quart",
+    "pill2shortfiner40_quart",
 ]
 
 mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-    "pill2short25_quart": dict(color="C5"),
-    "pill2short40_quart": dict(color="C6"),
-
-    "pill2normalnormal25_quart": dict(color="C0"),
-    "pill2shortnormal25_quart": dict(color="C1"),
-    "pill2longnormal25_quart": dict(color="C2"),
-    "pill2normalnormal40_quart": dict(color="C4"),
-    "pill2shortnormal40_quart": dict(color="C5"),
+    "pill2normalfiner25_quart": dict(color="C0"),
+    "pill2shortfiner25_quart": dict(color="C1"),
+    "pill2longfiner25_quart": dict(color="C2"),
+    "pill2normalfiner40_quart": dict(color="C4"),
+    "pill2shortfiner40_quart": dict(color="C5"),
 }
 
 p_markers = {
@@ -97,17 +86,17 @@ def ptag(P: int) -> str:
     return f"n{abs(P)}" if P < 0 else f"{P}"
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
+    if "normal25" in mesh_quality or "finer25" in mesh_quality:
         return 25.0
-    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    if "normal40" in mesh_quality or "finer40" in mesh_quality:
         return 40.0
-    if "normal50" in mesh_quality:
+    if "normal50" in mesh_quality or "finer50" in mesh_quality:
         return 50.0
     raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
 def throat_L_um_for_mesh(mesh_quality: str) -> float:
-    if "normalnormal" in mesh_quality or "pill2normal25" in mesh_quality or "pill2normal40" in mesh_quality or "pill2normal50" in mesh_quality:
+    if "normalfiner" in mesh_quality:
         return 200.0
     if "short" in mesh_quality:
         return 100.0
@@ -640,7 +629,6 @@ for mesh_q in MESH_LIST:
             zorder=2,
         )
 
-error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(relative_error)) / 5.0))
 ax_error.set_xlabel(
     r"Relative bubble length $l_{b,ij}^*$ [-]",
     fontsize=14,
@@ -650,8 +638,7 @@ ax_error.tick_params(axis="both", which="major", labelsize=12)
 ax_error.tick_params(axis="both", which="minor", labelsize=12)
 ax_error.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
 ax_error.set_xlim(0, 2.8)
-ax_error.set_ylim(-error_limit, error_limit)
-ax_error.set_ylim(-12, 12)
+ax_error.set_ylim(-10, 10)
 
 
 # ============================================================

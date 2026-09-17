@@ -23,30 +23,19 @@ PRESSURE_RUN = "P20"
 GRAVITY_RUN = "G21"
 
 MESH_LIST = [
-    "pill2normal25_quart",
-    "pill2short25_quart",
-    "pill2normal40_quart",
-    "pill2short40_quart",
-    "pill2normal50_quart",
-    "pill2normalnormal25_quart",
-    "pill2shortnormal25_quart",
-    "pill2longnormal25_quart",
-    "pill2normalnormal40_quart",
-    "pill2shortnormal40_quart",
+    "pill2normalfiner25_quart",
+    "pill2shortfiner25_quart",
+    "pill2longfiner25_quart",
+    "pill2normalfiner40_quart",
+    "pill2shortfiner40_quart",
 ]
 
 mesh_styles = {
-    "pill2normal25_quart": dict(color="C1"),
-    "pill2normal40_quart": dict(color="C2"),
-    "pill2normal50_quart": dict(color="C0"),
-    "pill2short25_quart": dict(color="C5"),
-    "pill2short40_quart": dict(color="C6"),
-
-    "pill2normalnormal25_quart": dict(color="C0"),
-    "pill2shortnormal25_quart": dict(color="C1"),
-    "pill2longnormal25_quart": dict(color="C2"),
-    "pill2normalnormal40_quart": dict(color="C4"),
-    "pill2shortnormal40_quart": dict(color="C5"),
+    "pill2normalfiner25_quart": dict(color="C0"),
+    "pill2shortfiner25_quart": dict(color="C1"),
+    "pill2longfiner25_quart": dict(color="C2"),
+    "pill2normalfiner40_quart": dict(color="C4"),
+    "pill2shortfiner40_quart": dict(color="C5"),
 }
 
 p_markers = {
@@ -90,17 +79,17 @@ def ptag(pressure: int) -> str:
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
-    if "normal25" in mesh_quality or "pill2short25_quart" in mesh_quality:
+    if "normal25" in mesh_quality or "finer25" in mesh_quality:
         return 25.0
-    if "normal40" in mesh_quality or "pill2short40_quart" in mesh_quality:
+    if "normal40" in mesh_quality or "finer40" in mesh_quality:
         return 40.0
-    if "normal50" in mesh_quality:
+    if "normal50" in mesh_quality or "finer50" in mesh_quality:
         return 50.0
     raise RuntimeError(f"Throat radius not found for {mesh_quality}")
 
 
-def throat_length_um_for_mesh(mesh_quality: str) -> float:
-    if "normalnormal" in mesh_quality or "pill2normal" in mesh_quality:
+def throat_L_um_for_mesh(mesh_quality: str) -> float:
+    if "normalfiner" in mesh_quality:
         return 200.0
     if "short" in mesh_quality:
         return 100.0
@@ -178,7 +167,7 @@ def valid_observation(x: float, value: float, clearance: float) -> bool:
 def load_pressure_observations(mesh_quality: str, lengths: dict[int, float]):
     directory = DATA_DIR / f"run{PRESSURE_RUN}_{mesh_quality}"
     throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
-    throat_length_um = throat_length_um_for_mesh(mesh_quality)
+    throat_length_um = throat_L_um_for_mesh(mesh_quality)
     throat_area_m2 = (2.0 * throat_xy_um * 1e-6) ** 2
     observations = []
 
@@ -218,7 +207,7 @@ def load_gravity_observations(
 ):
     directory = DATA_DIR / f"run{GRAVITY_RUN}_{mesh_quality}"
     throat_xy_um = throat_xy_um_for_mesh(mesh_quality)
-    throat_length_um = throat_length_um_for_mesh(mesh_quality)
+    throat_length_um = throat_L_um_for_mesh(mesh_quality)
     throat_area_m2 = (2.0 * throat_xy_um * 1e-6) ** 2
     observations = []
 
@@ -228,7 +217,13 @@ def load_gravity_observations(
                 gravity = int(round(float(row["gForce"])))
                 radius_um = int(round(float(row["radius_um"])))
                 bubble_volume_m3 = 4.0 * float(row["bubbleVolume"])
-                pressure_correction = corrections[(mesh_quality, gravity, radius_um)]
+                row_pressure_correction = row.get("pressureCorrection")
+                if row_pressure_correction in (None, ""):
+                    pressure_correction = corrections[
+                        (mesh_quality, gravity, radius_um)
+                    ]
+                else:
+                    pressure_correction = float(row_pressure_correction)
             except (KeyError, TypeError, ValueError):
                 continue
 
@@ -343,7 +338,7 @@ def mesh_legend_handles(plotted_meshes):
                 markeredgecolor="white",
                 markeredgewidth=0.8,
                 markersize=9,
-                label=rf"${throat_length_um_for_mesh(mesh_quality):.0f}\qquad "
+                label=rf"${throat_L_um_for_mesh(mesh_quality):.0f}\qquad "
                       rf"{throat_xy_um_for_mesh(mesh_quality):.0f}$",
             )
         )
@@ -407,6 +402,9 @@ def main():
     print(f"p  = {parameters[3]:.2f} +/- {uncertainty[2]:.2f}")
     for kind, label in (("pressure", "f_adv"), ("gravity", "phi")):
         mask = np.asarray([item["kind"] == kind for item in observations])
+        if not np.any(mask):
+            print(f"vs {label:5s}: no observations")
+            continue
         error = np.abs(relative_error(predicted[mask], measured[mask]))
         print(f"vs {label:5s}: mean {error.mean():.2f}%  max {error.max():.2f}%")
 
@@ -441,7 +439,6 @@ def main():
         label="Corner-flow limit", zorder=10)
 
     errors = relative_error(predicted, measured)
-    error_limit = max(5.0, 5.0 * np.ceil(np.max(np.abs(errors)) / 5.0))
     ax_error.axhline(0.0, color="0.6", linewidth=1.0, zorder=1)
 
     ax.set_ylabel(r"Closure $\Phi$ [-]", fontsize=14)
@@ -453,8 +450,7 @@ def main():
         axis.grid(True, linewidth=0.5, alpha=0.5, color="0.75", which="major")
         axis.set_xlim(0.0, 2.8)
     ax.set_ylim(0.9, 2.2)
-    ax_error.set_ylim(-error_limit, error_limit)
-    ax_error.set_yticks([-5,5])
+    ax_error.set_ylim(-5, 5)
 
     mesh_legend = ax.legend(
         handles=mesh_legend_handles(plotted_meshes),

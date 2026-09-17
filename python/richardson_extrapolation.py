@@ -55,7 +55,6 @@ def richardson_reference_errors(
         raise ValueError(
             "residual_scaling must be either 'relative' or 'absolute'."
         )
-
     mesh_sizes = sorted({float(case["h"]) for case in cases})
     if len(mesh_sizes) < 3:
         raise RuntimeError("Richardson extrapolation requires at least three mesh levels.")
@@ -87,28 +86,37 @@ def richardson_reference_errors(
             "Richardson extrapolation."
         )
 
-    def solve_series(h: np.ndarray, values: np.ndarray, order: float):
-        matrix = np.column_stack((np.ones_like(h), h**order))
-        coefficients, _, _, _ = np.linalg.lstsq(matrix, values, rcond=None)
-        return float(coefficients[0]), float(coefficients[1]), matrix @ coefficients
+    series_items = list(complete_series.items())
+    fit_h = series_items[0][1][0]
+    fit_values = np.stack([series[1][1] for series in series_items])
+
+    def solve_all_series(order: float):
+        matrix = np.column_stack((np.ones_like(fit_h), fit_h**order))
+        coefficients, _, _, _ = np.linalg.lstsq(
+            matrix,
+            fit_values.T,
+            rcond=None,
+        )
+        predicted = (matrix @ coefficients).T
+        return coefficients[0], coefficients[1], predicted
 
     def objective(order: float) -> float:
-        residual_sum = 0.0
-        for h, values in complete_series.values():
-            _, _, predicted = solve_series(h, values, order)
-            residual = values - predicted
-            if residual_scaling == "relative":
-                residual = residual / np.maximum(np.abs(values), 1e-12)
-            residual_sum += float(np.sum(residual**2))
-        return residual_sum
+        _, _, predicted = solve_all_series(order)
+        residual = fit_values - predicted
+        if residual_scaling == "relative":
+            residual = residual / np.maximum(np.abs(fit_values), 1e-12)
+        return float(np.sum(residual**2))
 
     order = _minimize_bounded(objective, *p_bounds)
+    limits, coefficients, predicted_values = solve_all_series(order)
     relative_errors_by_h = defaultdict(list)
     absolute_errors_by_h = defaultdict(list)
     fitted_series = []
 
-    for key, (h, values) in complete_series.items():
-        limit, coefficient, predicted = solve_series(h, values, order)
+    for index, (key, (h, values)) in enumerate(series_items):
+        limit = float(limits[index])
+        coefficient = float(coefficients[index])
+        predicted = predicted_values[index]
         if not np.isfinite(limit) or limit <= 1e-12:
             continue
 
