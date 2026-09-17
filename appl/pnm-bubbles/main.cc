@@ -1805,6 +1805,7 @@ auto gasBalanceSatisfied =
     std::cout << "Bubbles created:              " << c.created << "\n";
     std::cout << "Bubbles merged:               " << c.merged << "\n";
     std::cout << "Bubbles dissolvedInvaded:     " << c.dissolvedInvaded << "\n";
+    std::cout << "Bubbles dissolvedStuck:       " << c.dissolvedStuck << "\n";
     std::cout << "Bubbles stuck:                " << c.stuck << "\n";
     std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
     std::cout << "Bubbles predictedTooLong:     " << c.predictedDissolveTooLong << "\n";
@@ -1869,9 +1870,10 @@ auto gasBalanceSatisfied =
             const auto steadyCreated = cFinal.created - steadyCountersStart.created;
             const auto steadyMerged = cFinal.merged - steadyCountersStart.merged;
             const auto steadyDissolvedInvaded = cFinal.dissolvedInvaded - steadyCountersStart.dissolvedInvaded;
+            const auto steadyDissolvedStuck = cFinal.dissolvedStuck - steadyCountersStart.dissolvedStuck;
             const auto steadyDissolvedTooBig = cFinal.dissolvedTooBig - steadyCountersStart.dissolvedTooBig;
             const auto steadyPredictedTooLong = cFinal.predictedDissolveTooLong - steadyCountersStart.predictedDissolveTooLong;
-            const auto steadyDissolvedTotal = steadyDissolvedInvaded + steadyDissolvedTooBig;
+            const auto steadyDissolvedTotal = steadyDissolvedInvaded + steadyDissolvedStuck + steadyDissolvedTooBig;
             const auto steadyStuck = cFinal.stuck - steadyCountersStart.stuck;
             const auto steadyStuckInlet = cFinal.stuckInlet - steadyCountersStart.stuckInlet;
             const auto steadyExited = cFinal.exited - steadyCountersStart.exited;
@@ -1897,6 +1899,7 @@ auto gasBalanceSatisfied =
             std::cout << "Steady bubbles created: " << steadyCreated << "\n";
             std::cout << "Steady bubbles merged: " << steadyMerged << "\n";
             std::cout << "Steady bubbles dissolvedInvaded: " << steadyDissolvedInvaded << "\n";
+            std::cout << "Steady bubbles dissolvedStuck: " << steadyDissolvedStuck << "\n";
             std::cout << "Steady bubbles dissolvedTooBig: " << steadyDissolvedTooBig << "\n";
             std::cout << "Steady bubbles predictedTooLong: " << steadyPredictedTooLong << "\n";
             std::cout << "Steady bubbles dissolved total: " << steadyDissolvedTotal << "\n";

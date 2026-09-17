@@ -66,6 +66,7 @@ class ParticleAlgorithm
         std::size_t multipleThroatJumps = 0;
         std::size_t merged = 0;
         std::size_t dissolvedInvaded = 0;
+        std::size_t dissolvedStuck = 0;
         std::size_t stuck = 0;
         std::size_t dissolvedTooBig = 0;
         std::size_t predictedDissolveTooLong = 0;
@@ -112,6 +113,7 @@ class ParticleAlgorithm
     enum class DestructiveEventType
     {
         DissolveInvaded,
+        DissolveStuck,
         DissolveTooBig,
         Exit,
         Merge,
@@ -148,6 +150,7 @@ class ParticleAlgorithm
         switch (type)
         {
             case DestructiveEventType::DissolveInvaded: return "dissolve-invaded";
+            case DestructiveEventType::DissolveStuck: return "dissolve-stuck";
             case DestructiveEventType::DissolveTooBig: return "dissolve-too-big";
             case DestructiveEventType::Exit: return "exit";
             case DestructiveEventType::Merge: return "merge";
@@ -221,6 +224,7 @@ class ParticleAlgorithm
         injectionProbability_ = getParam<Scalar>("Particles.InjectionProbability");
         singleInjection_ = getParam<bool>("Particles.SingleInjection");
         fixedBubbleSize_ = getParam<Scalar>("Particles.FixedBubbleSize");
+        dissolveStuckBubbles_ = getParam<bool>("Particles.DissolveStuckBubbles");
 
         useBuoyancy_ = getParam<bool>("BubbleVelocityModel.UseBuoyancy");
         useAdvection_ = getParam<bool>("BubbleVelocityModel.UseAdvection");
@@ -246,6 +250,7 @@ class ParticleAlgorithm
         // Handy printouts
         std::cout << "Detachment radius: " << detachmentRadius_ << ".\n";
         std::cout << "Single injection: " << std::boolalpha << singleInjection_ << ".\n";
+        std::cout << "Dissolve stuck bubbles: " << std::boolalpha << dissolveStuckBubbles_ << ".\n";
 
         initializeData_();
         cacheGeometryRadii_();
@@ -524,6 +529,7 @@ private:
     static bool isTerminalDestructiveEvent_(DestructiveEventType type)
     {
         return type == DestructiveEventType::DissolveInvaded
+            || type == DestructiveEventType::DissolveStuck
             || type == DestructiveEventType::DissolveTooBig
             || type == DestructiveEventType::Exit;
     }
@@ -683,7 +689,9 @@ private:
 
                 problem_->removeBubbleVolume(pd.elementIdx, localDofIdx, pd.volume);
             }
-            else if (selectedEvent.type == DestructiveEventType::DissolveTooBig || selectedEvent.type == DestructiveEventType::DissolveInvaded)
+            else if (selectedEvent.type == DestructiveEventType::DissolveTooBig
+                     || selectedEvent.type == DestructiveEventType::DissolveInvaded
+                     || selectedEvent.type == DestructiveEventType::DissolveStuck)
             {
                 const Scalar bubbleMass = pd.volume * rhoG_;
                 problem_->addGasMass(pd.elementIdx, localDofIdx, bubbleMass);
@@ -692,6 +700,8 @@ private:
 
                 if (selectedEvent.type == DestructiveEventType::DissolveTooBig)
                     bubbleCounters_.dissolvedTooBig++;
+                else if (selectedEvent.type == DestructiveEventType::DissolveStuck)
+                    bubbleCounters_.dissolvedStuck++;
                 else
                     bubbleCounters_.dissolvedInvaded++;
 
@@ -1407,11 +1417,13 @@ private:
                         << " cannot enter preferred throat " << next->throatIdx
                         << ". Driving pressure=" << next->drivingPressure
                         << " Pa, required capillary pressure=" << next->capillaryEntryPressure
-                        << " Pa, uAway=" << next->uAway << ". Predicting stuck event.\n";
+                        << " Pa, uAway=" << next->uAway << ". Predicting "
+                        << (dissolveStuckBubbles_ ? "dissolve-stuck" : "stuck")
+                        << " event.\n";
                 }
 
                 predictDestructiveEvent_({
-                    DestructiveEventType::Stuck,
+                    dissolveStuckBubbles_ ? DestructiveEventType::DissolveStuck : DestructiveEventType::Stuck,
                     particle.id(),
                     invalidIndex_,
                     throatIdx,              // current/source throat
@@ -2655,6 +2667,7 @@ private:
     ThroatPressureDropCallback getThroatPressureDrop_;
     bool doActivateParticlesAtInlet_ = true;
     bool singleInjection_;
+    bool dissolveStuckBubbles_;
     std::unordered_set<std::size_t> spawnedInletPores_;
     bool useBuoyancy_, useAdvection_, particleLogging_;
     bool debugParticles_ = false;

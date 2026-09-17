@@ -82,6 +82,7 @@ FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = true
+DissolveStuckBubbles = false # If true, transported bubbles dissolve instead of remaining stuck at blocked pore-throat entrances.
 TotalParticles = 10000
 Logging = false
 
@@ -103,4 +104,4 @@ AbsolutePositionTolerance = 1e-9
 AbsoluteVelocityTolerance = 1e-7
 AbsoluteFluxTolerance = 1e-15
 MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
-MinTwoBackSteps = 4 
+MinTwoBackSteps = 4

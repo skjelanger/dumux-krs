@@ -81,6 +81,7 @@ Temperature = 333.15
 SurfaceTension = 0.0662 # N/m
 
 [Particles]
+DissolveStuckBubbles = true
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
 FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
