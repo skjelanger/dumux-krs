@@ -503,9 +503,8 @@ def main() -> None:
         h_fit,
         error_fit,
         color="0.35",
-        linestyle="-",
-        linewidth=1.2,
-        alpha=0.8,
+        linestyle="--",
+        linewidth=1.3,
         zorder=1,
     )
     for row in valid_rows:
@@ -570,13 +569,30 @@ def main() -> None:
     # Remove labels such as 1.8 x 10^-1 etc.
     ax_conv.yaxis.set_minor_formatter(NullFormatter())
 
+    # --------------------------------------------------------
+    # Inset grid
+    # --------------------------------------------------------
+
+    ax_conv.grid(
+        True,
+        linewidth=0.5,
+        alpha=0.5,
+        color="0.75",
+        which="major",
+    )
+    ax_conv.grid(
+        False,
+        which="minor",
+        axis="both",
+    )
+
     ax_conv.text(
         0.04,
         0.98,
         (
             # rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
             # "\n"
-            rf"Richardson: $p={richardson['order']:.1f}$"
+            rf"$p={richardson['order']:.1f}$"
         ),
         transform=ax_conv.transAxes,
         fontsize=13,

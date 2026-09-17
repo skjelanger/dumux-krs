@@ -219,7 +219,7 @@ MESH_BASE_DIR = (
 
 OUTPUT_PATH = Path(
     "/mnt/c/Users/Kristoffer/Pictures/paper2/"
-    "model_coupling_fit_convergence.png"
+    "model_coupling_convergence.png"
 )
 
 CONVERGENCE_CSV = (
@@ -2077,8 +2077,8 @@ def main() -> None:
     )
 
     ax.set_ylim(
-        1.0,
-        2.0,
+        0.92,
+        2.12,
     )
 
     ax.tick_params(
@@ -2402,13 +2402,20 @@ def main() -> None:
     ax_conv.text(
         0.04,
         0.97,
-        (
-            rf"$q_P={richardson_by_kind['pressure']['order']:.2f}$"
-            "\n"
-            rf"$q_G={richardson_by_kind['gravity']['order']:.2f}$"
-        ),
+        rf"$p={richardson_by_kind['pressure']['order']:.2f}$",
         transform=ax_conv.transAxes,
         fontsize=13,
+        color="C0",
+        verticalalignment="top",
+        horizontalalignment="left",
+    )
+    ax_conv.text(
+        0.04,
+        0.87,
+        rf"$p={richardson_by_kind['gravity']['order']:.2f}$",
+        transform=ax_conv.transAxes,
+        fontsize=13,
+        color="C1",
         verticalalignment="top",
         horizontalalignment="left",
     )

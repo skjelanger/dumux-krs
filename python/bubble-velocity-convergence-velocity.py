@@ -858,9 +858,8 @@ ax_conv.plot(
     h_fit,
     error_fit,
     color="0.35",
-    linestyle="-",
-    linewidth=1.2,
-    alpha=0.8,
+    linestyle="--",
+    linewidth=1.3,
     zorder=1,
 )
 
@@ -980,7 +979,7 @@ ax_conv.text(
     (
         # rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
         # "\n"
-        rf"Richardson: $p={richardson['order']:.1f}$"
+        rf"$p={richardson['order']:.1f}$"
     ),
     transform=ax_conv.transAxes,
     fontsize=13,
