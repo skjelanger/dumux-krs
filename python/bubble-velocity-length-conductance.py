@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Throat-length convergence of the dimensionless excess hydraulic length.
+"""Throat-length convergence of the measured bubble resistance impact.
 
-For every mesh level, the plotted quantity is the same as in
-``bubble-velocity-fit-conductance.py``:
+For each observation, the empty-throat resistance at the corresponding
+throat length is removed from the measured bubbly-throat resistance:
 
-    E_hat = (l_ij/r_ij*) * (c_a/c_b - 1).
+    Delta R_b = 1/c_b - 1/c_a(L).
 
-The excess-length model is fitted separately for each throat length. Its
-fitted curve is compared with the longest-throat fitted curve on the common
-relative-bubble-length domain.
+Hydraulic resistances are additive, so this subtraction removes the known
+length-dependent resistance of the empty throat without introducing an
+equivalent excess length or fitting a model. Convergence errors are evaluated
+directly at bubble radii shared with the longest-throat reference case.
 """
 
 from __future__ import annotations
@@ -21,10 +22,14 @@ matplotlib.use("QtAgg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.optimize import curve_fit
 
 from matplotlib.lines import Line2D
-from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter
+from matplotlib.ticker import (
+    FixedLocator,
+    FuncFormatter,
+    MaxNLocator,
+    NullFormatter,
+)
 
 
 # ============================================================
@@ -37,23 +42,28 @@ P_LIST = [-25, 25, -50, 50]
 
 RUN_CASES = [
     {
-        "name": "short", "mesh_quality": "pill2shortnormal25_quart",
-        "throat_length_um": 100.0, "color": "C1",
+        "name": "short",
+        "mesh_quality": "pill2shortfiner25_quart",
+        "throat_length_um": 100.0,
+        "color": "C1",
     },
     {
-        "name": "normal", "mesh_quality": "pill2normalnormal25_quart",
-        "throat_length_um": 200.0, "color": "C2",
+        "name": "normal",
+        "mesh_quality": "pill2normalfiner25_quart",
+        "throat_length_um": 200.0,
+        "color": "C2",
     },
     {
-        "name": "long", "mesh_quality": "pill2longnormal25_quart",
-        "throat_length_um": 300.0, "color": "C0",
+        "name": "long",
+        "mesh_quality": "pill2longfiner25_quart",
+        "throat_length_um": 300.0,
+        "color": "C0",
     },
 ]
 
 MUW = 4.656e-4
 FILM_THICKNESS_FACTOR = 0.99
-MAXFEV = 600000
-XC = 1.0
+RESISTANCE_SCALE = 1e12
 
 SCATTER_SIZE = 80
 MARKER_LINEWIDTH = 0.6
@@ -139,71 +149,6 @@ def throat_conductance(
     )
 
 
-# This is the excess-length model used by
-# bubble-velocity-fit-conductance.py.
-def excess_sphere_effective(x, c1, c2):
-    x_geom = FILM_THICKNESS_FACTOR * np.asarray(x, dtype=float)
-    one_minus_x = np.maximum(1.0 - x_geom, 1e-12)
-    return (
-        c1 * (np.pi / 3.0) * x_geom**3
-        * (1.0 + c2 * x_geom / one_minus_x)
-        / FILM_THICKNESS_FACTOR
-    )
-
-
-def cap_fraction(x, l_inf, lam):
-    x = np.asarray(x, dtype=float)
-    exponent = -np.clip((x - XC) / lam, -50.0, 50.0)
-    l_cap = l_inf + (XC - l_inf) * np.exp(exponent)
-    return np.clip(l_cap / np.maximum(x, 1e-12), 0.0, 1.0)
-
-
-def excess_length(x, c1, c2, c3, l_inf, lam):
-    x = np.asarray(x, dtype=float)
-    excess_at_transition = excess_sphere_effective(XC, c1, c2)
-    kappa_at_transition = 1.0 / (
-        1.0 + excess_at_transition / (2.0 * XC)
-    )
-    weight = cap_fraction(x, l_inf, lam)
-    low = excess_sphere_effective(np.minimum(x, XC), c1, c2)
-    high = 2.0 * x * (
-        weight / kappa_at_transition + (1.0 - weight) / c3 - 1.0
-    )
-    return np.where(x <= XC, low, high)
-
-
-def conductance_ratio_model(x, aspect, *parameters):
-    return 1.0 / (1.0 + aspect * excess_length(x, *parameters))
-
-
-def fit_conductance_curve(observations: list[dict], aspect: float):
-    x = np.asarray([item["x"] for item in observations], dtype=float)
-    y = np.asarray([item["y"] for item in observations], dtype=float)
-    excess = (1.0 / y - 1.0) / aspect
-    valid = (
-        np.isfinite(x) & np.isfinite(y) & np.isfinite(excess)
-        & (x > 0.0) & (y > 0.0) & (y < 1.0) & (excess > 0.0)
-    )
-    x, y, excess = x[valid], y[valid], excess[valid]
-    if x.size < 5:
-        raise RuntimeError("At least five valid observations are required for a conductance fit.")
-
-    def log_model(x_values, c1, c2, c3, l_inf, lam):
-        return np.log(np.maximum(
-            excess_length(x_values, c1, c2, c3, l_inf, lam), 1e-300
-        ))
-
-    parameters, covariance = curve_fit(
-        log_model, x, np.log(excess),
-        p0=[1.0, 0.1, 0.05, 0.2, 0.14],
-        bounds=([0.1, 0.0, 0.005, 0.02, 0.005],
-                [10.0, 50.0, 0.3, 1.5, 2.0]),
-        sigma=1.0 / np.sqrt(np.clip(1.0 - y, 1e-10, None)),
-        maxfev=MAXFEV,
-    )
-    return parameters, covariance, float(np.min(x)), float(np.max(x))
-
-
 def find_result_csv(
     mesh_quality: str,
     pressure: int,
@@ -267,13 +212,18 @@ def load_observations(case: dict) -> list[dict]:
                 conductance_ratio = abs(
                     numerical_conductance / analytical_conductance
                 )
+                resistance_impact = (
+                    1.0 / abs(numerical_conductance)
+                    - 1.0 / analytical_conductance
+                )
 
-                # Match the validity conditions used for the conductance fit.
                 if not (
                     np.isfinite(x)
                     and np.isfinite(conductance_ratio)
+                    and np.isfinite(resistance_impact)
                     and x > 0.0
                     and 0.0 < conductance_ratio < 1.0
+                    and resistance_impact > 0.0
                 ):
                     continue
 
@@ -282,7 +232,10 @@ def load_observations(case: dict) -> list[dict]:
                         "radius_um": radius_um,
                         "pressure": pressure,
                         "x": float(x),
-                        "y": float(conductance_ratio),
+                        "conductance": abs(float(numerical_conductance)),
+                        "empty_conductance": float(analytical_conductance),
+                        "conductance_ratio": float(conductance_ratio),
+                        "resistance_impact": float(resistance_impact),
                     }
                 )
 
@@ -296,35 +249,65 @@ def load_observations(case: dict) -> list[dict]:
 def convergence_errors(cases: list[dict]) -> list[dict]:
     reference_case = max(cases, key=lambda item: item["throat_length_um"])
     reference_length = float(reference_case["throat_length_um"])
-    common_x_min = max(case["fit_x_min"] for case in cases)
-    common_x_max = min(case["fit_x_max"] for case in cases)
-    if common_x_max <= common_x_min:
-        raise RuntimeError("The fitted conductance curves have no common x-domain.")
-    x_comparison = np.linspace(common_x_min, common_x_max, 1000)
-    reference_values = excess_length(
-        x_comparison, *reference_case["fit_parameters"]
-    )
+
+    def mean_impact_by_radius(case: dict) -> dict[int, float]:
+        samples = {}
+        for observation in case["observations"]:
+            samples.setdefault(observation["radius_um"], []).append(
+                observation["resistance_impact"]
+            )
+        return {
+            radius_um: float(np.mean(values))
+            for radius_um, values in samples.items()
+        }
+
+    reference_values = mean_impact_by_radius(reference_case)
 
     output = []
     for case in cases:
-        measured_values = excess_length(
-            x_comparison, *case["fit_parameters"]
+        measured_values = mean_impact_by_radius(case)
+        matched_radii = sorted(
+            set(measured_values) & set(reference_values)
         )
-        absolute_errors = np.abs(measured_values - reference_values)
-        relative_errors = absolute_errors / np.abs(reference_values)
+        if not matched_radii:
+            continue
+
+        current = np.asarray(
+            [measured_values[radius] for radius in matched_radii],
+            dtype=float,
+        )
+        reference = np.asarray(
+            [reference_values[radius] for radius in matched_radii],
+            dtype=float,
+        )
+        valid = (
+            np.isfinite(current)
+            & np.isfinite(reference)
+            & (reference > 0.0)
+        )
+        if not np.any(valid):
+            continue
+
+        absolute_errors = np.abs(current[valid] - reference[valid])
+        relative_errors = absolute_errors / reference[valid]
         output.append(
             {
                 **case,
                 "reference_length_um": reference_length,
-                "comparison_x_min": common_x_min,
-                "comparison_x_max": common_x_max,
-                "number_comparison_points": int(relative_errors.size),
+                "matched_radii_um": ";".join(
+                    str(radius)
+                    for radius, is_valid in zip(matched_radii, valid)
+                    if is_valid
+                ),
+                "number_matched_radii": int(relative_errors.size),
                 "mean_relative_error": float(np.mean(relative_errors)),
                 "rms_relative_error": float(
                     np.sqrt(np.mean(relative_errors**2))
                 ),
                 "max_relative_error": float(np.max(relative_errors)),
-                "mean_absolute_error": float(np.mean(absolute_errors)),
+                "mean_absolute_resistance_error": float(
+                    np.mean(absolute_errors)
+                ),
             }
         )
 
@@ -337,13 +320,12 @@ def write_convergence_csv(rows: list[dict]) -> None:
         "mesh_quality",
         "throat_length_um",
         "reference_length_um",
-        "comparison_x_min",
-        "comparison_x_max",
-        "number_comparison_points",
+        "matched_radii_um",
+        "number_matched_radii",
         "mean_relative_error",
         "rms_relative_error",
         "max_relative_error",
-        "mean_absolute_error",
+        "mean_absolute_resistance_error",
     ]
     with CONVERGENCE_CSV.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -355,13 +337,13 @@ def write_convergence_csv(rows: list[dict]) -> None:
                     "mesh_quality": row["mesh_quality"],
                     "throat_length_um": row["throat_length_um"],
                     "reference_length_um": row["reference_length_um"],
-                    "comparison_x_min": row["comparison_x_min"],
-                    "comparison_x_max": row["comparison_x_max"],
-                    "number_comparison_points": row["number_comparison_points"],
+                    "matched_radii_um": row["matched_radii_um"],
+                    "number_matched_radii": row["number_matched_radii"],
                     "mean_relative_error": row["mean_relative_error"],
                     "rms_relative_error": row["rms_relative_error"],
                     "max_relative_error": row["max_relative_error"],
-                    "mean_absolute_error": row["mean_absolute_error"],
+                    "mean_absolute_resistance_error":
+                        row["mean_absolute_resistance_error"],
                 }
             )
     print(f"Convergence CSV written to: {CONVERGENCE_CSV}")
@@ -373,10 +355,9 @@ def write_convergence_csv(rows: list[dict]) -> None:
 
 def draw_observations(axis, case: dict) -> None:
     for observation in case["observations"]:
-        excess = (1.0 / observation["y"] - 1.0) / case["aspect"]
         axis.scatter(
             observation["x"],
-            excess,
+            observation["resistance_impact"] / RESISTANCE_SCALE,
             s=SCATTER_SIZE,
             marker="o",
             color=case["color"],
@@ -389,7 +370,7 @@ def draw_observations(axis, case: dict) -> None:
 def main() -> None:
     print()
     print("=" * 110)
-    print("Excess-hydraulic-length throat-length convergence")
+    print("Bubble-induced hydraulic-resistance throat-length convergence")
     print("=" * 110)
 
     cases = []
@@ -402,18 +383,6 @@ def main() -> None:
                 f"{case['name']} ({case['mesh_quality']})"
             )
             continue
-
-        throat_radius_um = throat_xy_um_for_mesh(case["mesh_quality"])
-        case["aspect"] = (
-            FILM_THICKNESS_FACTOR * throat_radius_um
-            / case["throat_length_um"]
-        )
-        (
-            case["fit_parameters"],
-            case["fit_covariance"],
-            case["fit_x_min"],
-            case["fit_x_max"],
-        ) = fit_conductance_curve(case["observations"], case["aspect"])
 
         pressures = sorted(
             {item["pressure"] for item in case["observations"]}
@@ -434,7 +403,7 @@ def main() -> None:
     print()
     print("=" * 110)
     print(
-        "Fitted excess-length error relative to the longest throat "
+        "Measured bubble-resistance error relative to the longest throat "
         f"(L={max(case['throat_length_um'] for case in cases):g} um)"
     )
     print("=" * 110)
@@ -444,7 +413,7 @@ def main() -> None:
     ):
         print(
             f"{row['name']:12s} L={row['throat_length_um']:5.0f} um  "
-            f"N_curve={row['number_comparison_points']:4d}  "
+            f"N_match={row['number_matched_radii']:3d}  "
             f"mean={100.0 * row['mean_relative_error']:8.4f}%  "
             f"RMS={100.0 * row['rms_relative_error']:8.4f}%  "
             f"max={100.0 * row['max_relative_error']:8.4f}%"
@@ -463,7 +432,8 @@ def main() -> None:
         fontsize=14,
     )
     ax.set_ylabel(
-        r"Dimensionless excess length $\widehat{E}_{ij}$ [-]",
+        r"Bubble resistance impact $\left(c_{b,ij}^{-1}-c_{a,ij}^{-1}\right)$ "
+        r"[$10^{12}\,\mathrm{Pa\,s\,m^{-3}}$]",
         fontsize=14,
     )
     ax.set_xlim(0.28, 2.8)
@@ -515,7 +485,7 @@ def main() -> None:
 
     ax_conv.set_xlabel(r"$l_{ij}$ [$\mu\mathrm{m}$]", fontsize=13)
     ax_conv.set_ylabel(
-        r"$E_{\mathrm{RMS},\,l_{\max}}$ [%]",
+        r"$E_{\mathrm{RMS},\,l_{\mathrm{ref}}}$ [%]",
         fontsize=13,
     )
     ax_conv.tick_params(axis="both", which="major", labelsize=13)
@@ -538,7 +508,14 @@ def main() -> None:
         1.15 * maximum_error,
     )
 
-    y_ticks = np.linspace(0.0, 3, 4)
+    y_ticks = MaxNLocator(nbins=4).tick_values(
+        0.0,
+        maximum_error,
+    )
+    y_ticks = y_ticks[
+        (y_ticks >= 0.0)
+        & (y_ticks <= 1.15 * maximum_error)
+    ]
     ax_conv.yaxis.set_major_locator(FixedLocator(y_ticks))
     ax_conv.yaxis.set_major_formatter(
         FuncFormatter(lambda value, position: f"{value:.2g}")
@@ -563,7 +540,7 @@ def main() -> None:
     )
 
     fig.subplots_adjust(
-        left=0.17,
+        left=0.19,
         right=0.97,
         bottom=0.11,
         top=0.97,

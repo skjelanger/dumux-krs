@@ -15,6 +15,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import (
     FixedLocator,
     FuncFormatter,
+    MaxNLocator,
     NullFormatter,
 )
 matplotlib.use("QtAgg")
@@ -48,21 +49,21 @@ DELTA_RHO = RHO_W - RHO_G
 RUN_CASES = [
     {
         "name": "short",
-        "mesh_quality": "pill2shortnormal25_quart",
+        "mesh_quality": "pill2shortfiner25_quart",
         "throat_length_um": 100.0,
         "color": "C1",
         "marker": "o" if RUN_MODE == "P" else "^",
     },
     {
         "name": "normal",
-        "mesh_quality": "pill2normalnormal25_quart",
+        "mesh_quality": "pill2normalfiner25_quart",
         "throat_length_um": 200.0,
         "color": "C2",
         "marker": "d" if RUN_MODE == "P" else "<",
     },
     {
         "name": "long",
-        "mesh_quality": "pill2longnormal25_quart",
+        "mesh_quality": "pill2longfiner25_quart",
         "throat_length_um": 300.0,
         "color": "C0",
         "marker": "p" if RUN_MODE == "P" else ">",
@@ -565,20 +566,43 @@ ax_error.set_ylabel(
     fontsize=13,
 )
 
-ax_error.set_xlim(80.0, 350.0)
-ax_error.set_ylim(bottom=0.0)
-
-ax_error.set_xticks([
-    100.0,
-    200.0,
-    300.0,
-])
-
-ax_error.xaxis.set_major_formatter(
-    FuncFormatter(lambda value, _: f"{value:g}")
+h_ticks = sorted({
+    float(row["throat_length_um"])
+    for row in convergence_rows
+})
+ax_error.set_xlim(
+    min(h_ticks) - 15.0,
+    max(h_ticks) + 15.0,
+)
+ax_error.xaxis.set_major_locator(
+    FixedLocator(h_ticks)
 )
 
-y_ticks = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25]
+ax_error.xaxis.set_major_formatter(
+    FuncFormatter(lambda value, _: f"{value:.0f}")
+)
+ax_error.xaxis.set_minor_formatter(
+    NullFormatter()
+)
+
+error_values = 100.0 * np.asarray([
+    row["rms_relative_error"]
+    for row in convergence_rows
+])
+maximum_error = float(np.max(error_values))
+ax_error.set_ylim(
+    -0.05 * maximum_error,
+    1.15 * maximum_error,
+)
+
+y_ticks = MaxNLocator(nbins=4).tick_values(
+    0.0,
+    maximum_error,
+)
+y_ticks = y_ticks[
+    (y_ticks >= 0.0)
+    & (y_ticks <= 1.15 * maximum_error)
+]
 ax_error.yaxis.set_major_locator(
     FixedLocator(
         y_ticks
@@ -602,13 +626,18 @@ ax_error.grid(
     color="0.75",
     which="major",
 )
+ax_error.grid(
+    False,
+    which="minor",
+    axis="both",
+)
 
 ax_error.tick_params(
     axis="both",
     which="major",
     labelsize=13,
 )
-reference_h=300
+reference_h = max(h_ticks)
 ax_error.text(
     0.04,
     0.04,
@@ -628,7 +657,10 @@ with CONVERGENCE_CSV.open("w", newline="") as handle:
         print(f"Convergence CSV written to: {CONVERGENCE_CSV}")
 
 PAPER_DIR.mkdir(parents=True, exist_ok=True)
-fig.subplots_adjust(left=0.17, right=0.97, bottom=0.11, top=0.97)
+fig.subplots_adjust(left=0.19, 
+                    right=0.97, 
+                    bottom=0.11, 
+                    top=0.97)
 fig.savefig(OUTPUT_PATH, dpi=300)
 print(f"\nPlot written to: {OUTPUT_PATH}")
 

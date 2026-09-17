@@ -51,6 +51,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import (
     FixedLocator,
     FuncFormatter,
+    MaxNLocator,
     NullFormatter,
 )
 
@@ -77,16 +78,9 @@ from scipy.optimize import (
 # ------------------------------------------------------------
 
 MESH_LIST = [
-    "pill2normal25_quart",
-    "pill2short25_quart",
-    "pill2normal40_quart",
-    "pill2short40_quart",
-    "pill2normal50_quart",
-    "pill2normalnormal25_quart",
-    "pill2shortnormal25_quart",
-    "pill2longnormal25_quart",
-    "pill2normalnormal40_quart",
-    "pill2shortnormal40_quart",
+    "pill2normalfiner25_quart",
+    "pill2shortfiner25_quart",
+    "pill2longfiner25_quart",
 ]
 
 FIT_CONVERGENCE_CASES = [
@@ -97,7 +91,7 @@ FIT_CONVERGENCE_CASES = [
         "h": 100.0,
         "color": "C1",
         "mesh_list": [
-            "pill2shortnormal25_quart",
+            "pill2shortfiner25_quart",
         ],
     },
     {
@@ -107,7 +101,7 @@ FIT_CONVERGENCE_CASES = [
         "h": 200.0,
         "color": "C2",
         "mesh_list": [
-            "pill2normalnormal25_quart",
+            "pill2normalfiner25_quart",
         ],
     },
     {
@@ -117,7 +111,7 @@ FIT_CONVERGENCE_CASES = [
         "h": 300.0,
         "color": "C0",
         "mesh_list": [
-            "pill2longnormal25_quart",
+            "pill2longfiner25_quart",
         ],
     },
 ]
@@ -184,7 +178,7 @@ MESH_BASE_DIR = (
 
 OUTPUT_PATH = Path(
     "/mnt/c/Users/Kristoffer/Pictures/paper2/"
-    "model_coupling_fit_length.png"
+    "model_coupling_length.png"
 )
 
 CONVERGENCE_CSV = (
@@ -202,13 +196,6 @@ def throat_xy_um_for_mesh(
 ) -> float:
     """
     Extract nominal throat radius from mesh name.
-
-    Handles names such as:
-
-        pill2normal25_quart
-        pill2normalnormal25_quart
-        pill2normalcoarse25_quart
-        pill2shortnormal40_quart
     """
 
     match = re.search(
@@ -1443,7 +1430,10 @@ def observation_reference_errors(
             key = physical_observation_key(observation)
             samples.setdefault(key, []).append(observation["y"])
 
-        relative_errors = []
+        relative_errors = {
+            "pressure": [],
+            "gravity": [],
+        }
         for key, values in samples.items():
             if key not in reference_values:
                 continue
@@ -1453,7 +1443,7 @@ def observation_reference_errors(
             if not np.isfinite(reference) or abs(reference) <= 1e-12:
                 continue
 
-            relative_errors.append(
+            relative_errors[key[0]].append(
                 abs(measured - reference) / abs(reference)
             )
 
@@ -1462,9 +1452,38 @@ def observation_reference_errors(
     rows = []
     for case in fitted_cases:
         h_value = float(case["h"])
-        relative_errors = np.asarray(errors_by_h.get(h_value, []), dtype=float)
+        errors_by_kind = errors_by_h.get(
+            h_value,
+            {"pressure": [], "gravity": []},
+        )
+        pressure_errors = np.asarray(
+            errors_by_kind["pressure"],
+            dtype=float,
+        )
+        gravity_errors = np.asarray(
+            errors_by_kind["gravity"],
+            dtype=float,
+        )
+        relative_errors = np.concatenate(
+            (pressure_errors, gravity_errors)
+        )
         if relative_errors.size == 0:
             continue
+
+        def rms(errors: np.ndarray) -> float:
+            if errors.size == 0:
+                return np.nan
+            return float(np.sqrt(np.mean(errors**2)))
+
+        def mean(errors: np.ndarray) -> float:
+            if errors.size == 0:
+                return np.nan
+            return float(np.mean(errors))
+
+        def maximum(errors: np.ndarray) -> float:
+            if errors.size == 0:
+                return np.nan
+            return float(np.max(errors))
 
         rows.append(
             {
@@ -1476,6 +1495,8 @@ def observation_reference_errors(
                 "number_observations": int(relative_errors.size),
                 "number_pressure": case["number_pressure"],
                 "number_gravity": case["number_gravity"],
+                "number_pressure_errors": int(pressure_errors.size),
+                "number_gravity_errors": int(gravity_errors.size),
                 "parameters": case["parameters"],
                 "uncertainty": case["uncertainty"],
                 "mean_relative_error": float(np.mean(relative_errors)),
@@ -1483,6 +1504,12 @@ def observation_reference_errors(
                     np.sqrt(np.mean(relative_errors**2))
                 ),
                 "max_relative_error": float(np.max(relative_errors)),
+                "pressure_mean_relative_error": mean(pressure_errors),
+                "pressure_rms_relative_error": rms(pressure_errors),
+                "pressure_max_relative_error": maximum(pressure_errors),
+                "gravity_mean_relative_error": mean(gravity_errors),
+                "gravity_rms_relative_error": rms(gravity_errors),
+                "gravity_max_relative_error": maximum(gravity_errors),
                 "reference_h": reference_h,
             }
         )
@@ -1511,6 +1538,8 @@ def write_convergence_csv(
         "number_observations",
         "number_pressure",
         "number_gravity",
+        "number_pressure_errors",
+        "number_gravity_errors",
         "plateau",
         "c4",
         "cp",
@@ -1522,6 +1551,12 @@ def write_convergence_csv(
         "mean_relative_error",
         "rms_relative_error",
         "max_relative_error",
+        "pressure_mean_relative_error",
+        "pressure_rms_relative_error",
+        "pressure_max_relative_error",
+        "gravity_mean_relative_error",
+        "gravity_rms_relative_error",
+        "gravity_max_relative_error",
     ]
 
     with CONVERGENCE_CSV.open(
@@ -1579,6 +1614,16 @@ def write_convergence_csv(
                             "number_gravity"
                         ],
 
+                    "number_pressure_errors":
+                        row[
+                            "number_pressure_errors"
+                        ],
+
+                    "number_gravity_errors":
+                        row[
+                            "number_gravity_errors"
+                        ],
+
                     "plateau":
                         parameters[0],
 
@@ -1616,6 +1661,36 @@ def write_convergence_csv(
                     "max_relative_error":
                         row[
                             "max_relative_error"
+                        ],
+
+                    "pressure_mean_relative_error":
+                        row[
+                            "pressure_mean_relative_error"
+                        ],
+
+                    "pressure_rms_relative_error":
+                        row[
+                            "pressure_rms_relative_error"
+                        ],
+
+                    "pressure_max_relative_error":
+                        row[
+                            "pressure_max_relative_error"
+                        ],
+
+                    "gravity_mean_relative_error":
+                        row[
+                            "gravity_mean_relative_error"
+                        ],
+
+                    "gravity_rms_relative_error":
+                        row[
+                            "gravity_rms_relative_error"
+                        ],
+
+                    "gravity_max_relative_error":
+                        row[
+                            "gravity_max_relative_error"
                         ],
                 }
             )
@@ -1915,6 +1990,10 @@ def main() -> None:
             f"{100.0 * row['mean_relative_error']:8.4f}%  "
             f"RMS="
             f"{100.0 * row['rms_relative_error']:8.4f}%  "
+            f"RMS(P)="
+            f"{100.0 * row['pressure_rms_relative_error']:8.4f}%  "
+            f"RMS(G)="
+            f"{100.0 * row['gravity_rms_relative_error']:8.4f}%  "
             f"max="
             f"{100.0 * row['max_relative_error']:8.4f}%"
         )
@@ -2111,18 +2190,17 @@ def main() -> None:
         dtype=float,
     )
 
-    error_values = (
-        100.0
-        * np.asarray(
-            [
-                row[
-                    "rms_relative_error"
-                ]
-                for row
-                in valid_rows
-            ],
-            dtype=float,
-        )
+    error_values = np.asarray(
+        [
+            100.0 * row[error_key]
+            for row in valid_rows
+            for error_key in (
+                "pressure_rms_relative_error",
+                "gravity_rms_relative_error",
+            )
+            if np.isfinite(row[error_key])
+        ],
+        dtype=float,
     )
 
     reference_h = float(np.max(h_values))
@@ -2133,21 +2211,24 @@ def main() -> None:
 
     for row in valid_rows:
 
-        ax_conv.scatter(
-            row["h"],
-            100.0
-            * row[
-                "rms_relative_error"
-            ],
-            s=65,
-            marker="o",
-            color=row[
-                "color"
-            ],
-            edgecolor="white",
-            linewidths=0.6,
-            zorder=3,
-        )
+        for error_key, marker, zorder in (
+            ("pressure_rms_relative_error", "o", 3),
+            ("gravity_rms_relative_error", "^", 4),
+        ):
+            error = row[error_key]
+            if not np.isfinite(error):
+                continue
+
+            ax_conv.scatter(
+                row["h"],
+                100.0 * error,
+                s=65,
+                marker=marker,
+                color=row["color"],
+                edgecolor="white",
+                linewidths=0.6,
+                zorder=zorder,
+            )
 
 
     # --------------------------------------------------------
@@ -2160,7 +2241,7 @@ def main() -> None:
     )
 
     ax_conv.set_ylabel(
-        r"$E_{\mathrm{RMS},\,l_{\max}}$ [%]",
+        r"$E_{\mathrm{RMS},\,l_{\mathrm{ref}}}$ [%]",
         fontsize=13,
     )
 
@@ -2222,7 +2303,14 @@ def main() -> None:
         1.15 * maximum_error,
     )
 
-    y_ticks = np.linspace(0.0, 0.2, 5)
+    y_ticks = MaxNLocator(nbins=4).tick_values(
+        0.0,
+        maximum_error,
+    )
+    y_ticks = y_ticks[
+        (y_ticks >= 0.0)
+        & (y_ticks <= 1.15 * maximum_error)
+    ]
     ax_conv.yaxis.set_major_locator(
         FixedLocator(
             y_ticks
@@ -2278,7 +2366,7 @@ def main() -> None:
     # ========================================================
 
     fig.subplots_adjust(
-        left=0.17,
+        left=0.19,
         right=0.97,
         bottom=0.11,
         top=0.97,
