@@ -95,6 +95,18 @@ RUN_CASES = [
         "h": 0.03 * 0.4 * 100,
         "color": "C0",
     },
+    {
+        "name": "fine",
+        "mesh_quality": "pill2normalfine25_quart",
+        "h": 1.0,
+        "color": "C6",
+    },
+    {
+        "name": "finer",
+        "mesh_quality": "pill2normalfiner25_quart",
+        "h": 0.8,
+        "color": "C3",
+    },
 ]
 
 
@@ -909,8 +921,8 @@ ax_conv.set_yscale("log")
 # ------------------------------------------------------------
 
 x_ticks = [
+    0.8,
     1.2,
-    1.4,
     1.6,
     2.0,
     2.4,
@@ -923,7 +935,7 @@ ax_conv.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:g}"))
 ax_conv.xaxis.set_minor_formatter(NullFormatter())
 
 
-ax_conv.set_xlim(1.1, 2.5)
+ax_conv.set_xlim(0.7, 2.5)
 minimum_error = min(
     float(np.min(error_values)),
     float(np.min(error_fit)),

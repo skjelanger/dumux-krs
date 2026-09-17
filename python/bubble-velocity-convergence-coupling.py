@@ -135,6 +135,26 @@ FIT_CONVERGENCE_CASES = [
             "pill2normalnormal25_quart",
         ],
     },
+    {
+        "name": "fine",
+        "pressure_run": "P20",
+        "gravity_run": "G21",
+        "h": 1.0,
+        "color": "C6",
+        "mesh_list": [
+            "pill2normalfine25_quart",
+        ],
+    },
+    {
+        "name": "finer",
+        "pressure_run": "P20",
+        "gravity_run": "G21",
+        "h": 0.8,
+        "color": "C3",
+        "mesh_list": [
+            "pill2normalfiner25_quart",
+        ],
+    },
 ]
 
 
@@ -1434,8 +1454,8 @@ def fit_one_coupling_case(
 
 def observation_reference_errors(
     fitted_cases: list[dict],
-) -> tuple[list[dict], dict]:
-    """Aggregate raw-observation errors relative to Richardson limits."""
+) -> tuple[list[dict], dict, dict[str, dict]]:
+    """Compute aggregate and per-forcing Richardson-reference errors."""
 
     richardson = richardson_reference_errors(
         fitted_cases,
@@ -1444,12 +1464,47 @@ def observation_reference_errors(
     )
     errors_by_h = richardson["relative_errors_by_h"]
 
+    richardson_by_kind = {}
+    for kind in ("pressure", "gravity"):
+        kind_cases = [
+            {
+                **case,
+                "observations": [
+                    observation
+                    for observation in case["observations"]
+                    if observation["kind"] == kind
+                ],
+            }
+            for case in fitted_cases
+        ]
+        richardson_by_kind[kind] = richardson_reference_errors(
+            kind_cases,
+            physical_observation_key,
+            residual_scaling="absolute",
+        )
+
     rows = []
     for case in fitted_cases:
         h_value = float(case["h"])
         relative_errors = np.asarray(errors_by_h.get(h_value, []), dtype=float)
         if relative_errors.size == 0:
             continue
+
+        errors_by_kind = {
+            kind: np.asarray(
+                richardson_by_kind[kind]["relative_errors_by_h"].get(
+                    h_value,
+                    [],
+                ),
+                dtype=float,
+            )
+            for kind in ("pressure", "gravity")
+        }
+
+        def rms(values: np.ndarray) -> float:
+            if values.size == 0:
+                return np.nan
+            return float(np.sqrt(np.mean(values**2)))
 
         rows.append(
             {
@@ -1470,10 +1525,28 @@ def observation_reference_errors(
                 "max_relative_error": float(np.max(relative_errors)),
                 "richardson_order": richardson["order"],
                 "number_extrapolated_series": richardson["number_series"],
+                "pressure_rms_relative_error": rms(
+                    errors_by_kind["pressure"]
+                ),
+                "gravity_rms_relative_error": rms(
+                    errors_by_kind["gravity"]
+                ),
+                "pressure_richardson_order": (
+                    richardson_by_kind["pressure"]["order"]
+                ),
+                "gravity_richardson_order": (
+                    richardson_by_kind["gravity"]["order"]
+                ),
+                "number_pressure_series": (
+                    richardson_by_kind["pressure"]["number_series"]
+                ),
+                "number_gravity_series": (
+                    richardson_by_kind["gravity"]["number_series"]
+                ),
             }
         )
 
-    return rows, richardson
+    return rows, richardson, richardson_by_kind
 
 
 # ============================================================
@@ -1506,9 +1579,15 @@ def write_convergence_csv(
         "p_uncertainty",
         "richardson_order",
         "number_extrapolated_series",
+        "pressure_richardson_order",
+        "gravity_richardson_order",
+        "number_pressure_series",
+        "number_gravity_series",
         "mean_relative_error",
         "rms_relative_error",
         "max_relative_error",
+        "pressure_rms_relative_error",
+        "gravity_rms_relative_error",
     ]
 
     with CONVERGENCE_CSV.open(
@@ -1593,6 +1672,18 @@ def write_convergence_csv(
                     "number_extrapolated_series":
                         row["number_extrapolated_series"],
 
+                    "pressure_richardson_order":
+                        row["pressure_richardson_order"],
+
+                    "gravity_richardson_order":
+                        row["gravity_richardson_order"],
+
+                    "number_pressure_series":
+                        row["number_pressure_series"],
+
+                    "number_gravity_series":
+                        row["number_gravity_series"],
+
                     "mean_relative_error":
                         row[
                             "mean_relative_error"
@@ -1607,6 +1698,12 @@ def write_convergence_csv(
                         row[
                             "max_relative_error"
                         ],
+
+                    "pressure_rms_relative_error":
+                        row["pressure_rms_relative_error"],
+
+                    "gravity_rms_relative_error":
+                        row["gravity_rms_relative_error"],
                 }
             )
 
@@ -1868,8 +1965,10 @@ def main() -> None:
     )
 
 
-    convergence_rows, richardson = observation_reference_errors(
-        fitted_cases,
+    convergence_rows, richardson, richardson_by_kind = (
+        observation_reference_errors(
+            fitted_cases,
+        )
     )
 
 
@@ -1894,6 +1993,18 @@ def main() -> None:
     print(
         f"Common Richardson order: p={richardson['order']:.4f} "
         f"from {richardson['number_series']} matched physical cases"
+    )
+    print(
+        f"Pressure Richardson order: "
+        f"q_P={richardson_by_kind['pressure']['order']:.4f} "
+        f"from {richardson_by_kind['pressure']['number_series']} "
+        "matched physical cases"
+    )
+    print(
+        f"Gravity Richardson order:  "
+        f"q_G={richardson_by_kind['gravity']['order']:.4f} "
+        f"from {richardson_by_kind['gravity']['number_series']} "
+        "matched physical cases"
     )
 
     for row in sorted(
@@ -2107,78 +2218,49 @@ def main() -> None:
         dtype=float,
     )
 
-    error_values = (
-        100.0
-        * np.asarray(
-            [
-                row[
-                    "rms_relative_error"
-                ]
-                for row
-                in valid_rows
-            ],
+    h_fit = np.linspace(float(np.min(h_values)), float(np.max(h_values)), 300)
+    plotted_errors = []
+
+    for kind, label, color, marker, linestyle in (
+        ("pressure", "Pressure", "C0", "o", "-"),
+        ("gravity", "Buoyancy", "C1", "^", "--"),
+    ):
+        error_values = 100.0 * np.asarray(
+            [row[f"{kind}_rms_relative_error"] for row in valid_rows],
             dtype=float,
         )
-    )
+        order = richardson_by_kind[kind]["order"]
+        fit_mask = np.isfinite(error_values) & (error_values > 0.0)
+        if np.count_nonzero(fit_mask) < 2:
+            raise RuntimeError(
+                f"At least two nonzero {kind} Richardson errors are "
+                "required for the convergence plot."
+            )
 
-
-    # Fit the requested power-law trend to the nonzero errors:
-    #
-    #     E(h) = C h^p,
-    #
-    # by linear least squares in log space.
-    fit_mask = error_values > 0.0
-    if np.count_nonzero(fit_mask) < 2:
-        raise RuntimeError(
-            "At least two nonzero Richardson-reference errors are required "
-            "for the convergence power-law fit."
+        basis = h_values[fit_mask]**order
+        coefficient = float(
+            np.dot(basis, error_values[fit_mask])
+            / np.dot(basis, basis)
         )
+        error_fit = coefficient * h_fit**order
+        plotted_errors.extend(error_values[fit_mask])
+        plotted_errors.extend(error_fit)
 
-    error_order, log_error_coefficient = np.polyfit(
-        np.log(h_values[fit_mask]),
-        np.log(error_values[fit_mask]),
-        1,
-    )
-    error_coefficient = float(np.exp(log_error_coefficient))
-
-    h_fit = np.linspace(
-        float(np.min(h_values[fit_mask])),
-        float(np.max(h_values)),
-        300,
-    )
-    error_fit = error_coefficient * h_fit**error_order
-
-    ax_conv.plot(
-        h_fit,
-        error_fit,
-        color="0.35",
-        linestyle="-",
-        linewidth=1.2,
-        alpha=0.8,
-        zorder=1,
-    )
-
-
-    # --------------------------------------------------------
-    # Actual raw-observation RMS errors
-    # --------------------------------------------------------
-
-    for row in valid_rows:
-
-        if row["rms_relative_error"] <= 0.0:
-            continue
-
+        ax_conv.plot(
+            h_fit,
+            error_fit,
+            color=color,
+            linestyle=linestyle,
+            linewidth=1.3,
+            label=label,
+            zorder=1,
+        )
         ax_conv.scatter(
-            row["h"],
-            100.0
-            * row[
-                "rms_relative_error"
-            ],
-            s=65,
-            marker="o",
-            color=row[
-                "color"
-            ],
+            h_values[fit_mask],
+            error_values[fit_mask],
+            s=55,
+            marker=marker,
+            color=color,
             edgecolor="white",
             linewidths=0.6,
             zorder=3,
@@ -2255,8 +2337,8 @@ def main() -> None:
 
 
     x_ticks = [
+        0.8,
         1.2,
-        1.4,
         1.6,
         2.0,
         2.4,
@@ -2269,15 +2351,9 @@ def main() -> None:
     ax_conv.xaxis.set_minor_formatter(NullFormatter())
 
 
-    ax_conv.set_xlim(1.1, 2.5)
-    minimum_error = min(
-        float(np.min(error_values)),
-        float(np.min(error_fit)),
-    )
-    maximum_error = max(
-        float(np.max(error_values)),
-        float(np.max(error_fit)),
-    )
+    ax_conv.set_xlim(0.7, 2.5)
+    minimum_error = float(np.min(plotted_errors))
+    maximum_error = float(np.max(plotted_errors))
     ax_conv.set_ylim(
         minimum_error / 1.25,
         maximum_error * 1.25,
@@ -2312,6 +2388,11 @@ def main() -> None:
         which="minor",
         axis="both",
     )
+    ax_conv.legend(
+        loc="lower right",
+        fontsize=10,
+        frameon=False,
+    )
 
 
     # --------------------------------------------------------
@@ -2322,9 +2403,9 @@ def main() -> None:
         0.04,
         0.97,
         (
-            # rf"Fit: $E \propto h^{{{error_order:.1f}}}$"
-            # "\n"
-            rf"Richardson: $p={richardson['order']:.1f}$"
+            rf"$q_P={richardson_by_kind['pressure']['order']:.2f}$"
+            "\n"
+            rf"$q_G={richardson_by_kind['gravity']['order']:.2f}$"
         ),
         transform=ax_conv.transAxes,
         fontsize=13,

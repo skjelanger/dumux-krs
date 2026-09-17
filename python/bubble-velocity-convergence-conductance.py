@@ -67,6 +67,18 @@ RUN_CASES = [
         "h": 1.2,
         "color": "C0",
     },
+    {
+        "name": "fine",
+        "mesh_quality": "pill2normalfine25_quart",
+        "h": 1.0,
+        "color": "C6",
+    },
+    {
+        "name": "finer",
+        "mesh_quality": "pill2normalfiner25_quart",
+        "h": 0.8,
+        "color": "C3",
+    },
 ]
 
 MUW = 4.656e-4
@@ -515,15 +527,25 @@ def main() -> None:
         r"$E_{\mathrm{RMS},\,h\to0}$ [%]",
         fontsize=13,
     )
-    ax_conv.tick_params(axis="both", which="major", labelsize=13)
+ 
+    # --------------------------------------------------------
+    # Dynamic inset limits
+    # --------------------------------------------------------
 
-    h_ticks = sorted({float(row["h"]) for row in convergence_rows})
-    ax_conv.xaxis.set_major_locator(FixedLocator(h_ticks))
-    ax_conv.xaxis.set_major_formatter(
-        FuncFormatter(lambda value, position: f"{value:g}")
-    )
+    x_ticks = [
+        0.8,
+        1.2,
+        1.6,
+        2.0,
+        2.4,
+    ]
+
+    ax_conv.xaxis.set_major_locator(FixedLocator(x_ticks))
+    ax_conv.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: f"{x:g}"))
+
+    # Never show scientific notation on minor log ticks.
     ax_conv.xaxis.set_minor_formatter(NullFormatter())
-
+    ax_conv.set_xlim(0.7, 2.5)
     minimum_error = min(
         float(np.min(error_values)),
         float(np.min(error_fit)),
@@ -532,30 +554,22 @@ def main() -> None:
         float(np.max(error_values)),
         float(np.max(error_fit)),
     )
-    ax_conv.set_xlim(
-        0.95 * min(h_ticks),
-        1.05 * max(h_ticks),
-    )
     ax_conv.set_ylim(
         minimum_error / 1.25,
         maximum_error * 1.25,
     )
 
-    y_ticks = np.geomspace(minimum_error, maximum_error, 5)
-    ax_conv.yaxis.set_major_locator(FixedLocator(y_ticks))
-    ax_conv.yaxis.set_major_formatter(
-        FuncFormatter(lambda value, position: f"{value:.2g}")
+    y_ticks = np.geomspace(
+        minimum_error,
+        maximum_error,
+        5,
     )
+    ax_conv.yaxis.set_major_locator(FixedLocator(y_ticks))
+    ax_conv.yaxis.set_major_formatter(FuncFormatter(lambda y, pos: f"{y:.2g}"))
+
+    # Remove labels such as 1.8 x 10^-1 etc.
     ax_conv.yaxis.set_minor_formatter(NullFormatter())
 
-    ax_conv.grid(
-        True,
-        linewidth=0.5,
-        alpha=0.5,
-        color="0.75",
-        which="major",
-    )
-    ax_conv.grid(False, which="minor", axis="both")
     ax_conv.text(
         0.04,
         0.98,
