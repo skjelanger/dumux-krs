@@ -892,6 +892,12 @@ if not volume_rows.empty:
     print(f"  step = {int(worst_volume_row['step'])}")
     print(f"  time = {worst_volume_row['time']*1e3:.3f} ms")
     print(f"  |error| = {abs(worst_volume_row['volumeError']):.6e} m3")
+    volume_error_percent = worst_volume_row["volumeErrorPercent"]
+    volume_error_percent_str = (
+        "n/a" if pd.isna(volume_error_percent)
+        else f"{volume_error_percent:.6e}%"
+    )
+    print(f"  relative error = {volume_error_percent_str}")
 
 
 if not flux_rows.empty:
@@ -912,6 +918,12 @@ if not flux_rows.empty:
     print(f"  numerical = {worst_flux_row['continuumNonWettingFlux']:.6e} m3/s")
     print(f"  analytical = {worst_flux_row['analyticalContinuumFlux']:.6e} m3/s")
     print(f"  |error| = {abs(worst_flux_row['continuumFluxError']):.6e} m3/s")
+    flux_error_percent = worst_flux_row["continuumFluxErrorPercent"]
+    flux_error_percent_str = (
+        "n/a" if pd.isna(flux_error_percent)
+        else f"{flux_error_percent:.6e}%"
+    )
+    print(f"  relative error = {flux_error_percent_str}")
 
 
 # ============================================================

@@ -855,7 +855,7 @@ for pore in selected_pores:
 
 print("\nLargest deviations:")
 if max_abs_flux_diff_row is not None:
-    flux_pct_str = "n/a" if max_abs_flux_pct_diff is None else f"{max_abs_flux_pct_diff:.3f}%"
+    flux_pct_str = "n/a" if max_abs_flux_pct_diff is None else f"{max_abs_flux_pct_diff:.6e}%"
     print(
         f"  max |Δflux| = {max_abs_flux_diff:.6e} ({flux_pct_str}) at pore {int(max_abs_flux_diff_row['poreDofIdx'])}, "
         f"step {int(max_abs_flux_diff_row['step'])}, time {max_abs_flux_diff_row['time']*1e3:.3f} ms"
@@ -864,7 +864,7 @@ else:
     print("  max |Δflux| = none")
 
 if max_abs_pressure_diff_row is not None:
-    pressure_pct_str = "n/a" if max_abs_pressure_pct_diff is None else f"{max_abs_pressure_pct_diff:.3f}%"
+    pressure_pct_str = "n/a" if max_abs_pressure_pct_diff is None else f"{max_abs_pressure_pct_diff:.6e}%"
     print(
         f"  max |Δpressure| = {max_abs_pressure_diff:.6e} ({pressure_pct_str}) at pore {int(max_abs_pressure_diff_row['poreDofIdx'])}, "
         f"step {int(max_abs_pressure_diff_row['step'])}, time {max_abs_pressure_diff_row['time']*1e3:.3f} ms"

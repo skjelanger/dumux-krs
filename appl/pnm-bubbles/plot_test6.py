@@ -280,7 +280,7 @@ largest_volume_deviation = None
 if not volume_rows.empty:
     worst_volume_row = volume_rows.loc[volume_rows["volumeError"].abs().idxmax()]
     worst_percent = worst_volume_row["volumeErrorPercent"]
-    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.6e}%"
     largest_volume_deviation = (
         "Largest bubble-volume deviation: "
         f"|Δvolume|={abs(worst_volume_row['volumeError']):.6e} "

@@ -354,6 +354,7 @@ df["pW_no_hydro"] = df["pW"] + rho_w * g * (df["z"] - 0.0009)
 pressure_abs_tol = 1e-10
 pressure_rel_tol = 1e-10
 largest_pressure_deviation = None
+largest_near_zero_pressure_deviation = None
 largest_velocity_deviation = None
 pressure_comparison_rows = df[
     df["pW_no_hydro"].notna()
@@ -368,6 +369,9 @@ pressure_comparison_rows["pressureScale"] = np.maximum(
     pressure_comparison_rows["pW_no_hydro"].abs(),
     pressure_comparison_rows["pW_reconstructed"].abs(),
 )
+# Percentages are meaningful only when the local pressure scale is larger
+# than the absolute tolerance. Near-zero cases are reported separately below
+# using their absolute errors.
 pressure_comparison_rows["pressureErrorPercent"] = np.where(
     pressure_comparison_rows["pressureScale"] > pressure_abs_tol,
     100.0 * pressure_comparison_rows["pressureError"].abs()
@@ -383,25 +387,52 @@ pressure_comparison_rows["pressureMatches"] = np.isclose(
 pressure_deviation_rows = pressure_comparison_rows[
     ~pressure_comparison_rows["pressureMatches"]
 ]
+percentage_pressure_rows = pressure_comparison_rows[
+    pressure_comparison_rows["pressureScale"] > pressure_abs_tol
+]
+near_zero_pressure_rows = pressure_comparison_rows[
+    (pressure_comparison_rows["pressureScale"] <= pressure_abs_tol)
+    & (pressure_comparison_rows["pressureError"].abs() > 0.0)
+]
 
-if not pressure_comparison_rows.empty:
-    worst_pressure_row = pressure_comparison_rows.loc[
-        pressure_comparison_rows["pressureError"].abs().idxmax()
+if not percentage_pressure_rows.empty:
+    worst_pressure_row = percentage_pressure_rows.loc[
+        percentage_pressure_rows["pressureError"].abs().idxmax()
     ]
     worst_percent = worst_pressure_row["pressureErrorPercent"]
-    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.6e}%"
     pressure_status = (
         "within tolerance"
         if worst_pressure_row["pressureMatches"]
         else "outside tolerance"
     )
     largest_pressure_deviation = (
-        "Largest pressure-model deviation: "
+        "Largest pressure-model deviation with a meaningful percentage: "
         f"|Δpressure|={abs(worst_pressure_row['pressureError']):.6e} "
         f"({worst_percent_str}, {pressure_status}) at pore "
         f"{int(worst_pressure_row['poreDofIdx'])}, "
         f"step {int(worst_pressure_row['step'])}, "
         f"time {worst_pressure_row['time']*1e3:.3f} ms"
+    )
+
+if not near_zero_pressure_rows.empty:
+    worst_near_zero_row = near_zero_pressure_rows.loc[
+        near_zero_pressure_rows["pressureError"].abs().idxmax()
+    ]
+    near_zero_status = (
+        "within tolerance"
+        if worst_near_zero_row["pressureMatches"]
+        else "outside tolerance"
+    )
+    largest_near_zero_pressure_deviation = (
+        f"Largest near-zero pressure-model deviation among "
+        f"{len(near_zero_pressure_rows)} nonzero residuals: "
+        f"|Δpressure|={abs(worst_near_zero_row['pressureError']):.6e} Pa "
+        f"(percentage omitted because the local pressure scale is "
+        f"≤ {pressure_abs_tol:.1e} Pa; {near_zero_status}) at pore "
+        f"{int(worst_near_zero_row['poreDofIdx'])}, "
+        f"step {int(worst_near_zero_row['step'])}, "
+        f"time {worst_near_zero_row['time']*1e3:.3f} ms"
     )
 
 print("\nPressure-model deviation summary:")
@@ -749,7 +780,7 @@ for ax, (field, ylabel) in zip(axes, fields):
                     valid_velocity_events["velocityError"].abs().idxmax()
                 ]
                 worst_percent = worst_velocity_event["velocityErrorPercent"]
-                worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+                worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.6e}%"
                 largest_velocity_deviation = (
                     "Largest velocity-model deviation: "
                     f"|Δvelocity|={abs(worst_velocity_event['velocityError']):.6e} "
@@ -964,6 +995,8 @@ bubble_legend = axes[1].legend(
 plt.tight_layout()
 plt.savefig("/mnt/c/Users/Kristoffer/Pictures/paper2/plot_test4.png", dpi=300)
 print("\nOverall model-deviation summary:")
-print(largest_pressure_deviation or "No valid pressure-model comparisons.")
+print(largest_pressure_deviation or "No pressure comparisons have a meaningful percentage.")
+if largest_near_zero_pressure_deviation is not None:
+    print(largest_near_zero_pressure_deviation)
 print(largest_velocity_deviation or "No valid velocity-model comparisons.")
 plt.show()

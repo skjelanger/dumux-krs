@@ -76,7 +76,7 @@ event_styles = {
     "changed_pore":   {"color": "k", "label": "Changed pore", "linestyle": "-.", "marker": "none"},
     "changed_throat": {"color": "k", "label": "Changed throat", "linestyle": "--", "marker": "none"},
     "merged":         {"color": "k", "label": "Merged", "linestyle": "-.", "marker": "none"},
-    #"dissolved":      {"color": "k", "label": "Dissolved", "linestyle": "--", "marker": "d"},
+    "dissolved":      {"color": "k", "label": "Dissolved", "linestyle": ":", "marker": "none"},
     "exited":         {"color": "k", "label": "Exited", "linestyle": ":", "marker": "none"},
     "stuck":         {"color": "k", "label": "Stuck", "linestyle": "--", "marker": "none"},
 }
@@ -790,7 +790,7 @@ largest_volume_deviation = None
 if not volume_rows.empty:
     worst_volume_row = volume_rows.loc[volume_rows["volumeError"].abs().idxmax()]
     error_percent = worst_volume_row["volumeErrorPercent"]
-    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:.3f}%"
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:.6e}%"
     largest_volume_deviation = (
         "Largest bubble-volume deviation: "
         f"|Delta volume|={abs(worst_volume_row['volumeError']):.6e} "
@@ -803,7 +803,7 @@ largest_flux_deviation = None
 if not flux_rows.empty:
     worst_flux_row = flux_rows.loc[flux_rows["fluxError"].abs().idxmax()]
     error_percent = worst_flux_row["fluxErrorPercent"]
-    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:.3f}%"
+    error_percent_str = "n/a" if pd.isna(error_percent) else f"{error_percent:.6e}%"
     largest_flux_deviation = (
         "Largest wetting-flux deviation: "
         f"|Delta flux|={abs(worst_flux_row['fluxError']):.6e} "
@@ -1140,7 +1140,7 @@ bubble_legend = axes[1].legend(
     },
     # title="Bubbles",
     loc="upper right",
-    bbox_to_anchor=(1.0, 0.6),
+    bbox_to_anchor=(1.0, 0.5),
     fontsize=12,
     title_fontsize=12,
     handlelength=4.0,

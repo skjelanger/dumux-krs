@@ -336,7 +336,7 @@ if not valid_volume_rows.empty:
         valid_volume_rows["volumeError"].abs().idxmax()
     ]
     worst_percent = worst_volume_row["volumeErrorPercent"]
-    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+    worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.6e}%"
     largest_volume_deviation = (
         "Largest bubble-volume deviation: "
         f"|Δvolume|={abs(worst_volume_row['volumeError']):.6e} "
@@ -474,7 +474,7 @@ for ax, (field, ylabel) in zip(axes, fields):
                     valid_velocity_events["velocityError"].abs().idxmax()
                 ]
                 worst_percent = worst_velocity_event["velocityErrorPercent"]
-                worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.3f}%"
+                worst_percent_str = "n/a" if pd.isna(worst_percent) else f"{worst_percent:.6e}%"
                 largest_velocity_deviation = (
                     "Largest velocity-model deviation: "
                     f"|Δvelocity|={abs(worst_velocity_event['velocityError']):.6e} "
