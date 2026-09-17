@@ -9,8 +9,8 @@ import os
 import traceback
 
 # ----------------- user config -----------------
-RUN = "21"
-TYPE = "G"    
+RUN = "20"
+TYPE = "P"    
 BUBBLE_NOSLIP = True  # True: bubble has no-slip, False: bubble has free-slip
 
 
@@ -19,26 +19,15 @@ BUBBLE_NOSLIP = True  # True: bubble has no-slip, False: bubble has free-slip
 # mesh_quality = "pill2normalcoarse25_quart"
 # mesh_quality = "pill2normalokay25_quart"
 # mesh_quality = "pill2normalnormal25_quart"
-# RADII = [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
+# mesh_quality = "pill2normalfine25_quart"
+mesh_quality = "pill2normalfiner25_quart"
 
-
-# mesh_quality = "pill2shortnormal25_quart"
-# RADII = [34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
-
-# mesh_quality = "pill2longnormal25_quart"
-# RADII = [50, 45, 40, 39, 38, 37, 36, 34, 30, 26, 24, 23, 20]
-
-# mesh_quality = "pill2normalnormal40_quart"
-# RADII = [62, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 6]
-
-mesh_quality = "pill2shortnormal40_quart"
-RADII = [30, 25, 20, 15, 12, 10, 8, 5]
-
-GRAVITY = [1] # 1, 50, 100
-PRESSURE = [0] # -50, -25, 25, 50
+RADII = [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
+GRAVITY = [0] # 1, 50, 100
+PRESSURE = [50] # -50, -25, 25, 50
 
 enableQuarterization = mesh_quality.endswith("_quart")
-convergeFlux = True
+convergeFlux = False
 applyPressureCorrection = False
 
 if (applyPressureCorrection and convergeFlux):

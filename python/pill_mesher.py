@@ -296,7 +296,12 @@ def cgal_bubble_all_radii(
         "pill2normalcoarse25_quart": dict(h=0.04), # direct CGAL mesh size in internal units
         "pill2normalokay25_quart": dict(h=0.035), # direct CGAL mesh size in internal units
         "pill2normalfine25_quart": dict(h=0.025), # direct CGAL mesh size in internal units
-        "pill2normalfiner25_quart": dict(h=0.01), # direct CGAL mesh size in internal units
+        "pill2normalfiner25_quart": dict(h=0.02), # direct CGAL mesh size in internal units
+        
+        "pill2shortfiner25_quart": dict(h=0.02), # direct CGAL mesh size in internal units
+        "pill2longfiner25_quart": dict(h=0.02), # direct CGAL mesh size in internal units
+        "pill2normalfiner40_quart": dict(h=0.02), # direct CGAL mesh size in internal units
+        "pill2shortfiner40_quart": dict(h=0.02), # direct CGAL mesh size in internal units
         }
 
     if mesh_quality not in MESH_PRESETS:
@@ -588,18 +593,6 @@ def cgal_bubble_all_radii(
 if __name__ == "__main__":
     RUN_CONFIGS = {
         # New direct-h names
-        "pill2normalnormal25_quart": {
-            "throat_radius_um": 25,
-            "radii": [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
-        },
-        "pill2shortnormal25_quart": {
-            "throat_radius_um": 25,
-            "radii": [34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
-        },
-        "pill2longnormal25_quart": {
-            "throat_radius_um": 25,
-            "radii": [50, 45, 40, 39, 38, 37, 36, 34, 30, 26, 24, 23, 20]
-        },
         "pill2normalcoarsest25_quart": {
             "throat_radius_um": 25,
             "radii": [40, 39, 38, 37, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
@@ -620,29 +613,31 @@ if __name__ == "__main__":
             "throat_radius_um": 25,
             "radii": [40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
         },
-
-
-        "pill2normalnormal40_quart": {
-            "throat_radius_um": 40,
-            "radii": [64, 62, 60, 58, 55, 50, 45, 42, 40, 38, 35, 30, 25, 20, 15, 10, 6],
-        },
-        "pill2shortnormal40_quart": {
-            "throat_radius_um": 40,
-            "radii": [30, 25, 20, 15, 12, 10, 8, 5],
-        },
-
-        "pill2shortnormal50_quart": {
-            "throat_radius_um": 50,
-            "radii": [40, 38, 35, 30, 26, 20, 17, 15, 12, 10, 8, 5],
-        },
-
-        "pill2extremenormal25_quart": {
+        "pill2normalfiner25_quart": {
             "throat_radius_um": 25,
-            "radii": [80, 70, 60, 50],
+            "radii": [40, 38, 36, 34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 10, 8, 5, 3],
+        },
+
+        "pill2shortfiner25_quart": {
+            "throat_radius_um": 25,
+            "radii": [34, 32, 30, 28, 26, 24, 23, 20, 17, 15, 12, 10, 8, 5, 3]
+        },
+        "pill2longfiner25_quart": {
+            "throat_radius_um": 25,
+            "radii": [50, 45, 40, 39, 38, 37, 36, 34, 30, 26, 24, 23, 20]
+        },
+
+        "pill2normalfiner40_quart": {
+            "throat_radius_um": 40,
+            "radii": [64, 62, 60, 58, 55, 50, 45, 42, 40, 38, 35, 30, 25, 20, 15, 10, 8, 6, 4, 3],
+        },
+        "pill2shortfiner40_quart": {
+            "throat_radius_um": 40,
+            "radii": [30, 25, 20, 15, 12, 10, 8, 5, 4, 3],
         },
     }
 
-    mesh_quality = "pill2normalfine25_quart"
+    mesh_quality = "pill2shortfiner40_quart"
 
     if mesh_quality not in RUN_CONFIGS:
         raise ValueError(f"Unknown mesh_quality '{mesh_quality}'. Options: {list(RUN_CONFIGS)}")
