@@ -1285,8 +1285,11 @@ auto gasBalanceSatisfied =
 
                             for (const auto& event : events)
                             {
-                                std::cout << ParticleAlgorithm<GridGeometry, SpatialParams, Problem >::destructiveEventName(event.type)
-                                    << " bubble=" << event.bubbleId
+                                std::cout << ParticleAlgorithm<GridGeometry, SpatialParams, Problem >::destructiveEventName(event.type);
+                                if (event.type == ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::DestructiveEventType::Dissolve)
+                                    std::cout << " reason="
+                                        << ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::dissolutionReasonName(event.dissolutionReason);
+                                std::cout << " bubble=" << event.bubbleId
                                     << " otherBubble=" << event.otherBubbleId
                                     << " throat=" << event.throatIdx
                                     << " localDof=" << event.localDofIdx
@@ -1318,11 +1321,14 @@ auto gasBalanceSatisfied =
                         {
                             std::cout << "  " << label << ":\n";
                             for (const auto& event : events)
-                                std::cout << "   "
-                                    << ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::destructiveEventName(event.type)
-                                    << " bubbles=(" << event.bubbleId << "," << event.otherBubbleId << ")"
+                            {
+                                std::cout << "   " << ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::destructiveEventName(event.type);
+                                if (event.type == ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::DestructiveEventType::Dissolve)
+                                    std::cout << " reason=" << ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::dissolutionReasonName(event.dissolutionReason);
+                                std::cout << " bubbles=(" << event.bubbleId << "," << event.otherBubbleId << ")"
                                     << " throat=" << event.throatIdx
                                     << " localDof=" << event.localDofIdx << "\n";
+                            }
                         };
 
                         printEvents("selected", selectedDestructiveEvents);

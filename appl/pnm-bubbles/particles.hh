@@ -112,12 +112,18 @@ class ParticleAlgorithm
     public:
     enum class DestructiveEventType
     {
-        DissolveInvaded,
-        DissolveStuck,
-        DissolveTooBig,
+        Dissolve,
         Exit,
         Merge,
         Stuck
+    };
+
+    enum class DissolutionReason
+    {
+        None,
+        Invaded,
+        Stuck,
+        TooBig
     };
 
     struct DestructiveEvent
@@ -129,17 +135,45 @@ class ParticleAlgorithm
         std::size_t localDofIdx = invalidIndex_;
         std::size_t otherThroatIdx = invalidIndex_;
         std::size_t sharedPoreIdx = invalidIndex_;
+        DissolutionReason dissolutionReason = DissolutionReason::None;
+
+        auto physicalEventKey() const
+        {
+            // All dissolution reasons perform the same physical operation. In
+            // particular, dissolving a stuck bubble can make the receiving pore
+            // invaded on the next coupling iterate. Treat that newly predicted
+            // reason as the same event, while retaining the originally selected
+            // reason for diagnostics and counters.
+            if (type == DestructiveEventType::Dissolve)
+                return std::tuple{
+                    type,
+                    bubbleId,
+                    invalidIndex_,
+                    throatIdx,
+                    localDofIdx,
+                    invalidIndex_,
+                    invalidIndex_
+                };
+
+            return std::tuple{
+                type,
+                bubbleId,
+                otherBubbleId,
+                throatIdx,
+                localDofIdx,
+                otherThroatIdx,
+                sharedPoreIdx
+            };
+        }
 
         bool operator==(const DestructiveEvent& other) const
         {
-            return std::tie(type, bubbleId, otherBubbleId, throatIdx, localDofIdx, otherThroatIdx, sharedPoreIdx)
-                == std::tie(other.type, other.bubbleId, other.otherBubbleId, other.throatIdx, other.localDofIdx, other.otherThroatIdx, other.sharedPoreIdx);
+            return physicalEventKey() == other.physicalEventKey();
         }
 
         bool operator<(const DestructiveEvent& other) const
         {
-            return std::tie(type, bubbleId, otherBubbleId, throatIdx, localDofIdx, otherThroatIdx, sharedPoreIdx)
-                < std::tie(other.type, other.bubbleId, other.otherBubbleId, other.throatIdx, other.localDofIdx, other.otherThroatIdx, other.sharedPoreIdx);
+            return physicalEventKey() < other.physicalEventKey();
         }
     };
 
@@ -149,12 +183,22 @@ class ParticleAlgorithm
     {
         switch (type)
         {
-            case DestructiveEventType::DissolveInvaded: return "dissolve-invaded";
-            case DestructiveEventType::DissolveStuck: return "dissolve-stuck";
-            case DestructiveEventType::DissolveTooBig: return "dissolve-too-big";
+            case DestructiveEventType::Dissolve: return "dissolve";
             case DestructiveEventType::Exit: return "exit";
             case DestructiveEventType::Merge: return "merge";
             case DestructiveEventType::Stuck: return "stuck";
+        }
+        return "unknown";
+    }
+
+    static const char* dissolutionReasonName(DissolutionReason reason)
+    {
+        switch (reason)
+        {
+            case DissolutionReason::None: return "none";
+            case DissolutionReason::Invaded: return "invaded";
+            case DissolutionReason::Stuck: return "stuck";
+            case DissolutionReason::TooBig: return "too-big";
         }
         return "unknown";
     }
@@ -508,7 +552,9 @@ class ParticleAlgorithm
 private:
     static void normalizeDestructiveEvents_(DestructiveEvents& events) // sort and ensure there are no duplicate events.
     {
-        std::sort(events.begin(), events.end());
+        // Preserve the first diagnostic reason when equivalent dissolution
+        // events were predicted for the same bubble and location.
+        std::stable_sort(events.begin(), events.end());
         events.erase(std::unique(events.begin(), events.end()), events.end());
     }
 
@@ -528,9 +574,7 @@ private:
 
     static bool isTerminalDestructiveEvent_(DestructiveEventType type)
     {
-        return type == DestructiveEventType::DissolveInvaded
-            || type == DestructiveEventType::DissolveStuck
-            || type == DestructiveEventType::DissolveTooBig
+        return type == DestructiveEventType::Dissolve
             || type == DestructiveEventType::Exit;
     }
 
@@ -689,21 +733,27 @@ private:
 
                 problem_->removeBubbleVolume(pd.elementIdx, localDofIdx, pd.volume);
             }
-            else if (selectedEvent.type == DestructiveEventType::DissolveTooBig
-                     || selectedEvent.type == DestructiveEventType::DissolveInvaded
-                     || selectedEvent.type == DestructiveEventType::DissolveStuck)
+            else if (selectedEvent.type == DestructiveEventType::Dissolve)
             {
                 const Scalar bubbleMass = pd.volume * rhoG_;
                 problem_->addGasMass(pd.elementIdx, localDofIdx, bubbleMass);
                 problem_->removeBubbleVolume(pd.elementIdx, localDofIdx, pd.volume);
                 problem_->gasStats().dissolvedBubbleGasMass += bubbleMass;
 
-                if (selectedEvent.type == DestructiveEventType::DissolveTooBig)
-                    bubbleCounters_.dissolvedTooBig++;
-                else if (selectedEvent.type == DestructiveEventType::DissolveStuck)
-                    bubbleCounters_.dissolvedStuck++;
-                else
-                    bubbleCounters_.dissolvedInvaded++;
+                switch (selectedEvent.dissolutionReason)
+                {
+                    case DissolutionReason::TooBig:
+                        bubbleCounters_.dissolvedTooBig++;
+                        break;
+                    case DissolutionReason::Stuck:
+                        bubbleCounters_.dissolvedStuck++;
+                        break;
+                    case DissolutionReason::Invaded:
+                        bubbleCounters_.dissolvedInvaded++;
+                        break;
+                    case DissolutionReason::None:
+                        DUNE_THROW(Dune::InvalidStateException, "Dissolve event is missing a dissolution reason");
+                }
 
                 const auto poreDofIdx = poreDofIdx_(pd.elementIdx, localDofIdx);
                 emitBubblePoreEvent_(
@@ -924,15 +974,18 @@ private:
                         invalidIndex_
                     );
 
-                    // Dissolve bubble if it is too large for the throat.
+                    // Dissolve bubble if it is too large for the pore
                     if (bubbleRadius >= poreRadius)
                     {
                         predictDestructiveEvent_({
-                            DestructiveEventType::DissolveTooBig,
+                            DestructiveEventType::Dissolve,
                             existingParticle->id(),
                             invalidIndex_,
                             throatIdx,
-                            localDofIdx
+                            localDofIdx,
+                            invalidIndex_,
+                            invalidIndex_,
+                            DissolutionReason::TooBig
                         });
 
                         pd.remainingTime = 0.0;
@@ -1048,11 +1101,14 @@ private:
                 if (bubbleRadius >= poreRadius)
                 {
                     predictDestructiveEvent_({
-                        DestructiveEventType::DissolveTooBig,
+                        DestructiveEventType::Dissolve,
                         particle.id(),
                         invalidIndex_,
                         throatIdx,
-                        localDofIdx
+                        localDofIdx,
+                        invalidIndex_,
+                        invalidIndex_,
+                        DissolutionReason::TooBig
                     });
 
                     pd.remainingTime = 0.0;
@@ -1093,7 +1149,7 @@ private:
                 DUNE_THROW(Dune::InvalidStateException, "Stuck bubble is not located at a throat endpoint");
 
             bool dissolveCurrentBubble = false;
-            DestructiveEventType dissolutionType = DestructiveEventType::DissolveInvaded;
+            DissolutionReason dissolutionReason = DissolutionReason::Invaded;
 
             // Re-evaluate ALL throats connected to the pore.
             const auto next = pickNextThroat_(
@@ -1102,17 +1158,20 @@ private:
                 poreDofIdx,
                 pd.volume,
                 dissolveCurrentBubble,
-                dissolutionType
+                dissolutionReason
             );
 
             if (!next && dissolveCurrentBubble)
             {
                 predictDestructiveEvent_({
-                    dissolutionType,
+                    DestructiveEventType::Dissolve,
                     particle.id(),
                     invalidIndex_,
                     sourceThroatIdx,
-                    sourceLocalDofIdx
+                    sourceLocalDofIdx,
+                    invalidIndex_,
+                    invalidIndex_,
+                    dissolutionReason
                 });
 
                 pd.remainingTime = 0.0;
@@ -1190,16 +1249,19 @@ private:
                 bubbleCounters_.multipleThroatJumps++;            
             const auto throatIdx = pd.elementIdx;
 
-            // If the bubble is already in an invaded throat, dissolve it immediately. TODO: can probably be removed if dissolving bubbles when invasion happens.
+            // If the bubble is already in an invaded throat, dissolve it immediately. 
             auto localDofIdx = (pd.s < 0.5) ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);
             if (isInvaded_(throatIdx))
             {
                 predictDestructiveEvent_({
-                    DestructiveEventType::DissolveInvaded,
+                    DestructiveEventType::Dissolve,
                     particle.id(),
                     invalidIndex_,
                     throatIdx,
-                    localDofIdx
+                    localDofIdx,
+                    invalidIndex_,
+                    invalidIndex_,
+                    DissolutionReason::Invaded
                 });
 
                 pd.remainingTime = 0.0;
@@ -1344,11 +1406,14 @@ private:
                                 << ". Predicting DissolveTooBig.\n";
 
                     predictDestructiveEvent_({
-                        DestructiveEventType::DissolveTooBig,
+                        DestructiveEventType::Dissolve,
                         particle.id(),
                         invalidIndex_,
                         throatIdx,
-                        localDofIdx
+                        localDofIdx,
+                        invalidIndex_,
+                        invalidIndex_,
+                        DissolutionReason::TooBig
                     });
 
                     pd.remainingTime = 0.0;
@@ -1369,23 +1434,26 @@ private:
 
             // Bubble has reached the end of the throat. Find next throat and move the bubble.
             bool dissolveCurrentBubble = false;
-            DestructiveEventType dissolutionType = DestructiveEventType::DissolveInvaded;
+            DissolutionReason dissolutionReason = DissolutionReason::Invaded;
             const auto next = pickNextThroat_(
                 throatIdx,
                 localDofIdx,
                 poreDofIdx,
                 pd.volume,
                 dissolveCurrentBubble,
-                dissolutionType
+                dissolutionReason
             );
             if (!next && dissolveCurrentBubble)
             {
                 predictDestructiveEvent_({
-                    dissolutionType,
+                    DestructiveEventType::Dissolve,
                     particle.id(),
                     invalidIndex_,
                     throatIdx,
-                    localDofIdx
+                    localDofIdx,
+                    invalidIndex_,
+                    invalidIndex_,
+                    dissolutionReason
                 });
                 pd.remainingTime = 0.0;
                 updateGlobalBubblePosition_(particle, pd);
@@ -1423,13 +1491,14 @@ private:
                 }
 
                 predictDestructiveEvent_({
-                    dissolveStuckBubbles_ ? DestructiveEventType::DissolveStuck : DestructiveEventType::Stuck,
+                    dissolveStuckBubbles_ ? DestructiveEventType::Dissolve : DestructiveEventType::Stuck,
                     particle.id(),
                     invalidIndex_,
                     throatIdx,              // current/source throat
                     localDofIdx,            // source SCV at shared pore
                     next->throatIdx,        // preferred throat
-                    poreDofIdx              // shared pore
+                    poreDofIdx,             // shared pore
+                    dissolveStuckBubbles_ ? DissolutionReason::Stuck : DissolutionReason::None
                 });
 
                 pd.remainingTime = 0.0;
@@ -1580,7 +1649,7 @@ private:
                     std::size_t poreDofIdx,
                     Scalar bubbleVolume,
                     bool& dissolveCurrentBubble,
-                    DestructiveEventType& dissolutionType)
+                    DissolutionReason& dissolutionReason)
     {
         const auto& ranked = problem_->rankedThroatsOfPore(poreDofIdx);
 
@@ -1597,7 +1666,7 @@ private:
                         << "pore " << poreDofIdx << " is too small for bubble radius " << bubbleRadius << ".\n";
 
             dissolveCurrentBubble = true;
-            dissolutionType = DestructiveEventType::DissolveTooBig;
+            dissolutionReason = DissolutionReason::TooBig;
             return std::nullopt;
         }
 
@@ -1612,7 +1681,7 @@ private:
                          << " has non-wetting saturation " << nonWettingSaturation << ".\n";
 
             dissolveCurrentBubble = true;
-            dissolutionType = DestructiveEventType::DissolveInvaded;
+            dissolutionReason = DissolutionReason::Invaded;
             return std::nullopt;
         }
 
@@ -1629,7 +1698,7 @@ private:
 
                 dissolveBubblesInThroat_(throatIdx);
                 dissolveCurrentBubble = true;
-                dissolutionType = DestructiveEventType::DissolveInvaded;
+                dissolutionReason = DissolutionReason::Invaded;
                 return std::nullopt;
             }
         }
@@ -1780,11 +1849,14 @@ private:
             auto& pd = data_[particle.id()];
 
             predictDestructiveEvent_({
-                DestructiveEventType::DissolveInvaded,
+                DestructiveEventType::Dissolve,
                 particle.id(),
                 invalidIndex_,
                 c.throatIdx,
-                c.localDofIdx
+                c.localDofIdx,
+                invalidIndex_,
+                invalidIndex_,
+                DissolutionReason::Invaded
             });
             pd.remainingTime = 0.0;
         }
@@ -1867,11 +1939,14 @@ private:
             auto& pd = data_[particle.id()];
 
             predictDestructiveEvent_({
-                DestructiveEventType::DissolveInvaded,
+                DestructiveEventType::Dissolve,
                 particle.id(),
                 invalidIndex_,
                 c.throatIdx,
-                c.localDofIdx
+                c.localDofIdx,
+                invalidIndex_,
+                invalidIndex_,
+                DissolutionReason::Invaded
             });
             pd.remainingTime = 0.0;
         }
@@ -2051,11 +2126,14 @@ private:
         }
 
         predictDestructiveEvent_({
-            DestructiveEventType::DissolveTooBig,
+            DestructiveEventType::Dissolve,
             bubbleId,
             invalidIndex_,
             throatIdx,
-            localDofIdx
+            localDofIdx,
+            invalidIndex_,
+            invalidIndex_,
+            DissolutionReason::TooBig
         });
 
         pd.remainingTime = 0.0;
@@ -2088,11 +2166,14 @@ private:
         }
 
         predictDestructiveEvent_({
-            DestructiveEventType::DissolveTooBig,
+            DestructiveEventType::Dissolve,
             bubbleId,
             invalidIndex_,
             throatIdx,
-            localDofIdx
+            localDofIdx,
+            invalidIndex_,
+            invalidIndex_,
+            DissolutionReason::TooBig
         });
         bubbleCounters_.predictedDissolveTooLong++;
 
