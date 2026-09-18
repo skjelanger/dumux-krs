@@ -9,8 +9,8 @@
  *
  * \brief The properties for the two-phase pore network model.
  */
-#ifndef DUMUX_PNM2P_PROPERTIES_HH_PNM_BUBBLE_KRS
-#define DUMUX_PNM2P_PROPERTIES_HH_PNM_BUBBLE_KRS
+#ifndef DUMUX_HYBRID_PNM_PROPERTIES_HH_KRS
+#define DUMUX_HYBRID_PNM_PROPERTIES_HH_KRS
 
 #include <dune/foamgrid/foamgrid.hh>
 #include "advection.hh"

@@ -4,8 +4,8 @@
 // SPDX-FileCopyrightText: Copyright © DuMux Project contributors, see AUTHORS.md in root folder
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-#ifndef DUMUX_TEST_FREEFLOW_NAVIERSTOKES_3D_CHANNEL_PROBLEM_HH_KRS
-#define DUMUX_TEST_FREEFLOW_NAVIERSTOKES_3D_CHANNEL_PROBLEM_HH_KRS
+#ifndef DUMUX_BUBBLE_FREEFLOW_NAVIERSTOKES_3D_CHANNEL_PROBLEM_HH_KRS
+#define DUMUX_BUBBLE_FREEFLOW_NAVIERSTOKES_3D_CHANNEL_PROBLEM_HH_KRS
 
 #include <cmath>
 #include <iostream>

@@ -9,8 +9,8 @@
  *
  * \brief Particle tracker for the bubbles in a porenetwork 
  */
-#ifndef DUMUX_TEST_1D3D_MICROVESSEL_PARTICLES_HH_KRS
-#define DUMUX_TEST_1D3D_MICROVESSEL_PARTICLES_HH_KRS
+#ifndef DUMUX_HYBRID_PNM_PARTICLES_HH_KRS
+#define DUMUX_HYBRID_PNM_PARTICLES_HH_KRS
 
 #include <algorithm>
 #include <random>

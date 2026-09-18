@@ -11,8 +11,8 @@
  * \brief Element-wise calculation of the residual for problems
  *        using the n-phase immiscible fully implicit models.
  */
-#ifndef DUMUX_IMMISCIBLE_LOCAL_RESIDUAL_HH_KRS
-#define DUMUX_IMMISCIBLE_LOCAL_RESIDUAL_HH_KRS
+#ifndef DUMUX_HYBRID_PNM_IMMISCIBLE_LOCAL_RESIDUAL_HH_KRS
+#define DUMUX_HYBRID_PNM_IMMISCIBLE_LOCAL_RESIDUAL_HH_KRS
 
 #include <dumux/common/properties.hh>
 #include <dumux/common/numeqvector.hh>
