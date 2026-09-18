@@ -79,6 +79,8 @@ ORIGINAL_FIXED_PARAMETER_CHECK = plots_by_g.check_fixed_campaign_parameters
 # the requested radius.
 plots_by_g.check_unique_simulations = lambda data: None
 plots_by_g.check_fixed_campaign_parameters = lambda data: None
+plots_by_g.DETACHMENT_RADIUS_SELECTION = "all"
+plots_by_g.COMBINED_GAS_RATES_LEGEND_LOC = "center right"
 plots_by_g.load_data = load_fixed_detachment_radius_data
 plots_by_g.OUT_DIR = fixed_radius_output_directory(
     FIXED_DETACHMENT_RADIUS_M

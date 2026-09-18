@@ -30,6 +30,20 @@ plt.rcParams.update({
     "legend.fontsize": 12,
 })
 
+FIGURE_SIZE = (6, 5)
+FIGURE_DPI = 300
+FIGURE_MARGINS = {
+    "left": 0.18,
+    "right": 0.96,
+    "bottom": 0.18,
+    "top": 0.96,
+}
+
+
+def apply_fixed_figure_layout(fig) -> None:
+    """Give every exported plot the same canvas and axes placement."""
+    fig.subplots_adjust(**FIGURE_MARGINS)
+
 # ---------------------------------------------------------------------
 # User settings
 # ---------------------------------------------------------------------
@@ -39,9 +53,15 @@ OUT_DIR = Path("campaign_steady_runs_noslip/plots_steady_collapsed_vs_g")
 
 VALID_STATUSES = {"ok", "existing_parsed"}
 PLOT_G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
+UNLABELED_G_TICKS = {5, 10}
 PLOT_MAX_DTS = [5e-5]
 PLOT_DELETION_PROBABILITY = 0.60
 MEAN_PORE_RADIUS_M = 70e-6
+
+# "gravity_derived" keeps runs where Component.FixedDetachmentRadius was not set.
+# Set to "all" in wrappers that apply their own detachment-radius selection.
+DETACHMENT_RADIUS_SELECTION = "gravity_derived"
+COMBINED_GAS_RATES_LEGEND_LOC = "lower right"
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
@@ -192,6 +212,15 @@ def error_statistic_label() -> str:
 
 def error_column(metric: str) -> str:
     return f"{metric}_{error_statistic_suffix()}"
+
+
+def gravity_tick_values(values) -> list[float]:
+    """Return gravity ticks while retaining unlabeled values in the data."""
+    return sorted(
+        value
+        for value in pd.Series(values).dropna().unique()
+        if value not in UNLABELED_G_TICKS
+    )
 
 def detachment_radius_ratio_from_g(g_force):
     """
@@ -542,6 +571,25 @@ def load_data() -> pd.DataFrame:
         if column not in text_columns:
             df[column] = to_numeric_column(df[column])
 
+    if DETACHMENT_RADIUS_SELECTION == "gravity_derived":
+        require_columns(
+            df,
+            ["detachment_radius"],
+            "gravity-derived detachment-radius filtering",
+        )
+        before = len(df)
+        df = df.loc[df["detachment_radius"].isna()].copy()
+        print("\nDetachment-radius selection:")
+        print("  Retained gravity-derived radii:", len(df))
+        print("  Excluded fixed radii:", before - len(df))
+    elif DETACHMENT_RADIUS_SELECTION != "all":
+        raise RuntimeError(
+            "DETACHMENT_RADIUS_SELECTION must be 'gravity_derived' or 'all'."
+        )
+
+    if df.empty:
+        raise RuntimeError("No rows remain after detachment-radius filtering.")
+
     required_filter_columns = [
         "run_name",
         "g_force",
@@ -574,6 +622,21 @@ def load_data() -> pd.DataFrame:
             "steady_measurement_duration_s",
         ]
     ).copy()
+
+    require_columns(df, ["mean_pore_radius"], "mean-pore-radius filtering")
+    mean_radius_mask = np.isclose(
+        df["mean_pore_radius"],
+        MEAN_PORE_RADIUS_M,
+        rtol=1e-12,
+        atol=0.0,
+    )
+    df = df.loc[mean_radius_mask].copy()
+
+    if df.empty:
+        raise RuntimeError(
+            "No rows remain after mean-pore-radius filtering for "
+            f"MEAN_PORE_RADIUS_M = {MEAN_PORE_RADIUS_M:.6g}."
+        )
 
     if PLOT_G_VALUES is not None:
         df = df.loc[
@@ -1318,7 +1381,7 @@ def save_metric_vs_gravity(
         print(f"Skipping {filename}: no valid datapoints.")
         return
 
-    fig, ax = plt.subplots(figsize=(6,5))
+    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
 
     mean_plot = ax.errorbar(
         plot_df["g_force"],
@@ -1351,10 +1414,10 @@ def save_metric_vs_gravity(
             label="Individual seeds",
         )
 
-    ax.set_xlabel(r"Gravity multiplier $\mathrm{G}$ [-]")
+    ax.set_xlabel(r"Gravity multiplier $\mathrm{\Gamma}$ [-]")
     ax.set_ylabel(ylabel)
     #ax.set_title(title)
-    ax.set_xticks(plot_df["g_force"].tolist())
+    ax.set_xticks(gravity_tick_values(plot_df["g_force"]))
     ax.set_yscale(yscale)
 
     # if X_LIM is not None:
@@ -1366,14 +1429,13 @@ def save_metric_vs_gravity(
     style_axes(ax)
     ax.legend(frameon=True, loc="upper left")
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (OUT_DIR / filename)
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1453,7 +1515,7 @@ def save_runtime_vs_timestep(
     )
 
     fig, ax = plt.subplots(
-        figsize=(6, 5)
+        figsize=FIGURE_SIZE
     )
 
     plotted = False
@@ -1518,7 +1580,7 @@ def save_runtime_vs_timestep(
         ncol=2,
     )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (
         OUT_DIR
@@ -1527,8 +1589,7 @@ def save_runtime_vs_timestep(
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1564,7 +1625,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
         },
     }
 
-    fig, ax = plt.subplots(figsize=(6, 5))
+    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
     plotted = False
 
     for metric, label in metrics:
@@ -1691,14 +1752,13 @@ def save_combined_gas_rates_vs_detachment_ratio(
             caption_offset_y=overlay_caption_offset_y,
         )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = OUT_DIR / filename
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1734,7 +1794,7 @@ def save_combined_gas_rates(
         },
     }
 
-    fig, ax = plt.subplots(figsize=(6,5))
+    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
     plotted = False
 
     for metric, label in metrics:
@@ -1808,16 +1868,10 @@ def save_combined_gas_rates(
         print(f"Skipping {filename}: no valid gas-rate data.")
         return
 
-    ax.set_xlabel(r"Gravity multiplier $\mathrm{G}$ [-]")
+    ax.set_xlabel(r"Gravity multiplier $\mathrm{\Gamma}$ [-]")
     ax.set_ylabel(ylabel)
 
-    ax.set_xticks(
-        sorted(
-            df["g_force"]
-            .dropna()
-            .unique()
-        )
-    )
+    ax.set_xticks(gravity_tick_values(df["g_force"]))
 
     ax.set_ylim(0.0, 5.5e-11)
     style_axes(ax)
@@ -1825,7 +1879,7 @@ def save_combined_gas_rates(
     ax.legend(
         handles[::-1],
         labels[::-1],
-        loc="lower right",
+        loc=COMBINED_GAS_RATES_LEGEND_LOC,
     )
 
     if overlay_path is not None:
@@ -1839,13 +1893,12 @@ def save_combined_gas_rates(
             caption_offset_y=overlay_caption_offset_y,
         )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
     output_path = (OUT_DIR / filename)
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1864,7 +1917,7 @@ def save_bubble_fate_ratios_vs_detachment_ratio(df: pd.DataFrame,) -> None:
         "Merged": {"marker": "^"},
     }
 
-    fig, ax = plt.subplots(figsize=(6, 5))
+    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
     plotted = False
 
     for metric, label in metrics:
@@ -1943,13 +1996,12 @@ def save_bubble_fate_ratios_vs_detachment_ratio(df: pd.DataFrame,) -> None:
     style_axes(ax)
     ax.legend(loc="lower right", bbox_to_anchor=(0.98, 0.05))
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
     output_path = (OUT_DIR / "03c_steady_bubble_fate_ratios_vs_detachment_radius_ratio.png")
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
     plt.close(fig)
     print(f"Wrote {output_path}")
@@ -1965,7 +2017,7 @@ def save_combined_bubble_rates(
         ("steady_bubbles_dissolved_rate_for_plot", "Transferred"),
     ]
 
-    fig, ax = plt.subplots(figsize=(6,5))
+    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
     plotted = False
 
     for metric, label in metrics:
@@ -2033,26 +2085,19 @@ def save_combined_bubble_rates(
     ax.set_ylabel("Bubble event rate [1/s]")
     #ax.set_title("Steady-state bubble event rates")
 
-    ax.set_xticks(
-        sorted(
-            df["g_force"]
-            .dropna()
-            .unique()
-        )
-    )
+    ax.set_xticks(gravity_tick_values(df["g_force"]))
 
     ax.set_ylim(bottom=0.0)
     style_axes(ax)
     ax.legend(loc="upper left")
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (OUT_DIR / "03_combined_steady_bubble_rates_vs_g.png")
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -2069,7 +2114,7 @@ def save_combined_bubble_rates_vs_detachment_ratio(
         ("steady_bubbles_dissolved_rate_for_plot", "Transferred"),
     ]
 
-    fig, ax = plt.subplots(figsize=(6, 5))
+    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
     plotted = False
 
     for metric, label in metrics:
@@ -2184,14 +2229,13 @@ def save_combined_bubble_rates_vs_detachment_ratio(
     style_axes(ax)
     ax.legend(loc="upper right")
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (OUT_DIR/ "03b_combined_steady_bubble_rates_vs_detachment_radius_ratio.png")
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -2264,9 +2308,9 @@ def main() -> None:
         filename="01b_steady_gas_exit_rates_vs_g.png",
         overlay_path=PNM_OUTLET_IMAGE,
         overlay_caption="Outlet pores",
-        overlay_xy=(0.20, 0.50),
-        overlay_zoom=0.12,
-        overlay_caption_offset_y=0.11,
+        overlay_xy=(0.15, 0.50),
+        overlay_zoom=0.10,
+        overlay_caption_offset_y=-0.15,
     )
 
     save_combined_gas_rates_vs_detachment_ratio(
@@ -2284,9 +2328,9 @@ def main() -> None:
         ),
         overlay_path=PNM_OUTLET_IMAGE,
         overlay_caption="Outlet pores",
-        overlay_xy=(0.77, 0.50),
-        overlay_zoom=0.16,
-        overlay_caption_offset_y=0.14,
+        overlay_xy=(0.79, 0.50),
+        overlay_zoom=0.14,
+        overlay_caption_offset_y=0.12,
     )
 
     save_combined_gas_rates(
@@ -2301,9 +2345,9 @@ def main() -> None:
         filename="02b_steady_gas_production_rates_vs_g.png",
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
-        overlay_xy=(0.77, 0.50),
-        overlay_zoom=0.16,
-        overlay_caption_offset_y=0.14,
+        overlay_xy=(0.15, 0.50),
+        overlay_zoom=0.10,
+        overlay_caption_offset_y=-0.15,
     )
 
     save_combined_gas_rates_vs_detachment_ratio(
@@ -2321,9 +2365,9 @@ def main() -> None:
         ),
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
-        overlay_xy=(0.77, 0.50),
-        overlay_zoom=0.16,
-        overlay_caption_offset_y=-0.20,
+        overlay_xy=(0.79, 0.50),
+        overlay_zoom=0.14,
+        overlay_caption_offset_y=0.12,
     )
 
     save_combined_bubble_rates(

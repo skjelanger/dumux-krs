@@ -18,10 +18,24 @@ from matplotlib.ticker import FuncFormatter, NullFormatter
 plt.rcParams.update({
     "font.size": 12,
     "axes.labelsize": 14,
-    "xtick.labelsize": 11,
+    "xtick.labelsize": 12,
     "ytick.labelsize": 12,
-    "legend.fontsize": 11,
+    "legend.fontsize": 12,
 })
+
+FIGURE_SIZE = (6, 4.8)
+FIGURE_DPI = 300
+FIGURE_MARGINS = {
+    "left": 0.18,
+    "right": 0.96,
+    "bottom": 0.18,
+    "top": 0.96,
+}
+
+
+def apply_fixed_figure_layout(fig) -> None:
+    """Give every exported plot the same canvas and axes placement."""
+    fig.subplots_adjust(**FIGURE_MARGINS)
 
 
 # =====================================================================
@@ -32,11 +46,6 @@ plt.rcParams.update({
 SUMMARY_CSV_CANDIDATES = [
     Path("campaign_steady_runs_noslip/campaign_summary.csv"),
 ]
-
-OUT_DIR = Path(
-    "campaign_steady_runs_noslip/"
-    "plots_timestep_independence_G100_seed31"
-)
 
 VALID_STATUSES = {
     "ok",
@@ -50,14 +59,28 @@ VALID_STATUSES = {
 PLOT_G_FORCE = 100.0
 
 PLOT_RANDOM_SEED = 31
+PLOT_DETACHMENT_RADIUS_M = None
 
 PLOT_MEAN_PORE_RADIUS_M = 70e-6
 PLOT_STD_PORE_RADIUS_M = 20e-6
 PLOT_DELETION_PROBABILITY = 0.60
 
+OUT_DIR = Path(
+    "campaign_steady_runs_noslip"
+) / (
+    "plots_timestep_independence_"
+    f"G{PLOT_G_FORCE:g}_seed{PLOT_RANDOM_SEED}"
+)
+
 # ---------------------------------------------------------------------
-# Steady-state validation
+# Statistics window
 # ---------------------------------------------------------------------
+
+# "steady" uses only the validated steady-state measurement window.
+# "full_run" uses the complete simulated interval for every accepted
+# run.  Full-run mode is useful when all timestep cases reach the same
+# final simulation time but never satisfy the steady-state detector.
+STATISTICS_WINDOW = "full_run"
 
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 
@@ -99,6 +122,13 @@ MIN_OBSERVATIONS_PER_TIMESTEP = 1
 # ---------------------------------------------------------------------
 
 X_LIM = None
+
+# Retain these major ticks and their grid lines, but omit their text to
+# keep the densely sampled logarithmic timestep axis readable.
+UNLABELED_TIMESTEP_TICKS = {
+    4e-5,
+    4e-4,
+}
 
 
 # =====================================================================
@@ -151,12 +181,14 @@ METRIC_COLUMNS = [
     # Coupling behaviour
     # -------------------------------------------------------------
     "two_back_acceptance_ratio",
+    "coupling_timestep_reduction_ratio",
     "steady_coupling_timestep_reductions_rate",
     "steady_coupling_timestep_reductions_for_plot",
 
     # -------------------------------------------------------------
     # Steady-state / runtime
     # -------------------------------------------------------------
+    "analysis_duration_s",
     "steady_state_time_s",
     "steady_measurement_duration_s",
     "runtime_s",
@@ -320,6 +352,17 @@ def timestep_tick_formatter(
     if value <= 0.0:
         return ""
 
+    if any(
+        np.isclose(
+            value,
+            unlabeled_value,
+            rtol=1e-12,
+            atol=0.0,
+        )
+        for unlabeled_value in UNLABELED_TIMESTEP_TICKS
+    ):
+        return ""
+
     return f"{value:.0e}"
 
 
@@ -433,6 +476,7 @@ def filter_fixed_case(
         "g_force",
         "max_dt",
         "random_seed",
+        "detachment_radius",
         "mean_pore_radius",
         "std_pore_radius",
         "deletion_probability",
@@ -457,6 +501,16 @@ def filter_fixed_case(
         rtol=0.0,
         atol=1e-12,
     )
+
+    if PLOT_DETACHMENT_RADIUS_M is None:
+        mask &= df["detachment_radius"].isna()
+    else:
+        mask &= np.isclose(
+            df["detachment_radius"],
+            PLOT_DETACHMENT_RADIUS_M,
+            rtol=1e-12,
+            atol=1e-15,
+        )
 
     mask &= np.isclose(
         df["mean_pore_radius"],
@@ -499,6 +553,14 @@ def filter_fixed_case(
     )
     print(
         f"  Random seed:          {PLOT_RANDOM_SEED}"
+    )
+    print(
+        "  Detachment radius:    "
+        + (
+            "none"
+            if PLOT_DETACHMENT_RADIUS_M is None
+            else f"{PLOT_DETACHMENT_RADIUS_M:.6e} m"
+        )
     )
     print(
         f"  Mean pore radius:     "
@@ -610,7 +672,7 @@ def save_status_vs_timestep(
     )
 
     fig, ax = plt.subplots(
-        figsize=(6, 4)
+        figsize=FIGURE_SIZE
     )
 
     for status, sub in plot_df.groupby(
@@ -664,7 +726,7 @@ def save_status_vs_timestep(
         loc="best",
     )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (
         OUT_DIR
@@ -673,8 +735,7 @@ def save_status_vs_timestep(
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -770,6 +831,98 @@ def validate_steady_rows(
     if df.empty:
         raise RuntimeError(
             "No valid steady-state measurements remain."
+        )
+
+    return df
+
+
+def use_full_run_statistics(
+    df: pd.DataFrame,
+) -> pd.DataFrame:
+    """Use the totals printed for the complete simulation interval."""
+    source_columns = {
+        "steady_measurement_duration_s": "final_simulation_time_s",
+        "steady_gas_produced_total_kg": "gas_produced_total_kg",
+        "steady_gas_produced_as_bubbles_kg": "gas_produced_as_bubbles_kg",
+        "steady_bubble_gas_exited_top_kg": "bubble_gas_exited_top_kg",
+        "steady_total_gas_exited_top_kg": "total_gas_exited_top_kg",
+        "steady_exact_fixed_point_acceptances": "exact_fixed_point_acceptances",
+        "steady_two_back_acceptances": "two_back_acceptances",
+        "steady_coupling_timestep_reductions": "coupling_timestep_reductions",
+        "steady_bubbles_created": "bubbles_created",
+        "steady_bubbles_merged": "bubbles_merged",
+        "steady_bubbles_exited": "bubbles_exited",
+        "steady_bubbles_active_final": "bubbles_active_final",
+        "steady_bubbles_dissolved_invaded": "bubbles_dissolved_invaded",
+        "steady_bubbles_dissolved_too_big": "bubbles_dissolved_too_big",
+    }
+
+    require_columns(
+        df,
+        list(source_columns.values()),
+        "full-run statistics",
+    )
+
+    df = df.copy()
+
+    for target, source in source_columns.items():
+        df[target] = df[source]
+
+    df["steady_bubbles_dissolved_total"] = (
+        column_or_zero(
+            df,
+            "bubbles_dissolved_invaded",
+        )
+        + column_or_zero(
+            df,
+            "bubbles_dissolved_too_big",
+        )
+    )
+
+    duration = df["final_simulation_time_s"]
+    valid_duration = duration.notna() & (duration > 0.0)
+
+    if not valid_duration.all():
+        rejected = df.loc[
+            ~valid_duration,
+            ["run_name", "max_dt", "final_simulation_time_s"],
+        ]
+        print(
+            "\nAccepted-status runs rejected because their full-run "
+            "duration is unavailable:"
+        )
+        print(
+            rejected.sort_values("max_dt").to_string(index=False)
+        )
+        df = df.loc[valid_duration].copy()
+
+    if df.empty:
+        raise RuntimeError(
+            "No runs have a positive full simulation duration."
+        )
+
+    df["statistics_window"] = "full_run"
+    df["analysis_duration_s"] = df["final_simulation_time_s"]
+
+    minimum_duration = df["analysis_duration_s"].min()
+    maximum_duration = df["analysis_duration_s"].max()
+
+    print("\nStatistics window:")
+    print("  Using complete-run totals (steady state not required).")
+    print(
+        "  Simulation duration range: "
+        f"{minimum_duration:.9g}--{maximum_duration:.9g} s"
+    )
+
+    if not np.isclose(
+        minimum_duration,
+        maximum_duration,
+        rtol=1e-9,
+        atol=1e-12,
+    ):
+        print(
+            "  WARNING: Runs have different durations; rates remain "
+            "comparable, but total event counts do not."
         )
 
     return df
@@ -921,9 +1074,13 @@ def calculate_derived_metrics(
         "steady_bubbles_exited",
         "steady_bubbles_active_final",
 
-        "steady_state_time_s",
         "runtime_s",
     ]
+
+    if STATISTICS_WINDOW == "steady":
+        required.append(
+            "steady_state_time_s"
+        )
 
     require_columns(
         df,
@@ -1064,6 +1221,17 @@ def calculate_derived_metrics(
         column_or_zero(
             df,
             "steady_two_back_acceptances",
+        ),
+        df["coupling_acceptances_total"],
+    )
+
+    # Number of reduction events per accepted coupling timestep.
+    # This is not the fraction of unique timesteps that were reduced:
+    # one timestep may be reduced more than once before acceptance.
+    df["coupling_timestep_reduction_ratio"] = safe_divide(
+        column_or_zero(
+            df,
+            "steady_coupling_timestep_reductions",
         ),
         df["coupling_acceptances_total"],
     )
@@ -1229,9 +1397,23 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
             "No accepted runs remain."
         )
 
-    accepted_df = validate_steady_rows(
-        accepted_df
-    )
+    if STATISTICS_WINDOW == "steady":
+        accepted_df = validate_steady_rows(
+            accepted_df
+        )
+        accepted_df["statistics_window"] = "steady"
+        accepted_df["analysis_duration_s"] = (
+            accepted_df["steady_measurement_duration_s"]
+        )
+    elif STATISTICS_WINDOW == "full_run":
+        accepted_df = use_full_run_statistics(
+            accepted_df
+        )
+    else:
+        raise ValueError(
+            "STATISTICS_WINDOW must be 'steady' or 'full_run', "
+            f"not {STATISTICS_WINDOW!r}."
+        )
 
     accepted_df = (
         add_phantom_invasion_fraction(
@@ -1264,10 +1446,21 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 def aggregate_by_timestep(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
+    excluded_metrics = set()
+
+    if STATISTICS_WINDOW == "full_run":
+        excluded_metrics.update({
+            "steady_state_time_s",
+            "steady_measurement_duration_s",
+        })
+
     metric_columns = [
         column
         for column in METRIC_COLUMNS
-        if column in df.columns
+        if (
+            column in df.columns
+            and column not in excluded_metrics
+        )
     ]
 
     if not metric_columns:
@@ -1411,6 +1604,17 @@ def print_timestep_summary(
 ) -> None:
     rows = []
 
+    window_time_heading = (
+        "duration [s]"
+        if STATISTICS_WINDOW == "full_run"
+        else "steady time [s]"
+    )
+    window_time_metric = (
+        "analysis_duration_s"
+        if STATISTICS_WINDOW == "full_run"
+        else "steady_state_time_s"
+    )
+
     for _, row in df.iterrows():
         rows.append({
             "max dt [s]": (
@@ -1447,9 +1651,9 @@ def print_timestep_summary(
                 row,
                 "two_back_acceptance_ratio",
             ),
-            "steady time [s]": mean_error_text(
+            window_time_heading: mean_error_text(
                 row,
-                "steady_state_time_s",
+                window_time_metric,
             ),
             "runtime [s]": mean_error_text(
                 row,
@@ -1538,7 +1742,7 @@ def save_metric_vs_timestep(
         return
 
     fig, ax = plt.subplots(
-        figsize=(6, 5)
+        figsize=FIGURE_SIZE
     )
 
     ax.errorbar(
@@ -1591,7 +1795,7 @@ def save_metric_vs_timestep(
             loc="best"
         )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (
         OUT_DIR / filename
@@ -1599,8 +1803,7 @@ def save_metric_vs_timestep(
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1628,7 +1831,7 @@ def save_combined_metrics_vs_timestep(
     legend_location: str = "best",
 ) -> None:
     fig, ax = plt.subplots(
-        figsize=(6, 5)
+        figsize=FIGURE_SIZE
     )
 
     plotted = False
@@ -1737,7 +1940,7 @@ def save_combined_metrics_vs_timestep(
         loc=legend_location
     )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (
         OUT_DIR / filename
@@ -1745,8 +1948,7 @@ def save_combined_metrics_vs_timestep(
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1796,7 +1998,7 @@ def save_relative_deviation_vs_timestep(
     )
 
     fig, ax = plt.subplots(
-        figsize=(6, 5)
+        figsize=FIGURE_SIZE
     )
 
     plotted = False
@@ -1898,7 +2100,7 @@ def save_relative_deviation_vs_timestep(
         loc="best"
     )
 
-    fig.tight_layout()
+    apply_fixed_figure_layout(fig)
 
     output_path = (
         OUT_DIR / filename
@@ -1906,8 +2108,7 @@ def save_relative_deviation_vs_timestep(
 
     fig.savefig(
         output_path,
-        dpi=300,
-        bbox_inches="tight",
+        dpi=FIGURE_DPI,
     )
 
     plt.close(fig)
@@ -1940,6 +2141,14 @@ def main() -> None:
     print(
         f"Error bars: "
         f"{error_statistic_label()}"
+    )
+    print(
+        "Statistics window: "
+        + (
+            "complete simulation"
+            if STATISTICS_WINDOW == "full_run"
+            else "validated steady-state measurement"
+        )
     )
 
     # -------------------------------------------------------------
@@ -1986,10 +2195,13 @@ def main() -> None:
         )
     )
 
-    summary_path = (
-        OUT_DIR
-        / "steady_statistics_by_max_timestep.csv"
+    summary_filename = (
+        "full_run_statistics_by_max_timestep.csv"
+        if STATISTICS_WINDOW == "full_run"
+        else "steady_statistics_by_max_timestep.csv"
     )
+
+    summary_path = OUT_DIR / summary_filename
 
     timestep_df.to_csv(
         summary_path,
@@ -2228,19 +2440,58 @@ def main() -> None:
     )
 
     # =============================================================
-    # 6. Steady-state detection time
+    # 5d. Coupling outcomes per accepted timestep
     # =============================================================
 
-    save_metric_vs_timestep(
+    save_combined_metrics_vs_timestep(
         df=timestep_df,
-        metric="steady_state_time_s",
-        ylabel="Steady-state detection time [s]",
+        metrics=[
+            (
+                "two_back_acceptance_ratio",
+                "two-cycle acceptance ratio",
+                "o",
+            ),
+            (
+                "coupling_timestep_reduction_ratio",
+                "timestep reduction ratio",
+                "s",
+            ),
+        ],
+        ylabel="Coupling events per accepted timestep [-]",
         filename=(
-            "06_steady_state_time"
+            "05d_coupling_event_ratios"
             "_vs_max_timestep.png"
         ),
         ylim=(0.0, None),
+        legend_location="best",
     )
+
+    # =============================================================
+    # 6. Analysis-window diagnostic
+    # =============================================================
+
+    if STATISTICS_WINDOW == "full_run":
+        save_metric_vs_timestep(
+            df=timestep_df,
+            metric="analysis_duration_s",
+            ylabel="Simulation duration [s]",
+            filename=(
+                "06_simulation_duration"
+                "_vs_max_timestep.png"
+            ),
+            ylim=(0.0, None),
+        )
+    else:
+        save_metric_vs_timestep(
+            df=timestep_df,
+            metric="steady_state_time_s",
+            ylabel="Steady-state detection time [s]",
+            filename=(
+                "06_steady_state_time"
+                "_vs_max_timestep.png"
+            ),
+            ylim=(0.0, None),
+        )
 
     # =============================================================
     # 7. Runtime
@@ -2264,7 +2515,11 @@ def main() -> None:
     save_metric_vs_timestep(
         df=timestep_df,
         metric="gas_balance_relative_mismatch",
-        ylabel="Steady gas-balance mismatch [-]",
+        ylabel=(
+            "Full-run gas-balance mismatch [-]"
+            if STATISTICS_WINDOW == "full_run"
+            else "Steady gas-balance mismatch [-]"
+        ),
         filename=(
             "08_gas_balance_mismatch"
             "_vs_max_timestep.png"
