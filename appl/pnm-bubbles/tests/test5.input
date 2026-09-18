@@ -1,9 +1,9 @@
-# TEST 4: Viscous pressure drop (loop)
+# TEST 5: Bubble merging
 
 [TimeLoop]
-DtInitial = 1e-4 # [s]
-TEnd = 0.05 # [s]
-minDt = 1e-4
+DtInitial = 1e-5 # [s]
+TEnd = 0.2 # [s]
+minDt = 2e-4
 MaxTimeStepSize = 5e-4
 
 [Output]
@@ -18,9 +18,11 @@ DebugCoupling = true
 Enable = false
 
 [Grid]
-File = ../../../appl/pnm-bubbles/network_test4.dgf
+File = ../../../appl/pnm-bubbles/tests/network_test5.dgf
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
+#PoreInscribedRadius = 70e-6
+#ThroatInscribedRadius = 70e-6
 BoundaryPoreLabels = xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6
 PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
@@ -38,7 +40,7 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
-#FixedDetachmentRadius = 10e-6
+FixedDetachmentRadius = 20e-6
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -73,6 +75,7 @@ InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
+SpawningStep = 2
 
 [BubbleModel]
 SlipCondition = NoSlip
@@ -81,7 +84,6 @@ SlipCondition = NoSlip
 UseAdvection = true
 UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
-SpawningStep = 10
 
 [Advection]
 TransmissibilityInteraction = true

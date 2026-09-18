@@ -18,7 +18,7 @@ DebugCoupling = true
 Enable = false
 
 [Grid]
-File = ../../../appl/pnm-bubbles/network_test8.dgf
+File = ../../../appl/pnm-bubbles/tests/network_test8.dgf
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 #PoreInscribedRadius = 70e-6

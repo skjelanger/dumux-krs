@@ -1,9 +1,9 @@
-# TEST 5: Bubble merging
+# TEST 7: Bubble trapping
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.2 # [s]
-minDt = 2e-4
+TEnd = 0.035 # [s]
+minDt = 1e-8
 MaxTimeStepSize = 5e-4
 
 [Output]
@@ -18,7 +18,7 @@ DebugCoupling = true
 Enable = false
 
 [Grid]
-File = ../../../appl/pnm-bubbles/network_test5.dgf
+File = ../../../appl/pnm-bubbles/tests/network_test7.dgf
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 #PoreInscribedRadius = 70e-6
@@ -32,7 +32,7 @@ Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
 gForce = 50.0
-PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
+PressureGradient = 1.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 1.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
@@ -40,7 +40,6 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
-FixedDetachmentRadius = 20e-6
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
@@ -73,7 +72,7 @@ DissolveStuckBubbles = true
 FixedBubbleSize = 50e-6 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
-SingleInjection = true
+SingleInjection = false
 TotalParticles = 1000
 SpawningStep = 2
 
@@ -94,4 +93,4 @@ BubbleCounterFlux = true
 Relaxation = 1.0
 AbsolutePositionTolerance = 1e-9
 AbsoluteFluxTolerance = 1e-15
-MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+MaxIterations = 20 # set to 0 if fixed point iteration should not be used.
