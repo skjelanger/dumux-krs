@@ -212,9 +212,32 @@ def write_raw_fit_data_csv(rows, out_path, x_split):
     print(f"Saved raw fit data CSV: {out_path}")
 
 
-def write_pressure_correction_summary_csv(rows, out_path):
-    """Write the compact correction table consumed by the shared closure fit."""
+def write_pressure_correction_summary_csv(rows, out_path, owned_meshes):
+    """Update the shared correction table without removing other mesh families."""
+    owned_meshes = set(owned_meshes)
     summary_by_key = {}
+
+    if out_path.exists():
+        with open(out_path, newline="") as f:
+            for row in csv.DictReader(f):
+                try:
+                    mesh_quality = row["mesh_quality"]
+                    gravity = int(round(float(row["gravity"])))
+                    radius_um = float(row["radius_um"])
+                    pressure_correction = float(row["pressureCorrection"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+
+                if mesh_quality in owned_meshes:
+                    continue
+
+                key = (mesh_quality, gravity, radius_um)
+                summary_by_key[key] = {
+                    "mesh_quality": mesh_quality,
+                    "gravity": gravity,
+                    "radius_um": radius_um,
+                    "pressureCorrection": pressure_correction,
+                }
 
     for row in rows:
         key = (
@@ -1397,6 +1420,7 @@ write_raw_fit_data_csv(
 write_pressure_correction_summary_csv(
     export_rows,
     PRESSURE_CORRECTION_SUMMARY_CSV,
+    MESH_LIST,
 )
 
 # ============================================================

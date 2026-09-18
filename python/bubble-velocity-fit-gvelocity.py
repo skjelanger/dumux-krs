@@ -78,6 +78,9 @@ RC_EXPONENT = 3.65354073
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = (SCRIPT_DIR / "bubble-velocity-data").resolve()
 MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
+PRESSURE_CORRECTION_SUMMARY_CSV = (
+    DATA_DIR / f"pressure_correction_summary_run{RUN}.csv"
+).resolve()
 
 # ============================================================
 # IO helpers
@@ -85,6 +88,77 @@ MESH_BASE_DIR = (SCRIPT_DIR / "../appl/bubble-velocity/mesh").resolve()
 
 def gtag(G: int) -> str:
     return f"n{abs(G)}" if G < 0 else f"{G}"
+
+
+def write_pressure_correction_summary_csv(rows, out_path, owned_meshes):
+    """Update the shared correction table without removing other mesh families."""
+    owned_meshes = set(owned_meshes)
+    summary_by_key = {}
+
+    if out_path.exists():
+        with open(out_path, newline="") as f:
+            for row in csv.DictReader(f):
+                try:
+                    mesh_quality = row["mesh_quality"]
+                    gravity = int(round(float(row["gravity"])))
+                    radius_um = float(row["radius_um"])
+                    pressure_correction = float(row["pressureCorrection"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+
+                if mesh_quality in owned_meshes:
+                    continue
+
+                key = (mesh_quality, gravity, radius_um)
+                summary_by_key[key] = {
+                    "mesh_quality": mesh_quality,
+                    "gravity": gravity,
+                    "radius_um": radius_um,
+                    "pressureCorrection": pressure_correction,
+                }
+
+    for row in rows:
+        try:
+            mesh_quality = row["mesh_quality"]
+            gravity = int(round(float(row["gravity"])))
+            radius_um = float(row["radius_um"])
+            pressure_correction = float(row["pressureCorrection"])
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        if not np.isfinite(pressure_correction):
+            continue
+
+        key = (mesh_quality, gravity, radius_um)
+        summary_by_key[key] = {
+            "mesh_quality": mesh_quality,
+            "gravity": gravity,
+            "radius_um": radius_um,
+            "pressureCorrection": pressure_correction,
+        }
+
+    if not summary_by_key:
+        print("No pressure corrections to export.")
+        return
+
+    fieldnames = [
+        "mesh_quality",
+        "gravity",
+        "radius_um",
+        "pressureCorrection",
+    ]
+    summary_rows = [summary_by_key[key] for key in sorted(summary_by_key)]
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(summary_rows)
+
+    print(
+        f"Saved pressure correction summary: {out_path} "
+        f"({len(rows)} current-script rows, {len(summary_rows)} total rows)"
+    )
 
 
 def throat_xy_um_for_mesh(mesh_quality: str) -> float:
@@ -158,7 +232,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
     if not csv_path.exists():
         return None, csv_path
 
-    r, ub, vb, qw, c = [], [], [], [], []
+    r, ub, vb, qw, c, pcorr = [], [], [], [], [], []
 
     with open(csv_path, newline="") as f:
         reader = csv.DictReader(f)
@@ -184,6 +258,11 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
                 continue
 
             try:
+                pcorr_val = float(row["pressureCorrection"])
+            except (KeyError, TypeError, ValueError):
+                pcorr_val = np.nan
+
+            try:
                 # Keep the same full-volume conversion used in your script.
                 vb_val = 4.0 * float(row["bubbleVolume"]) * (1e6)**3
             except Exception:
@@ -201,6 +280,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
             vb.append(vb_val)
             qw.append(qw_val)
             c.append(c_val)
+            pcorr.append(pcorr_val)
 
     if len(r) == 0:
         return None, csv_path
@@ -213,6 +293,7 @@ def load_dataset(mesh_quality: str, G: int, P: int = 0):
         np.asarray(vb, dtype=float)[order],
         np.asarray(qw, dtype=float)[order],
         np.asarray(c, dtype=float)[order],
+        np.asarray(pcorr, dtype=float)[order],
     ), csv_path
 
 
@@ -367,6 +448,7 @@ def f_buoy_bohlin_limit(x):
 # ============================================================
 
 rows = []
+pressure_correction_rows = []
 plotted_meshes = set()
 plotted_gravities = set()
 
@@ -385,7 +467,17 @@ for mesh_q in MESH_LIST:
             )
             continue
 
-        R_um, Ub, Vb, Qw, C = data
+        R_um, Ub, Vb, Qw, C, Pcorr = data
+
+        for radius_um, pressure_correction in zip(R_um, Pcorr):
+            if not np.isfinite(pressure_correction):
+                continue
+            pressure_correction_rows.append({
+                "mesh_quality": mesh_q,
+                "gravity": G,
+                "radius_um": float(radius_um),
+                "pressureCorrection": float(pressure_correction),
+            })
 
         x = occupied_fraction_from_summary(
             R_um,
@@ -412,6 +504,12 @@ for mesh_q in MESH_LIST:
 
 if not rows:
     raise RuntimeError("No data loaded.")
+
+write_pressure_correction_summary_csv(
+    pressure_correction_rows,
+    PRESSURE_CORRECTION_SUMMARY_CSV,
+    MESH_LIST,
+)
 
 
 # ============================================================
