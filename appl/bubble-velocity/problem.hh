@@ -287,8 +287,7 @@ public:
         }
 
         Scalar mu = this->effectiveViscosity(element, fvGeometry, scvf);
-        Scalar p  = this->pressure(element, fvGeometry, scvf); //TODO: this line is giving a compile warning...
-
+        Scalar p = this->pressure(element, fvGeometry, fluxVarCache.ipData());
         auto symGradV = gradV + getTransposed(gradV);
         auto sigmaN  = p * n - mu * mv(symGradV, n); // sigma · n
 
