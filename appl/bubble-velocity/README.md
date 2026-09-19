@@ -18,8 +18,47 @@ cd build-cmake/appl/bubble-velocity
 ./bubble_velocity_stokes params.input
 ```
 
-`params.input` is linked into the build directory by CMake. Its `Grid.File`
-entry must point to an existing Gmsh volume mesh.
+`params.input` is linked into the build directory by CMake. The default input
+uses the bundled 30 µm bubble mesh, so the example can be run without first
+generating a mesh.
+
+Three quarter-domain meshes are included under
+`mesh/pill2normalnormal25_quart`:
+
+- `channel_r20_pill2normalnormal25_quart.msh`
+- `channel_r30_pill2normalnormal25_quart.msh`
+- `channel_r40_pill2normalnormal25_quart.msh`
+
+The `r20`, `r30`, and `r40` names denote equivalent bubble radii in
+micrometres. When selecting a different mesh, set `Problem.BubbleRadius` to
+the corresponding value in metres.
+
+### Mesh naming
+
+Current mesh names follow this pattern:
+
+```text
+channel_r<BUBBLE_RADIUS_UM>_pill2<LENGTH><RESOLUTION><THROAT_RADIUS_UM>_quart.msh
+```
+
+The parts are:
+
+- `channel_r30`: an equivalent bubble radius of 30 µm;
+- `pill2`: the bubble geometry with a 1% wall-film allowance;
+- the first word, `LENGTH`: 
+                    `short` = 100 µm, 
+                    `normal` = 200 µm,
+                    `long` = 300 µm 
+                    `extreme` = 600 µm.
+- the second word, `RESOLUTION`: one of `coarsest`, `coarser`, `coarse`,
+  `okay`, `normal`, `fine`, or `finer`;
+- the following number: throat radius in micrometres; and
+- `_quart`: a quarter-symmetry domain.
+
+Thus `channel_r30_pill2normalnormal25_quart.msh` contains a 30 µm bubble in a
+200 µm long, 25 µm radius throat using the `normal` mesh-size preset and
+quarter symmetry. Older target-element-count presets omit the separate
+resolution word.
 
 Important settings include:
 
@@ -44,5 +83,5 @@ conversion.
 The simulation campaigns and fitting scripts are located in `../../python`.
 In particular, `bubble-velocity-parser.py` runs parameter sweeps, while the
 `bubble-velocity-fit-*` and `bubble-velocity-convergence-*` scripts analyze
-the collected results. Generated meshes and result data are intentionally
-ignored by Git.
+the collected results. Apart from the three example meshes above, generated
+meshes and result data are intentionally ignored by Git.

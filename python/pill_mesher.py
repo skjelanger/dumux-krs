@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+"""Generate quarter-domain pill-bubble meshes for bubble-velocity runs.
+
+Current preset names use
+``pill2<LENGTH><RESOLUTION><THROAT_RADIUS_UM>_quart``. The first word after
+``pill2`` selects throat length (short=100, normal=200, long=300, and
+extreme=600 micrometres); the second selects the CGAL mesh-size preset. The
+number is the throat radius in micrometres, and ``quart`` denotes the quarter
+symmetry domain. Output files add ``channel_r<BUBBLE_RADIUS_UM>_`` in front.
+"""
+
 import os
 
 # Keep every stage of pill-mesh generation single-threaded. Subprocesses
@@ -269,6 +279,14 @@ def cgal_bubble_all_radii(
     force: bool = False,
     force_evolver: bool = False,
 ):
+    # Direct-h preset naming:
+    #   pill2<LENGTH><RESOLUTION><THROAT_RADIUS_UM>_quart
+    # LENGTH:     short=100, normal=200, long=300, extreme=600 micrometres.
+    # RESOLUTION: coarsest=0.06, coarser=0.05, coarse=0.04, okay=0.035,
+    #             normal=0.03, fine=0.025, finer=0.02 internal units.
+    # "pill2" selects delta=0.01 (a 1% wall-film allowance), while "quart"
+    # identifies the quarter-symmetry domain. Legacy Ntarget presets below do
+    # not contain a separate resolution word.
     MESH_PRESETS = {
         # Old mesh types:
         "pill2normal10_quart": dict(Ntarget=40000), # actual elements is 130-330k

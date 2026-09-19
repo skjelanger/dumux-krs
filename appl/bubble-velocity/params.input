@@ -1,5 +1,5 @@
 [Grid]
-File = ../../../appl/bubble-velocity/mesh/pillokay50_quart/channel_r60_pillokay50_quart.msh
+File = ../../../appl/bubble-velocity/mesh/pill2normalnormal25_quart/channel_r30_pill2normalnormal25_quart.msh
 
 [Problem]
 Name = bubble
@@ -10,7 +10,7 @@ ConvergeFlux = True
 gForce = 50
 DrivingPressure = 0.0 # Pa, positive value drives water down
 PressureCorrection = 0.0 #-11.8676
-BubbleRadius = 60e-6
+BubbleRadius = 30e-6
 VelocityWalls = true
 MaxBalancingIterations = 6
 Epsilon = 1e-10
