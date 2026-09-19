@@ -1,4 +1,10 @@
-# velocity_check.py
+#!/usr/bin/env python3
+"""Evaluate the fitted bubble-velocity closure for one throat.
+
+The command-line inputs define the throat and bubble geometry, gravity, and
+pressure difference. The script reports the liquid velocity and the separate
+advection, buoyancy, and total bubble-velocity contributions.
+"""
 
 import math
 import sys

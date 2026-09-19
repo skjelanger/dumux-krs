@@ -1,11 +1,17 @@
-# viscous_pressure_check.py
+#!/usr/bin/env python3
+"""Evaluate bubble-induced viscous pressure loss and conductance reduction.
+
+For one throat, bubble radius, and bubble velocity, the script calculates the
+fitted bubble length, curvature radius, viscous pressure drop, and normalized
+throat conductance.
+"""
 
 import math
 import sys
 
 if len(sys.argv) != 5:
     print("Usage:")
-    print("python3 viscous_pressure_check.py Rt Rb Ub Lt")
+    print("python3 viscous_check.py Lt Rt Rb Ub")
     print("")
     print("Lt  = throat length [m]")
     print("Rt  = throat radius [m]")

@@ -45,6 +45,8 @@ additionally writes:
 - `bubble_reynolds_G*.csv`.
 
 Files are written relative to the directory from which the executable is run.
+The `paraview/` directory contains state files for inspecting the standard and
+showcase simulation outputs.
 
 ## Validation cases
 
@@ -64,11 +66,16 @@ from the CSV logs and reports the largest deviation.
 
 ## Campaigns and plots
 
-Run `runner.py` from this source directory after selecting the desired case
-arrays in its user-settings section. It creates separate run directories and
-maintains `campaign_summary.csv`. The `plot_steady_runs_byG.py`,
-`plot_steady_runs_byP.py`, `plot_steady_runs_byRd.py`, and
-`plot_steady_runs_byT.py` scripts filter and plot those summaries.
+Run `python/run_pnm.py` after selecting the desired case arrays in its
+user-settings section. It creates separate run directories under `data/` and
+maintains `campaign_summary.csv`. The `python/plot_steady_runs_byG.py`,
+`python/plot_steady_runs_byP.py`, `python/plot_steady_runs_byRd.py`, and
+`python/plot_steady_runs_byT.py` scripts filter and plot those summaries.
+
+Additional utilities in `python/` plot bubble-size and Reynolds-number
+distributions, report failed campaign runs, estimate Stokes velocity and time
+steps, and provide the Python mirror of the no-slip bubble model used by the
+validation plots.
 
 Campaign directories and generated visualization/data files are ignored by
 Git.

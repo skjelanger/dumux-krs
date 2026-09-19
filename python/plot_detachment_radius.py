@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""Plot the force-balance detachment radius over contact radius.
+
+Curves are evaluated for the configured gravity multipliers using buoyancy
+and surface-tension forces, with optional reference contact and pore radii.
+"""
 
 import numpy as np
 import matplotlib.pyplot as plt

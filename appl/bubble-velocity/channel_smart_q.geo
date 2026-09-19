@@ -1,9 +1,9 @@
-// 3D box (100µm)^3 with a spherical bubble in the middle, for a quarterized domain.
+// Quarter-symmetry channel with a centered spherical bubble.
 // mesh using: gmsh -3 channel_smart_q.geo -format msh2 -o channel_r40_coarse_quart.msh
 
 SetFactory("OpenCASCADE");
 
-// User inputs (passed directly from bubble-velocity-mesher.py)
+// User inputs (passed directly from python/run_spherical_mesher.py)
 //C = 0.8;
 //R = 15e-6;
 //Ntarget = 20000;

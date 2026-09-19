@@ -2,11 +2,19 @@
 
 import pandas as pd
 import matplotlib.pyplot as plt
+import sys
 from pathlib import Path
 from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter
-import python_bubblemodel_noslip as bubblemodel_noslip
+
+TEST_DIR = Path(__file__).resolve().parent
+APP_DIR = TEST_DIR.parent
+REPO_ROOT = APP_DIR.parents[1]
+base_path = REPO_ROOT / "build-cmake/appl/pnm-bubbles"
+
+sys.path.insert(0, str(APP_DIR / "python"))
+import bubblemodel_noslip
 
 # -----------------------------
 # Configuration
@@ -25,7 +33,6 @@ gij = (0.5623 / 16.0) * (A_t * A_t / (mu_w * L_t))
 
 selected_pores = [0, 1, 2, 3]
 
-base_path = Path("../../build-cmake/appl/pnm-bubbles")
 pore_csv = base_path / "pore_body_timeseries.csv"
 event_csv = base_path / "bubble_pore_events.csv"
 

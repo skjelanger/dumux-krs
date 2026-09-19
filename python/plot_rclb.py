@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""Fit bubble curvature radius from pill-bubble mesh summaries.
+
+Candidate models for the normalized curvature radius are compared over
+equivalent radius and relative bubble length. The best fit and all mesh
+observations are reported and plotted.
+"""
+
 import csv
 from pathlib import Path
 
@@ -8,17 +15,6 @@ matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from scipy.optimize import curve_fit
-
-# ============================================================
-# Compare several fits for curvature radius:
-#
-#   y = Ra/Rt
-#
-# versus either:
-#   x = R/Rt
-# or
-#   x = 0.5 Lb/Rt
-# ============================================================
 
 MESH_LIST = [
     "pill2normalnormal25_quart",

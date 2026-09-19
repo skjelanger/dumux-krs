@@ -1,4 +1,4 @@
-// 3D box (100µm)^3 with a spherical bubble in the middle for a full domain.
+// 100 x 100 x 200 µm channel with a centered spherical bubble (full domain).
 // mesh using: gmsh -3 channel_smart.geo -format msh2 -o channel_r45_coarse.msh
 
 SetFactory("OpenCASCADE");
@@ -43,4 +43,3 @@ Mesh.CharacteristicLengthMax = 1.2 * h;
 Mesh.Algorithm3D = 1;
 
 Printf("Estimated mesh size h = %g", h);
-

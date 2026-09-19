@@ -48,7 +48,7 @@ The parts are:
 - the first word, `LENGTH`: 
                     `short` = 100 µm, 
                     `normal` = 200 µm,
-                    `long` = 300 µm 
+                    `long` = 300 µm,
                     `extreme` = 600 µm.
 - the second word, `RESOLUTION`: one of `coarsest`, `coarser`, `coarse`,
   `okay`, `normal`, `fine`, or `finer`;
@@ -71,17 +71,32 @@ Important settings include:
 - `Problem.EnableQuarterization`: account for a quarter-symmetry mesh.
 
 The executable writes VTK output using `Problem.Name` and prints a final
-`[RESULTS]` line consumed by the scripts in `../../python`.
+`[RESULTS]` line consumed by the scripts in `python/`.
 
 ## Mesh and data workflow
 
-`../../python/pill_mesher.py` generates the quarter-domain meshes under
-`mesh/`. It uses Surface Evolver for the bubble surface, the
-`cgal_pill_mesher` application for tetrahedralization, and `meshio` for Gmsh
-conversion.
+`python/run_cgal_mesher.py` generates quarter-domain meshes under `mesh/`. It
+uses Surface Evolver for the bubble surface, the `cgal_pill_mesher`
+application for tetrahedralization, and `meshio` for Gmsh conversion. The
+alternative `python/run_gmsh_mesher.py` workflow uses Gmsh for
+tetrahedralization.
 
-The simulation campaigns and fitting scripts are located in `../../python`.
-In particular, `bubble-velocity-parser.py` runs parameter sweeps, while the
-`bubble-velocity-fit-*` and `bubble-velocity-convergence-*` scripts analyze
-the collected results. Apart from the three example meshes above, generated
-meshes and result data are intentionally ignored by Git.
+The simulation campaign and plotting scripts are located in `python/`.
+`run_bubble_velocity.py` writes timestamped raw campaigns under
+`build-cmake/appl/bubble-velocity/sweep_runs/`. Curated campaign results and
+CSV summaries used by the analysis scripts are stored in `data/`, while
+rendered figures are written to `plots/`. The `plot_fit_*.py` scripts fit the
+closure components, and `plot_convergence_*.py` and `plot_length_*.py` scripts
+evaluate mesh and throat-length convergence. Apart from the three example
+meshes above, generated meshes, result data, and plots are intentionally
+ignored by Git.
+
+The remaining utilities are organized by purpose:
+
+- `run_cgal_mesher.py`, `run_gmsh_mesher.py`, and
+  `run_spherical_mesher.py` generate meshes;
+- `run_evolver.py`, `evolver_files/`, and `channel_bubble_from_stl.geo`
+  provide the bubble surfaces used by the pill meshers;
+- `richardson_extrapolation.py` provides the shared convergence helper; and
+- `parse_traction_flux.py` extracts traction and flux diagnostics from run
+  logs.

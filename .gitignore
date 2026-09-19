@@ -84,17 +84,13 @@ dist
 *.pvd
 *.vtp
 
+# keep application ParaView state files
+!appl/pnm-bubbles/paraview/*.pvsm
+
 # ignore generated data
 bubble_vtks/
-python/bubble-velocity-data/
+appl/bubble-velocity/data/*
+!appl/bubble-velocity/data/README.txt
 appl/bubble-velocity/mesh/
-appl/pnm-bubbles/campaign_runs
-appl/pnm-bubbles/campaign_steady_runs
-appl/pnm-bubbles/campaign_steady_runs_noslip
-appl/pnm-bubbles/campaign_steady_runs_large_noslip
-appl/pnm-bubbles/campaign_steady_runs_larger_noslip
-appl/pnm-bubbles/campaign_steady_runs_freeslip
-appl/pnm-bubbles/campaign_steady_runs_large_freeslip
-appl/pnm-bubbles/campaign_steady_runs_larger_freeslip
-appl/pnm-bubbles/campaign_steady_runs_showcase_large_noslip
-appl/pnm-bubbles/campaign_steady_runs_showcase_larger_noslip
+appl/pnm-bubbles/data/*
+!appl/pnm-bubbles/data/README.md

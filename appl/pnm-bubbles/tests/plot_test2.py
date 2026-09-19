@@ -7,6 +7,11 @@ from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter
 
+TEST_DIR = Path(__file__).resolve().parent
+APP_DIR = TEST_DIR.parent
+REPO_ROOT = APP_DIR.parents[1]
+base_path = REPO_ROOT / "build-cmake/appl/pnm-bubbles"
+
 # -----------------------------
 # Configuration
 # -----------------------------
@@ -27,7 +32,6 @@ gas_source_volume_rate = oxygen_flux * cl_surface_area / rho_g
 water_sink_volume_rate = gas_source_volume_rate * reaction_ratio * rho_g / rho_w
 effective_source_volume_rate = gas_source_volume_rate - water_sink_volume_rate
 
-base_path = Path(__file__).resolve().parents[2] / "build-cmake" / "appl" / "pnm-bubbles"
 pore_csv = base_path / "pore_body_timeseries.csv"
 event_csv = base_path / "bubble_pore_events.csv"
 

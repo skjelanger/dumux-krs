@@ -8,6 +8,11 @@ from matplotlib.lines import Line2D
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter
 
+TEST_DIR = Path(__file__).resolve().parent
+APP_DIR = TEST_DIR.parent
+REPO_ROOT = APP_DIR.parents[1]
+base_path = REPO_ROOT / "build-cmake/appl/pnm-bubbles"
+
 
 # ============================================================
 # Configuration
@@ -15,8 +20,6 @@ from matplotlib.ticker import FuncFormatter
 
 rho_g = 1.156
 rho_w = 983.19
-
-base_path = Path("../../build-cmake/appl/pnm-bubbles")
 
 pore_csv = (base_path
     / "pore_body_timeseries.csv")

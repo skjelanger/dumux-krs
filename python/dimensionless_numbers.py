@@ -1,3 +1,11 @@
+#!/usr/bin/env python3
+"""Estimate bubble velocities and dimensionless flow numbers.
+
+For a user-supplied gravity multiplier, the script evaluates the force-balance
+detachment radius, the fitted advection and buoyancy closures, and the
+resulting Reynolds, capillary, Bond, and Weber numbers.
+"""
+
 import math
 
 # ============================================================

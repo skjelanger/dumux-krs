@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""Fit bubble length from generated pill-bubble mesh summaries.
+
+Several candidate functions are compared across throat geometries. The script
+ranks the fits, reports their errors, and plots bubble length against the
+equivalent bubble radius using the best model.
+"""
+
 import csv
 from pathlib import Path
 

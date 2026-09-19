@@ -17,16 +17,17 @@ cmake --build build-cmake --target cgal_pill_mesher -j
 
 ## Recommended workflow
 
-The mesher is normally called by `../../python/pill_mesher.py`. That script
-generates `bubble.off` with Surface Evolver, invokes this executable, converts
-the resulting `bubble.mesh` to Gmsh format with `meshio`, and records mesh and
-geometry diagnostics.
+The mesher is normally called by
+`../bubble-velocity/python/run_cgal_mesher.py`.
+That script generates `bubble.off` with Surface Evolver, invokes this
+executable, converts the resulting `bubble.mesh` to Gmsh format with `meshio`,
+and records mesh and geometry diagnostics.
 
 Select `mesh_quality` and its radius list near the bottom of
-`pill_mesher.py`, then run from the `dumux-krs` directory:
+`run_cgal_mesher.py`, then run from the `dumux-krs` directory:
 
 ```bash
-python3 python/pill_mesher.py
+python3 appl/bubble-velocity/python/run_cgal_mesher.py
 ```
 
 Use `--force` to rebuild all selected meshes or `--force-evolver` to recreate
