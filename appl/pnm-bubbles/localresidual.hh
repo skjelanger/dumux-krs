@@ -8,8 +8,11 @@
 /*!
  * \file
  * \ingroup PorousmediumflowModels
- * \brief Element-wise calculation of the residual for problems
- *        using the n-phase immiscible fully implicit models.
+ * \brief Bubble-coupled local residual for the two-phase pore-network model.
+ *
+ * \details Corrects wetting-phase storage for the volume occupied by discrete
+ * bubbles and assembles phase and energy fluxes through the configured
+ * bubble-aware advection law.
  */
 #ifndef DUMUX_HYBRID_PNM_IMMISCIBLE_LOCAL_RESIDUAL_HH_KRS
 #define DUMUX_HYBRID_PNM_IMMISCIBLE_LOCAL_RESIDUAL_HH_KRS

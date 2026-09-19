@@ -1,3 +1,12 @@
+/*!
+ * \file
+ * \brief Bubble-aware creeping-flow law for pore-network throats.
+ *
+ * \details Extends the DuMux pore-network advection law with the hydraulic
+ * effects of discrete bubbles, including conductance reduction, viscous
+ * pressure corrections, gravity, and bubble-displacement counter-fluxes.
+ * The resulting wetting-phase flux is also exposed to the particle tracker.
+ */
 #ifndef DUMUX_HYBRID_PNM_ADVECTION_HH_KRS
 #define DUMUX_HYBRID_PNM_ADVECTION_HH_KRS
 

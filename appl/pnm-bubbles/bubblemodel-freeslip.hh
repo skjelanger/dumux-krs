@@ -1,4 +1,13 @@
-// bubblemodel-freeslip.hh
+/*!
+ * \file
+ * \brief Provisional free-slip closure relations for bubbles in square throats.
+ *
+ * \details Provides the pressure, conductance, advection, and buoyancy
+ * closures selected by the common bubble-model interface for free-slip
+ * surfaces. 
+ * This model is still INCOMPLETE and should not yet be treated as
+ * a validated alternative to the no-slip closure.
+ */
 #ifndef DUMUX_HYBRID_PNM_BUBBLE_MODEL_FREE_SLIP_KRS_HH
 #define DUMUX_HYBRID_PNM_BUBBLE_MODEL_FREE_SLIP_KRS_HH
 

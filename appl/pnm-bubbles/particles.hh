@@ -6,8 +6,12 @@
 //
 /*!
  * \file
+ * \brief Discrete-bubble tracker for the coupled pore-network model.
  *
- * \brief Particle tracker for the bubbles in a porenetwork 
+ * \details Advances bubbles through pores and throats and handles growth,
+ * detachment, merging, dissolution, trapping, and exit events. It also
+ * supplies the bubble state and hydraulic corrections used by the continuum
+ * flow solve and supports checkpointing during coupling iterations.
  */
 #ifndef DUMUX_HYBRID_PNM_PARTICLES_HH_KRS
 #define DUMUX_HYBRID_PNM_PARTICLES_HH_KRS

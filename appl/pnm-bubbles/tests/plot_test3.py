@@ -1,3 +1,5 @@
+"""Plot and validate pressure-driven bubble advection for test 3."""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path

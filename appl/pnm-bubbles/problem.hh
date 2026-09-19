@@ -6,8 +6,11 @@
 //
 /*!
  * \file
+ * \brief Coupled two-phase pore-network problem for discrete gas bubbles.
  *
- * \brief A test problem for the two-phase pore network model.
+ * \details Defines boundary conditions and sources, stores bubble-derived
+ * throat corrections, and collects the gas, flux, and event statistics used
+ * by the simulation and campaign output.
  */
 #ifndef DUMUX_HYBRID_PNM_PROBLEM_HH_KRS
 #define DUMUX_HYBRID_PNM_PROBLEM_HH_KRS

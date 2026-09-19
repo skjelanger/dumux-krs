@@ -1,3 +1,5 @@
+"""Plot and validate bubble merging and transport for test 5."""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np

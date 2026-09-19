@@ -1,3 +1,5 @@
+"""Plot and validate bubble trapping and flux balances for test 7."""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np

@@ -1,4 +1,7 @@
-// bubblemodel-noslip.hh
+/*!
+ * \file
+ * \brief No-slip closure relations for bubbles in square pore throats.
+ */
 #ifndef DUMUX_HYBRID_PNM_BUBBLE_MODEL_NO_SLIP_KRS_HH
 #define DUMUX_HYBRID_PNM_BUBBLE_MODEL_NO_SLIP_KRS_HH
 

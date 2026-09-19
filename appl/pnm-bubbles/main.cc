@@ -6,8 +6,12 @@
 //
 /*!
  * \file
- *
  * \brief Pore-network model with discrete bubbles.
+ *
+ * \details Runs the two-phase continuum solve and discrete-bubble tracker in
+ * a coupled time loop. It controls nonlinear and coupling retries, invasion
+ * state, adaptive time stepping, CSV/VTK output, gas-balance accounting, and
+ * optional steady-state detection.
  */
 #include <config.h>
 

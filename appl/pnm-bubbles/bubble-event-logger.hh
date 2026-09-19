@@ -1,3 +1,7 @@
+/*!
+ * \file
+ * \brief CSV logger for discrete bubble events.
+ */
 #pragma once
 
 #include <fstream>

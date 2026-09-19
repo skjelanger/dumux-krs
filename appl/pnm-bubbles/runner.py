@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""Generate, run, and summarize parameterized PNM bubble campaigns."""
 
 from __future__ import annotations
 

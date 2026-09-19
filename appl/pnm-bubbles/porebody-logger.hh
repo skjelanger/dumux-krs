@@ -1,3 +1,7 @@
+/*!
+ * \file
+ * \brief CSV time-series logger for pore-body flow and bubble state.
+ */
 #pragma once
 
 #include <fstream>

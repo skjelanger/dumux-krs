@@ -1,4 +1,7 @@
-// bubblemodel.hh
+/*!
+ * \file
+ * \brief Common geometry and runtime interface for the bubble closures.
+ */
 #ifndef DUMUX_PNM_BUBBLE_MODEL_KRS_HH
 #define DUMUX_PNM_BUBBLE_MODEL_KRS_HH
 

@@ -1,3 +1,5 @@
+"""Plot and validate fixed-velocity bubble transport for test 1."""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path

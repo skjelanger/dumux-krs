@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""Analyze campaign sensitivity to the maximum simulation time step."""
 
 from __future__ import annotations
 

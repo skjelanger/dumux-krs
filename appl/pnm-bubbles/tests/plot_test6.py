@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""Plot and validate continuous bubble injection for test 6."""
 
 import pandas as pd
 import matplotlib.pyplot as plt

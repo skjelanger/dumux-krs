@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""Analyze and plot steady campaign results versus effective gravity."""
 
 from __future__ import annotations
 

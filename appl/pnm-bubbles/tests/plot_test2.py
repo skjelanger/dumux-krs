@@ -1,3 +1,5 @@
+"""Plot and validate source-driven bubble growth and detachment for test 2."""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path

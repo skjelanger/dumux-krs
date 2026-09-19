@@ -1,3 +1,5 @@
+"""Plot and validate bubble transport through constricted throats for test 8."""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
