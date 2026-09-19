@@ -1,0 +1,32 @@
+
+The city's central computer told you? R2D2, you know better than to trust a strange computer!
+ - C3PO, Star Wars: The Empire Strikes Back 
+
+Reading parameters from file /cluster/home/skjelang/dumux/dumux-krs/appl/pnm-bubbles/campaign_steady_runs_showcase_larger_2284697/NoSlip_G10_mean7e-05_std2e-05_del0.6_seed31_maxDt5e-05/showcase_larger.input.
+PoreInscribedRadius is vertex parameter 0
+PoreVolume is vertex parameter 1
+PoreLabel is vertex parameter 2
+ThroatInscribedRadius is element parameter 0
+ThroatLength is element parameter 1
+ThroatLabel is element parameter 2
+
+Found 1 unconnected clusters.
+*******
+Warning!  105 out of 8000 pore body radii have been capped automatically in order to prevent intersecting pores
+*******
+Creating generic grid from structured lattice with 36865 elements and 8000 vertices took 0.0521574 seconds.
+Using 'Square' as cross-sectional shape for all throats.
+Using 'Cube' as geometry for all pores.
+[Problem] Inlet throats: 791, outlets: 4006
+
+[Problem] EnableGravity = true
+Gravity at x = 0 0 0 : 0 0 -98.1 [m/s^2]
+bottomScvCount_ = 5192[-]
+oxygenFlux_     = 5e-11[kg/m^2s]
+clSurfaceArea_  = 1[m^2]
+totalSourceTerm_  = 5e-11 [kg/s], or 4.32526e-11 [m^3/s] 
+scvSourceTerm_  = 0.0201161 [kg/m^3s]
+
+*****
+Using Spline as regularization method for high Sw
+*****

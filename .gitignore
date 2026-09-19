@@ -89,8 +89,12 @@ dist
 
 # ignore generated data
 bubble_vtks/
-appl/bubble-velocity/data/*
 !appl/bubble-velocity/data/README.txt
+!appl/bubble-velocity/data/**
 appl/bubble-velocity/mesh/
 appl/pnm-bubbles/data/*
-!appl/pnm-bubbles/data/README.md
+!appl/pnm-bubbles/data/**
+
+# Publish campaign data, but omit bulky visualization output and crash dumps.
+appl/pnm-bubbles/data/**/*.vtp
+appl/pnm-bubbles/data/**/core

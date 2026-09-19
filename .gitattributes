@@ -1,0 +1,7 @@
+# Store published tabular data with platform-independent line endings.
+appl/bubble-velocity/data/**/*.csv text eol=lf -whitespace
+appl/bubble-velocity/data/**/*.log -whitespace
+# PNM campaign folders contain generated logs and VTK files whose formatting is
+# controlled by their writers, so whitespace checks are not meaningful there.
+appl/pnm-bubbles/data/** -whitespace
+appl/pnm-bubbles/data/**/*.csv text eol=lf -whitespace

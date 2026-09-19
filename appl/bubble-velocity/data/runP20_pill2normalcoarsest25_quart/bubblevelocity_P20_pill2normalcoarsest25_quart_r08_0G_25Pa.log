@@ -1,0 +1,68 @@
+
+Let's get the cow off the ice.
+
+Reading parameters from file /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/params.input.
+Grid overlap size: 0
+Grid ghost size: 1
+Computed bounding box tree with 77085 nodes for 38543 grid entities in 0.0182029 seconds.
+Computed bounding box tree with 77085 nodes for 38543 grid entities in 0.0204283 seconds.
+
+[Volume checks]
+Domain volume: 1.25e-13 m^3.
+Analytical bubble volume: 5.36165e-16 m^3.
+Mesh bubble volume: 5.25547e-16 m^3.
+Mesh (liquid) volume: 1.24474e-13 m^3.
+  bubble volume deviation: 1.06186e-17 m^3.
+Analytical bubble area: 2.01062e-10 m^2.
+Mesh bubble area: 1.99027e-10 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0 m/s.
+Water velocity: 0.00589692 m/s.
+Setting initial velocity: 0.0117938 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 2.5e-05, ymin: 0, ymax: 2.5e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 25 Pa, potential -25 Pa. gForce 0.
+Bubble boundary condition: no-slip.
+
+[Volume checks]
+Domain volume: 1.25e-13 m^3.
+Analytical bubble volume: 5.36165e-16 m^3.
+Mesh bubble volume: 5.25547e-16 m^3.
+Mesh (liquid) volume: 1.24474e-13 m^3.
+  bubble volume deviation: 1.06186e-17 m^3.
+Analytical bubble area: 2.01062e-10 m^2.
+Mesh bubble area: 1.99027e-10 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0 m/s.
+Water velocity: 0.00589692 m/s.
+Setting initial velocity: 0.0117938 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 2.5e-05, ymin: 0, ymax: 2.5e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 25 Pa, potential -25 Pa. gForce 0.
+Bubble boundary condition: no-slip.
+Total number of dofs on rank 0: 147129
+Instantiated assembler for a stationary problem.
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  Large analytical/calculated bubble volume discrepancy.
+[DESKTOP-32EP1IP:59651] *** Process received signal ***
+[DESKTOP-32EP1IP:59651] Signal: Aborted (6)
+[DESKTOP-32EP1IP:59651] Signal code:  (-6)
+[DESKTOP-32EP1IP:59651] [ 0] /lib/x86_64-linux-gnu/libc.so.6(+0x42520)[0x7fa4f8c42520]
+[DESKTOP-32EP1IP:59651] [ 1] /lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x12c)[0x7fa4f8c969bc]
+[DESKTOP-32EP1IP:59651] [ 2] /lib/x86_64-linux-gnu/libc.so.6(raise+0x16)[0x7fa4f8c42476]
+[DESKTOP-32EP1IP:59651] [ 3] /lib/x86_64-linux-gnu/libc.so.6(abort+0xd3)[0x7fa4f8c287f3]
+[DESKTOP-32EP1IP:59651] [ 4] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xa2b9e)[0x7fa4f90a2b9e]
+[DESKTOP-32EP1IP:59651] [ 5] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae20c)[0x7fa4f90ae20c]
+[DESKTOP-32EP1IP:59651] [ 6] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae277)[0x7fa4f90ae277]
+[DESKTOP-32EP1IP:59651] [ 7] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae4d8)[0x7fa4f90ae4d8]
+[DESKTOP-32EP1IP:59651] [ 8] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/bubble_velocity_stokes(+0x33098)[0x5d1c7d461098]
+[DESKTOP-32EP1IP:59651] [ 9] /lib/x86_64-linux-gnu/libc.so.6(+0x29d90)[0x7fa4f8c29d90]
+[DESKTOP-32EP1IP:59651] [10] /lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x80)[0x7fa4f8c29e40]
+[DESKTOP-32EP1IP:59651] [11] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/bubble_velocity_stokes(+0x370f5)[0x5d1c7d4650f5]
+[DESKTOP-32EP1IP:59651] *** End of error message ***

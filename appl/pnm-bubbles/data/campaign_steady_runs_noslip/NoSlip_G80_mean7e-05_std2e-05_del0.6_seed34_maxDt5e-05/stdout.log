@@ -1,0 +1,268 @@
+
+Silence - to delight Bernd.
+
+Reading parameters from file /cluster/home/skjelang/dumux/dumux-krs/appl/pnm-bubbles/data/campaign_steady_runs_noslip/NoSlip_G80_mean7e-05_std2e-05_del0.6_seed34_maxDt5e-05/showcase.input.
+PoreInscribedRadius is vertex parameter 0
+PoreVolume is vertex parameter 1
+PoreLabel is vertex parameter 2
+ThroatInscribedRadius is element parameter 0
+ThroatLength is element parameter 1
+ThroatLabel is element parameter 2
+
+Found 1 unconnected clusters.
+Creating generic grid from structured lattice with 434 elements and 125 vertices took 0.00143359 seconds.
+Using 'Square' as cross-sectional shape for all throats.
+Using 'Cube' as geometry for all pores.
+[Problem] Inlet throats: 25, outlets: 102
+
+[Problem] EnableGravity = true
+Gravity at x = 0 0 0 : 0 0 -784.8 [m/s^2]
+bottomScvCount_ = 131[-]
+oxygenFlux_     = 5e-11[kg/m^2s]
+clSurfaceArea_  = 1[m^2]
+totalSourceTerm_  = 5e-11 [kg/s], or 4.32526e-11 [m^3/s] 
+scvSourceTerm_  = 0.408755 [kg/m^3s]
+
+*****
+Using Spline as regularization method for high Sw
+*****
+Writing output for problem "pnm_bubbles". Took 0.0033 seconds.
+Colored 434 elements with 14 colors in 8.3121e-05 seconds.
+Detachment radius: 2.34434e-05.
+Single injection: false.
+Dissolve stuck bubbles: true.
+
+ ====== PNM source terms =====
+Bubble inlet scvs: 25, Vsum=2.39683e-11 [m^3], total source=5e-11 [kg/s], sourceDensity=2.08609 [kg/m^3s]
+
+Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
+Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0041 seconds.
+Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0042 seconds.
+Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0047 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
+
+========== PARTICLE COUPLING COUNTERS ==========
+Exact fixed-point acceptances:   70776
+Two-back/two-cycle acceptances:  2399
+Coupling timestep reductions:    2
+===============================================
+
+==============================================
+Top boundary non-wetting flux: 2.14408e-11 kg/s
+Top boundary wetting flux: 2.42455e-08 kg/s
+Bottom boundary non-wetting flux: -2.13529e-11 kg/s
+Bottom boundary   wetting flux: 4.43951e-11 kg/s
+==============================================
+
+========== BUBBLE COUNTERS ==========
+Bubbles created:              1928
+Bubbles merged:               150
+Bubbles dissolvedInvaded:     729
+Bubbles dissolvedStuck:       1
+Bubbles stuck:                0
+Bubbles dissolvedTooBig:      0
+Bubbles predictedTooLong:     0
+Bubbles stuckInlet:           0
+Bubbles exited:               1017
+Bubbles active final: 31
+Multi-throat jumping bubbles: 0
+=====================================
+
+========== GAS STATISTICS ==========
+Gas produced total:              1.82929e-10 kg
+Gas produced as bubbles:         1.19481e-10 kg
+Gas produced into continuum:     6.34484e-11 kg
+Bubble gas dissolved internally: 5.1046e-11 kg
+Bubble gas exited top:           6.70685e-11 kg
+Continuum gas exited top:        1.12616e-10 kg
+Continuum water exited top:      1.15824e-07 kg
+Total gas exited top:            1.79684e-10 kg
+Gas still in active bubbles:     1.36652e-12 kg
+====================================
+
+========== STEADY STATE STATISTICS ==========
+Steady state reached: 1
+Steady measurement valid: 1
+Steady state time: 2.65856 s
+Final simulation time: 3.65861 s
+First steady state time: 2.65856 s
+Last invasion time: 1.65804 s
+Invasion state changes: 8
+Steady state violated: 0
+Steady state violations: 0
+Steady stop triggered: 1
+Steady stop time: 3.65861 s
+Steady measurement duration: 1.00005 s
+Steady exact fixed-point acceptances: 19411
+Steady two-back/two-cycle acceptances: 590
+Steady coupling timestep reductions: 0
+Steady bubbles created: 460
+Steady bubbles merged: 24
+Steady bubbles dissolvedInvaded: 181
+Steady bubbles dissolvedStuck: 0
+Steady bubbles dissolvedTooBig: 0
+Steady bubbles predictedTooLong: 0
+Steady bubbles dissolved total: 181
+Steady bubbles stuck: 0
+Steady bubbles stuckInlet: 0
+Steady bubbles exited: 255
+Steady bubbles active final: 31
+Steady bubbles active at start: 31
+Steady multi-throat jumping bubbles: 0
+Steady bubbles created rate: 459.977 1/s
+Steady bubbles exited rate: 254.987 1/s
+Steady bubbles dissolved rate: 180.991 1/s
+Steady gas produced total: 5.00025e-11 kg
+Steady gas produced as bubbles: 2.86486e-11 kg
+Steady gas produced into continuum: 2.13539e-11 kg
+Steady bubble gas dissolved internally: 1.22907e-11 kg
+Steady bubble gas exited top: 1.64708e-11 kg
+Steady continuum gas exited top: 3.36424e-11 kg
+Steady continuum water exited top: 2.35325e-08 kg
+Steady total gas exited top: 5.01132e-11 kg
+Steady gas produced rate: 5e-11 kg/s
+Steady total gas exited top rate: 5.01106e-11 kg/s
+Steady bubble gas exited top rate: 1.647e-11 kg/s
+Steady continuum gas exited top rate: 3.36407e-11 kg/s
+=============================================
+Simulation took 778.28 seconds on 1 processes.
+The cumulative CPU time was 778.28 seconds.
+
+# Runtime-specified parameters used:
+[ 1 ]
+[ 1.Component ]
+LiquidDensity = "983.19"
+LiquidDynamicViscosity = "4.656e-4"
+[ 2 ]
+[ 2.Component ]
+GasDensity = "1.156"
+GasDynamicViscosity = "2.253e-5"
+[ Advection ]
+BubbleCounterFlux = "true"
+TransmissibilityInteraction = "true"
+ViscousPressureCorrection = "true"
+[ BubbleModel ]
+SlipCondition = "NoSlip"
+[ BubbleVelocityModel ]
+FixedVelocity = "0.0"
+UseAdvection = "true"
+UseBuoyancy = "true"
+[ Component ]
+ContactRadius = "100e-9"
+ReactionRatio = "0.887902331"
+[ Grid ]
+BoundaryPoreLabels = "xMin:1 xMax:1 yMin:1 yMax:1 zMin:4 zMax:6"
+DeletionProbability = "0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6"
+DeletionRandomNumberSeed = "34"
+MeanPoreInscribedRadius = "7e-05"
+MinThroatLength = "1e-9"
+NumPores = "5 5 5"
+ParameterRandomNumberSeed = "34"
+ParameterType = "lognormal"
+PoreGeometry = "Cube"
+PriorityList = "4 5 2 3 0 1"
+Sanitize = "true"
+StandardDeviationPoreInscribedRadius = "2e-05"
+ThroatCrossSectionShape = "Square"
+UpperRight = "1.2e-3 1.2e-3 1.2e-3"
+[ InvasionState ]
+Verbosity = "false"
+[ Newton ]
+EnableDynamicOutput = "false"
+MaxRelativeShift = "1e-9"
+MaxSteps = "10"
+MinSteps = "1"
+TargetSteps = "4"
+Verbosity = "0"
+[ Output ]
+DebugCoupling = "false"
+DebugFluxOutput = "false"
+DebugParticles = "false"
+LoggingTimeInterval = "1e-1"
+ParticleLogging = "false"
+VtkTimeInterval = "1e-1"
+[ ParticleCoupling ]
+AbsoluteFluxTolerance = "1e-15"
+AbsolutePositionTolerance = "1e-9"
+MaxIterations = "10"
+[ Particles ]
+ActivateParticlesAtInlet = "true"
+DissolveStuckBubbles = "true"
+FixedBubbleSize = "0.0"
+InjectionProbability = "1.0"
+SingleInjection = "false"
+TotalParticles = "10000"
+[ Problem ]
+BubbleSource = "true"
+ClSurfaceArea = "1.0"
+EnableGravity = "true"
+Name = "pnm_bubbles"
+OxygenFlux = "5.0e-11"
+PressureGradient = "0.0"
+VtpOutputFrequency = "-1"
+gForce = "80"
+[ SpatialParams ]
+ContactAngle = "0.8727"
+HighSwRegularizationMethod = "Spline"
+SurfaceTension = "0.0662"
+Temperature = "333.15"
+[ SteadyState ]
+Enable = "true"
+FluxTolerance = "0.02"
+MeasurementTime = "1.0"
+MinTime = "0.5"
+QuietTimeForSteadyState = "0.5"
+ResetOnViolation = "true"
+StopAfterMeasurement = "true"
+[ TimeLoop ]
+DtInitial = "1e-05"
+MaxTimeStepSize = "5e-05"
+TEnd = "10.0"
+minDt = "1e-11"
+[ Vtk ]
+AddVelocity = "1"
+
+# Global default parameters used:
+[ Assembly ]
+NumericDifferenceMethod = "1"
+[ Flux ]
+UpwindWeight = "1.0"
+
+# Unused parameters:
+Particles.MinDtParticles = "0.0"
+ParticleCoupling.Relaxation = "1.0"
+
+
+
+

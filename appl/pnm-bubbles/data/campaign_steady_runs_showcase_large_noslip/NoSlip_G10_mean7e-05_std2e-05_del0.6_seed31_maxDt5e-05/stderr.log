@@ -1,0 +1,20 @@
+terminate called after throwing an instance of 'Dumux::NumericalProblem'
+  what():  NumericalProblem [solve:/cluster/home/skjelang/dumux/dumux/dumux/nonlinear/newtonsolver.hh:350]: Newton solver didn't converge after 10 time-step divisions; dt = 6.392797514038107e-14.
+
+[c1-33:1765313] *** Process received signal ***
+[c1-33:1765313] Signal: Aborted (6)
+[c1-33:1765313] Signal code:  (-6)
+[c1-33:1765313] [ 0] /lib64/libc.so.6(+0x57980)[0x145e12aa6980]
+[c1-33:1765313] [ 1] /lib64/libc.so.6(+0xa8e7c)[0x145e12af7e7c]
+[c1-33:1765313] [ 2] /lib64/libc.so.6(raise+0x14)[0x145e12aa68c2]
+[c1-33:1765313] [ 3] /lib64/libc.so.6(abort+0xd5)[0x145e12a8e64f]
+[c1-33:1765313] [ 4] /cluster/software/NRIS/zen5/software/GCCcore/14.2.0/lib64/libstdc++.so.6(+0xa9a3d)[0x145e12d3ca3d]
+[c1-33:1765313] [ 5] /cluster/software/NRIS/zen5/software/GCCcore/14.2.0/lib64/libstdc++.so.6(+0xbb06a)[0x145e12d4e06a]
+[c1-33:1765313] [ 6] /cluster/software/NRIS/zen5/software/GCCcore/14.2.0/lib64/libstdc++.so.6(_ZSt10unexpectedv+0x0)[0x145e12d3c5e9]
+[c1-33:1765313] [ 7] /cluster/software/NRIS/zen5/software/GCCcore/14.2.0/lib64/libstdc++.so.6(+0xbb2e7)[0x145e12d4e2e7]
+[c1-33:1765313] [ 8] /cluster/home/skjelang/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles[0x40c85e]
+[c1-33:1765313] [ 9] /cluster/home/skjelang/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles[0x41bfd4]
+[c1-33:1765313] [10] /lib64/libc.so.6(+0x40eec)[0x145e12a8feec]
+[c1-33:1765313] [11] /lib64/libc.so.6(__libc_start_main+0x87)[0x145e12a8ffb5]
+[c1-33:1765313] [12] /cluster/home/skjelang/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles[0x428d31]
+[c1-33:1765313] *** End of error message ***

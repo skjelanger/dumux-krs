@@ -1,0 +1,1 @@
+time,dt,step,poreDofIdx,z,wettingFluxIn,wettingFluxOut,wettingFluxNet,nonWettingFluxIn,nonWettingFluxOut,nonWettingFluxNet,bubbleVolume,bubbleCount,pW,gasMassSource,liquidMassSource,bubbleInjectedGasMass

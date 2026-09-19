@@ -1,0 +1,481 @@
+
+Whatever happens, that's the plan.  - Kayla Watts, Jurassic World Dominion 
+
+Reading parameters from file /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/params.input.
+Grid overlap size: 0
+Grid ghost size: 1
+Computed bounding box tree with 641797 nodes for 320899 grid entities in 0.194114 seconds.
+Computed bounding box tree with 641797 nodes for 320899 grid entities in 0.190294 seconds.
+
+[Volume checks]
+Domain volume: 1.25e-13 m^3.
+Analytical bubble volume: 5.36165e-16 m^3.
+Mesh bubble volume: 5.3332e-16 m^3.
+Mesh (liquid) volume: 1.24467e-13 m^3.
+  bubble volume deviation: 2.8455e-18 m^3.
+Analytical bubble area: 2.01062e-10 m^2.
+Mesh bubble area: 2.00493e-10 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0.000882818 m/s.
+Water velocity: -0 m/s.
+Setting initial velocity: -0.000441409 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 2.5e-05, ymin: 0, ymax: 2.5e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 0 Pa, potential 1.92902 Pa. gForce 1.
+Bubble boundary condition: no-slip.
+
+[Volume checks]
+Domain volume: 1.25e-13 m^3.
+Analytical bubble volume: 5.36165e-16 m^3.
+Mesh bubble volume: 5.3332e-16 m^3.
+Mesh (liquid) volume: 1.24467e-13 m^3.
+  bubble volume deviation: 2.8455e-18 m^3.
+Analytical bubble area: 2.01062e-10 m^2.
+Mesh bubble area: 2.00493e-10 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0.000882818 m/s.
+Water velocity: -0 m/s.
+Setting initial velocity: -0.000441409 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 2.5e-05, ymin: 0, ymax: 2.5e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 0 Pa, potential 1.92902 Pa. gForce 1.
+Bubble boundary condition: no-slip.
+Total number of dofs on rank 0: 1205009
+Instantiated assembler for a stationary problem.
+Writing output for problem "bubblevelocity_G21_pill2normalnormal25_quart_r08_1G_0Pa". Took 1.1 seconds.
+Numerical volume: 5.3332e-16, analytical volume: 5.36165e-16. Ratio: 0.994693.
+
+===== ITERATIVE COUPLING START =====
+Initial wall velocity: -0.000441409
+
+===== ITERATION 1 =====
+
+Newton solver configured with the following options and parameters:
+ -- Newton.EnableAbsoluteResidualCriterion = true
+ -- Newton.EnableShiftCriterion = true (relative shift convergence criterion)
+ -- Newton.EnableResidualCriterion = true
+ -- Newton.SatisfyResidualAndShiftCriterion = true
+ -- Newton.MaxRelativeShift = 1e-08
+ -- Newton.MaxAbsoluteResidual = 1e-08
+ -- Newton.ResidualReduction = 1e-05
+ -- Newton.MinSteps = 1
+ -- Newton.MaxSteps = 18
+ -- Newton.TargetSteps = 10
+ -- Newton.RetryTimeStepReductionFactor = 0.5
+ -- Newton.MaxTimeStepDivisions = 10
+
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 290.415 (CPU Time: 290.415)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61918e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98361e+08 U: 2.95376e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 2.77766 (CPU Time: 2.77766)
+Flops Taken: 4.24873e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.30552e-16 resp. 1.89507e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  1 done, maximum relative shift = 1.9311e+00, residual = 9.3671e-22, residual reduction = 2.4215e-20
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 291.854 (CPU Time: 291.854)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61913e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98355e+08 U: 2.95568e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 2.79715 (CPU Time: 2.79715)
+Flops Taken: 4.24984e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.0195e-16 resp. 7.16315e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  2 done, maximum relative shift = 4.5725e-11, residual = 9.7393e-26, residual reduction = 2.5177e-24
+Assemble/solve/update time: 51(8.18%)/5.7e+02(91.33%)/3.1(0.49%)
+Writing output for problem "bubblevelocity_G21_pill2normalnormal25_quart_r08_1G_0Pa". Took 1.1 seconds.
+
+[Bubble force diagnostics]
+  Liquid traction X:       -9.6487e-11 N
+  Liquid traction Y:       -9.65214e-11 N
+  Liquid traction Z:       -9.53202e-12 N
+  Liquid hydrostatic:      5.14392e-12 N
+  Gas weight:              -6.04804e-15 N
+  Net buoyancy:            5.13787e-12 N
+  Viscous drag:            -1.46759e-11 N
+  Force residual:          -9.53807e-12 N
+  Drag + buoyancy:         -9.53807e-12 N
+  Bubble volume:           5.3332e-16 m^3
+
+[Inlet flux diagnostics]
+  Integrated area (quarter): 6.25e-10 m^2
+  Integrated area (full):    2.5e-09 m^2
+  Volumetric flux (quarter): 2.6727e-14 m^3/s
+  Volumetric flux (full):    1.06908e-13 m^3/s
+  Average inlet velocity:    4.27632e-05 m/s
+  Max inlet speed |u|:       8.96394e-05 m/s
+Not yet converged. Traction: -9.53807e-12 flux: 1.06908e-13.
+
+Newton solver configured with the following options and parameters:
+ -- Newton.EnableAbsoluteResidualCriterion = true
+ -- Newton.EnableShiftCriterion = true (relative shift convergence criterion)
+ -- Newton.EnableResidualCriterion = true
+ -- Newton.SatisfyResidualAndShiftCriterion = true
+ -- Newton.MaxRelativeShift = 1e-08
+ -- Newton.MaxAbsoluteResidual = 1e-08
+ -- Newton.ResidualReduction = 1e-05
+ -- Newton.MinSteps = 1
+ -- Newton.MaxSteps = 18
+ -- Newton.TargetSteps = 10
+ -- Newton.RetryTimeStepReductionFactor = 0.5
+ -- Newton.MaxTimeStepDivisions = 10
+
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 306.066 (CPU Time: 306.066)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61913e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98355e+08 U: 2.95567e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 2.91868 (CPU Time: 2.91868)
+Flops Taken: 4.24984e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.55744e-16 resp. 4.08981e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  1 done, maximum relative shift = 4.5398e-03, residual = 5.3890e-24, residual reduction = 6.1494e-21
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 327.661 (CPU Time: 327.661)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61913e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98355e+08 U: 2.95568e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 6.68924 (CPU Time: 6.68924)
+Flops Taken: 4.24984e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.11851e-16 resp. 5.56036e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  2 done, maximum relative shift = 1.0785e-12, residual = 9.7118e-26, residual reduction = 1.1082e-22
+Assemble/solve/update time: 53(7.74%)/6.3e+02(91.31%)/6.5(0.95%)
+
+[Bubble force diagnostics]
+  Liquid traction X:       -9.64863e-11 N
+  Liquid traction Y:       -9.65199e-11 N
+  Liquid traction Z:       -9.19947e-12 N
+  Liquid hydrostatic:      5.14392e-12 N
+  Gas weight:              -6.04804e-15 N
+  Net buoyancy:            5.13787e-12 N
+  Viscous drag:            -1.43434e-11 N
+  Force residual:          -9.20552e-12 N
+  Drag + buoyancy:         -9.20552e-12 N
+  Bubble volume:           5.3332e-16 m^3
+
+[Inlet flux diagnostics]
+  Integrated area (quarter): 6.25e-10 m^2
+  Integrated area (full):    2.5e-09 m^2
+  Volumetric flux (quarter): 2.61215e-14 m^3/s
+  Volumetric flux (full):    1.04486e-13 m^3/s
+  Average inlet velocity:    4.17943e-05 m/s
+  Max inlet speed |u|:       8.76073e-05 m/s
+
+Newton solver configured with the following options and parameters:
+ -- Newton.EnableAbsoluteResidualCriterion = true
+ -- Newton.EnableShiftCriterion = true (relative shift convergence criterion)
+ -- Newton.EnableResidualCriterion = true
+ -- Newton.SatisfyResidualAndShiftCriterion = true
+ -- Newton.MaxRelativeShift = 1e-08
+ -- Newton.MaxAbsoluteResidual = 1e-08
+ -- Newton.ResidualReduction = 1e-05
+ -- Newton.MinSteps = 1
+ -- Newton.MaxSteps = 18
+ -- Newton.TargetSteps = 10
+ -- Newton.RetryTimeStepReductionFactor = 0.5
+ -- Newton.MaxTimeStepDivisions = 10
+
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 348.463 (CPU Time: 348.463)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61913e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98355e+08 U: 2.95567e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 4.59075 (CPU Time: 4.59075)
+Flops Taken: 4.24984e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.50476e-16 resp. 1.41266e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  1 done, maximum relative shift = 4.1420e-03, residual = 1.2064e-23, residual reduction = 1.3766e-20
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 335.107 (CPU Time: 335.107)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61913e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98355e+08 U: 2.95567e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 3.95095 (CPU Time: 3.95095)
+Flops Taken: 4.24984e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.28794e-16 resp. 3.88137e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  2 done, maximum relative shift = 6.6022e-13, residual = 9.7170e-26, residual reduction = 1.1088e-22
+Assemble/solve/update time: 58(7.80%)/6.8e+02(90.51%)/13(1.70%)
+
+[Bubble force diagnostics]
+  Liquid traction X:       -9.65369e-11 N
+  Liquid traction Y:       -9.65711e-11 N
+  Liquid traction Z:       -9.47159e-12 N
+  Liquid hydrostatic:      5.14392e-12 N
+  Gas weight:              -6.04804e-15 N
+  Net buoyancy:            5.13787e-12 N
+  Viscous drag:            -1.46155e-11 N
+  Force residual:          -9.47764e-12 N
+  Drag + buoyancy:         -9.47764e-12 N
+  Bubble volume:           5.3332e-16 m^3
+
+[Inlet flux diagnostics]
+  Integrated area (quarter): 6.25e-10 m^2
+  Integrated area (full):    2.5e-09 m^2
+  Volumetric flux (quarter): 2.72019e-14 m^3/s
+  Volumetric flux (full):    1.08808e-13 m^3/s
+  Average inlet velocity:    4.35231e-05 m/s
+  Max inlet speed |u|:       9.12333e-05 m/s
+
+[Coupled Jacobian]
+  dT/dv = 3.32556e-08
+  dT/dp = 6.04337e-11
+  dQ/dv = -2.42203e-10
+  dQ/dp = 1.89976e-12
+
+[Reciprocity diagnostic]
+  dF/dp       = 2.41735e-10 m^2
+  dQ/dUb      = 2.42203e-10 m^2
+  Q/F ratio   = 1.00194
+  mismatch    = 0.193881 %
+
+[Coupled Newton step]
+  delta wallVelocity     = 0.000315889
+  delta pressureGradient = -0.0160012
+
+[Updating] 
+  wallVelocity:     -0.000441409 -> -0.00012552
+  pressureGradient: 1.92902 -> 1.91302
+
+===== ITERATION 2 =====
+
+Newton solver configured with the following options and parameters:
+ -- Newton.EnableAbsoluteResidualCriterion = true
+ -- Newton.EnableShiftCriterion = true (relative shift convergence criterion)
+ -- Newton.EnableResidualCriterion = true
+ -- Newton.SatisfyResidualAndShiftCriterion = true
+ -- Newton.MaxRelativeShift = 1e-08
+ -- Newton.MaxAbsoluteResidual = 1e-08
+ -- Newton.ResidualReduction = 1e-05
+ -- Newton.MinSteps = 1
+ -- Newton.MaxSteps = 18
+ -- Newton.TargetSteps = 10
+ -- Newton.RetryTimeStepReductionFactor = 0.5
+ -- Newton.MaxTimeStepDivisions = 10
+
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 333.483 (CPU Time: 333.483)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61913e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98355e+08 U: 2.95568e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 6.40801 (CPU Time: 6.40801)
+Flops Taken: 4.24984e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.33194e-16 resp. 1.78604e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  1 done, maximum relative shift = 1.4635e-01, residual = 1.8619e-22, residual reduction = 6.7256e-21
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Decomposition]
+Wallclock Time taken: 322.774 (CPU Time: 322.774)
+Flops taken: 1.60403e+12
+Peak Memory Usage: 5.61914e+09 bytes
+Condition number estimate: 138097
+Numbers of non-zeroes in decomposition: L: 2.98356e+08 U: 2.95567e+08
+
+UMFPACK V5.7.9 (Oct 20, 2019): OK
+
+[UMFPack Solve]
+Wallclock Time: 3.67887 (CPU Time: 3.67887)
+Flops Taken: 4.24985e+09
+Iterative Refinement steps taken: 1
+Error Estimate: 4.81753e-16 resp. 4.59035e-23
+
+Update: x^(k+1) = x^k - deltax^k[K
+Newton iteration  2 done, maximum relative shift = 2.7025e-11, residual = 9.2633e-26, residual reduction = 3.3462e-24
+Assemble/solve/update time: 59(8.23%)/6.5e+02(91.56%)/1.5(0.21%)
+Writing output for problem "bubblevelocity_G21_pill2normalnormal25_quart_r08_1G_0Pa". Took 1.6 seconds.
+
+[Bubble force diagnostics]
+  Liquid traction X:       -9.56674e-11 N
+  Liquid traction Y:       -9.56795e-11 N
+  Liquid traction Z:       6.04804e-15 N
+  Liquid hydrostatic:      5.14392e-12 N
+  Gas weight:              -6.04804e-15 N
+  Net buoyancy:            5.13787e-12 N
+  Viscous drag:            -5.13787e-12 N
+  Force residual:          -5.77069e-25 N
+  Drag + buoyancy:         -5.76765e-25 N
+  Bubble volume:           5.3332e-16 m^3
+
+[Inlet flux diagnostics]
+  Integrated area (quarter): 6.25e-10 m^2
+  Integrated area (full):    2.5e-09 m^2
+  Volumetric flux (quarter): 1.66491e-27 m^3/s
+  Volumetric flux (full):    6.65962e-27 m^3/s
+  Average inlet velocity:    2.66385e-18 m/s
+  Max inlet speed |u|:       2.41769e-07 m/s
+Converged traction and flux!
+
+===== SUMMARY =====
+Solved in 2 iterations.
+Bubble radius : 8e-06 m.
+Gravity: 1G.
+Pressure gradient: 1.91302 Pa
+Initial pressure correction: 0 Pa
+Pressure correction: -0.0160012 Pa
+Driving pressure: 0 Pa
+Drag = -5.13787e-12, buoyancy = 5.13787e-12
+Wall velocity: -0.00012552 m/s
+Hadamard velocity: -0.000882818 m/s
+Inlet area (full): 2.5e-09 m^2.
+Water flux (full): 6.65962e-27 m^3/s.
+Average inlet water velocity: 2.66385e-18 m/s
+Calculated conductance: 6.65962e-18.
+Analytical conductance: 2.35877e-12.
+
+[RESULTS] 
+ wallVelocity=-1.25520e-04 bubbleVelocity=1.25520e-04 conductance=6.65962e-18 bubbleRadius=8.00000e-06 bubbleVolume=5.33320e-16 gForce=1.00000e+00 waterVelocity=2.66385e-18 waterFlux=6.65962e-27 waterFluxQuart=1.66491e-27 drivingPressure=0.00000e+00 pressureCorrection=-1.60012e-02 pressureGradient=1.91302e+00 initialPressureGradient=1.92902e+00
+Simulation took 2798.4 seconds on 1 processes.
+The cumulative CPU time was 2798.4 seconds.
+
+# Runtime-specified parameters used:
+[ Component ]
+GasDensity = "1.156"
+LiquidDensity = "983.19"
+LiquidDynamicViscosity = "4.656e-4"
+SurfaceTension = "0.0662"
+[ Flux ]
+UpwindWeight = "0.5"
+[ FreeFlow ]
+EnableUnsymmetrizedVelocityGradient = "false"
+[ Grid ]
+File = "/home/skjelanger/dumux-install/dumux/dumux-krs/appl/bubble-velocity/mesh/pill2normalnormal25_quart/channel_r8_pill2normalnormal25_quart.msh"
+[ LinearSolver ]
+MaxIterations = "500"
+ResidualReduction = "1e-10"
+Verbosity = "1"
+[ Mass ]
+[ Mass.Assembly ]
+[ Mass.Assembly.NumericDifference ]
+BaseEpsilon = "0.01"
+PriVarMagnitude = "1e-3"
+[ Momentum ]
+[ Momentum.Assembly ]
+[ Momentum.Assembly.NumericDifference ]
+BaseEpsilon = "0.01"
+PriVarMagnitude = "1e-4 1e-4 1e-4"
+[ Newton ]
+EnableAbsoluteResidualCriterion = "true"
+MaxAbsoluteResidual = "1e-8"
+MinSteps = "1"
+SatisfyResidualAndShiftCriterion = "true"
+[ Problem ]
+BubbleNoSlip = "true"
+BubbleRadius = "8e-6"
+ConvergeFlux = "true"
+DrivingPressure = "0"
+EnableGravity = "true"
+EnableInertiaTerms = "false"
+EnableQuarterization = "true"
+Epsilon = "2e-8"
+FluxTol = "1e-18"
+MaxBalancingIterations = "8"
+Name = "bubblevelocity_G21_pill2normalnormal25_quart_r08_1G_0Pa"
+PressureCorrection = "0.0"
+TractionTol = "1e-18"
+VelocityWalls = "true"
+gForce = "1"
+[ SpatialParams ]
+Temperature = "333.15"
+
+# Global default parameters used:
+[ Assembly ]
+NumericDifferenceMethod = "1"
+
+# Unused parameters:
+LinearSolver.SymmetrizeDirichlet = "true"
+LinearSolver.DirectSolverForVelocity = "true"
+LinearSolver.GMResRestart = "500"
+LinearSolver.Type = "gmres"
+
+Can we start over?
+ - Claire Dearing, Jurassic World Dominion 
+

@@ -1,0 +1,69 @@
+
+Whatever happens, that's the plan.  - Kayla Watts, Jurassic World Dominion 
+
+Reading parameters from file /home/kristoffer/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/params.input.
+Grid overlap size: 0
+Grid ghost size: 1
+Computed bounding box tree with 140641 nodes for 70321 grid entities in 0.0415277 seconds.
+Computed bounding box tree with 140641 nodes for 70321 grid entities in 0.0415625 seconds.
+Gravity enabled with 1G.
+
+[Volume checks]
+Domain volume: 1.25e-13 m^3.
+Analytical bubble volume: 5.36165e-16 m^3.
+Mesh bubble volume: 5.29237e-16 m^3.
+Mesh (liquid) volume: 1.24471e-13 m^3.
+  bubble volume deviation: 6.92822e-18 m^3.
+Analytical bubble area: 2.01062e-10 m^2.
+Mesh bubble area: 1.9971e-10 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0.000882818 m/s.
+Water velocity: -0 m/s.
+Setting initial velocity: -0.000441409 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 2.5e-05, ymin: 0, ymax: 2.5e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 0 Pa, potential 1.92902 Pa. gForce 1.
+Bubble boundary condition: no-slip.
+
+[Volume checks]
+Domain volume: 1.25e-13 m^3.
+Analytical bubble volume: 5.36165e-16 m^3.
+Mesh bubble volume: 5.29237e-16 m^3.
+Mesh (liquid) volume: 1.24471e-13 m^3.
+  bubble volume deviation: 6.92822e-18 m^3.
+Analytical bubble area: 2.01062e-10 m^2.
+Mesh bubble area: 1.9971e-10 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0.000882818 m/s.
+Water velocity: -0 m/s.
+Setting initial velocity: -0.000441409 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 2.5e-05, ymin: 0, ymax: 2.5e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 0 Pa, potential 1.92902 Pa. gForce 1.
+Bubble boundary condition: no-slip.
+Total number of dofs on rank 0: 268511
+Instantiated assembler for a stationary problem.
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  Large analytical/calculated bubble volume discrepancy.
+[kristoffer-LAPQC71A:53342] *** Process received signal ***
+[kristoffer-LAPQC71A:53342] Signal: Aborted (6)
+[kristoffer-LAPQC71A:53342] Signal code:  (-6)
+[kristoffer-LAPQC71A:53342] [ 0] /lib/x86_64-linux-gnu/libc.so.6(+0x45330)[0x7cfe74245330]
+[kristoffer-LAPQC71A:53342] [ 1] /lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x11c)[0x7cfe7429ec0c]
+[kristoffer-LAPQC71A:53342] [ 2] /lib/x86_64-linux-gnu/libc.so.6(gsignal+0x1e)[0x7cfe7424527e]
+[kristoffer-LAPQC71A:53342] [ 3] /lib/x86_64-linux-gnu/libc.so.6(abort+0xdf)[0x7cfe742288ff]
+[kristoffer-LAPQC71A:53342] [ 4] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xa5ff5)[0x7cfe746a5ff5]
+[kristoffer-LAPQC71A:53342] [ 5] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xbb0da)[0x7cfe746bb0da]
+[kristoffer-LAPQC71A:53342] [ 6] /lib/x86_64-linux-gnu/libstdc++.so.6(_ZSt10unexpectedv+0x0)[0x7cfe746a5a55]
+[kristoffer-LAPQC71A:53342] [ 7] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xbb391)[0x7cfe746bb391]
+[kristoffer-LAPQC71A:53342] [ 8] /home/kristoffer/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/bubble_velocity_stokes(+0x31e1e)[0x59c571151e1e]
+[kristoffer-LAPQC71A:53342] [ 9] /lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x7cfe7422a1ca]
+[kristoffer-LAPQC71A:53342] [10] /lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x7cfe7422a28b]
+[kristoffer-LAPQC71A:53342] [11] /home/kristoffer/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/bubble_velocity_stokes(+0x37165)[0x59c571157165]
+[kristoffer-LAPQC71A:53342] *** End of error message ***

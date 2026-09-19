@@ -1,0 +1,75 @@
+
+C makes it easy to shoot yourself in the foot; C++ makes it harder, but when you do it blows your whole leg off.
+ - Bjarne Stroustrup 
+
+Reading parameters from file /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/bubble-velocity/params.input.
+Grid overlap size: 0
+Grid ghost size: 1
+Computed bounding box tree with 1297969 nodes for 648985 grid entities in 0.473491 seconds.
+Computed bounding box tree with 1297969 nodes for 648985 grid entities in 0.482808 seconds.
+
+[Volume checks]
+Domain volume: 3.2e-13 m^3.
+Analytical bubble volume: 5.74618e-14 m^3.
+Mesh bubble volume: 5.74261e-14 m^3.
+Mesh (liquid) volume: 2.62574e-13 m^3.
+  bubble volume deviation: 3.57623e-17 m^3.
+Analytical bubble area: 4.53646e-09 m^2.
+Mesh bubble area: 4.53499e-09 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0 m/s.
+Water velocity: 0.0301922 m/s.
+Setting initial velocity: 0.0603844 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 4e-05, ymin: 0, ymax: 4e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 50 Pa, potential -50 Pa. gForce 0.
+Bubble boundary condition: no-slip.
+
+[Volume checks]
+Domain volume: 3.2e-13 m^3.
+Analytical bubble volume: 5.74618e-14 m^3.
+Mesh bubble volume: 5.74261e-14 m^3.
+Mesh (liquid) volume: 2.62574e-13 m^3.
+  bubble volume deviation: 3.57623e-17 m^3.
+Analytical bubble area: 4.53646e-09 m^2.
+Mesh bubble area: 4.53499e-09 m^2.
+
+[Velocity checks]
+Hadamard-Rybzinski value: -0 m/s.
+Water velocity: 0.0301922 m/s.
+Setting initial velocity: 0.0603844 m/s.
+
+[Problem setup]
+Epsilon: 2e-08.
+Domain sizes, xmin: 0, xmax: 4e-05, ymin: 0, ymax: 4e-05, zmin: -0.0001, zmax: 0.0001
+Driving pressure: 50 Pa, potential -50 Pa. gForce 0.
+Bubble boundary condition: no-slip.
+Total number of dofs on rank 0: 2409595
+Instantiated assembler for a stationary problem.
+Writing output for problem "bubblevelocity_P20_pill2normalnormal40_quart_r38_0G_50Pa". Took 2.8 seconds.
+Numerical volume: 5.74261e-14, analytical volume: 5.74618e-14. Ratio: 0.999378.
+
+===== ITERATIVE COUPLING START =====
+Initial wall velocity: 0.0603844
+
+===== ITERATION 1 =====
+
+Newton solver configured with the following options and parameters:
+ -- Newton.EnableAbsoluteResidualCriterion = true
+ -- Newton.EnableShiftCriterion = true (relative shift convergence criterion)
+ -- Newton.EnableResidualCriterion = true
+ -- Newton.SatisfyResidualAndShiftCriterion = true
+ -- Newton.MaxRelativeShift = 1e-08
+ -- Newton.MaxAbsoluteResidual = 1e-08
+ -- Newton.ResidualReduction = 1e-05
+ -- Newton.MinSteps = 1
+ -- Newton.MaxSteps = 18
+ -- Newton.TargetSteps = 10
+ -- Newton.RetryTimeStepReductionFactor = 0.5
+ -- Newton.MaxTimeStepDivisions = 10
+
+Assemble: r(x^k) = dS/dt + div F - q;   M = grad r
+Solve: M deltax^k = r[K

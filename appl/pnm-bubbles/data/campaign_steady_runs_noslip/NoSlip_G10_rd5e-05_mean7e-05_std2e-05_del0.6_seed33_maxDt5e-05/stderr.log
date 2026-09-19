@@ -1,0 +1,18 @@
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  Particle coupling did not converge - could not reduce timestep further.
+[DESKTOP-32EP1IP:2330092] *** Process received signal ***
+[DESKTOP-32EP1IP:2330092] Signal: Aborted (6)
+[DESKTOP-32EP1IP:2330092] Signal code:  (-6)
+[DESKTOP-32EP1IP:2330092] [ 0] /lib/x86_64-linux-gnu/libc.so.6(+0x42520)[0x76e5bc442520]
+[DESKTOP-32EP1IP:2330092] [ 1] /lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x12c)[0x76e5bc4969bc]
+[DESKTOP-32EP1IP:2330092] [ 2] /lib/x86_64-linux-gnu/libc.so.6(raise+0x16)[0x76e5bc442476]
+[DESKTOP-32EP1IP:2330092] [ 3] /lib/x86_64-linux-gnu/libc.so.6(abort+0xd3)[0x76e5bc4287f3]
+[DESKTOP-32EP1IP:2330092] [ 4] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xa2b9e)[0x76e5bc8a2b9e]
+[DESKTOP-32EP1IP:2330092] [ 5] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae20c)[0x76e5bc8ae20c]
+[DESKTOP-32EP1IP:2330092] [ 6] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae277)[0x76e5bc8ae277]
+[DESKTOP-32EP1IP:2330092] [ 7] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae4d8)[0x76e5bc8ae4d8]
+[DESKTOP-32EP1IP:2330092] [ 8] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles(+0x1ce4e)[0x5f63df23ee4e]
+[DESKTOP-32EP1IP:2330092] [ 9] /lib/x86_64-linux-gnu/libc.so.6(+0x29d90)[0x76e5bc429d90]
+[DESKTOP-32EP1IP:2330092] [10] /lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x80)[0x76e5bc429e40]
+[DESKTOP-32EP1IP:2330092] [11] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles(+0x2c805)[0x5f63df24e805]
+[DESKTOP-32EP1IP:2330092] *** End of error message ***

@@ -1,0 +1,4 @@
+radius_um,mesh,elements_msh,grid_entities,bbtree_nodes,dofs_rank0,returncode,case_time_s,wallVelocity,bubbleVelocity,bubbleVolume,conductance,bubbleRadius,gForce,waterFlux,waterFluxQuart,waterVelocity,pressureGradient,initialPressureGradient,drivingPressure,appliedPressureCorrection,pressureCorrection
+62,channel_r62_pill2normalfiner40_quart.msh,835443,,,2680309,0,3234.2223602739978,0.00376999,-0.00376999,2.49541e-13,-9.16778e-13,6.2e-05,0.0,-2.29195e-11,-5.72986e-12,-0.00363485,-25.0,-25.0,25.0,0.0,0.0
+60,channel_r60_pill2normalfiner40_quart.msh,1001799,,,3313047,0,7068.4865529740055,0.00417659,-0.00417659,2.26168e-13,-1.03114e-12,6e-05,0.0,-2.57784e-11,-6.4446e-12,-0.00402788,-25.0,-25.0,25.0,0.0,0.0
+58,channel_r58_pill2normalfiner40_quart.msh,1165014,,,3926096,0,13133.89894177101,0.00458787,-0.00458787,2.04295e-13,-1.13207e-12,5.8e-05,0.0,-2.83017e-11,-7.07542e-12,-0.00442214,-25.0,-25.0,25.0,0.0,0.0
