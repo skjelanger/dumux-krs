@@ -77,5 +77,13 @@ distributions, report failed campaign runs, estimate Stokes velocity and time
 steps, and provide the Python mirror of the no-slip bubble model used by the
 validation plots.
 
-Campaign directories and generated visualization/data files are ignored by
-Git.
+Published campaign inputs, logs, tables, summaries, and derived plots are
+stored in `data/`. The large per-timestep `.vtp` visualization snapshots and
+crash core dumps are intentionally excluded from Git.
+
+## License
+
+The application and its Python tools are licensed under
+`GPL-3.0-or-later`. Published documentation and campaign data are licensed
+under `CC-BY-4.0`. See the repository-level `LICENSE.md`, `NOTICE.md`, and
+`REUSE.toml` for the authoritative file-level declarations.

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Compare closure data directly with its two analytical endpoint limits.
 
 Only observations in the endpoint regions are plotted:

@@ -56,3 +56,7 @@ of 50 microseconds. A name containing `rd5e-05` additionally uses a fixed
 `campaign_summary_partial.csv` preserves intermediate progress. Directories
 whose names begin with `plots_` contain derived figures and statistics rather
 than simulation runs.
+
+The published campaign data in this directory is licensed under
+`CC-BY-4.0`. Per-timestep `.vtp` files and crash core dumps are not included
+in the repository.

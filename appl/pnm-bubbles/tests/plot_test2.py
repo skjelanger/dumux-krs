@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Plot and validate source-driven bubble growth and detachment for test 2."""
 
 import pandas as pd

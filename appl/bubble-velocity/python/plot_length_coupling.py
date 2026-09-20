@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Throat-length convergence of the coupled pressure + gravity closure.
 
 For every throat length, one complete closure is fitted using a paired

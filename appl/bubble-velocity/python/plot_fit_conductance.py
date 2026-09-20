@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Fit the bubble-induced reduction in throat conductance.
 
 Pressure-driven observations are fitted in logarithmic excess-resistance

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Estimate a conservative PNM time-step limit from a Stokes velocity.
 
 The limit keeps the estimated bubble displacement below half the shortest

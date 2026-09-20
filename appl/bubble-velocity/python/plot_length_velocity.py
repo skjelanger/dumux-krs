@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Compare bubble-velocity data across throat lengths.
 
 Color encodes throat length and marker encodes pressure or gravity. For equal

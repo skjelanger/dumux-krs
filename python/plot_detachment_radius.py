@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Plot the force-balance detachment radius over contact radius.
 
 Curves are evaluated for the configured gravity multipliers using buoyancy

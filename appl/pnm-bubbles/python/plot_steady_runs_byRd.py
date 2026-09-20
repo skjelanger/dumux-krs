@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Plot one fixed-detachment-radius subset of a steady-run campaign.
 
 All data processing and figures are identical to plot_steady_runs_byG.py.

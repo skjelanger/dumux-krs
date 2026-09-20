@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Provide generalized Richardson extrapolation for convergence plots.
 
 The public helper fits a common convergence order while allowing independent

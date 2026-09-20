@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Plot and validate bubble transport through constricted throats for test 8."""
 
 import pandas as pd

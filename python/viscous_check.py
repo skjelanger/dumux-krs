@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Evaluate bubble-induced viscous pressure loss and conductance reduction.
 
 For one throat, bubble radius, and bubble velocity, the script calculates the

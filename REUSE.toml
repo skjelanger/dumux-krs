@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: CC0-1.0
+
+version = 1
+
+# Build files, simulation inputs, meshing descriptions, visualization state,
+# and test networks are part of the software distribution. Source files that
+# naturally support comments carry their own SPDX headers instead.
+[[annotations]]
+path = [
+    "CMakeLists.txt",
+    "appl/CMakeLists.txt",
+    "appl/cgal-mesher/CMakeLists.txt",
+    "appl/pnm-bubbles/tests/CMakeLists.txt",
+    "cmake/modules/CMakeLists.txt",
+    "doc/CMakeLists.txt",
+    "doc/doxygen/CMakeLists.txt",
+    "dune/CMakeLists.txt",
+    "dune/dumux-krs/CMakeLists.txt",
+    "src/CMakeLists.txt",
+    "*.cmake",
+    "**/*.cmake",
+    "*.in",
+    "**/*.in",
+    "dune.module",
+    "**/*.input",
+    "**/*.geo",
+    "**/*.fe",
+    "**/*.dgf",
+    "**/*.pvsm",
+    "doc/doxygen/Doxylocal",
+]
+SPDX-FileCopyrightText = "2025-2026 Kristoffer Skjelanger"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    "README.md",
+    "AUTHORS.md",
+    "LICENSE.md",
+    "NOTICE.md",
+    "appl/**/README.md",
+    "appl/**/data/README.txt",
+]
+SPDX-FileCopyrightText = "2025-2026 Kristoffer Skjelanger"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = [
+    ".gitignore",
+    ".gitattributes",
+]
+SPDX-FileCopyrightText = "2025-2026 Kristoffer Skjelanger"
+SPDX-License-Identifier = "CC0-1.0"
+
+# These paths contain project-generated numerical results, run metadata,
+# figures, logs, and meshes.
+[[annotations]]
+path = [
+    "appl/bubble-velocity/data/**",
+    "appl/bubble-velocity/mesh/**",
+    "appl/pnm-bubbles/data/**",
+]
+SPDX-FileCopyrightText = "2025-2026 Kristoffer Skjelanger"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Archived run inputs remain software configuration under the GPL even when
+# stored beside CC-BY-4.0 campaign output. REUSE applies the last matching
+# annotation, so this rule intentionally follows the general data rule.
+[[annotations]]
+path = "appl/pnm-bubbles/data/**/*.input"
+SPDX-FileCopyrightText = "2025-2026 Kristoffer Skjelanger"
+SPDX-License-Identifier = "GPL-3.0-or-later"

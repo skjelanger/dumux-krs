@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Generate and relax one axisymmetric pill-bubble surface.
 
 The script selects a Surface Evolver template from the requested bubble and

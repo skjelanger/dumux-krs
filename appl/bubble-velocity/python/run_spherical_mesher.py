@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Generate Gmsh channel meshes containing spherical bubbles.
 
 The script builds a configured bubble-radius series, records tetrahedron and

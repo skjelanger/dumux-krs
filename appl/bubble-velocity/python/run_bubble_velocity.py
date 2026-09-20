@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Run and collect a configurable bubble-velocity simulation campaign.
 
 The selected mesh, bubble radii, and pressure/gravity values are expanded into

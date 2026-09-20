@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include <CGAL/Exact_predicates_inexact_constructions_kernel.h>
 
 #include <CGAL/Surface_mesh.h>

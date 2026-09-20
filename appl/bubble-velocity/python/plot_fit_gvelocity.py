@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Fit normalized buoyancy-driven bubble velocities.
 
 Gravity-run observations are normalized by the selected Stokes or

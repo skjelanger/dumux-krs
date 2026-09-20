@@ -87,8 +87,9 @@ The simulation campaign and plotting scripts are located in `python/`.
 CSV summaries used by the analysis scripts are stored in `data/`, while
 rendered figures are written to `plots/`. The `plot_fit_*.py` scripts fit the
 closure components, and `plot_convergence_*.py` and `plot_length_*.py` scripts
-evaluate mesh and throat-length convergence. Apart from the three example
-meshes above, generated meshes, result data, and plots are intentionally
+evaluate mesh and throat-length convergence. The curated datasets and three
+example meshes described above are published with the repository. Temporary
+sweep directories, additional generated meshes, and rendered plots remain
 ignored by Git.
 
 The remaining utilities are organized by purpose:
@@ -100,3 +101,10 @@ The remaining utilities are organized by purpose:
 - `richardson_extrapolation.py` provides the shared convergence helper; and
 - `parse_traction_flux.py` extracts traction and flux diagnostics from run
   logs.
+
+## License
+
+The application and its Python tools are licensed under
+`GPL-3.0-or-later`. Published meshes, documentation, and result data are
+licensed under `CC-BY-4.0`. See the repository-level `LICENSE.md`,
+`NOTICE.md`, and `REUSE.toml` for the authoritative file-level declarations.

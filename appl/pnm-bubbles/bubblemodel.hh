@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /*!
  * \file
  * \brief Common geometry and runtime interface for the bubble closures.

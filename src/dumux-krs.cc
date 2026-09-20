@@ -1,5 +1,8 @@
 // -*- tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 2 -*-
 // vi: set et ts=4 sw=2 sts=2:
+//
+// SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifdef HAVE_CONFIG_H
 # include "config.h"

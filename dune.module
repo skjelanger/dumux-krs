@@ -5,7 +5,7 @@
 # Name of the module
 Module: dumux-krs
 Version: 1.0
-Maintainer: k.skjelanger@gmail.com
+Maintainer: kristoffer.skjelanger@hvl.no
 # Required build dependencies
 Depends: dumux
 # Optional build dependencies

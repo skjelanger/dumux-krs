@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Python mirror of the DuMuX no-slip bubble closure.
 
 Keep this file numerically synchronized with bubblemodel-noslip.hh.

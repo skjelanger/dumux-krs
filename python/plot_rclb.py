@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Fit bubble curvature radius from pill-bubble mesh summaries.
 
 Candidate models for the normalized curvature radius are compared over

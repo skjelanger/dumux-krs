@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 Kristoffer Skjelanger
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Plot selected pressure, gravity, and combined datasets for one mesh.
 
 Color identifies the run, observations are scatter points, and dashed lines

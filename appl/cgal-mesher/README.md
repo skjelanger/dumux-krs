@@ -58,3 +58,9 @@ required by the current command-line interface.
 
 The program writes `bubble.mesh` in the current directory. Coordinates are
 scaled to metres before export.
+
+## License
+
+This application is licensed under `GPL-3.0-or-later`. It uses CGAL packages
+provided under CGAL's GPL/LGPL open-source licensing scheme. See the
+repository-level `LICENSE.md`, `NOTICE.md`, and `REUSE.toml` for details.
