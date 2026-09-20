@@ -102,6 +102,10 @@ appl/bubble-velocity/mesh/_work_throat25/r*/*
 !appl/bubble-velocity/mesh/_work_throat25/r*/bubble.off
 # This local cache entry has vertices but no faces and is not a usable surface.
 appl/bubble-velocity/mesh/_work_throat25/r6/bubble.off
+# Publish the small r=30 mesh used by the resolved-flow smoke test.
+!appl/bubble-velocity/mesh/pill2normalcoarsest25_quart/
+appl/bubble-velocity/mesh/pill2normalcoarsest25_quart/*
+!appl/bubble-velocity/mesh/pill2normalcoarsest25_quart/channel_r30_pill2normalcoarsest25_quart.msh
 appl/pnm-bubbles/data/*
 !appl/pnm-bubbles/data/**
 

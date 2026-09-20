@@ -82,6 +82,14 @@ python3 plot_test1.py
 Each `plot_test*.py` script reconstructs relevant balances or model values
 from the CSV logs and reports the largest deviation.
 
+The short `tests/test1.input` case is also registered as the CTest smoke test
+`pnm_bubbles_test1`. After building the module, run it from the repository
+root with:
+
+```bash
+ctest --test-dir build-cmake -R pnm_bubbles_test1 --output-on-failure
+```
+
 ## Campaigns and plots
 
 Edit the user-settings section near the top of `python/run_pnm.py`. Select the

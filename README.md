@@ -78,6 +78,21 @@ cd dumux-krs
 cmake --build build-cmake --target pnm_bubbles -j
 ```
 
+### Automated smoke tests
+
+CTest is CMake's test runner. This repository registers three end-to-end
+smoke tests: PNM validation case 1, the resolved Stokes solver on a bundled
+coarsest r=30 µm mesh, and—when CGAL and Eigen3 are installed—regeneration of
+that mesh geometry with CGAL. Build and run them with:
+
+```bash
+cmake --build build-cmake --target build_tests -j
+ctest --test-dir build-cmake --output-on-failure
+```
+
+List the registered tests without running them using
+`ctest --test-dir build-cmake -N`.
+
 ### Python environment
 
 Create the shared analysis environment from `dumux-krs`:
@@ -146,8 +161,9 @@ The data README explains the campaign and run-directory naming conventions.
 ## Optional resolved-flow and meshing tools
 
 The `bubble_velocity_stokes` solver can be built and run without CGAL,
-Eigen3, Gmsh, or Surface Evolver because three ready-to-run meshes are
-included for bubbles with equivalent radii of 20, 30, and 40 µm:
+Eigen3, Gmsh, or Surface Evolver because three normal ready-to-run meshes are
+included for bubbles with equivalent radii of 20, 30, and 40 µm. A coarsest
+r=30 µm mesh is also included for the automated smoke test:
 
 ```bash
 cmake --build build-cmake --target bubble_velocity_stokes -j
@@ -186,7 +202,7 @@ to produce bubble shapes that are not already present in the 31 published
   `appl/bubble-velocity/plots/`.
 - Generated mesh intermediates are stored below
   `appl/bubble-velocity/mesh/` and are ignored except for the published OFF
-  cache and three finished `.msh` meshes.
+  cache, three normal `.msh` meshes, and the coarsest CTest mesh.
 
 ## Attribution
 

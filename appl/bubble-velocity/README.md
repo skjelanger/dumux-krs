@@ -46,6 +46,11 @@ Three quarter-domain meshes are included under
 - `channel_r30_pill2normalnormal25_quart.msh`
 - `channel_r40_pill2normalnormal25_quart.msh`
 
+The coarser
+`mesh/pill2normalcoarsest25_quart/channel_r30_pill2normalcoarsest25_quart.msh`
+is additionally included for the automated CTest smoke test. The normal mesh
+remains the default in `params.input` for representative user runs.
+
 The `r20`, `r30`, and `r40` names denote equivalent bubble radii in
 micrometres. When selecting a different mesh, set `Problem.BubbleRadius` to
 the corresponding value in metres.
@@ -89,6 +94,12 @@ The executable writes VTK output using `Problem.Name` and prints a final
 the current working directory, which is the build application directory in
 the example above.
 
+The coarse resolved-flow test can be run from the repository root with:
+
+```bash
+ctest --test-dir build-cmake -R bubble_velocity_stokes_r30_coarsest --output-on-failure
+```
+
 ## Mesh and data workflow
 
 `python/run_cgal_mesher.py` generates quarter-domain meshes under `mesh/`. It
@@ -118,7 +129,8 @@ CSV summaries used by the analysis scripts are stored in
 [`data/`](data/README.txt), while rendered figures are written to `plots/`.
 The `plot_fit_*.py` scripts fit the closure components, and
 `plot_convergence_*.py` and `plot_length_*.py` scripts evaluate mesh and
-throat-length convergence. The curated datasets and three example meshes
+throat-length convergence. The curated datasets, three normal example meshes,
+and one coarsest smoke-test mesh
 described above are published with the repository, together with the 25
 µm-throat OFF surface cache. Temporary sweep directories, additional
 generated meshes, and rendered plots remain ignored by Git.

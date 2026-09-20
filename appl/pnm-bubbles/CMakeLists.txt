@@ -9,7 +9,16 @@ add_subdirectory(tests)
 
 dumux_add_test(NAME pnm_bubbles
                SOURCES main.cc
-               COMPILE_DEFINITIONS ISOTHERMAL=1)
+               COMPILE_DEFINITIONS ISOTHERMAL=1
+               COMPILE_ONLY)
+
+# A short fixed-velocity case that exercises the PNM time loop and particle
+# coupling without depending on generated network files.
+dumux_add_test(NAME pnm_bubbles_test1
+               TARGET pnm_bubbles
+               CMD_ARGS tests/test1.input
+               LABELS pnm smoke
+               TIMEOUT 60)
 
 dune_symlink_to_source_files(FILES
     showcase.input

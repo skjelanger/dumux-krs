@@ -119,7 +119,18 @@ format consumed by `bubble_velocity_stokes`.
 - 31 reusable 25 µm-throat OFF surfaces under
   `../bubble-velocity/mesh/_work_throat25/`; and
 - three finished example `.msh` files under
-  `../bubble-velocity/mesh/pill2normalnormal25_quart/`.
+  `../bubble-velocity/mesh/pill2normalnormal25_quart/`, plus the coarsest
+  r=30 µm mesh used by CTest under
+  `../bubble-velocity/mesh/pill2normalcoarsest25_quart/`.
+
+When CGAL and Eigen3 are available, CMake registers
+`cgal_pill_mesher_r30_coarsest`. It regenerates the r=30 µm, 25 µm-throat,
+200 µm-long geometry at the `coarsest` resolution in an isolated build
+directory:
+
+```bash
+ctest --test-dir build-cmake -R cgal_pill_mesher_r30_coarsest --output-on-failure
+```
 
 Surface Evolver itself and generated `_state.fe`, STL, VTK, Medit, and
 non-published mesh files are not distributed.
