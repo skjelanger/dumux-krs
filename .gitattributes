@@ -5,3 +5,6 @@ appl/bubble-velocity/data/**/*.log -whitespace
 # controlled by their writers, so whitespace checks are not meaningful there.
 appl/pnm-bubbles/data/** -whitespace
 appl/pnm-bubbles/data/**/*.csv text eol=lf -whitespace
+# OFF surfaces are generated numerical meshes. Keep their bytes unchanged and
+# avoid rendering multi-megabyte coordinate tables in textual Git diffs.
+appl/bubble-velocity/mesh/_work_throat25/**/bubble.off binary

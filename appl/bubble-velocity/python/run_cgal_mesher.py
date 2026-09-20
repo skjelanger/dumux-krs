@@ -76,6 +76,18 @@ def z_length_off(off_path: str):
     xmin, xmax, ymin, ymax, zmin, zmax = surf.bounds
     return abs(zmax-zmin)
 
+
+def has_usable_off_surface(off_path: Path) -> bool:
+    """Return whether an OFF file declares a non-empty polygon surface."""
+    try:
+        with off_path.open("r", encoding="utf-8") as off_file:
+            if off_file.readline().strip() != "OFF":
+                return False
+            counts = off_file.readline().split()
+        return len(counts) >= 2 and int(counts[0]) > 0 and int(counts[1]) > 0
+    except (OSError, UnicodeError, ValueError):
+        return False
+
 def analyze_xy_plane_at_z0(msh_path, z0=0.0, strip_lines=True):
     m = meshio.read(str(msh_path))
     pts = m.points
@@ -396,26 +408,27 @@ def cgal_bubble_all_radii(
         msh_name = f"channel_r{R_um}_{mesh_quality}.msh"
         msh_path = (mesh_dir / msh_name).resolve()
 
-        if msh_path.exists() and not force:
+        rebuild_mesh = force or force_evolver
+        if msh_path.exists() and not rebuild_mesh:
             print(f"[skip] exists: {msh_path.name}")
             out_paths.append(msh_path)
             continue
-        if msh_path.exists() and force:
+        if msh_path.exists() and rebuild_mesh:
             msh_path.unlink()
 
         print(f"\n==== {msh_name} (R={R_um}) ====")
         t00 = time.time()
 
         try:
-            if force:
-                bubble_off.unlink(missing_ok=True)
+            if rebuild_mesh:
                 bubble_mesh.unlink(missing_ok=True)
 
+            if force_evolver:
+                bubble_off.unlink(missing_ok=True)
+
             reuse_evolver = (
-                not force
-                and not force_evolver
-                and bubble_off.exists()
-                and bubble_off.stat().st_size > 0
+                not force_evolver
+                and has_usable_off_surface(bubble_off)
             )
 
             # 1) run evolver (converge + export OFF) unless a valid OFF already exists

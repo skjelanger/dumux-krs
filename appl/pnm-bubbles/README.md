@@ -66,9 +66,11 @@ from the CSV logs and reports the largest deviation.
 
 ## Campaigns and plots
 
-Run `python/run_pnm.py` after selecting the desired case arrays in its
-user-settings section. It creates separate run directories under `data/` and
-maintains `campaign_summary.csv`. The `python/plot_steady_runs_byG.py`,
+From the repository root, run
+`python3 appl/pnm-bubbles/python/run_pnm.py` after selecting the desired case
+arrays in its user-settings section. It creates separate run directories
+under [`data/`](data/README.md) and maintains `campaign_summary.csv`. The
+`python/plot_steady_runs_byG.py`,
 `python/plot_steady_runs_byP.py`, `python/plot_steady_runs_byRd.py`, and
 `python/plot_steady_runs_byT.py` scripts filter and plot those summaries.
 

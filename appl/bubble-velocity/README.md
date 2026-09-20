@@ -81,16 +81,30 @@ application for tetrahedralization, and `meshio` for Gmsh conversion. The
 alternative `python/run_gmsh_mesher.py` workflow uses Gmsh for
 tetrahedralization.
 
+The reusable Surface Evolver `.fe` definitions remain with the meshing tools
+in `python/evolver_files/`. Outputs produced from those definitions belong to
+the mesh workflow: generated `_state.fe`, `.off`, `.stl`, and diagnostic VTK
+files are placed below `mesh/`. The Gmsh workflow uses a mesh-family `_work/`
+directory, while the CGAL workflow caches surfaces in
+`mesh/_work_throat<radius>/r<bubble-radius>/` so geometrically identical
+surfaces can be reused between mesh-resolution and throat-length variants.
+Intermediate files are ignored by Git, except for 31 valid
+`mesh/_work_throat25/r*/bubble.off` surfaces published with the repository.
+`run_cgal_mesher.py` reuses these files automatically, including when
+`--force` is used to rebuild a volume mesh. Only `--force-evolver` regenerates
+the surface, allowing new 25 µm-throat meshes to be made without rerunning
+Surface Evolver.
+
 The simulation campaign and plotting scripts are located in `python/`.
 `run_bubble_velocity.py` writes timestamped raw campaigns under
 `build-cmake/appl/bubble-velocity/sweep_runs/`. Curated campaign results and
-CSV summaries used by the analysis scripts are stored in `data/`, while
+CSV summaries used by the analysis scripts are stored in [`data/`](data/README.txt), while
 rendered figures are written to `plots/`. The `plot_fit_*.py` scripts fit the
 closure components, and `plot_convergence_*.py` and `plot_length_*.py` scripts
 evaluate mesh and throat-length convergence. The curated datasets and three
-example meshes described above are published with the repository. Temporary
-sweep directories, additional generated meshes, and rendered plots remain
-ignored by Git.
+example meshes described above are published with the repository, together
+with the 25 µm-throat OFF surface cache. Temporary sweep directories,
+additional generated meshes, and rendered plots remain ignored by Git.
 
 The remaining utilities are organized by purpose:
 

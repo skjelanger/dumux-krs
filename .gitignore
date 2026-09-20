@@ -91,7 +91,17 @@ dist
 bubble_vtks/
 !appl/bubble-velocity/data/README.txt
 !appl/bubble-velocity/data/**
-appl/bubble-velocity/mesh/
+# Ignore generated meshes and working files by default, but publish the
+# Surface Evolver OFF cache for the 25 micrometre throat. This lets users run
+# the CGAL mesher without first installing or running Surface Evolver.
+appl/bubble-velocity/mesh/*
+!appl/bubble-velocity/mesh/_work_throat25/
+appl/bubble-velocity/mesh/_work_throat25/*
+!appl/bubble-velocity/mesh/_work_throat25/r*/
+appl/bubble-velocity/mesh/_work_throat25/r*/*
+!appl/bubble-velocity/mesh/_work_throat25/r*/bubble.off
+# This local cache entry has vertices but no faces and is not a usable surface.
+appl/bubble-velocity/mesh/_work_throat25/r6/bubble.off
 appl/pnm-bubbles/data/*
 !appl/pnm-bubbles/data/**
 

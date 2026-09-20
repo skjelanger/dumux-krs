@@ -23,6 +23,16 @@ That script generates `bubble.off` with Surface Evolver, invokes this
 executable, converts the resulting `bubble.mesh` to Gmsh format with `meshio`,
 and records mesh and geometry diagnostics.
 
+The version-controlled Surface Evolver input definitions are located in
+`../bubble-velocity/python/evolver_files/`. Generated Evolver states and
+surfaces are kept with the meshes, not with simulation data: the CGAL workflow
+uses `../bubble-velocity/mesh/_work_throat<radius>/r<bubble-radius>/` as a
+geometry cache. The cache contains files such as `_state.fe`, `bubble.off`,
+`bubble.stl`, and diagnostic VTK output. The
+`_work_throat25/r*/bubble.off` surfaces are published with the repository so
+that 25 micrometre-throat meshes can be generated without rerunning Surface
+Evolver; the other cache contents remain ignored by Git.
+
 Select `mesh_quality` and its radius list near the bottom of
 `run_cgal_mesher.py`, then run from the `dumux-krs` directory:
 

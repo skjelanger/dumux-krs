@@ -1,12 +1,26 @@
 # PNM campaign data
 
 This directory contains generated pore-network campaign folders, including
-their run logs, time series, summaries, and derived plots. The contents are
-ignored by Git except for this file.
+their run inputs, metadata, logs, time series, summaries, and derived plots.
+These files are published with the repository except for per-timestep `.vtp`
+snapshots and crash core dumps.
 
 `python/run_pnm.py` creates campaign directories here and updates their
 `campaign_summary.csv` files. The steady-run plotting scripts read these
 summaries and write their outputs back into the selected campaign directory.
+
+Each simulation directory may contain:
+
+- `case.json`, containing the runner parameters and run status;
+- a copied `showcase*.input` file with the exact simulation configuration;
+- `stdout.log` and `stderr.log`;
+- `gas_exit_timeseries.csv` and optional bubble/pore/throat time series;
+- `.pvd` collection manifests; and
+- derived CSV statistics and PNG plots.
+
+The included `.pvd` manifests can reference `.vtp` snapshots that were
+intentionally omitted because of their size. Run the corresponding input file
+again to generate a complete local visualization sequence.
 
 ## Campaign-directory names
 
