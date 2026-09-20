@@ -1,8 +1,7 @@
 
-Who knows? Have patience. Go where you must go, and hope!
- - Gandalf, LotR 
+The code is more what you'd call 'guidelines' than actual rules.  - Hector Barbossa, Pirates of the Caribbean 
 
-Reading parameters from file /cluster/home/skjelang/dumux/dumux-krs/appl/pnm-bubbles/data/campaign_steady_runs_noslip/NoSlip_G100_mean7e-05_std2e-05_del0.6_seed35_maxDt1e-04/showcase.input.
+Reading parameters from file /home/skjelanger/dumux-install/dumux/dumux-krs/appl/pnm-bubbles/data/campaign_steady_runs_noslip/NoSlip_G100_mean7e-05_std2e-05_del0.6_seed35_maxDt1e-04/showcase.input.
 PoreInscribedRadius is vertex parameter 0
 PoreVolume is vertex parameter 1
 PoreLabel is vertex parameter 2
@@ -11,7 +10,8 @@ ThroatLength is element parameter 1
 ThroatLabel is element parameter 2
 
 Found 1 unconnected clusters.
-Creating generic grid from structured lattice with 412 elements and 124 vertices took 0.00144649 seconds.
+Creating generic grid from structured lattice with 412 elements and 124 vertices took 0.00184412 seconds.
+Computed bounding box tree with 823 nodes for 412 grid entities in 6.7606e-05 seconds.
 Using 'Square' as cross-sectional shape for all throats.
 Using 'Cube' as geometry for all pores.
 [Problem] Inlet throats: 24, outlets: 91
@@ -27,8 +27,8 @@ scvSourceTerm_  = 0.62489 [kg/m^3s]
 *****
 Using Spline as regularization method for high Sw
 *****
-Writing output for problem "pnm_bubbles". Took 0.0033 seconds.
-Colored 412 elements with 14 colors in 8.9221e-05 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0025 seconds.
+Colored 412 elements with 14 colors in 6.3471e-05 seconds.
 Detachment radius: 2.1763e-05.
 Single injection: false.
 Dissolve stuck bubbles: true.
@@ -36,26 +36,26 @@ Dissolve stuck bubbles: true.
  ====== PNM source terms =====
 Bubble inlet scvs: 24, Vsum=1.60377e-11 [m^3], total source=5e-11 [kg/s], sourceDensity=3.11765 [kg/m^3s]
 
-Writing output for problem "pnm_bubbles". Took 0.0042 seconds.
-Writing output for problem "pnm_bubbles". Took 0.004 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0045 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0041 seconds.
-Writing output for problem "pnm_bubbles". Took 0.004 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0026 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0047 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0029 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0044 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0046 seconds.
 Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0048 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0031 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0026 seconds.
 Writing output for problem "pnm_bubbles". Took 0.004 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0041 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0035 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0036 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0038 seconds.
-Writing output for problem "pnm_bubbles". Took 0.004 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0041 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0035 seconds.
-Writing output for problem "pnm_bubbles". Took 0.0039 seconds.
-Writing output for problem "pnm_bubbles". Took 0.004 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0031 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0034 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0026 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0046 seconds.
+Writing output for problem "pnm_bubbles". Took 0.005 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0034 seconds.
+Writing output for problem "pnm_bubbles". Took 0.003 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0037 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0043 seconds.
+Writing output for problem "pnm_bubbles". Took 0.0026 seconds.
 
 ========== PARTICLE COUPLING COUNTERS ==========
 Exact fixed-point acceptances:   17872
@@ -141,8 +141,8 @@ Steady total gas exited top rate: 5.02588e-11 kg/s
 Steady bubble gas exited top rate: 5.02588e-11 kg/s
 Steady continuum gas exited top rate: 0 kg/s
 =============================================
-Simulation took 249.33 seconds on 1 processes.
-The cumulative CPU time was 249.33 seconds.
+Simulation took 301.26 seconds on 1 processes.
+The cumulative CPU time was 301.26 seconds.
 
 # Runtime-specified parameters used:
 [ 1 ]
@@ -234,7 +234,7 @@ StopAfterMeasurement = "true"
 DtInitial = "1e-05"
 MaxTimeStepSize = "0.0001"
 TEnd = "10.0"
-minDt = "1e-11"
+minDt = "1e-9"
 [ Vtk ]
 AddVelocity = "1"
 
@@ -248,6 +248,6 @@ UpwindWeight = "1.0"
 Particles.MinDtParticles = "0.0"
 ParticleCoupling.Relaxation = "1.0"
 
-Don't adventures ever have an end? I suppose not. Someone else always has to carry on the story.
- - Bilbo Baggins, LotR 
+Did everyone see that? Because I will not be doing it again.
+ - Jack Sparrow, Pirates of the Caribbean 
 

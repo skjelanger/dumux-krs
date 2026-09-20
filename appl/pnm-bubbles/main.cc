@@ -803,7 +803,7 @@ int main(int argc, char** argv)
     Scalar nextParticleLogWriteTime = restartTime + loggingTimeInterval;
 
     const int spawningStep = std::max(getParam<int>("Particles.SpawningStep", 2), 1);
-    const int maxCouplingIter = getParam<int>("ParticleCoupling.MaxIterations");
+    const int maxInnerCouplingIter = getParam<int>("ParticleCoupling.MaxInnerIterations", 10);
     const Scalar absPositionTol = getParam<Scalar>("ParticleCoupling.AbsolutePositionTolerance");
     const Scalar absFluxTol = getParam<Scalar>("ParticleCoupling.AbsoluteFluxTolerance");
 
@@ -1076,7 +1076,7 @@ auto gasBalanceSatisfied =
                 bool haveThreeBackMovedCloud = false;
                 bool couplingConverged = false;
 
-                for (int couplingIter = 0; couplingIter < maxCouplingIter; ++couplingIter)
+                for (int couplingIter = 0; couplingIter < maxInnerCouplingIter; ++couplingIter)
                 {
                     if (debugCoupling && couplingIter >= 2)
                         std::cout << "[Coupling iter " << couplingIter << "]\n";
@@ -1313,6 +1313,10 @@ auto gasBalanceSatisfied =
                     continue;
                 }
 
+                
+                // this branch is (believed) un-reachable when DissolveStuckBubbles=true. 
+                // it is not proven, but has not yet been observed in practice for 114 simulations.
+                // I suggest to keep this check here, but with a throw to catch if this ever happens.
                 if (!ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::destructiveEventsResolved(
                         selectedDestructiveEvents,
                         appliedDestructiveEvents
@@ -1342,6 +1346,7 @@ auto gasBalanceSatisfied =
                         printEvents("applied", appliedDestructiveEvents);
                         printEvents("predicted", predictedDestructiveEvents);
                     }
+                    throw std::runtime_error("Destructive event mismatch detected. Please inform the developers :) !");
                     break;
                 }
 
