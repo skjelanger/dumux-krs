@@ -93,17 +93,15 @@ the example above.
 
 `python/run_cgal_mesher.py` generates quarter-domain meshes under `mesh/`. It
 uses Surface Evolver for the bubble surface, the `cgal_pill_mesher`
-application for tetrahedralization, and `meshio` for Gmsh conversion. The
-alternative `python/run_gmsh_mesher.py` workflow uses Gmsh for
-tetrahedralization. These are optional workflows; see the
-[CGAL mesher README](../cgal-mesher/README.md) for their additional
+application for tetrahedralization, and `meshio` for conversion to Gmsh
+format. This is an optional workflow; see the
+[CGAL mesher README](../cgal-mesher/README.md) for its additional
 dependencies and build instructions.
 
 The reusable Surface Evolver `.fe` definitions remain with the meshing tools
 in `python/evolver_files/`. Outputs produced from those definitions belong to
 the mesh workflow: generated `_state.fe`, `.off`, `.stl`, and diagnostic VTK
-files are placed below `mesh/`. The Gmsh workflow uses a mesh-family `_work/`
-directory, while the CGAL workflow caches surfaces in
+files are placed below `mesh/`. The CGAL workflow caches surfaces in
 `mesh/_work_throat<radius>/r<bubble-radius>/` so geometrically identical
 surfaces can be reused between mesh-resolution and throat-length variants.
 Intermediate files are ignored by Git, except for 31 valid
@@ -127,10 +125,9 @@ generated meshes, and rendered plots remain ignored by Git.
 
 The remaining utilities are organized by purpose:
 
-- `run_cgal_mesher.py`, `run_gmsh_mesher.py`, and
-  `run_spherical_mesher.py` generate meshes;
-- `run_evolver.py`, `evolver_files/`, and `channel_bubble_from_stl.geo`
-  provide the bubble surfaces used by the pill meshers;
+- `run_cgal_mesher.py` generates the resolved-flow meshes;
+- `run_evolver.py` and `evolver_files/` provide the bubble surfaces used by
+  the CGAL mesher;
 - `richardson_extrapolation.py` provides the shared convergence helper; and
 - `parse_traction_flux.py` extracts traction and flux diagnostics from run
   logs.

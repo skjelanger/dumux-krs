@@ -3,7 +3,7 @@
 
 SetFactory("OpenCASCADE");
 
-// User inputs (passed directly from python/run_spherical_mesher.py)
+// User inputs (set before running Gmsh, for example with -setnumber)
 //C = 0.8;
 //R = 15e-6;
 //Ntarget = 20000;
