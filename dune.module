@@ -7,6 +7,6 @@ Module: dumux-krs
 Version: 1.0
 Maintainer: kristoffer.skjelanger@hvl.no
 # Required build dependencies
-Depends: dumux
+Depends: dumux dune-foamgrid
 # Optional build dependencies
 #Suggests:

@@ -8,12 +8,29 @@ adjust the pressure gradient to enforce zero net liquid flux.
 The resulting bubble velocity, liquid flux, pressure correction, drag, and
 conductance are used to fit the closure relations in `../pnm-bubbles`.
 
-## Build and run
+## Requirements and build
+
+Complete the repository-level [installation](../../README.md#installation)
+first. Running one of the three bundled meshes requires the configured DuMux
+module but does not require Surface Evolver or Gmsh.
+
+Configure the module once from the directory containing the DUNE modules:
+
+```bash
+./dune-common/bin/dunecontrol --only=dumux-krs all
+```
 
 From the `dumux-krs` directory:
 
 ```bash
 cmake --build build-cmake --target bubble_velocity_stokes -j
+```
+
+## Run one simulation
+
+From the `dumux-krs` directory:
+
+```bash
 cd build-cmake/appl/bubble-velocity
 ./bubble_velocity_stokes params.input
 ```
@@ -45,11 +62,8 @@ The parts are:
 
 - `channel_r30`: an equivalent bubble radius of 30 µm;
 - `pill2`: the bubble geometry with a 1% wall-film allowance;
-- the first word, `LENGTH`: 
-                    `short` = 100 µm, 
-                    `normal` = 200 µm,
-                    `long` = 300 µm,
-                    `extreme` = 600 µm.
+- the first word, `LENGTH`, describes the throat length: `short` = 100 µm,
+  `normal` = 200 µm, `long` = 300 µm, and `extreme` = 600 µm;
 - the second word, `RESOLUTION`: one of `coarsest`, `coarser`, `coarse`,
   `okay`, `normal`, `fine`, or `finer`;
 - the following number: throat radius in micrometres; and
@@ -71,7 +85,9 @@ Important settings include:
 - `Problem.EnableQuarterization`: account for a quarter-symmetry mesh.
 
 The executable writes VTK output using `Problem.Name` and prints a final
-`[RESULTS]` line consumed by the scripts in `python/`.
+`[RESULTS]` line consumed by the scripts in `python/`. Output is written in
+the current working directory, which is the build application directory in
+the example above.
 
 ## Mesh and data workflow
 
@@ -79,7 +95,9 @@ The executable writes VTK output using `Problem.Name` and prints a final
 uses Surface Evolver for the bubble surface, the `cgal_pill_mesher`
 application for tetrahedralization, and `meshio` for Gmsh conversion. The
 alternative `python/run_gmsh_mesher.py` workflow uses Gmsh for
-tetrahedralization.
+tetrahedralization. These are optional workflows; see the
+[CGAL mesher README](../cgal-mesher/README.md) for their additional
+dependencies and build instructions.
 
 The reusable Surface Evolver `.fe` definitions remain with the meshing tools
 in `python/evolver_files/`. Outputs produced from those definitions belong to
@@ -98,13 +116,14 @@ Surface Evolver.
 The simulation campaign and plotting scripts are located in `python/`.
 `run_bubble_velocity.py` writes timestamped raw campaigns under
 `build-cmake/appl/bubble-velocity/sweep_runs/`. Curated campaign results and
-CSV summaries used by the analysis scripts are stored in [`data/`](data/README.txt), while
-rendered figures are written to `plots/`. The `plot_fit_*.py` scripts fit the
-closure components, and `plot_convergence_*.py` and `plot_length_*.py` scripts
-evaluate mesh and throat-length convergence. The curated datasets and three
-example meshes described above are published with the repository, together
-with the 25 µm-throat OFF surface cache. Temporary sweep directories,
-additional generated meshes, and rendered plots remain ignored by Git.
+CSV summaries used by the analysis scripts are stored in
+[`data/`](data/README.txt), while rendered figures are written to `plots/`.
+The `plot_fit_*.py` scripts fit the closure components, and
+`plot_convergence_*.py` and `plot_length_*.py` scripts evaluate mesh and
+throat-length convergence. The curated datasets and three example meshes
+described above are published with the repository, together with the 25
+µm-throat OFF surface cache. Temporary sweep directories, additional
+generated meshes, and rendered plots remain ignored by Git.
 
 The remaining utilities are organized by purpose:
 
@@ -115,6 +134,54 @@ The remaining utilities are organized by purpose:
 - `richardson_extrapolation.py` provides the shared convergence helper; and
 - `parse_traction_flux.py` extracts traction and flux diagnostics from run
   logs.
+
+## Run a parameter sweep
+
+Edit the user-settings block near the top of
+`python/run_bubble_velocity.py`. Select the campaign revision and forcing
+type (`P`, `G`, or `PG`), mesh family, radii, gravity values, pressure values,
+and pressure-correction behavior. Then run from the `dumux-krs` directory:
+
+```bash
+source python/.venv/bin/activate
+python3 appl/bubble-velocity/python/run_bubble_velocity.py
+```
+
+The runner requires the compiled `bubble_velocity_stokes` executable and all
+selected `.msh` files. It creates a timestamped directory below
+`build-cmake/appl/bubble-velocity/sweep_runs/`, containing one solver log per
+case and one result CSV per pressure/gravity combination. These are raw run
+outputs; the version-controlled directories under `data/` are curated copies.
+
+## Use the included data
+
+The published [`data/`](data/README.txt) directory contains the resolved-flow
+campaigns and their solver logs/result CSVs. It includes:
+
+- pressure-only `P20` campaigns;
+- gravity-only `G20` and `G21` campaigns;
+- a combined-forcing `PG21` campaign;
+- mesh-refinement series from `coarsest` through `finer`;
+- throat-length series using short, normal, and long geometries; and
+- 25 and 40 µm throat-radius cases.
+
+The primary validated closure datasets are `P20`, `G21`, and `PG21`; `G20`
+is retained for comparison and pressure-correction reconstruction. See the
+data README for the complete naming convention and file contents.
+
+Plot scripts load this directory directly and create
+`appl/bubble-velocity/plots/` when needed. For example, from the repository
+root:
+
+```bash
+source python/.venv/bin/activate
+python3 appl/bubble-velocity/python/plot_fit_double.py
+python3 appl/bubble-velocity/python/plot_convergence_coupling.py
+python3 appl/bubble-velocity/python/plot_length_coupling.py
+```
+
+Most analysis scripts expose dataset/run selections near the top of the file;
+review those values before plotting a different campaign.
 
 ## License
 

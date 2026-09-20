@@ -9,12 +9,29 @@ Bubble-dependent conductance, viscous-pressure, displacement-flux, advection,
 and buoyancy closures are implemented in the local `bubblemodel*`,
 `advection.hh`, and `particles.hh` files.
 
-## Build and run
+## Requirements and build
+
+Complete the repository-level [installation](../../README.md#installation)
+first. This application requires DuMux and `dune-foamgrid`; it does not need
+CGAL, Eigen3, Gmsh, or Surface Evolver to configure, build, or run.
+
+Configure the module once from the directory containing the DUNE modules:
+
+```bash
+./dune-common/bin/dunecontrol --only=dumux-krs all
+```
 
 From the `dumux-krs` directory:
 
 ```bash
 cmake --build build-cmake --target pnm_bubbles -j
+```
+
+## Run one simulation
+
+From the `dumux-krs` directory:
+
+```bash
 cd build-cmake/appl/pnm-bubbles
 ./pnm_bubbles showcase.input
 ```
@@ -46,7 +63,8 @@ additionally writes:
 
 Files are written relative to the directory from which the executable is run.
 The `paraview/` directory contains state files for inspecting the standard and
-showcase simulation outputs.
+showcase simulation outputs. The `.pvsm` files refer to locally generated VTK
+output; run the corresponding simulation before opening them.
 
 ## Validation cases
 
@@ -66,22 +84,53 @@ from the CSV logs and reports the largest deviation.
 
 ## Campaigns and plots
 
-From the repository root, run
-`python3 appl/pnm-bubbles/python/run_pnm.py` after selecting the desired case
-arrays in its user-settings section. It creates separate run directories
-under [`data/`](data/README.md) and maintains `campaign_summary.csv`. The
-`python/plot_steady_runs_byG.py`,
+Edit the user-settings section near the top of `python/run_pnm.py`. Select the
+base showcase, steady-state behavior, slip condition, parallel worker count,
+and arrays of gravity, detachment radius, pore-size statistics, deletion
+probability, random seed, and maximum timestep. From the repository root run:
+
+```bash
+source python/.venv/bin/activate
+python3 appl/pnm-bubbles/python/run_pnm.py
+```
+
+The runner requires the compiled `pnm_bubbles` executable. It expands the
+selected arrays into independent cases, runs them in parallel, writes each
+case under [`data/`](data/README.md), and maintains resumable
+`campaign_summary.csv` and `campaign_summary_partial.csv` files.
+
+The `python/plot_steady_runs_byG.py`,
 `python/plot_steady_runs_byP.py`, `python/plot_steady_runs_byRd.py`, and
 `python/plot_steady_runs_byT.py` scripts filter and plot those summaries.
+For example:
+
+```bash
+python3 appl/pnm-bubbles/python/plot_steady_runs_byG.py
+python3 appl/pnm-bubbles/python/plot_steady_runs_byT.py
+```
 
 Additional utilities in `python/` plot bubble-size and Reynolds-number
 distributions, report failed campaign runs, estimate Stokes velocity and time
 steps, and provide the Python mirror of the no-slip bubble model used by the
 validation plots.
 
-Published campaign inputs, logs, tables, summaries, and derived plots are
-stored in `data/`. The large per-timestep `.vtp` visualization snapshots and
-crash core dumps are intentionally excluded from Git.
+## Included data
+
+Published campaign inputs, metadata, logs, time series, summary tables, and
+derived plots are stored in [`data/`](data/README.md). Three no-slip campaign
+families are included:
+
+- `campaign_steady_runs_noslip`, based on `showcase.input`;
+- `campaign_steady_runs_showcase_large_noslip`, based on
+  `showcase_large.input`; and
+- `campaign_steady_runs_showcase_larger_noslip`, based on
+  `showcase_larger.input`.
+
+Each run directory preserves its exact input and runner metadata. The data
+README explains all directory-name fields and individual output files. The
+large per-timestep `.vtp` visualization snapshots and crash core dumps are
+intentionally excluded from Git. Included `.pvd` manifests may consequently
+refer to absent snapshots; rerun the preserved input to regenerate them.
 
 ## License
 
