@@ -21,6 +21,7 @@ dumux_add_test(NAME pnm_bubbles_test1
                TIMEOUT 60)
 
 dune_symlink_to_source_files(FILES
+    gdl_T40_cube_square.dgf
     showcase.input
     showcase_large.input
     showcase_larger.input

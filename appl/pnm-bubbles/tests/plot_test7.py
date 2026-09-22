@@ -981,15 +981,15 @@ for pore in selected_pores:
         color=color,
     )
 
-    # Simple analytical estimate.
-    ax.plot(d["time"],
-        d[
-            "analyticalContinuumFlux"
-        ],
-        linestyle="--",
-        linewidth=1.7,
-        color=color,
-    )
+    # # Simple analytical estimate.
+    # ax.plot(d["time"],
+    #     d[
+    #         "analyticalContinuumFlux"
+    #     ],
+    #     linestyle="--",
+    #     linewidth=1.7,
+    #     color=color,
+    # )
 
 plot_events(ax, events)
 

@@ -39,12 +39,12 @@ plt.rcParams.update({
     "legend.fontsize": 12,
 })
 
-FIGURE_SIZE = (6, 5)
+FIGURE_SIZE = (6, 4.8)
 FIGURE_DPI = 300
 FIGURE_MARGINS = {
-    "left": 0.18,
+    "left": 0.1,
     "right": 0.96,
-    "bottom": 0.18,
+    "bottom": 0.12,
     "top": 0.96,
 }
 
@@ -2330,7 +2330,7 @@ def main() -> None:
         overlay_path=PNM_OUTLET_IMAGE,
         overlay_caption="Outlet pores",
         overlay_xy=(0.20, 0.50),
-        overlay_zoom=0.12,
+        overlay_zoom=0.14,
         overlay_caption_offset_y=0.11,
     )
 
@@ -2367,7 +2367,7 @@ def main() -> None:
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
         overlay_xy=(0.77, 0.50),
-        overlay_zoom=0.16,
+        overlay_zoom=0.14,
         overlay_caption_offset_y=0.14,
     )
 
