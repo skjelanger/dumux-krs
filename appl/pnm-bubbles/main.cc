@@ -1346,7 +1346,7 @@ auto gasBalanceSatisfied =
                         printEvents("applied", appliedDestructiveEvents);
                         printEvents("predicted", predictedDestructiveEvents);
                     }
-                    throw std::runtime_error("Destructive event mismatch detected. Please inform the developers :) !");
+                    throw std::runtime_error("Destructive event mismatch detected. Please inform the developers :) You can remove the throw in main.cc and rebuild the code if you want to bypass this check.");
                     break;
                 }
 
