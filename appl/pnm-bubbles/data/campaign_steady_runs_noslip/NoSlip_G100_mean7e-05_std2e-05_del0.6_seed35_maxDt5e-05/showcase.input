@@ -1,6 +1,6 @@
 [TimeLoop]
 DtInitial = 1e-05# [s]
-TEnd = 2.0# [s]
+TEnd = 30.0# [s]
 minDt = 1e-9
 MaxTimeStepSize = 5e-05
 

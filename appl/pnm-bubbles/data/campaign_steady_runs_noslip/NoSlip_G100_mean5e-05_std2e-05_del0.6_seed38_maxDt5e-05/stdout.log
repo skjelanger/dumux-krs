@@ -1,6 +1,6 @@
 
-C makes it easy to shoot yourself in the foot; C++ makes it harder, but when you do it blows your whole leg off.
- - Bjarne Stroustrup 
+You idiot! You signed the order to destroy Earth!
+ - Douglas Adams, HGttG
 
 Reading parameters from file /home/skjelanger/dumux-install/dumux/dumux-krs/appl/pnm-bubbles/data/campaign_steady_runs_noslip/NoSlip_G100_mean5e-05_std2e-05_del0.6_seed38_maxDt5e-05/showcase.input.
 PoreInscribedRadius is vertex parameter 0
@@ -11,8 +11,8 @@ ThroatLength is element parameter 1
 ThroatLabel is element parameter 2
 
 Found 1 unconnected clusters.
-Creating generic grid from structured lattice with 443 elements and 125 vertices took 0.00327075 seconds.
-Computed bounding box tree with 885 nodes for 443 grid entities in 8.8288e-05 seconds.
+Creating generic grid from structured lattice with 443 elements and 125 vertices took 0.00215471 seconds.
+Computed bounding box tree with 885 nodes for 443 grid entities in 7.4221e-05 seconds.
 Using 'Square' as cross-sectional shape for all throats.
 Using 'Cube' as geometry for all pores.
 [Problem] Inlet throats: 25, outlets: 91

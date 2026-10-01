@@ -1,0 +1,20 @@
+terminate called after throwing an instance of 'Dumux::NumericalProblem'
+  what():  NumericalProblem [solve:/home/skjelanger/dumux-install/dumux/dumux/dumux/nonlinear/newtonsolver.hh:350]: Newton solver didn't converge after 10 time-step divisions; dt = 8.442225407634398e-12.
+
+[DESKTOP-32EP1IP:1643178] *** Process received signal ***
+[DESKTOP-32EP1IP:1643178] Signal: Aborted (6)
+[DESKTOP-32EP1IP:1643178] Signal code:  (-6)
+[DESKTOP-32EP1IP:1643178] [ 0] /lib/x86_64-linux-gnu/libc.so.6(+0x42520)[0x776829042520]
+[DESKTOP-32EP1IP:1643178] [ 1] /lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x12c)[0x7768290969bc]
+[DESKTOP-32EP1IP:1643178] [ 2] /lib/x86_64-linux-gnu/libc.so.6(raise+0x16)[0x776829042476]
+[DESKTOP-32EP1IP:1643178] [ 3] /lib/x86_64-linux-gnu/libc.so.6(abort+0xd3)[0x7768290287f3]
+[DESKTOP-32EP1IP:1643178] [ 4] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xa2b9e)[0x7768294a2b9e]
+[DESKTOP-32EP1IP:1643178] [ 5] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae20c)[0x7768294ae20c]
+[DESKTOP-32EP1IP:1643178] [ 6] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae277)[0x7768294ae277]
+[DESKTOP-32EP1IP:1643178] [ 7] /lib/x86_64-linux-gnu/libstdc++.so.6(+0xae4d8)[0x7768294ae4d8]
+[DESKTOP-32EP1IP:1643178] [ 8] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles(+0x1bdc5)[0x5ed7ed428dc5]
+[DESKTOP-32EP1IP:1643178] [ 9] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles(+0x2509a)[0x5ed7ed43209a]
+[DESKTOP-32EP1IP:1643178] [10] /lib/x86_64-linux-gnu/libc.so.6(+0x29d90)[0x776829029d90]
+[DESKTOP-32EP1IP:1643178] [11] /lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x80)[0x776829029e40]
+[DESKTOP-32EP1IP:1643178] [12] /home/skjelanger/dumux-install/dumux/dumux-krs/build-cmake/appl/pnm-bubbles/pnm_bubbles(+0x2c755)[0x5ed7ed439755]
+[DESKTOP-32EP1IP:1643178] *** End of error message ***

@@ -31,7 +31,7 @@ APP_DIR = SCRIPT_DIR.parent
 REPO_ROOT = SCRIPT_DIR.parents[2]
 DATA_DIR = (APP_DIR / "data").resolve()
 
-SHOWCASE = "showcase_large"
+SHOWCASE = "showcase"
 
 # Path to your compiled DuMux executable.
 # Change this to the actual executable name/path.
@@ -59,7 +59,7 @@ else:
         CAMPAIGN_DIR = DATA_DIR / f"campaign_runs_{SHOWCASE}_{SLIP_CONDITION.lower()}"
 
 # Ryzen 7 7700 has 8 physical cores / 16 threads.
-MAX_WORKERS = 7
+MAX_WORKERS = 2
 
 # Keep a bounded number of futures queued to reduce scheduler/memory overhead.
 IN_FLIGHT_FACTOR = 3
@@ -148,7 +148,7 @@ MAX_DTS = [5e-5]
 # MAX_DTS = [5e-5]
 
 # Set this true if you want to overwrite previous run directories.
-OVERWRITE_EXISTING_RUNS = True
+OVERWRITE_EXISTING_RUNS = False
 RERUN_INCOMPLETE_EXISTING_RUNS = True
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
@@ -322,7 +322,7 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
         text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
         text = set_param(text, "SteadyState", "ResetOnViolation", "true")
         text = set_param(text, "SteadyState", "FluxTolerance", "0.02")
-        text = set_param(text, "TimeLoop", "TEnd", "10.0")
+        text = set_param(text, "TimeLoop", "TEnd", "30.0")
     else:
         text = set_param(text, "SteadyState", "Enable", "false")
         text = set_param(text, "TimeLoop", "TEnd", "2.0")

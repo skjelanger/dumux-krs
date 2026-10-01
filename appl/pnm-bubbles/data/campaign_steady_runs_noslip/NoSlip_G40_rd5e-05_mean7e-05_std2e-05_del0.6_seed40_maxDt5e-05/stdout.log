@@ -1,6 +1,6 @@
 
-And that was without even a single drop of rum.
- - Jack Sparrow, Pirates of the Caribbean 
+Wherever he saw a hole he always wanted to know the depth of it. To him this was important.
+ - Jules Verne, A journey to the center of the earth
 
 Reading parameters from file /home/skjelanger/dumux-install/dumux/dumux-krs/appl/pnm-bubbles/data/campaign_steady_runs_noslip/NoSlip_G40_rd5e-05_mean7e-05_std2e-05_del0.6_seed40_maxDt5e-05/showcase.input.
 PoreInscribedRadius is vertex parameter 0
@@ -11,8 +11,8 @@ ThroatLength is element parameter 1
 ThroatLabel is element parameter 2
 
 Found 1 unconnected clusters.
-Creating generic grid from structured lattice with 392 elements and 124 vertices took 0.00208052 seconds.
-Computed bounding box tree with 783 nodes for 392 grid entities in 6.4373e-05 seconds.
+Creating generic grid from structured lattice with 392 elements and 124 vertices took 0.00277837 seconds.
+Computed bounding box tree with 783 nodes for 392 grid entities in 7.5478e-05 seconds.
 Using 'Square' as cross-sectional shape for all throats.
 Using 'Cube' as geometry for all pores.
 [Problem] Inlet throats: 24, outlets: 90
