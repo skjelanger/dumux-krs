@@ -187,6 +187,7 @@ METRIC_COLUMNS = [
     # Coupling behaviour
     # -------------------------------------------------------------
     "two_back_acceptance_ratio",
+    "coupling_acceptances_total",
     "coupling_timestep_reduction_ratio",
     "steady_coupling_timestep_reductions_rate",
     "steady_coupling_timestep_reductions_for_plot",
@@ -1610,6 +1611,13 @@ def print_timestep_summary(
 ) -> None:
     rows = []
 
+    reference_row = df.loc[
+        df["max_dt"].idxmin()
+    ]
+    reference_exit_ratio = reference_row.get(
+        "bubble_exit_ratio_mean"
+    )
+
     window_time_heading = (
         "duration [s]"
         if STATISTICS_WINDOW == "full_run"
@@ -1633,30 +1641,42 @@ def print_timestep_summary(
                 row,
                 "bubble_exit_ratio",
             ),
+            "exit ratio deviation [%]": (
+                format_number(
+                    100.0
+                    * (
+                        row["bubble_exit_ratio_mean"]
+                        - reference_exit_ratio
+                    )
+                    / reference_exit_ratio
+                )
+                if (
+                    pd.notna(reference_exit_ratio)
+                    and abs(reference_exit_ratio) > 1e-30
+                    and pd.notna(row["bubble_exit_ratio_mean"])
+                )
+                else ""
+            ),
             "production ratio": mean_error_text(
                 row,
                 "bubble_production_ratio",
-            ),
-            "total gas exit [kg/s]": mean_error_text(
-                row,
-                "total_gas_exit_rate",
-            ),
-            "created [1/s]": mean_error_text(
-                row,
-                "steady_bubbles_created_rate_for_plot",
-            ),
-            "exited [1/s]": mean_error_text(
-                row,
-                "steady_bubbles_exited_rate_for_plot",
-            ),
-            "transferred [1/s]": mean_error_text(
-                row,
-                "steady_bubbles_dissolved_rate_for_plot",
             ),
             "two-cycle ratio": mean_error_text(
                 row,
                 "two_back_acceptance_ratio",
             ),
+            "time steps": mean_error_text(
+                row,
+                "coupling_acceptances_total",
+            ),
+            "time-step reductions": mean_error_text(
+                row,
+                "steady_coupling_timestep_reductions_for_plot",
+            ),
+            "time-step reductionRatio": str(  
+                        float(mean_error_text(row, "steady_coupling_timestep_reductions_for_plot"))
+                        / float(mean_error_text(row, "coupling_acceptances_total"))
+                        ),
             window_time_heading: mean_error_text(
                 row,
                 window_time_metric,

@@ -1,7 +1,7 @@
 [TimeLoop]
 DtInitial = 1e-05# [s]
-TEnd = 10.0# [s]
-minDt = 1e-11
+TEnd = 30.0# [s]
+minDt = 1e-9
 MaxTimeStepSize = 5e-05
 
 [Output]
@@ -43,7 +43,7 @@ VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an
 EnableGravity = true
 gForce = 100
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 5.0e-11 # [kg/m^2s]
+OxygenFlux = 2.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
@@ -103,7 +103,6 @@ ViscousPressureCorrection = true
 BubbleCounterFlux = true
 
 [ParticleCoupling]
-Relaxation = 1.0 # RELAXATION IS WONKY! WOULD NOT USE IT JUST YET...
 AbsolutePositionTolerance = 1e-9
 AbsoluteFluxTolerance = 1e-15
-MaxIterations = 10 # set to 0 if fixed point iteration should not be used.
+MaxInnerIterations = 10

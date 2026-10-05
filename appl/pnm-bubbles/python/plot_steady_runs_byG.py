@@ -73,6 +73,10 @@ MEAN_PORE_RADIUS_M = 70e-6
 DETACHMENT_RADIUS_SELECTION = "gravity_derived"
 COMBINED_GAS_RATES_LEGEND_LOC = "lower right"
 
+# Wrappers for fixed-radius campaigns can set this to add companion gas-rate
+# plots with the mismatch from the gravity-derived detachment radius below.
+DETACHMENT_DEVIATION_REFERENCE_RADIUS_M = None
+
 REQUIRE_VALID_STEADY_MEASUREMENT = True
 EXPECTED_STEADY_DURATION_S = 1.0
 STEADY_DURATION_TOLERANCE_S = 1e-3
@@ -231,9 +235,10 @@ def gravity_tick_values(values) -> list[float]:
         if value not in UNLABELED_G_TICKS
     )
 
-def detachment_radius_ratio_from_g(g_force):
+def detachment_radius_from_g(g_force):
     """
-    Return R_det / mean pore radius.
+    Return the gravity-derived detachment radius in metres.
+
     R_det = [3 r_c sigma / (2 g Delta rho)]^(1/3), where g = G * 9.81.
     """
     rho_l = 983.19
@@ -255,7 +260,12 @@ def detachment_radius_ratio_from_g(g_force):
         )
     ) ** (1.0 / 3.0)
 
-    return detachment_radius / MEAN_PORE_RADIUS_M
+    return detachment_radius
+
+
+def detachment_radius_ratio_from_g(g_force):
+    """Return the gravity-derived detachment radius / mean pore radius."""
+    return detachment_radius_from_g(g_force) / MEAN_PORE_RADIUS_M
 
 # ---------------------------------------------------------------------
 # Campaign consistency checks
@@ -1786,6 +1796,7 @@ def save_combined_gas_rates(
     overlay_zoom: float = 0.22,
     overlay_crop: tuple[int, int, int, int] | None = None,
     overlay_caption_offset_y: float = 0.12,
+    fixed_detachment_radius_m: float | None = None,
 ) -> None:
 
     styles = {
@@ -1803,7 +1814,16 @@ def save_combined_gas_rates(
         },
     }
 
-    fig, ax = plt.subplots(figsize=FIGURE_SIZE)
+    deviation_ax = None
+
+    if fixed_detachment_radius_m is None:
+        fig, ax = plt.subplots(figsize=FIGURE_SIZE)
+    else:
+        fig, (ax, deviation_ax) = plt.subplots(2, 1, figsize=FIGURE_SIZE,
+            sharex=True,
+            gridspec_kw={"height_ratios": [3, 1.1], "hspace": 0.08},
+        )
+
     plotted = False
 
     for metric, label in metrics:
@@ -1877,7 +1897,57 @@ def save_combined_gas_rates(
         print(f"Skipping {filename}: no valid gas-rate data.")
         return
 
-    ax.set_xlabel(r"Gravity multiplier $\mathrm{\Gamma}$ [-]")
+    if deviation_ax is None:
+        ax.set_xlabel(r"Gravity multiplier $\mathrm{\Gamma}$ [-]")
+    else:
+        gravity_values = np.sort(
+            pd.to_numeric(
+                df["g_force"],
+                errors="coerce",
+            )
+            .dropna()
+            .unique()
+        )
+        gravity_values = gravity_values[gravity_values > 0.0]
+        actual_radius = detachment_radius_from_g(gravity_values)
+        deviation_percent = (fixed_detachment_radius_m/actual_radius)
+
+        deviation_ax.plot(
+            gravity_values,
+            deviation_percent,
+            color="black",
+            marker="o",
+            markersize=4.5,
+            linestyle="none",
+            linewidth=1.3,
+        )
+        deviation_ax.axhline(
+            0.0,
+            color="0.6", linewidth=1.0,
+            linestyle="-",
+        )
+        deviation_ax.set_xlabel(
+            r"Gravity multiplier $\mathrm{\Gamma}$ [-]"
+        )
+        deviation_ax.set_ylabel(
+            r"$r_d$ scaling [-]",
+            fontsize=14,
+        )
+        deviation_ax.set_xticks(
+            gravity_tick_values(df["g_force"])
+        )
+        deviation_ax.set_yticks([0.0, 1, 2, 3])
+        deviation_ax.set_ylim(0,3.5)
+        deviation_ax.tick_params(
+            axis="y",
+            labelsize=12,
+        )
+        style_axes(deviation_ax)
+        ax.tick_params(
+            axis="x",
+            labelbottom=False,
+        )
+
     ax.set_ylabel(ylabel)
 
     ax.set_xticks(gravity_tick_values(df["g_force"]))
@@ -1903,6 +1973,13 @@ def save_combined_gas_rates(
         )
 
     apply_fixed_figure_layout(fig)
+
+    if deviation_ax is not None:
+        fig.subplots_adjust(
+            left=0.127,
+            hspace=0.08,
+        )
+
     output_path = (OUT_DIR / filename)
 
     fig.savefig(
@@ -2322,6 +2399,30 @@ def main() -> None:
         overlay_caption_offset_y=0.12,
     )
 
+    if DETACHMENT_DEVIATION_REFERENCE_RADIUS_M is not None:
+        save_combined_gas_rates(
+            df=gravity_df,
+            raw_df=filtered_df,
+            metrics=[
+                ("bubble_gas_exit_rate", "Bubble"),
+                ("continuum_gas_exit_rate", "Continuum"),
+                ("total_gas_exit_rate", "Total"),
+            ],
+            ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+            filename=(
+                "01d_steady_gas_exit_rates_with_"
+                "detachment_radius_deviation_vs_g.png"
+            ),
+            overlay_path=PNM_OUTLET_IMAGE,
+            overlay_caption="Outlet pores",
+            overlay_xy=(0.21, 0.46),
+            overlay_zoom=0.14,
+            overlay_caption_offset_y=0.17,
+            fixed_detachment_radius_m=(
+                DETACHMENT_DEVIATION_REFERENCE_RADIUS_M
+            ),
+        )
+
     save_combined_gas_rates_vs_detachment_ratio(
         df=gravity_df,
         raw_df=filtered_df,
@@ -2358,6 +2459,30 @@ def main() -> None:
         overlay_zoom=0.14,
         overlay_caption_offset_y=0.12,
     )
+
+    if DETACHMENT_DEVIATION_REFERENCE_RADIUS_M is not None:
+        save_combined_gas_rates(
+            df=gravity_df,
+            raw_df=filtered_df,
+            metrics=[
+                ("bubble_gas_production_rate", "Bubble"),
+                ("continuum_gas_production_rate", "Continuum"),
+                ("total_gas_production_rate", "Total"),
+            ],
+            ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+            filename=(
+                "02d_steady_gas_production_rates_with_"
+                "detachment_radius_deviation_vs_g.png"
+            ),
+            overlay_path=PNM_INLET_IMAGE,
+            overlay_caption="Source pores",
+            overlay_xy=(0.21, 0.46),
+            overlay_zoom=0.14,
+            overlay_caption_offset_y=0.17,
+            fixed_detachment_radius_m=(
+                DETACHMENT_DEVIATION_REFERENCE_RADIUS_M
+            ),
+        )
 
     save_combined_gas_rates_vs_detachment_ratio(
         df=gravity_df,

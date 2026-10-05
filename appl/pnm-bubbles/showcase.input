@@ -1,16 +1,16 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 2.0 # [s]
+TEnd = 20.0 # [s]
 minDt = 1e-9
-MaxTimeStepSize = 1e-4
+MaxTimeStepSize = 5e-5
 
 [Output]
 VtkTimeInterval = 5e-2
 LoggingTimeInterval = 5e-2
 ParticleLogging = false
 DebugFluxOutput = false
-DebugParticles = true
-DebugCoupling = true
+DebugParticles = false
+DebugCoupling = false
 
 [SteadyState]
 Enable = true
@@ -34,14 +34,14 @@ PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
 DeletionProbability = 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60
 Sanitize = true
-DeletionRandomNumberSeed = 39
-ParameterRandomNumberSeed = 39
+DeletionRandomNumberSeed = 35
+ParameterRandomNumberSeed = 35
 
 [Problem]
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 10.0
+gForce = 100.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 5.0e-11 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
