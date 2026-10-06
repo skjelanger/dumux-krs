@@ -1715,7 +1715,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
 
         plotted = True
         ax.set_xscale("log")
-        ax.set_xlim(0.2, 1.8)
+        ax.set_xlim(0.2, 1.6)
 
         ax.set_xticks([
             0.2,

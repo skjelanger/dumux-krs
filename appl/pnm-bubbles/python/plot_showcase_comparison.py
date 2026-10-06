@@ -132,7 +132,7 @@ def plot_metric_comparison(
     ax.set_ylabel(ylabel)
     ax.set_xscale("log")
     if x_axis == "detachment_ratio":
-        ax.set_xlim(0.2, 1.8)
+        ax.set_xlim(0.2, 1.6)
         ax.set_xticks([0.2, 0.4, 0.8, 1.6])
         ax.xaxis.set_major_formatter(
             FuncFormatter(lambda value, _: f"{value:.1f}")
@@ -232,7 +232,7 @@ def plot_bubble_fate_ratios(
         return
 
     ax.set_xscale("log")
-    ax.set_xlim(0.2, 1.8)
+    ax.set_xlim(0.2, 1.6)
     ax.set_xticks([0.2, 0.4, 0.8, 1.6])
     ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.1f}"))
     ax.xaxis.set_minor_formatter(NullFormatter())
