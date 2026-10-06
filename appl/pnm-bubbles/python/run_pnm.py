@@ -139,12 +139,12 @@ print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 
 # # ---------------------------------------------------------------------
 # # Large RUNS
-G_VALUES = [10, 20, 40, 60, 80, 100, 150, 200, 300] 
+G_VALUES = [10, 20, 40, 60, 80]#, 80, 100, 150, 200, 300] 
 DETACHMENT_RADII = []
 MEAN_PORE_RADII = [70e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
-RANDOM_SEEDS = [31, 32, 35]
+RANDOM_SEEDS = [31, 32, 33, 35]
 MAX_DTS = [5e-5]
 
 # Set this true if you want to overwrite previous run directories.
