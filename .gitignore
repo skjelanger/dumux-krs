@@ -109,6 +109,9 @@ appl/bubble-velocity/mesh/pill2normalcoarsest25_quart/*
 appl/pnm-bubbles/data/*
 !appl/pnm-bubbles/data/**
 
+# Ignore generated showcase campaign runs
+appl/pnm-bubbles/data/campaign_steady_runs_showcase_large_noslip/*/
+
 # Keep the published campaign data already tracked by Git, but ignore newly
 # generated run directories. Campaign summaries stored directly in the
 # campaign directory remain visible.
