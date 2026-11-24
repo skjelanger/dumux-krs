@@ -88,13 +88,13 @@ print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 
 # ---------------------------------------------------------------------
 # # G RUNS adjust G (used for PNM illustartions AND plots)
-# G_VALUES = [100] #[1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
-# DETACHMENT_RADII = []
-# MEAN_PORE_RADII = [70e-6]
-# STD_PORE_RADII = [20e-6]
-# DELETION_PROBABILITIES = [0.60]
-# RANDOM_SEEDS = [35] # [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] 
-# MAX_DTS = [5e-5] 
+G_VALUES = [100] #[1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
+DETACHMENT_RADII = []
+MEAN_PORE_RADII = [70e-6]
+STD_PORE_RADII = [20e-6]
+DELETION_PROBABILITIES = [0.60]
+RANDOM_SEEDS = [35] # [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] 
+MAX_DTS = [5e-5] 
 
 # # ---------------------------------------------------------------------
 # T RUNS - adjust max dt (used for PNM illustartions)
@@ -139,17 +139,17 @@ print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 
 # # ---------------------------------------------------------------------
 # # Large RUNS
-G_VALUES = [10, 20, 40, 60, 80]#, 80, 100, 150, 200, 300] 
-DETACHMENT_RADII = []
-MEAN_PORE_RADII = [70e-6]
-STD_PORE_RADII = [20e-6]
-DELETION_PROBABILITIES = [0.60]
-RANDOM_SEEDS = [31, 32, 33, 35]
-MAX_DTS = [5e-5]
+# G_VALUES = [10, 20, 40, 60, 80]#, 80, 100, 150, 200, 300] 
+# DETACHMENT_RADII = []
+# MEAN_PORE_RADII = [70e-6]
+# STD_PORE_RADII = [20e-6]
+# DELETION_PROBABILITIES = [0.60]
+# RANDOM_SEEDS = [31, 32, 33, 35]
+# MAX_DTS = [5e-5]
 
 # Set this true if you want to overwrite previous run directories.
-OVERWRITE_EXISTING_RUNS = False
-RERUN_INCOMPLETE_EXISTING_RUNS = False
+OVERWRITE_EXISTING_RUNS = True
+RERUN_INCOMPLETE_EXISTING_RUNS = True
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
 print("Rerun incomplete existing runs: ", RERUN_INCOMPLETE_EXISTING_RUNS)
@@ -317,11 +317,12 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
         text = set_param(text, "SteadyState", "MinTime", "0.5")
-        text = set_param(text, "SteadyState", "QuietTimeForSteadyState", "0.5")
+        text = set_param(text, "SteadyState", "BalanceWindowTime", "10.0")
         text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
         text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
-        text = set_param(text, "SteadyState", "ResetOnViolation", "true")
         text = set_param(text, "SteadyState", "FluxTolerance", "0.02")
+        text = set_param(text, "SteadyState", "GasVolumeTolerance", "0.02")
+        text = set_param(text, "SteadyState", "FullyWettingSnTolerance", "1e-8")
         text = set_param(text, "TimeLoop", "TEnd", "30.0")
     else:
         text = set_param(text, "SteadyState", "Enable", "false")
@@ -359,17 +360,20 @@ STAT_PATTERNS = {
     "continuum_water_exited_top_kg": r"Continuum water exited top:\s+([0-9eE+\-.]+)\s+kg",
     "total_gas_exited_top_kg": r"Total gas exited top:\s+([0-9eE+\-.]+)\s+kg",
     "gas_still_in_active_bubbles_kg": r"Gas still in active bubbles:\s+([0-9eE+\-.]+)\s+kg",
+    "continuum_gas_volume_final_m3": r"Continuum gas volume final:\s+([0-9eE+\-.]+)\s+m\^3",
+    "discrete_bubble_volume_final_m3": r"Discrete bubble volume final:\s+([0-9eE+\-.]+)\s+m\^3",
+    "total_gas_volume_final_m3": r"Total gas volume final:\s+([0-9eE+\-.]+)\s+m\^3",
 
     "steady_state_reached": r"Steady state reached:\s+([0-9]+)",
     "steady_state_time_s": r"Steady state time:\s+([0-9eE+\-.]+)\s+s",
     "steady_measurement_duration_s": r"Steady measurement duration:\s+([0-9eE+\-.]+)\s+s",
     "last_invasion_time_s": r"Last invasion time:\s+([0-9eE+\-.]+)\s+s",
     "invasion_state_changes": r"Invasion state changes:\s+([0-9]+)",
+    "last_primary_pore_invasion_time_s": r"Last primary pore invasion time:\s+([0-9eE+\-.]+)\s+s",
+    "primary_pore_invasions": r"Primary pore invasions:\s+([0-9]+)",
     "steady_measurement_valid": r"Steady measurement valid:\s+([0-9]+)",
     "final_simulation_time_s": r"Final simulation time:\s+([0-9eE+\-.]+)\s+s",
     "first_steady_state_time_s": r"First steady state time:\s+([0-9eE+\-.]+)\s+s",
-    "steady_state_violated": r"Steady state violated:\s+([0-9]+)",
-    "steady_state_violations": r"Steady state violations:\s+([0-9]+)",
     "steady_stop_triggered": r"Steady stop triggered:\s+([0-9]+)",
     "steady_stop_time_s": r"Steady stop time:\s+([0-9eE+\-.]+)\s+s",
     "reported_runtime_s": (r"Simulation took\s+([0-9eE+\-.]+)\s+seconds"),

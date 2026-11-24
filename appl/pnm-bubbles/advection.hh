@@ -87,6 +87,10 @@ public:
         static const bool viscousPressureCorrection = getParamFromGroup<bool>(problem.paramGroup(), "Advection.ViscousPressureCorrection");
         static const bool bubbleCounterFlux = getParamFromGroup<bool>(problem.paramGroup(), "Advection.BubbleCounterFlux");
 
+        static const Scalar phaseAvailabilitySaturation = getParamFromGroup<Scalar>(problem.paramGroup(), "Advection.PhaseAvailabilitySaturation");
+        if (!(phaseAvailabilitySaturation >= 0.0 && phaseAvailabilitySaturation <= 1.0))
+            DUNE_THROW(Dune::InvalidStateException, "Advection.PhaseAvailabilitySaturation must be in (0, 1]");
+
         using FluidSystem = typename ElementVolumeVariables::VolumeVariables::FluidSystem;
         constexpr int nPhaseIdx = FluidSystem::phase1Idx;
 
@@ -114,6 +118,18 @@ public:
             const Scalar rho = 0.5*insideVolVars.density(phaseIdx) + 0.5*outsideVolVars.density(phaseIdx);
             const Scalar g = problem.spatialParams().gravity(scvf.center()) * scvf.unitOuterNormal();
             gravityFlow = transmissibility * fluxVarsCache.poreToPoreDistance() * rho * g; // units are then m^3 * m * kg/m^3 * m/s^2 = kg m^2 /s^2 = N*m
+        }
+
+        Scalar pressureGravityFlow = dpFlow + gravityFlow;
+
+        // Limit pressure/gravity flow by the donor pore's phase availability.
+        if (phaseAvailabilitySaturation != 0.0)
+        {
+            const Scalar donorSaturation = pressureGravityFlow >= 0.0 ? insideVolVars.saturation(phaseIdx) : outsideVolVars.saturation(phaseIdx);
+            if (donorSaturation <= 0.0)
+                pressureGravityFlow = 0.0;
+            else if (donorSaturation < phaseAvailabilitySaturation)
+                pressureGravityFlow *= donorSaturation / phaseAvailabilitySaturation;
         }
 
         // BUBBLE COUNTER FLUX
@@ -147,12 +163,12 @@ public:
             viscousPressureFlow = transmissibility * orientation * viscousPressureDrop;
         }
 
-        const Scalar volumeFlow = dpFlow + gravityFlow + counterFlow + viscousPressureFlow;
+        const Scalar volumeFlow = pressureGravityFlow + counterFlow + viscousPressureFlow;
 
         // Store wetting volume flux for particles, only during an explicit post-solve collection pass.
         if (phaseIdx != nPhaseIdx && problem.collectParticleAdvectionFlux())
         {
-            Scalar bubbleAdvectionFlow = dpFlow + gravityFlow + viscousPressureFlow;
+            Scalar bubbleAdvectionFlow = pressureGravityFlow + viscousPressureFlow;
             const Scalar upwindMobility = bubbleAdvectionFlow >= 0.0 ? insideVolVars.mobility(phaseIdx) : outsideVolVars.mobility(phaseIdx);
             bubbleAdvectionFlow *= upwindMobility;
 

@@ -8,4 +8,5 @@ dune_symlink_to_source_files(FILES
     test6.input
     test7.input
     test8.input
+    test9.input
 )

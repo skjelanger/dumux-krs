@@ -23,6 +23,8 @@
 #include <dumux/porenetwork/2p/model.hh>
 #include <dumux/porousmediumflow/problem.hh>
 
+#include <algorithm>
+
 namespace Dumux {
 
 template <class TypeTag>
@@ -45,7 +47,7 @@ class DrainageProblem : public PorousMediumFlowProblem<TypeTag>
 
     // copy some indices for convenience
     using Indices = typename GetPropType<TypeTag, Properties::ModelTraits>::Indices;
-    using Labels = GetPropType<TypeTag, Properties::Labels>;
+
     enum {
         pwIdx = Indices::pressureIdx,
         snIdx = Indices::saturationIdx,
@@ -154,7 +156,7 @@ public:
         }
     }
 
-    bool shouldWriteOutput(const int timeStepIndex, const GridVariables& gridVariables) const
+    bool shouldWriteOutput(const int timeStepIndex, const GridVariables& gridVariables) const // can remove?
     {
         if (vtpOutputFrequency_ < 0)
             return true;
@@ -257,16 +259,13 @@ public:
         const auto dofIdxGlobal = this->gridGeometry().vertexMapper().index(vertex);
         if (isTopBoundaryPore_(dofIdxGlobal))
         {
-            values[snIdx] = 0.0;
             values[pwIdx] = 0.0;
         } 
         else if (isBottomBoundaryPore_(dofIdxGlobal))
         {
-            values[snIdx] = 0.0;
             values[pwIdx] = pressureGradient_;
         }
-        else 
-            values[snIdx] = 0.0;
+        values[snIdx] = 0.0;
         
 #if !ISOTHERMAL
         values[temperatureIdx] = 273.15 + 10;
@@ -439,13 +438,22 @@ public:
     std::size_t poreDofIdxS1(std::size_t throatIdx) const { return poreDofIdxS0S1OfThroat_[throatIdx][1]; }
     
     bool isOutletThroat(std::size_t throatIdx) const { return isOutletThroat_[throatIdx]; }
-    bool isInletThroat(std::size_t throatIdx) const { return isInletThroat_[throatIdx]; }
+    bool isInletPore(std::size_t poreDofIdx) const { return this->gridGeometry().poreLabel(poreDofIdx) == 4; }
     
     Scalar gAligned(std::size_t throatIdx) const { return gAligned_[throatIdx]; }
     
     const GlobalPosition& throatX0(std::size_t throatIdx) const { return throatX0_[throatIdx]; }
     const GlobalPosition& throatDirUp(std::size_t throatIdx) const { return throatDirUp_[throatIdx]; }
-    const std::vector<std::size_t>& inletThroats() const { return inletThroats_; }
+
+    struct InletPore
+    {
+        std::size_t poreDofIdx;
+        std::size_t throatIdx;
+        std::size_t localDofIdx;
+        Scalar throatPosition;
+    };
+
+    const std::vector<InletPore>& inletPores() const { return inletPores_; }
 
     struct PoreMassSourceSummary
     {
@@ -625,8 +633,7 @@ private:
         poreDofIdxS0S1OfThroat_.assign(numElems, {0, 0});
 
         isOutletThroat_.assign(numElems, false);
-        isInletThroat_.assign(numElems, false);
-        inletThroats_.clear();
+        inletPores_.clear();
 
         // temporary: per pore list of (score, eIdx)
         std::vector<std::vector<std::pair<Scalar, int>>> candidates(numPores);
@@ -764,13 +771,11 @@ private:
         }
 
         // ---------- inlet/outlet detection ----------
-        // TODO: could change to using inlet pores instead of inlet throats. 
         int outlets = 0;
         for (const auto& element : elements(gv))
         {
             const auto throatIdx = gg.elementMapper().index(element);
 
-            const auto poreS0 = poreDofIdxS0S1OfThroat_[throatIdx][0];
             const auto poreS1 = poreDofIdxS0S1OfThroat_[throatIdx][1];
 
             if (gg.poreLabel(poreS1) == 6)
@@ -778,21 +783,33 @@ private:
                 isOutletThroat_[throatIdx] = true;
                 ++outlets;
             }
-            if (gg.poreLabel(poreS0) == 4)
-            {
-                if (poreS0 < rankedThroatsOfPore_.size())
-                {
-                    const auto& ranked = rankedThroatsOfPore_[poreS0];
-                    if (!ranked.empty() && static_cast<std::size_t>(ranked.front()) == throatIdx)
-                    {
-                        inletThroats_.push_back(throatIdx);
-                        isInletThroat_[throatIdx] = true;
-                    }
-                }
-            }
         }
 
-        std::cout << "[Problem] Inlet throats: " << inletThroats_.size() << ", outlets: " << outlets << "\n";
+        // Select one injection throat for every inlet pore. The inlet pore may be
+        // either endpoint of that throat, so retain its local endpoint and s position.
+        for (std::size_t poreIdx = 0; poreIdx < numPores; ++poreIdx)
+        {
+            if (gg.poreLabel(poreIdx) != 4)
+                continue;
+
+            const auto& ranked = rankedThroatsOfPore_[poreIdx];
+            if (ranked.empty())
+                DUNE_THROW(Dune::InvalidStateException, "Inlet pore has no connected throat");
+
+            const auto throatIdx = static_cast<std::size_t>(ranked.front());
+            if (poreDofIdxS0S1OfThroat_[throatIdx][0] == poreIdx)
+            {
+                inletPores_.push_back({poreIdx, throatIdx, localDofIdxS0S1OfThroat_[throatIdx][0], 0.0});
+            }
+            else if (poreDofIdxS0S1OfThroat_[throatIdx][1] == poreIdx)
+            {
+                inletPores_.push_back({poreIdx, throatIdx, localDofIdxS0S1OfThroat_[throatIdx][1], 1.0});
+            }
+            else
+                DUNE_THROW(Dune::InvalidStateException, "Ranked inlet throat is not connected to inlet pore");
+        }
+
+        std::cout << "[Problem] Inlet pores: " << inletPores_.size() << ", outlets: " << outlets << "\n";
     }
 
     bool isTopBoundaryPore_(std::size_t dofIdxGlobal) const
@@ -820,7 +837,8 @@ private:
     Scalar oxygenFlux_;
     Scalar clSurfaceArea_;
     Scalar bottomScvCount_, bottomScvVolume_;
-    Scalar scvSourceTerm_, totalSourceTerm_;
+    Scalar scvSourceTerm_ = 0.0;
+    Scalar totalSourceTerm_ = 0.0;
     GasStatistics gasStats_;
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_, bubbleInjectedGasMass_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
@@ -840,8 +858,8 @@ private:
     std::vector<Scalar> gAligned_;
     std::vector<std::array<std::size_t, 2>> localDofIdxS0S1OfThroat_;
     std::vector<std::array<std::size_t, 2>> poreDofIdxS0S1OfThroat_;
-    std::vector<std::size_t> inletThroats_;
-    std::vector<bool> isOutletThroat_, isInletThroat_;
+    std::vector<InletPore> inletPores_;
+    std::vector<bool> isOutletThroat_;
 };
 } //end namespace Dumux
 

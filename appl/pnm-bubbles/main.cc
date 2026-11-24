@@ -121,6 +121,63 @@ std::array<double, 2> topBoundaryFlux(
     };
 }
 
+template<class TypeTag, class Scalar>
+void printDarcyPermeability(
+    const Dumux::GetPropType<TypeTag, Dumux::Properties::Problem>& problem,
+    const Dumux::GetPropType<TypeTag, Dumux::Properties::GridVariables>& gridVariables,
+    const Dumux::GetPropType<TypeTag, Dumux::Properties::SolutionVector>& x,
+    Scalar pressureDrop,
+    Scalar sampleLength,
+    Scalar crossSectionalArea,
+    Scalar liquidDensity,
+    Scalar liquidDynamicViscosity)
+{
+    using Dumux::GetPropType;
+
+    using FluidSystem = GetPropType<TypeTag, Dumux::Properties::FluidSystem>;
+    using GridVariables = GetPropType<TypeTag, Dumux::Properties::GridVariables>;
+    using SolutionVector = GetPropType<TypeTag, Dumux::Properties::SolutionVector>;
+    using LocalResidual = Dumux::FVLocalResidual<TypeTag>;
+
+    LocalResidual localResidual(&problem);
+    Dumux::PoreNetwork::BoundaryFlux<GridVariables, LocalResidual, SolutionVector>boundaryFlux(gridVariables, localResidual, x);
+
+    const auto topFlux = boundaryFlux.getFlux("max", 2, false);
+    const auto bottomFlux = boundaryFlux.getFlux("min", 2, false);
+    const Scalar topLiquidMassFlux = topFlux[FluidSystem::phase0Idx];
+    const Scalar bottomLiquidMassFlux = bottomFlux[FluidSystem::phase0Idx];
+
+    // BoundaryFlux is outward-positive: bottom-to-top flow therefore has a
+    // positive top flux and a negative bottom flux.
+    const Scalar liquidVolumeRate = std::abs(topLiquidMassFlux) / liquidDensity;
+    const Scalar darcyVelocity = liquidVolumeRate / crossSectionalArea;
+    const Scalar permeability = liquidDynamicViscosity * darcyVelocity * sampleLength / pressureDrop;
+    const Scalar fluxScale = std::max(std::abs(topLiquidMassFlux), std::abs(bottomLiquidMassFlux));
+    const Scalar relativeFluxImbalance = fluxScale > 0.0
+        ? std::abs(topLiquidMassFlux + bottomLiquidMassFlux) / fluxScale
+        : std::numeric_limits<Scalar>::infinity();
+    constexpr Scalar squareMetersPerMilliDarcy = 9.869233e-16;
+
+    if (Dune::MPIHelper::instance().rank() == 0)
+    {
+        std::cout << std::setprecision(12)
+                  << "\n========== DARCY PERMEABILITY ==========\n"
+                  << "Flow direction:                 bottom -> top (z)\n"
+                  << "Pressure drop:                  " << pressureDrop << " Pa\n"
+                  << "Sample length:                  " << sampleLength << " m\n"
+                  << "Cross-sectional area:           " << crossSectionalArea << " m^2\n"
+                  << "Top liquid mass flux:           " << topLiquidMassFlux << " kg/s\n"
+                  << "Bottom liquid mass flux:        " << bottomLiquidMassFlux << " kg/s\n"
+                  << "Relative boundary-flux error:   " << relativeFluxImbalance << "\n"
+                  << "Liquid volume rate:             " << liquidVolumeRate << " m^3/s\n"
+                  << "Darcy velocity:                 " << darcyVelocity << " m/s\n"
+                  << "Intrinsic permeability:         " << permeability << " m^2\n"
+                  << "Intrinsic permeability:         " << permeability/squareMetersPerMilliDarcy << " mD\n"
+                  << "Darcy law: k = mu * Q * L / (A * delta_p)\n"
+                  << "========================================\n";
+    }
+}
+
 struct InvasionSignature
 {
     std::size_t count = 0;
@@ -233,28 +290,63 @@ int main(int argc, char** argv)
         }
     }
 
-    // get some time loop parameters
+    // time loop parameters
     const auto tEnd = getParam<Scalar>("TimeLoop.TEnd");
     const auto maxDt = getParam<Scalar>("TimeLoop.MaxTimeStepSize");
     const auto minDt = getParam<Scalar>("TimeLoop.minDt");
     auto dt = getParam<Scalar>("TimeLoop.DtInitial");
 
+    const bool calculatePermeability = getParam<bool>("Permeability.Enable", false);
+    Scalar permeabilitySampleLength = 0.0;
+    Scalar permeabilityCrossSectionalArea = 0.0;
+    Scalar permeabilityPressureDrop = 0.0;
+    Scalar permeabilityLiquidDensity = 0.0;
+    Scalar permeabilityLiquidDynamicViscosity = 0.0;
+    if (calculatePermeability)
+    {
+        permeabilitySampleLength = getParam<Scalar>("Permeability.SampleLength");
+        permeabilityCrossSectionalArea = getParam<Scalar>("Permeability.CrossSectionalArea");
+        permeabilityPressureDrop = getParam<Scalar>("Problem.PressureGradient");
+        permeabilityLiquidDensity = getParam<Scalar>("1.Component.LiquidDensity");
+        permeabilityLiquidDynamicViscosity = getParam<Scalar>("1.Component.LiquidDynamicViscosity");
+
+        if (permeabilitySampleLength <= 0.0 || permeabilityCrossSectionalArea <= 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "Permeability.SampleLength and CrossSectionalArea must be positive");
+        if (permeabilityPressureDrop <= 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "Problem.PressureGradient must be positive in permeability mode");
+        if (permeabilityLiquidDensity <= 0.0 || permeabilityLiquidDynamicViscosity <= 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "Liquid density and dynamic viscosity must be positive in permeability mode");
+        if (getParam<bool>("Problem.EnableGravity"))
+            DUNE_THROW(Dune::InvalidStateException, "Problem.EnableGravity must be false for the pressure-driven permeability calculation");
+        if (getParam<Scalar>("Problem.OxygenFlux") != 0.0 || getParam<bool>("Particles.ActivateParticlesAtInlet"))
+            DUNE_THROW(Dune::InvalidStateException, "Permeability mode requires zero OxygenFlux and disabled particle injection");
+    }
+
     const bool steadyStateEnable = getParam<bool>("SteadyState.Enable");
     Scalar steadyMinTime = 0.0;
-    Scalar steadyQuietTimeForSteadyState = 0.0;
+    Scalar steadyBalanceWindowTime = 0.0;
     Scalar steadyMeasurementTime = 0.0;
     Scalar steadyFluxTolerance = 0.0;
+    Scalar steadyGasVolumeTolerance = 0.0;
+    Scalar steadyFullyWettingSnTolerance = 0.0;
     bool steadyStopAfterMeasurement = false;
-    bool steadyResetOnViolation = true;
 
     if (steadyStateEnable)
     {
         steadyMinTime = getParam<Scalar>("SteadyState.MinTime");
-        steadyQuietTimeForSteadyState = getParam<Scalar>("SteadyState.QuietTimeForSteadyState");
+        steadyBalanceWindowTime = getParam<Scalar>("SteadyState.BalanceWindowTime", 10.0);
         steadyMeasurementTime = getParam<Scalar>("SteadyState.MeasurementTime");
         steadyFluxTolerance = getParam<Scalar>("SteadyState.FluxTolerance");
+        steadyGasVolumeTolerance = getParam<Scalar>("SteadyState.GasVolumeTolerance", steadyFluxTolerance);
+        steadyFullyWettingSnTolerance = getParam<Scalar>("SteadyState.FullyWettingSnTolerance", 1e-8);
         steadyStopAfterMeasurement  = getParam<bool>("SteadyState.StopAfterMeasurement");
-        steadyResetOnViolation  = getParam<bool>("SteadyState.ResetOnViolation");
+
+        if (steadyBalanceWindowTime <= 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "SteadyState.BalanceWindowTime must be greater than zero");
+        if (steadyFluxTolerance < 0.0 || steadyGasVolumeTolerance < 0.0)
+            DUNE_THROW(Dune::InvalidStateException, "Steady-state tolerances must be non-negative");
+        if (steadyFullyWettingSnTolerance < 0.0 || steadyFullyWettingSnTolerance >= 1.0)
+            DUNE_THROW(Dune::InvalidStateException, "SteadyState.FullyWettingSnTolerance must be in [0, 1)");
     }
 
     const bool debugFluxOutput = getParam<bool>("Output.DebugFluxOutput");
@@ -276,6 +368,8 @@ int main(int argc, char** argv)
     vtkWriter.addField(gravityField, "GravityField", Dumux::Vtk::FieldType::vertex);
     std::vector<Scalar> bubbleVolumeField(gridGeometry->numDofs(), 0.0);
     vtkWriter.addField(bubbleVolumeField, "bubbleVolumeInPore", Dumux::Vtk::FieldType::vertex);
+    std::vector<Scalar> bubbleVolumeExceedsPoreVolumeField(gridGeometry->numDofs(), 0.0);
+    vtkWriter.addField(bubbleVolumeExceedsPoreVolumeField, "bubbleVolumeExceedsPoreVolume", Dumux::Vtk::FieldType::vertex);
 
     for (const auto& v : vertices(leafGridView)) {
         const auto dof = gridGeometry->vertexMapper().index(v);
@@ -356,7 +450,9 @@ int main(int argc, char** argv)
         for (const auto& scv : scvs(fvGeometry))
         {
             globalDofForLocal[throatIdx][scv.localDofIndex()] = scv.dofIndex();
-            poreVolume[scv.dofIndex()] = scv.volume();
+            // A pore is represented by one SCV contribution for every
+            // incident throat. Sum them to recover the complete pore volume.
+            poreVolume[scv.dofIndex()] += scv.volume();
         }
     }
 
@@ -364,6 +460,14 @@ int main(int argc, char** argv)
     {
         const auto dofIdx = globalDofForLocal[throatIdx][localDofIdx];
         return std::make_tuple(x[dofIdx][Indices::saturationIdx], poreVolume[dofIdx]);
+    });
+
+    // The midpoint fit check uses the accepted beginning-of-step state so its
+    // decision remains fixed while the inner coupling iterations run.
+    particleAlgorithm->setGetAcceptedPoreGasInfoCallback([&](std::size_t throatIdx, std::size_t localDofIdx)
+    {
+        const auto dofIdx = globalDofForLocal[throatIdx][localDofIdx];
+        return std::make_tuple(xOld[dofIdx][Indices::saturationIdx], poreVolume[dofIdx]);
     });
 
     particleAlgorithm->setThroatLengthCallback(
@@ -840,21 +944,76 @@ int main(int argc, char** argv)
         return sig;
     };
 
+    auto computePoreInvasionState = [&]()
+    {
+        std::vector<bool> poreInvaded(gridGeometry->numDofs(), false);
+        const auto& invState = gridVariables->gridFluxVarsCache().invasionState();
+
+        for (const auto& element : elements(leafGridView))
+        {
+            if (!invState.invaded(element))
+                continue;
+
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+            poreInvaded[problem->poreDofIdxS0(throatIdx)] = true;
+            poreInvaded[problem->poreDofIdxS1(throatIdx)] = true;
+        }
+
+        return poreInvaded;
+    };
+
+    struct GasVolumeState
+    {
+        Scalar continuum = 0.0;
+        Scalar bubbles = 0.0;
+
+        Scalar total() const { return continuum + bubbles; }
+    };
+
+    auto computeGasVolume = [&]()
+    {
+        GasVolumeState volume;
+
+        for (std::size_t poreIdx = 0; poreIdx < gridGeometry->numDofs(); ++poreIdx)
+        {
+            const Scalar sn = std::clamp<Scalar>(x[poreIdx][Indices::saturationIdx], 0.0, 1.0);
+            volume.continuum += sn * poreVolume[poreIdx];
+            volume.bubbles += problem->bubbleVolumeInPore(poreIdx);
+        }
+
+        return volume;
+    };
+
     using BubbleCountersType = std::remove_cvref_t<decltype(particleAlgorithm->bubbleCounters())>;
     using GasStatsType = std::remove_cvref_t<decltype(problem->gasStats())>;
 
-    struct GasBalanceResult
+struct GasBalanceResult
 {
     Scalar duration = 0.0;
 
     Scalar producedMass = 0.0;
     Scalar exitedMass = 0.0;
+    Scalar retainedMassChange = 0.0;
 
     Scalar sourceRate = 0.0;
     Scalar outletRate = 0.0;
 
     Scalar absoluteRateMismatch = 0.0;
     Scalar relativeRateMismatch = 0.0;
+};
+
+struct GasVolumeResult
+{
+    Scalar firstHalfMean = 0.0;
+    Scalar secondHalfMean = 0.0;
+    Scalar absoluteChange = 0.0;
+    Scalar relativeChange = 0.0;
+};
+
+struct GasVolumeTimeSample
+{
+    Scalar time;
+    Scalar totalVolume;
 };
 
 
@@ -881,15 +1040,16 @@ auto gasBalanceOverWindow =
 
     result.producedMass = producedEnd - producedStart;
     result.exitedMass = exitedEnd - exitedStart;
+    result.retainedMassChange = result.producedMass - result.exitedMass;
     result.sourceRate = result.producedMass / duration;
     result.outletRate = result.exitedMass / duration;
-    result.absoluteRateMismatch = std::abs(result.sourceRate - result.outletRate);
+    result.absoluteRateMismatch = std::abs(result.retainedMassChange) / duration;
 
-    const Scalar scale = std::max(std::abs(result.sourceRate), std::abs(result.outletRate));
-
-    // Do not declare a zero-throughput state steady just because both rates happen to be zero.
-    if (scale > static_cast<Scalar>(1e-30))
-        result.relativeRateMismatch = result.absoluteRateMismatch / scale;
+    // Normalize the retained-gas drift by the gas produced in the window. This
+    // gives |delta M_retained|/delta M_produced and has an unambiguous meaning
+    // for the reaction setup, where gas production is the only source.
+    if (std::abs(result.producedMass) > static_cast<Scalar>(1e-30))
+        result.relativeRateMismatch = std::abs(result.retainedMassChange) / std::abs(result.producedMass);
     else
         result.relativeRateMismatch = std::numeric_limits<Scalar>::infinity();
 
@@ -907,6 +1067,69 @@ auto gasBalanceSatisfied =
     );
 };
 
+// Compare time-weighted mean gas volumes in the two halves of a window.
+// Trapezoidal integration makes the result independent of variable timesteps
+// and avoids rejecting a steady state because of one endpoint fluctuation.
+auto gasVolumeMeanChange =
+[&](const std::vector<GasVolumeTimeSample>& samples)
+{
+    GasVolumeResult result;
+
+    if (samples.size() < 2 || samples.back().time <= samples.front().time)
+        return result;
+
+    const Scalar windowStart = samples.front().time;
+    const Scalar windowEnd = samples.back().time;
+    const Scalar windowMid = 0.5 * (windowStart + windowEnd);
+
+    const auto timeWeightedMean = [&](Scalar intervalStart, Scalar intervalEnd)
+    {
+        Scalar integral = 0.0;
+        Scalar integratedTime = 0.0;
+
+        for (std::size_t i = 1; i < samples.size(); ++i)
+        {
+            const auto& a = samples[i-1];
+            const auto& b = samples[i];
+            if (b.time <= intervalStart || a.time >= intervalEnd || b.time <= a.time)
+                continue;
+
+            const Scalar segmentStart = std::max(intervalStart, a.time);
+            const Scalar segmentEnd = std::min(intervalEnd, b.time);
+            if (segmentEnd <= segmentStart)
+                continue;
+
+            const Scalar slope = (b.totalVolume - a.totalVolume) / (b.time - a.time);
+            const Scalar volumeAtStart = a.totalVolume + slope * (segmentStart - a.time);
+            const Scalar volumeAtEnd = a.totalVolume + slope * (segmentEnd - a.time);
+            const Scalar segmentDuration = segmentEnd - segmentStart;
+
+            integral += 0.5 * (volumeAtStart + volumeAtEnd) * segmentDuration;
+            integratedTime += segmentDuration;
+        }
+
+        return integratedTime > 0.0 ? integral / integratedTime : Scalar(0.0);
+    };
+
+    result.firstHalfMean = timeWeightedMean(windowStart, windowMid);
+    result.secondHalfMean = timeWeightedMean(windowMid, windowEnd);
+    result.absoluteChange = std::abs(result.secondHalfMean - result.firstHalfMean);
+
+    const Scalar scale = std::max(std::abs(result.firstHalfMean), std::abs(result.secondHalfMean));
+    result.relativeChange = scale > static_cast<Scalar>(1e-30)
+        ? result.absoluteChange / scale
+        : 0.0;
+
+    return result;
+};
+
+auto gasVolumeSatisfied =
+[&](const GasVolumeResult& volume)
+{
+    return std::isfinite(volume.relativeChange)
+        && volume.relativeChange <= steadyGasVolumeTolerance;
+};
+
     bool steadyStateReached = false;
     Scalar steadyStateTime = -1.0;
     Scalar lastInvasionTime = restartTime;
@@ -914,32 +1137,55 @@ auto gasBalanceSatisfied =
     {
         Scalar time;
         GasStatsType gasStats;
+        GasVolumeState gasVolume;
     };
 
-    std::deque<SteadyBalanceSample> steadyBalanceHistory;
+    SteadyBalanceSample steadyBalanceWindowStart{};
+    bool steadyBalanceWindowStarted = false;
 
     // Candidate steady state has been found and the actual measurement interval is in progress.
     bool steadyMeasurementStarted = false;
 
     std::size_t invasionStateChanges = 0;
-    std::size_t steadyStateViolations = 0;
 
-    bool steadyStateViolated = false;
     bool stopBecauseSteadyState = false;
     bool steadyMeasurementValid = false;
     Scalar steadyStopTime = -1.0;
     Scalar firstSteadyStateTime = -1.0;
+    Scalar lastPrimaryPoreInvasionTime = restartTime;
+    std::size_t primaryPoreInvasions = 0;
 
     InvasionSignature previousInvasionSignature;
+    std::vector<bool> previousPoreInvaded;
+    std::vector<Scalar> previousNonWettingSaturation;
+    std::vector<GasVolumeTimeSample> steadyGasVolumeHistory;
+
+    const auto resetSteadyGasVolumeHistory = [&](Scalar time, const GasVolumeState& volume)
+    {
+        steadyGasVolumeHistory.clear();
+        steadyGasVolumeHistory.push_back({time, volume.total()});
+    };
 
     if (steadyStateEnable)
     {
         previousInvasionSignature = computeInvasionSignature();
-        steadyBalanceHistory.push_back({restartTime, problem->gasStats()});
+        previousPoreInvaded = computePoreInvasionState();
+        previousNonWettingSaturation.resize(gridGeometry->numDofs());
+        for (std::size_t poreIdx = 0; poreIdx < gridGeometry->numDofs(); ++poreIdx)
+            previousNonWettingSaturation[poreIdx] = x[poreIdx][Indices::saturationIdx];
+
+        // MinTime is a burn-in time. Do not include pre-MinTime data in the first balance window.
+        if (restartTime >= steadyMinTime)
+        {
+            steadyBalanceWindowStart = {restartTime, problem->gasStats(), computeGasVolume()};
+            steadyBalanceWindowStarted = true;
+            resetSteadyGasVolumeHistory(restartTime, steadyBalanceWindowStart.gasVolume);
+        }
     }
 
     BubbleCountersType steadyCountersStart{};
     GasStatsType steadyGasStatsStart{};
+    GasVolumeState steadyGasVolumeStart{};
 
     std::size_t steadyExactCouplingAcceptancesStart = 0;
     std::size_t steadyTwoBackCouplingAcceptancesStart = 0;
@@ -963,6 +1209,8 @@ auto gasBalanceSatisfied =
 
         steadyCountersStart = particleAlgorithm->bubbleCounters();
         steadyGasStatsStart = problem->gasStats();
+        steadyGasVolumeStart = computeGasVolume();
+        resetSteadyGasVolumeHistory(time, steadyGasVolumeStart);
         steadyExactCouplingAcceptancesStart = exactCouplingAcceptances;
         steadyTwoBackCouplingAcceptancesStart = twoBackCouplingAcceptances;
         steadyCouplingDtReductionsStart = couplingDtReductions;
@@ -972,7 +1220,7 @@ auto gasBalanceSatisfied =
         {
             std::cout << "\n========== STEADY MEASUREMENT START ==========\n"
                 << "Candidate steady-state time: " << time << " s\n"
-                << "Last invasion time: " << lastInvasionTime << " s\n"
+                << "Last primary pore invasion time: " << lastPrimaryPoreInvasionTime << " s\n"
                 << "Invaded throats: " << signature.count << "\n"
                 << "Requested measurement duration: " << steadyMeasurementTime << " s\n"
                 << "==============================================\n";
@@ -1346,7 +1594,7 @@ auto gasBalanceSatisfied =
                         printEvents("applied", appliedDestructiveEvents);
                         printEvents("predicted", predictedDestructiveEvents);
                     }
-                    throw std::runtime_error("Destructive event mismatch detected. Please inform the developers :) You can remove the throw in main.cc and rebuild the code if you want to bypass this check.");
+                    throw std::runtime_error("Destructive event mismatch detected. Please inform the developers :) You can remove the throw in main.cc (uncomment it and let it reach the break) and rebuild the code if you want to bypass this check.");
                     break;
                 }
 
@@ -1476,190 +1724,204 @@ auto gasBalanceSatisfied =
             bubbleGasExitMassStep
         );
         
-        // Dynamic steady-state detection:
-        // 1. The invasion topology must have remained unchanged for QuietTimeForSteadyState.
-        //
-        // 2. Total gas production and total gas exit are compared over a
-        //    trailing physical-time window BalanceWindowTime.
-        //
-        // 3. When that rolling balance satisfies FluxTolerance, a candidate
-        //    steady state is declared and a MeasurementTime interval begins.
-        //
-        // 4. After steady-state detection, statistics are collected for
-        //    MeasurementTime.
-        //
-        // 5. A new invasion topology change during this interval invalidates
-        //    the measurement and steady-state detection starts over.
-        //
-        // The gas-balance criterion is used only for detecting the start of
-        // steady state. It is not reapplied as an acceptance criterion at the
-        // end of the measurement interval.
+        // Steady-state detection requires one complete window in which:
+        // 1) no fully wetting, non-outlet pore becomes invaded,
+        // 2) gas production and outlet mass flow approximately balance, and
+        // 3) continuum plus discrete-bubble gas volume is approximately constant.
+        // Snap-off is allowed. Re-invasion is also allowed when residual
+        // non-wetting saturation remains in the pore.
         if (steadyStateEnable)
         {
             const auto currentInvasionSignature = computeInvasionSignature();
             const bool invasionChanged = currentInvasionSignature != previousInvasionSignature;
+            const auto currentPoreInvaded = computePoreInvasionState();
             const auto currentGasStats = problem->gasStats();
+            const auto currentGasVolume = computeGasVolume();
 
-            // Topology change
+            if (!steadyGasVolumeHistory.empty()
+                && tEndStep > steadyGasVolumeHistory.back().time)
+                steadyGasVolumeHistory.push_back({tEndStep, currentGasVolume.total()});
+
+            // Retain all throat-level topology changes as diagnostics. They are
+            // not themselves steady-state violations because snap-off is allowed.
             if (invasionChanged)
             {
                 ++invasionStateChanges;
-
                 lastInvasionTime = tEndStep;
                 previousInvasionSignature = currentInvasionSignature;
-
-                // A topology change destroys all rolling-window history belonging to the previous topology.
-                steadyBalanceHistory.clear();
-                steadyBalanceHistory.push_back({tEndStep, currentGasStats});
 
                 if (debugCoupling)
                     std::cout << " Invasion state changed at t=" << tEndStep
                         << " s, invaded throats=" << currentInvasionSignature.count << ".\n";
+            }
 
-                // An invasion during an ongoing steady-state measurement invalidates that measurement.
-                if (steadyMeasurementStarted)
+            bool primaryPoreInvasionThisStep = false;
+            std::size_t primaryPoreInvasionsThisStep = 0;
+
+            for (std::size_t poreIdx = 0; poreIdx < gridGeometry->numDofs(); ++poreIdx)
+            {
+                const bool outletPore = gridGeometry->poreLabel(poreIdx) == 6;
+                const bool newlyInvaded = !previousPoreInvaded[poreIdx] && currentPoreInvaded[poreIdx];
+                const bool wasFullyWetting = previousNonWettingSaturation[poreIdx] <= steadyFullyWettingSnTolerance;
+
+                if (!outletPore && newlyInvaded && wasFullyWetting)
                 {
-                    steadyStateViolated = true;
-                    ++steadyStateViolations;
-
-                    steadyMeasurementValid = false;
-                    steadyMeasurementStarted = false;
+                    primaryPoreInvasionThisStep = true;
+                    ++primaryPoreInvasionsThisStep;
 
                     if (debugCoupling)
-                    {
-                        std::cout << "\n========== STEADY STATE VIOLATED ==========\n"
-                            << "Violation time: " << tEndStep << " s\n"
-                            << "Previous candidate time: " << steadyStateTime << " s\n"
-                            << "Reason: invasion topology changed.\n" << "Invaded throats: "
-                            << currentInvasionSignature.count << "\n"
-                            << "===========================================\n";
-                    }
-
-                    if (steadyResetOnViolation)
-                    {
-                        steadyStateReached = false;
-                        steadyStateTime = -1.0;
-                        steadyCountersStart = BubbleCountersType{};
-                        steadyGasStatsStart = GasStatsType{};
-                        steadyExactCouplingAcceptancesStart = 0;
-                        steadyTwoBackCouplingAcceptancesStart = 0;
-                        steadyCouplingDtReductionsStart = 0;
-                        steadyActiveBubblesStart = 0;
-                    }
+                        std::cout << " Primary invasion of fully wetting pore " << poreIdx
+                            << " at t=" << tEndStep
+                            << " s, previous Sn=" << previousNonWettingSaturation[poreIdx] << ".\n";
                 }
             }
-            else
+
+            if (primaryPoreInvasionThisStep)
             {
-                // Add the latest accepted state to the rolling history.
-                steadyBalanceHistory.push_back({tEndStep, currentGasStats});
+                primaryPoreInvasions += primaryPoreInvasionsThisStep;
+                lastPrimaryPoreInvasionTime = tEndStep;
+
+                // Any candidate measurement is invalidated. Start a new clean
+                // window from the accepted post-invasion state.
+                steadyStateReached = false;
+                steadyMeasurementStarted = false;
+                steadyMeasurementValid = false;
+                steadyStateTime = -1.0;
+
+                steadyBalanceWindowStart = {tEndStep, currentGasStats, currentGasVolume};
+                steadyBalanceWindowStarted = tEndStep >= steadyMinTime;
+                resetSteadyGasVolumeHistory(tEndStep, currentGasVolume);
             }
-
-            // Maintain only the part of the history required for the trailing window.
-            // Keep the last sample at or before the target time, so that averaging window is never shorter than requested.
-            const Scalar balanceTargetTime = tEndStep - steadyMeasurementTime;
-
-            while (steadyBalanceHistory.size() >= 2 && steadyBalanceHistory[1].time <= balanceTargetTime)
-                steadyBalanceHistory.pop_front();
-
-            // Candidate detection
-            if (!steadyMeasurementStarted)
+            else if (!steadyMeasurementStarted)
             {
-                const bool oldEnough = tEndStep >= steadyMinTime;
-                const bool topologyQuietLongEnough = (tEndStep - lastInvasionTime) >= steadyQuietTimeForSteadyState;
-
-                const bool haveFullBalanceWindow = !steadyBalanceHistory.empty()
-                    && steadyBalanceHistory.front().time <= balanceTargetTime;
-
-                if (oldEnough && topologyQuietLongEnough && haveFullBalanceWindow)
+                if (!steadyBalanceWindowStarted && tEndStep >= steadyMinTime)
                 {
-                    const auto& windowStart = steadyBalanceHistory.front();
-                    const Scalar balanceWindowDuration = tEndStep - windowStart.time;
+                    steadyBalanceWindowStart = {tEndStep, currentGasStats, currentGasVolume};
+                    steadyBalanceWindowStarted = true;
+                    resetSteadyGasVolumeHistory(tEndStep, currentGasVolume);
+                }
+                else if (steadyBalanceWindowStarted
+                         && (tEndStep - steadyBalanceWindowStart.time) >= steadyBalanceWindowTime)
+                {
+                    const Scalar balanceWindowDuration = tEndStep - steadyBalanceWindowStart.time;
                     const auto balance = gasBalanceOverWindow(
-                            windowStart.gasStats,
+                            steadyBalanceWindowStart.gasStats,
                             currentGasStats,
                             balanceWindowDuration
                         );
+                    const auto volume = gasVolumeMeanChange(steadyGasVolumeHistory);
 
-                    const bool balanced = gasBalanceSatisfied(balance);
+                    const bool flowBalanced = gasBalanceSatisfied(balance);
+                    const bool volumeStable = gasVolumeSatisfied(volume);
+                    const bool steadyWindowSatisfied = flowBalanced && volumeStable;
 
                     if (debugCoupling)
                     {
-                        std::cout << "\n========== STEADY ROLLING CHECK ==========\n"
+                        std::cout << "\n========== STEADY WINDOW CHECK ==========\n"
                             << "Time: " << tEndStep << " s\n"
-                            << "Window start: " << windowStart.time << " s\n"
+                            << "Window start: " << steadyBalanceWindowStart.time << " s\n"
                             << "Window duration: " << balance.duration << " s\n"
-                            << "Time since last invasion: " << tEndStep - lastInvasionTime << " s\n"
                             << "Gas source mass: " << balance.producedMass << " kg\n"
                             << "Gas outlet mass: " << balance.exitedMass << " kg\n"
+                            << "Retained gas change: " << balance.retainedMassChange << " kg\n"
                             << "Gas source rate: " << balance.sourceRate << " kg/s\n"
                             << "Gas outlet rate: " << balance.outletRate << " kg/s\n"
-                            << "Relative rate mismatch: " << 100.0 * balance.relativeRateMismatch << " %\n"
-                            << "Tolerance: " << 100.0 * steadyFluxTolerance << " %\n"
-                            << "Balanced: " << (balanced ? 1 : 0) << "\n";
+                            << "Relative retained-gas drift: " << 100.0 * balance.relativeRateMismatch << " %\n"
+                            << "Flow tolerance: " << 100.0 * steadyFluxTolerance << " %\n"
+                            << "First-half mean total gas volume: " << volume.firstHalfMean << " m^3\n"
+                            << "Second-half mean total gas volume: " << volume.secondHalfMean << " m^3\n"
+                            << "Relative change between half-window means: " << 100.0 * volume.relativeChange << " %\n"
+                            << "Gas-volume tolerance: " << 100.0 * steadyGasVolumeTolerance << " %\n"
+                            << "Flow balanced: " << (flowBalanced ? 1 : 0) << "\n"
+                            << "Gas volume stable: " << (volumeStable ? 1 : 0) << "\n"
+                            << "Steady window satisfied: " << (steadyWindowSatisfied ? 1 : 0) << "\n";
                     }
 
-                    if (balanced)
+                    if (steadyWindowSatisfied)
                         startSteadyMeasurement(tEndStep, currentInvasionSignature );
+                    else
+                    {
+                        steadyBalanceWindowStart = {tEndStep, currentGasStats, currentGasVolume};
+                        resetSteadyGasVolumeHistory(tEndStep, currentGasVolume);
+                    }
                 }
             }
 
-            // -------------------------------------------------------------
-            // Complete the steady-state measurement.
-            //
-            // The gas-balance criterion is only used to DETECT the start of steady state.
-            //
-            // Once the measurement has started, an invasion topology change
-            // is the only event that invalidates it. Such an invasion is
-            // handled above by setting steadyMeasurementStarted = false.
-            //
-            // Therefore, reaching MeasurementTime while the measurement is
-            // still active means the complete interval is valid.
             if (steadyMeasurementStarted
                 && !steadyMeasurementValid
                 && steadyMeasurementTime > 0.0
                 && (tEndStep - steadyStateTime) >= steadyMeasurementTime)
             {
                 const Scalar measurementDuration = tEndStep - steadyStateTime;
-                steadyMeasurementValid = true;
+                const auto measurementBalance = gasBalanceOverWindow(
+                    steadyGasStatsStart,
+                    currentGasStats,
+                    measurementDuration
+                );
+                const auto measurementVolume = gasVolumeMeanChange(steadyGasVolumeHistory);
+                const bool measurementFlowBalanced = gasBalanceSatisfied(measurementBalance);
+                const bool measurementVolumeStable = gasVolumeSatisfied(measurementVolume);
+                const bool measurementAccepted = measurementFlowBalanced && measurementVolumeStable;
 
                 if (debugCoupling)
                 {
-                    // Calculate the measurement-period balance for diagnostics only.
-                    // It does NOT determine whether the measurement is valid.
-                    const auto measurementBalance = gasBalanceOverWindow(steadyGasStatsStart, currentGasStats, measurementDuration);
-
                     std::cout
                         << "\n========== STEADY MEASUREMENT COMPLETE ==========\n"
                         << "Steady-state start time: " << steadyStateTime << " s\n"
                         << "Measurement duration: " << measurementDuration << " s\n"
-                        << "No invasion occurred during the measurement interval.\n"
+                        << "No fully wetting non-outlet pore was newly invaded.\n"
                         << "Gas source rate: " << measurementBalance.sourceRate << " kg/s\n"
                         << "Gas outlet rate: " << measurementBalance.outletRate << " kg/s\n"
-                        << "Measurement gas-balance mismatch: " << 100.0 * measurementBalance.relativeRateMismatch
-                        << " % (diagnostic only)\n"
-                        << "Measurement accepted: 1\n"
+                        << "Measurement retained-gas drift: " << 100.0 * measurementBalance.relativeRateMismatch
+                        << " %\n"
+                        << "Measurement first-half mean gas volume: " << measurementVolume.firstHalfMean << " m^3\n"
+                        << "Measurement second-half mean gas volume: " << measurementVolume.secondHalfMean << " m^3\n"
+                        << "Measurement relative mean-volume change: " << 100.0 * measurementVolume.relativeChange << " %\n"
+                        << "Flow balanced: " << (measurementFlowBalanced ? 1 : 0) << "\n"
+                        << "Gas volume stable: " << (measurementVolumeStable ? 1 : 0) << "\n"
+                        << "Measurement accepted: " << (measurementAccepted ? 1 : 0) << "\n"
                         << "==================================================\n";
                 }
 
-                if (steadyStopAfterMeasurement)
+                if (measurementAccepted)
                 {
-                    stopBecauseSteadyState = true;
-                    steadyStopTime = tEndStep;
+                    steadyMeasurementValid = true;
+
+                    if (steadyStopAfterMeasurement)
+                    {
+                        stopBecauseSteadyState = true;
+                        steadyStopTime = tEndStep;
+
+                        if (debugCoupling)
+                        {
+                            std::cout << "\n========== STEADY STATE STOP ==========\n"
+                                << "Dynamic steady state confirmed.\n"
+                                << "Steady-state start time: " << steadyStateTime << " s\n"
+                                << "Stop time: " << steadyStopTime << " s\n"
+                                << "Measurement duration: " << measurementDuration << " s\n"
+                                << "=======================================\n";
+                        }
+                    }
+                }
+                else
+                {
+                    // The candidate did not remain steady during measurement.
+                    // Resume detection from the current accepted state.
+                    steadyStateReached = false;
+                    steadyMeasurementStarted = false;
+                    steadyMeasurementValid = false;
+                    steadyStateTime = -1.0;
+                    steadyBalanceWindowStart = {tEndStep, currentGasStats, currentGasVolume};
+                    steadyBalanceWindowStarted = true;
+                    resetSteadyGasVolumeHistory(tEndStep, currentGasVolume);
 
                     if (debugCoupling)
-                    {
-                        std::cout
-                            << "\n========== STEADY STATE STOP ==========\n"
-                            << "Dynamic steady state confirmed.\n"
-                            << "Steady-state start time: " << steadyStateTime << " s\n"
-                            << "Stop time: " << steadyStopTime << " s\n"
-                            << "Measurement duration: " << measurementDuration << " s\n"
-                            << "=======================================\n";
-                    }
+                        std::cout << " Steady-state candidate rejected; starting a new detection window at t=" << tEndStep << " s.\n";
                 }
             }
 
-            // If no measurement duration is requested, detection itselfconstitutes validation.
+            // If no measurement duration is requested, the detection window is
+            // itself the complete validation interval.
             if (steadyMeasurementStarted && steadyMeasurementTime <= 0.0 && !steadyMeasurementValid)
             {
                 steadyMeasurementValid = true;
@@ -1669,6 +1931,10 @@ auto gasBalanceSatisfied =
                     steadyStopTime = tEndStep;
                 }
             }
+
+            previousPoreInvaded = currentPoreInvaded;
+            for (std::size_t poreIdx = 0; poreIdx < gridGeometry->numDofs(); ++poreIdx)
+                previousNonWettingSaturation[poreIdx] = x[poreIdx][Indices::saturationIdx];
         }
 
         // logging
@@ -1780,6 +2046,8 @@ auto gasBalanceSatisfied =
                 for (std::size_t dof = 0; dof < bubbleVolumeField.size(); ++dof)
                 {
                     bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
+                    // Flag pores where the bubble volume exceeds the full pore volume.
+                    bubbleVolumeExceedsPoreVolumeField[dof] = bubbleVolumeField[dof] > poreVolume[dof] ? 1.0 : 0.0;
                     poreInvadedField[dof] = 0.0;
                 }
 
@@ -1816,6 +2084,20 @@ auto gasBalanceSatisfied =
     // check that the masses are balanced.
     printMassBalance<TypeTag>(*problem, *gridVariables, x);
 
+    if (calculatePermeability)
+    {
+        printDarcyPermeability<TypeTag>(
+            *problem,
+            *gridVariables,
+            x,
+            permeabilityPressureDrop,
+            permeabilitySampleLength,
+            permeabilityCrossSectionalArea,
+            permeabilityLiquidDensity,
+            permeabilityLiquidDynamicViscosity
+        );
+    }
+
     // Check total number of particles
     const auto& c = particleAlgorithm->bubbleCounters();
 
@@ -1848,6 +2130,7 @@ auto gasBalanceSatisfied =
     }
 
     const auto& s = problem->gasStats();
+    const auto finalGasVolume = computeGasVolume();
 
     std::cout << "\n========== GAS STATISTICS ==========\n";
     std::cout << "Gas produced total:              " << s.bubbleGasMassAdded + s.continuumGasMassAdded << " kg\n";
@@ -1859,6 +2142,9 @@ auto gasBalanceSatisfied =
     std::cout << "Continuum water exited top:      " << s.continuumWaterExitedTopMass << " kg\n";
     std::cout << "Total gas exited top:            " << s.bubbleGasExitedTopMass + s.continuumGasExitedTopMass << " kg\n";
     std::cout << "Gas still in active bubbles:     " << s.bubbleGasMassAdded - s.bubbleGasExitedTopMass - s.dissolvedBubbleGasMass << " kg\n";
+    std::cout << "Continuum gas volume final:      " << finalGasVolume.continuum << " m^3\n";
+    std::cout << "Discrete bubble volume final:    " << finalGasVolume.bubbles << " m^3\n";
+    std::cout << "Total gas volume final:          " << finalGasVolume.total() << " m^3\n";
 
     std::cout << "====================================\n";
 
@@ -1872,8 +2158,8 @@ auto gasBalanceSatisfied =
         std::cout << "First steady state time: " << firstSteadyStateTime << " s\n";
         std::cout << "Last invasion time: " << lastInvasionTime << " s\n";
         std::cout << "Invasion state changes: " << invasionStateChanges << "\n";
-        std::cout << "Steady state violated: " << (steadyStateViolated ? 1 : 0) << "\n";
-        std::cout << "Steady state violations: " << steadyStateViolations << "\n";
+        std::cout << "Last primary pore invasion time: " << lastPrimaryPoreInvasionTime << " s\n";
+        std::cout << "Primary pore invasions: " << primaryPoreInvasions << "\n";
         std::cout << "Steady stop triggered: " << (stopBecauseSteadyState ? 1 : 0) << "\n";
         std::cout << "Steady stop time: " << steadyStopTime << " s\n";
 

@@ -1,8 +1,8 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 20.0 # [s]
+TEnd = 10.0 # [s]
 minDt = 1e-9
-MaxTimeStepSize = 5e-5
+MaxTimeStepSize = 5e-4
 
 [Output]
 VtkTimeInterval = 5e-2
@@ -10,20 +10,21 @@ LoggingTimeInterval = 5e-2
 ParticleLogging = false
 DebugFluxOutput = false
 DebugParticles = false
-DebugCoupling = false
+DebugCoupling = true
 
 [SteadyState]
 Enable = true
 MinTime = 0.5
-QuietTimeForSteadyState = 0.5 # Invasion topology must remain unchanged for at least this long
-FluxTolerance = 0.02        # Relative difference allowed between gas production and outlet rates
-MeasurementTime = 1.0       # Statistics are collected for this long after a steady-state has been confirmed
+BalanceWindowTime = 2.0    # Gas production and outlet mass are compared over this interval
+FluxTolerance = 0.05        # Maximum relative mismatch between gas production and outlet mass
+GasVolumeTolerance = 0.05   # Maximum relative change between time-weighted mean gas volumes in the two window halves
+FullyWettingSnTolerance = 1e-8 # Sn at or below this value is treated as Sw=1 for primary-invasion detection
+MeasurementTime = 1.0       # Criteria are revalidated while statistics are collected over this interval
 StopAfterMeasurement = true
-ResetOnViolation = true
 
 [Grid]
 UpperRight = 1.2e-3 1.2e-3 1.2e-3
-NumPores = 5 5 5
+NumPores = 5 5 4
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -41,9 +42,9 @@ ParameterRandomNumberSeed = 35
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 100.0
+gForce = 200.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 5.0e-11 # [kg/m^2s]
+OxygenFlux = 5.0e-10 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
 
@@ -63,27 +64,30 @@ GasDynamicViscosity = 2.253e-5 # Pa*s
 AddVelocity = 1
 
 [Newton]
+UseLineSearch = true
 MinSteps = 1
 MaxSteps = 10
 TargetSteps = 4
 MaxRelativeShift = 1e-9
-Verbosity = 0
-EnableDynamicOutput = false
+Verbosity = 1
+EnableDynamicOutput = true
+PlausibilityCheck = true
 
 [InvasionState]
-Verbosity = false
+Verbosity = true
 #AccuracyCriterion = 0.99
 
 [SpatialParams]
 HighSwRegularizationMethod = Spline
-ContactAngle = 0.8727 # rad
+RegularizationHighSw = 0.999
+ContactAngle = 0.0 # rad
 Temperature = 333.15
 SurfaceTension = 0.0662 # N/m
 
 [Particles]
 DissolveStuckBubbles = true
+DissolutionAtScvBoundary = false # true dissolves at s=0.5; false reaches pore 2 at s=1.0
 MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
 InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
@@ -98,6 +102,7 @@ UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
+PhaseAvailabilitySaturation = 1e-6
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true

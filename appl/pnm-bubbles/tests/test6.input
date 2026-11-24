@@ -68,14 +68,13 @@ Verbosity = true
 
 [SpatialParams]
 HighSwRegularizationMethod = Spline
-ContactAngle = 0.8727 # rad
+ContactAngle = 0.0 # rad
 Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
+DissolutionAtScvBoundary = False # dissolve too large bubbles, crossing the throat midpoint, in the origin pore.
 DissolveStuckBubbles = true
-FixedBubbleSize = 30e-6 # Set to 0.0 to draw from random distribution.
-InjectionProbability = 1.0
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 1000
@@ -90,6 +89,7 @@ UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
+PhaseAvailabilitySaturation = 1e-6 # set to 0 to deactivate.
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true
