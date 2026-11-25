@@ -36,9 +36,6 @@ PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 5.0e-11 # [kg/m^2s]
 ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
 BubbleSource = true
-Directions = 2
-UseLabels = true
-SideLength = 0.002296448 0.002296448 0.000287056
 
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
@@ -75,13 +72,11 @@ SurfaceTension = 0.0662 # N/m
 
 [Particles]
 DissolveStuckBubbles = true
-DissolutionAtScvBoundary = False # If destination-pore volume is insufficient, dissolve immediately in the current owning pore at s=0.5
-MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-FixedBubbleSize = 0.0 # Set to 0.0 to draw from random distribution.
-InjectionProbability = 1.0
+DissolutionAtScvBoundary = false
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 20000
+SpawningStep = 2
 
 [BubbleModel]
 SlipCondition = NoSlip
@@ -92,6 +87,7 @@ UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
+PhaseAvailabilitySaturation = 1e-9
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true

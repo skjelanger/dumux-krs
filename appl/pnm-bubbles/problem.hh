@@ -516,6 +516,12 @@ public:
     GasStatistics& gasStats() { return gasStats_; }
     const GasStatistics& gasStats() const { return gasStats_; }
 
+    void recordAcceptedOrdinaryContinuumSource()
+    {
+        if (!bubbleSource_)
+            gasStats_.continuumGasMassAdded += totalSourceTerm_ * currentDt_;
+    }
+
     struct BubbleState
     {
         std::vector<std::array<Scalar, 2>> bubbleGasSource;

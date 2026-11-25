@@ -2,9 +2,9 @@
 
 [TimeLoop]
 DtInitial = 1e-5 # [s]
-TEnd = 0.015 # [s]
+TEnd = 0.02 # [s]
 minDt = 1e-8
-MaxTimeStepSize = 1e-3
+MaxTimeStepSize = 5e-4
 
 [Output]
 VtkTimeInterval = 5e-4
@@ -53,7 +53,6 @@ GasDynamicViscosity = 2.253e-5 # Pa*s
 AddVelocity = 1
 
 [Newton]
-UseLineSearch = true
 MaxSteps = 10
 TargetSteps = 4
 MaxRelativeShift = 1e-9
@@ -69,7 +68,7 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-DissolutionAtScvBoundary = False # dissolve too large bubbles, crossing the throat midpoint, in the origin pore.
+DissolutionAtScvBoundary = false
 DissolveStuckBubbles = true
 ActivateParticlesAtInlet = true
 SingleInjection = false
@@ -85,7 +84,7 @@ UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
-PhaseAvailabilitySaturation = 0.0# 1e-6 # set to 0 to deactivate.
+PhaseAvailabilitySaturation = 1e-9 # 1e-6 # set to 0 to deactivate.
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true

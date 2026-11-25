@@ -89,7 +89,7 @@ public:
 
         static const Scalar phaseAvailabilitySaturation = getParamFromGroup<Scalar>(problem.paramGroup(), "Advection.PhaseAvailabilitySaturation");
         if (!(phaseAvailabilitySaturation >= 0.0 && phaseAvailabilitySaturation <= 1.0))
-            DUNE_THROW(Dune::InvalidStateException, "Advection.PhaseAvailabilitySaturation must be in (0, 1]");
+            DUNE_THROW(Dune::InvalidStateException, "Advection.PhaseAvailabilitySaturation must be in [0, 1]");
 
         using FluidSystem = typename ElementVolumeVariables::VolumeVariables::FluidSystem;
         constexpr int nPhaseIdx = FluidSystem::phase1Idx;
@@ -135,8 +135,13 @@ public:
         // BUBBLE COUNTER FLUX
         // When a bubble volume moves from one pore to another, we need to specify the required flux to fill the void left behind
         Scalar counterFlow = 0.0;
-        if (bubbleCounterFlux && phaseIdx != nPhaseIdx && bubblesInThroat)
+
+        const Scalar movedBubbleVolume = problem.bubbleVolumeMovedInThroat(eIdx);
+        if (bubbleCounterFlux && phaseIdx != nPhaseIdx && movedBubbleVolume != 0.0)
         {
+            if (problem.currentDt() <= 1e-15)
+                DUNE_THROW(Dune::InvalidStateException, "bubbleCounterFlux: currentDt is too small");
+
             // flux orientation
             const auto insideLocal  = fvGeometry.scv(scvf.insideScvIdx()).localDofIndex();
             const auto outsideLocal = fvGeometry.scv(scvf.outsideScvIdx()).localDofIndex();
@@ -144,7 +149,7 @@ public:
             const auto s1 = problem.localDofIdxS1(eIdx);
 
             // bubble flux measurement
-            const Scalar bubbleVolumeFlux = problem.bubbleVolumeMovedInThroat(eIdx) / problem.currentDt(); // [m^3/s]
+            const Scalar bubbleVolumeFlux = movedBubbleVolume / problem.currentDt(); // [m^3/s]
         
             if (insideLocal == s0 && outsideLocal == s1) // face is S0 -> S1, add flux to correct orientation
                 counterFlow = -bubbleVolumeFlux * muL; // liquid counter flow should be opposite the bubble [N*m]

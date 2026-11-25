@@ -67,11 +67,12 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-DissolutionAtScvBoundary = False # dissolve too large bubbles, crossing the throat midpoint, in the origin pore.
+DissolutionAtScvBoundary = false
 DissolveStuckBubbles = true
 ActivateParticlesAtInlet = true
 SingleInjection = true
 TotalParticles = 1000
+SpawningStep = 2
 
 [BubbleModel]
 SlipCondition = NoSlip
@@ -80,10 +81,9 @@ SlipCondition = NoSlip
 UseAdvection = true
 UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
-SpawningStep = 10
 
 [Advection]
-PhaseAvailabilitySaturation = 1e-6 # set to 0 to deactivate.
+PhaseAvailabilitySaturation = 1e-9 # set to 0 to deactivate.
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true

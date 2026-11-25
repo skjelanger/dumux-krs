@@ -89,13 +89,10 @@ LIQUID_SOURCE_CANDIDATES = [
 LIQUID_SOURCE_IS_SIGNED = True
 
 
-# gasMassSource and liquidMassSource are assumed to be rates.
-#
-# If they instead contain mass added/removed during one
-# timestep, set the relevant flag to False.
-#
-GAS_SOURCE_IS_RATE = True
-LIQUID_SOURCE_IS_RATE = True
+# The logger stores gasMassSource and liquidMassSource as masses added or
+# removed during one accepted timestep, not as rates.
+GAS_SOURCE_IS_RATE = False
+LIQUID_SOURCE_IS_RATE = False
 
 
 # ============================================================
@@ -462,6 +459,10 @@ plotted_event_types = [
 
 df["wettingFlux"] = (df["wettingFluxIn"] - df["wettingFluxOut"])
 df["continuumNonWettingFlux"] = (df["nonWettingFluxNet"])
+df["continuumTotalFlux"] = (
+    df["wettingFlux"]
+    + df["continuumNonWettingFlux"]
+)
 
 # ============================================================
 # Determine invasion point
@@ -674,24 +675,58 @@ plotted_steps = sorted(df["step"].unique())
 
 skip_source_steps = set(plotted_steps[:1])
 
+# bubbleInjectedGasMass is the mass injected during one accepted timestep.
+# The pore-body CSV is sampled less frequently than the event log, so summing
+# only the sampled rows misses injection from intermediate timesteps. Infer the
+# constant per-pore particle-injection rate from the sampled rows and integrate
+# it over the elapsed time between samples instead.
+particle_injection_rate = {}
+for pore in selected_pores:
+    source_rows = df[
+        (df["poreDofIdx"] == pore)
+        & (df["bubbleInjectedGasMass"] > 0.0)
+        & (df["dt"] > 0.0)
+    ]
+    particle_injection_rate[pore] = (
+        0.0
+        if source_rows.empty
+        else float(
+            (source_rows["bubbleInjectedGasMass"] / source_rows["dt"])
+            .median()
+        )
+    )
+
+previous_sample_time = float(
+    df[df["step"] == first_step]["time"].iloc[0]
+)
+
+# Events are recorded for every accepted timestep, whereas the pore-body CSV
+# is sampled only at the logging interval. Keep track of the last sampled
+# step so events between two samples (in particular dissolution/exit events)
+# are not skipped.
+last_processed_event_step = first_step
+
 for step in plotted_steps:
     step_rows = df[df["step"] == step]
-    step_events = events_all[events_all["step"] == step]
+    step_events = events_all[
+        (events_all["step"] > last_processed_event_step)
+        & (events_all["step"] <= step)
+    ].sort_values(["step", "time"])
 
     # ========================================================
     # Bubble growth
     # ========================================================
 
     if (step not in skip_source_steps):
-        for _, row in (step_rows.iterrows()):
-            pore = int(row["poreDofIdx"])
+        sample_time = float(step_rows["time"].iloc[0])
+        elapsed_time = sample_time - previous_sample_time
 
-            if (pore not in current_volume):
-                continue
+        if elapsed_time < 0.0:
+            raise RuntimeError("Pore-body samples are not ordered in time.")
 
-            added_volume = (row["bubbleInjectedGasMass"]/ rho_g)
-
-            current_volume[pore] += added_volume
+        for pore, mass_rate in particle_injection_rate.items():
+            if pore in current_volume:
+                current_volume[pore] += mass_rate * elapsed_time / rho_g
 
     # ========================================================
     # Bubble events
@@ -748,12 +783,20 @@ for step in plotted_steps:
                 current_volume[to_pore] += volume
 
 
+    # A sampled pore with no discrete particles cannot retain reconstructed
+    # particle volume. This also clears any accumulated reconstruction error
+    # after all bubbles in that pore dissolve or exit.
+    for _, row in step_rows.iterrows():
+        pore = int(row["poreDofIdx"])
+        if pore in current_volume and int(row["bubbleCount"]) == 0:
+            current_volume[pore] = 0.0
+
     # ========================================================
     # Remove tiny roundoff
     # ========================================================
 
     for pore in current_volume:
-        if (abs(current_volume[pore]) < 1e-30):
+        if (abs(current_volume[pore]) < VOLUME_TOL):
             current_volume[pore] = 0.0
 
 
@@ -772,6 +815,9 @@ for step in plotted_steps:
             mask,
             "analyticalBubbleVolume",
         ] = volume
+
+    last_processed_event_step = step
+    previous_sample_time = float(step_rows["time"].iloc[0])
 
 
 # ============================================================
@@ -829,7 +875,7 @@ volume_rows[
 df[
     "continuumFluxError"
 ] = (df[
-        "continuumNonWettingFlux"
+        "continuumTotalFlux"
     ]
     - df[
         "analyticalContinuumFlux"
@@ -857,20 +903,16 @@ df[
     np.nan,)
 
 
-flux_rows = df[
-    (df[
-            "continuumNonWettingFlux"
-        ]
-        .abs()
-        > FLUX_TOL
-    )
-    | (df[
-            "analyticalContinuumFlux"
-        ]
-        .abs()
-        > FLUX_TOL
-    )
-].copy()
+if invasion_step is None:
+    flux_rows = df.iloc[0:0].copy()
+else:
+    flux_rows = df[
+        (df["step"] >= invasion_step)
+        & (
+            (df["continuumTotalFlux"].abs() > FLUX_TOL)
+            | (df["analyticalContinuumFlux"].abs() > FLUX_TOL)
+        )
+    ].copy()
 
 
 # ============================================================
@@ -919,11 +961,13 @@ if not flux_rows.empty:
     )
 
     print()
-    print("Largest continuum-flux deviation:")
+    print("Largest total-continuum-flux deviation:")
     print(f"  pore = {int(worst_flux_row['poreDofIdx'])}")
     print(f"  step = {int(worst_flux_row['step'])}")
     print(f"  time = {worst_flux_row['time']*1e3:.3f} ms")
-    print(f"  numerical = {worst_flux_row['continuumNonWettingFlux']:.6e} m3/s")
+    print(f"  numerical total = {worst_flux_row['continuumTotalFlux']:.6e} m3/s")
+    print(f"    wetting contribution = {worst_flux_row['wettingFlux']:.6e} m3/s")
+    print(f"    non-wetting contribution = {worst_flux_row['continuumNonWettingFlux']:.6e} m3/s")
     print(f"  analytical = {worst_flux_row['analyticalContinuumFlux']:.6e} m3/s")
     print(f"  |error| = {abs(worst_flux_row['continuumFluxError']):.6e} m3/s")
     flux_error_percent = worst_flux_row["continuumFluxErrorPercent"]
@@ -1053,9 +1097,9 @@ axes[1].set_ylabel(r"Bubble volume "
     r"[$\mathrm{m}^3$]",
     fontsize=12,)
 
-axes[-1].set_xlim(0.0, 0.015)
-axes[0].set_ylim(-1e-10, 1e-10)
-axes[1].set_ylim(0.0, 1.8e-12)
+axes[-1].set_xlim(0.0, 0.02)
+axes[0].set_ylim(-2e-10, 2e-10)
+axes[1].set_ylim(0.0, 0.6e-12)
 
 for ax in axes:
     ax.spines[["top", "right"]].set_visible(False)

@@ -77,6 +77,7 @@ class ParticleAlgorithm
         std::size_t stuck = 0;
         std::size_t dissolvedTooBig = 0;
         std::size_t predictedDissolveTooLong = 0;
+        std::size_t destinationPoreFitFailures = 0;
         std::size_t stuckInlet = 0;
         std::size_t exited = 0;
     };
@@ -1907,10 +1908,6 @@ private:
         // If the bubble does NOT fit in the available destination-pore volume,
         // leave its discrete volume in the source pore and predict an immediate
         // replacement by the same volume of continuum gas at s=0.5.
-        // The bubble is allowed to be bigger than the pore radius itself, since the bubble has overcome the entry condition
-        // of the throat, which itself has a smaller radius than the pore it is connected to.
-        if (!dissolutionAtScvBoundary_)
-            return false;
 
         if (!getAcceptedPoreGasInfo_)
             DUNE_THROW(Dune::Exception, "ParticleAlgorithm: accepted pore gas info callback not set");
@@ -1926,6 +1923,14 @@ private:
 
         if (fitsDestinationPoreVolume)
             return false;
+
+        ++bubbleCounters_.destinationPoreFitFailures;
+
+        if (!dissolutionAtScvBoundary_)
+        {
+            std::cout << "Warning: Bubble does not fit destination pore: " << destinationPoreIdx << ".\n";
+            return false;
+        }
 
         pd.s = 0.5;
         pd.remainingTime = 0.0;

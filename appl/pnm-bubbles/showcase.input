@@ -15,7 +15,7 @@ DebugCoupling = true
 [SteadyState]
 Enable = true
 MinTime = 0.5
-BalanceWindowTime = 2.0    # Gas production and outlet mass are compared over this interval
+BalanceWindowTime = 1.0    # Gas production and outlet mass are compared over this interval
 FluxTolerance = 0.05        # Maximum relative mismatch between gas production and outlet mass
 GasVolumeTolerance = 0.05   # Maximum relative change between time-weighted mean gas volumes in the two window halves
 FullyWettingSnTolerance = 1e-8 # Sn at or below this value is treated as Sw=1 for primary-invasion detection
@@ -69,26 +69,24 @@ MinSteps = 1
 MaxSteps = 10
 TargetSteps = 4
 MaxRelativeShift = 1e-9
-Verbosity = 1
-EnableDynamicOutput = true
+Verbosity = 0
+EnableDynamicOutput = false
 PlausibilityCheck = true
+SaturationTolerance = 1e-10 # Accept only negligible saturation-bound roundoff after Newton convergence
 
 [InvasionState]
-Verbosity = true
+Verbosity = false
 #AccuracyCriterion = 0.99
 
 [SpatialParams]
 HighSwRegularizationMethod = Spline
-RegularizationHighSw = 0.999
 ContactAngle = 0.0 # rad
 Temperature = 333.15
 SurfaceTension = 0.0662 # N/m
 
 [Particles]
 DissolveStuckBubbles = true
-DissolutionAtScvBoundary = false # true dissolves at s=0.5; false reaches pore 2 at s=1.0
-MinDtParticles = 0.0 # set to 0.0 to write particles at the same time as PNM
-InjectionProbability = 1.0
+DissolutionAtScvBoundary = false
 ActivateParticlesAtInlet = true
 SingleInjection = false
 TotalParticles = 10000
@@ -102,7 +100,7 @@ UseBuoyancy = true
 FixedVelocity = 0.0 # set to 0.0 to use buoyancy and advection models.
 
 [Advection]
-PhaseAvailabilitySaturation = 1e-6
+PhaseAvailabilitySaturation = 1e-9
 TransmissibilityInteraction = true
 ViscousPressureCorrection = true
 BubbleCounterFlux = true

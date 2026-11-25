@@ -716,6 +716,17 @@ int main(int argc, char** argv)
             << "viscousPressureDrop,movedBubbleVolume\n";
     }
 
+    // Accepted continuum invasion/snap-off events. Unlike the periodic flux
+    // logs, this is written for every accepted timestep so short-lived
+    // topology changes retain their exact event time.
+    std::ofstream continuumEventLog;
+    if (particleLogging && mpiHelper.rank() == 0)
+    {
+        continuumEventLog.open("continuum_phase_events.csv");
+        continuumEventLog << std::setprecision(17);
+        continuumEventLog << "time,dt,step,event,throatIdx,poreS0,poreS1\n";
+    }
+
     std::vector<ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::BubblePoreEvent> bubbleEvents;
     particleAlgorithm->setBubblePoreEventCallback(
         [&](const auto& ev)
@@ -914,7 +925,10 @@ int main(int argc, char** argv)
     const Scalar couplingDtReduction = getParam<Scalar>("ParticleCoupling.TimeStepReduction", 0.5);
     const int maxCouplingDtRetries = getParam<int>("ParticleCoupling.MaxTimeStepRetries", 8);
     const int maxOuterCouplingIter = getParam<int>("ParticleCoupling.MaxOuterIterations", 10);
+    const Scalar newtonDtReduction = getParam<Scalar>("Newton.RetryTimeStepReductionFactor", 0.5);
+    const int maxNewtonDtRetries = getParam<int>("Newton.MaxTimeStepDivisions", 10);
     int couplingDtRetry = 0;
+    int newtonDtRetry = 0;
 
     std::size_t exactCouplingAcceptances = 0;
     std::size_t twoBackCouplingAcceptances = 0;
@@ -961,6 +975,22 @@ int main(int argc, char** argv)
 
         return poreInvaded;
     };
+
+    auto computeThroatInvasionState = [&]()
+    {
+        std::vector<bool> throatInvaded(leafGridView.size(0), false);
+        const auto& invState = gridVariables->gridFluxVarsCache().invasionState();
+
+        for (const auto& element : elements(leafGridView))
+        {
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+            throatInvaded[throatIdx] = invState.invaded(element);
+        }
+
+        return throatInvaded;
+    };
+
+    auto previousAcceptedThroatInvasion = computeThroatInvasionState();
 
     struct GasVolumeState
     {
@@ -1254,9 +1284,6 @@ auto gasVolumeSatisfied =
         const auto problemStateStepStart = problem->getBubbleState();
         const Scalar bubbleGasExitedTopMassStepStart = problemStateStepStart.gasStats.bubbleGasExitedTopMass;
 
-        bool restartTimestepWithReducedDt = false;
-        Scalar restartDt = dtStep;
-
         auto restoreAcceptedStepStart = [&]()
         {
             nonLinearSolver.resetInvasionState();
@@ -1299,6 +1326,7 @@ auto gasVolumeSatisfied =
             bool destructiveEventMismatch = false;
             bool acceptedExactCoupling = false;
             bool acceptedTwoBackCoupling = false;
+            bool newtonSolveFailed = false;
 
             nonLinearSolver.setAutomaticInvasionUpdates(false);
 
@@ -1336,27 +1364,20 @@ auto gasVolumeSatisfied =
 
                     particleAlgorithm->run(dtStep, dtStep, selectedDestructiveEvents);
                     auto currentMovedCloud = particleAlgorithm->getCloud();
-                    const Scalar dtBeforeNewton = timeLoop->timeStepSize();
 
                     gridVariables->update(x);
-                    nonLinearSolver.solve(x, *timeLoop);
-                    gridVariables->update(x);
-                    prepareWettingFluxForParticles(x);
-
-                    const Scalar dtAfterNewton = timeLoop->timeStepSize();
-
-                    if (dtAfterNewton < (1.0 - 1e-12)*dtBeforeNewton)
+                    // Retry the full coupled timestep if Newton fails, so particle movement and sources are rebuilt for the reduced timestep.
+                    if (!nonLinearSolver.apply(x))
                     {
-                        if (debugCoupling)
-                            std::cout << "\n[Newton] reduced timestep internally: "
-                                << dtBeforeNewton << " -> " << dtAfterNewton
-                                << ". Restarting full particle coupling timestep.\n";
+                        newtonSolveFailed = true;
 
-                        restartTimestepWithReducedDt = true;
-                        restartDt = std::max(minDt, dtAfterNewton);
+                        if (debugCoupling)
+                            std::cout << "Newton did not converge; restarting the full coupled timestep with a smaller dt.\n";
 
                         break; // leave coupling-iteration loop
                     }
+                    gridVariables->update(x);
+                    prepareWettingFluxForParticles(x);
 
                     bool exactParticleConverged = false;
                     if (havePreviousMovedCloud)
@@ -1499,7 +1520,7 @@ auto gasVolumeSatisfied =
                     havePreviousMovedCloud = true;
                 }
 
-                if (restartTimestepWithReducedDt || !couplingConverged)
+                if (!couplingConverged)
                     break;
 
                 const auto predictedDestructiveEvents = particleAlgorithm->predictedDestructiveEvents();
@@ -1613,38 +1634,33 @@ auto gasVolumeSatisfied =
                 break;
             }
 
-            // Newton wants to reduce the timestepsize, restore the bubble states.
-            if (restartTimestepWithReducedDt)
-            {
-                // Retry the same physical time with a smaller timestep.
-                restoreAcceptedStepStart();
-                timeLoop->setTimeStepSize(restartDt);
-                nonLinearSolver.setAutomaticInvasionUpdates(true);
-
-                if (debugCoupling)
-                    std::cout << "Newton retrying same physical time with dt=" << restartDt << ".\n";
-
-                continue; // restart outer time-loop iteration
-            }
-
-            // Particle/event coupling failure handling -> reduce timestepsize and retry.
+            // Newton or particle/event coupling failure -> reduce the timestep
+            // and retry the complete coupled step. Keep the retry budgets
+            // separate: ParticleCoupling.MaxTimeStepRetries controls fixed-point
+            // failures, while Newton.MaxTimeStepDivisions retains its usual
+            // meaning for nonlinear-solver failures.
             if (!eventCouplingConverged && timeLoop->timeStepIndex() >= spawningStep)
             {
-                const Scalar reducedDt = std::max(minDt, couplingDtReduction * dtStep);
+                const Scalar dtReduction = newtonSolveFailed ? newtonDtReduction : couplingDtReduction;
+                const int maxDtRetries = newtonSolveFailed ? maxNewtonDtRetries : maxCouplingDtRetries;
+                int& dtRetry = newtonSolveFailed ? newtonDtRetry : couplingDtRetry;
+                const Scalar reducedDt = std::max(minDt, dtReduction * dtStep);
 
                 if (destructiveEventMismatch)
                     std::cout << "\n WARNING: destructive event predictions changed during outer coupling\n";
                 else if (debugCoupling)
-                    std::cout << "Particle/event coupling did not converge after "
-                        << maxOuterCouplingIter << " outer iterations."
+                    std::cout << (newtonSolveFailed ? "Newton solve" : "Particle/event coupling") << " did not converge. "
                         << "Reducing dt: " << dtStep << " -> " << reducedDt
                         << ", minDt=" << minDt
-                        << " (retry " << couplingDtRetry << "/" << maxCouplingDtRetries << ")\n";
+                        << " (retry " << dtRetry << "/" << maxDtRetries << ")\n";
 
-                if (reducedDt >= dtStep || couplingDtRetry >= maxCouplingDtRetries)
-                    throw std::runtime_error("Particle coupling did not converge - could not reduce timestep further.");
+                if (reducedDt >= dtStep || dtRetry >= maxDtRetries)
+                    throw std::runtime_error(
+                        std::string(newtonSolveFailed ? "Newton solve" : "Particle/event coupling")
+                        + " did not converge - could not reduce timestep further."
+                    );
 
-                ++couplingDtRetry;
+                ++dtRetry;
                 ++couplingDtReductions;
 
                 // Retry the same physical time with a smaller timestep.
@@ -1659,6 +1675,11 @@ auto gasVolumeSatisfied =
 
         // timestep accepted
         couplingDtRetry = 0;
+        newtonDtRetry = 0;
+
+        // source() may be evaluated many times during Newton assembly. Account
+        // for the ordinary continuum source exactly once, after step acceptance.
+        problem->recordAcceptedOrdinaryContinuumSource();
 
         // advance to next timestep
         xOld = x;
@@ -2034,9 +2055,9 @@ auto gasVolumeSatisfied =
             const Scalar eps = 1e-12 * std::max<Scalar>(1.0, std::abs(outputTime));
 
             const bool vtkOutputDue  = vtkTimeInterval > 0.0
-                && (
-                    outputTime + eps >= nextVtkWriteTime
+                && (outputTime + eps >= nextVtkWriteTime
                     || timeLoop->finished() // always write final state
+                    || stopBecauseSteadyState // steady stop is also a final state
                 );
 
             if (vtkOutputDue)
@@ -2109,6 +2130,7 @@ auto gasVolumeSatisfied =
     std::cout << "Bubbles stuck:                " << c.stuck << "\n";
     std::cout << "Bubbles dissolvedTooBig:      " << c.dissolvedTooBig << "\n";
     std::cout << "Bubbles predictedTooLong:     " << c.predictedDissolveTooLong << "\n";
+    std::cout << "Destination-pore fit failures: " << c.destinationPoreFitFailures << "\n";
     std::cout << "Bubbles stuckInlet:           " << c.stuckInlet << "\n";
     std::cout << "Bubbles exited:               " << c.exited << "\n";
     std::cout << "Bubbles active final: " << particleAlgorithm->cloud()->size(true) << "\n";
@@ -2177,6 +2199,7 @@ auto gasVolumeSatisfied =
             const auto steadyDissolvedStuck = cFinal.dissolvedStuck - steadyCountersStart.dissolvedStuck;
             const auto steadyDissolvedTooBig = cFinal.dissolvedTooBig - steadyCountersStart.dissolvedTooBig;
             const auto steadyPredictedTooLong = cFinal.predictedDissolveTooLong - steadyCountersStart.predictedDissolveTooLong;
+            const auto steadyDestinationPoreFitFailures = cFinal.destinationPoreFitFailures - steadyCountersStart.destinationPoreFitFailures;
             const auto steadyDissolvedTotal = steadyDissolvedInvaded + steadyDissolvedStuck + steadyDissolvedTooBig;
             const auto steadyStuck = cFinal.stuck - steadyCountersStart.stuck;
             const auto steadyStuckInlet = cFinal.stuckInlet - steadyCountersStart.stuckInlet;
@@ -2206,6 +2229,7 @@ auto gasVolumeSatisfied =
             std::cout << "Steady bubbles dissolvedStuck: " << steadyDissolvedStuck << "\n";
             std::cout << "Steady bubbles dissolvedTooBig: " << steadyDissolvedTooBig << "\n";
             std::cout << "Steady bubbles predictedTooLong: " << steadyPredictedTooLong << "\n";
+            std::cout << "Steady destination-pore fit failures: " << steadyDestinationPoreFitFailures << "\n";
             std::cout << "Steady bubbles dissolved total: " << steadyDissolvedTotal << "\n";
             std::cout << "Steady bubbles stuck: " << steadyStuck << "\n";
             std::cout << "Steady bubbles stuckInlet: " << steadyStuckInlet << "\n";
