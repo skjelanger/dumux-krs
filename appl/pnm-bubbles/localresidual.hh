@@ -96,13 +96,14 @@ public:
         // find bubble volumes
         const auto eIdx = problem.gridGeometry().elementMapper().index(element);
         const auto localDofIdx = scv.localDofIndex();
-        const Scalar curAvailVol = volume - problem.bubbleVolumeInSCV(eIdx, localDofIdx);
-        const Scalar prevAvailVol = volume - problem.prevBubbleVolumeInSCV(eIdx, localDofIdx);
+        const Scalar curDisplacedLiquidMass = curVolVars.density(wettingPhaseIdx) *problem.bubbleVolumeInSCV(eIdx, localDofIdx);
+        const Scalar prevDisplacedLiquidMass = prevVolVars.density(wettingPhaseIdx) *problem.prevBubbleVolumeInSCV(eIdx, localDofIdx);
 
         NumEqVector storageResidual(0.0);
 
-        // correct storage for bubble volume in wetting phase, but not in non-wetting.
-        storageResidual[wettingPhaseIdx] = storage[wettingPhaseIdx]*curAvailVol - prevStorage[wettingPhaseIdx]*prevAvailVol;
+        // Liquid occupies Sw*volume - bubbleVolume; the bubble correction is independent of Sw.
+        storageResidual[wettingPhaseIdx] = (storage[wettingPhaseIdx] - prevStorage[wettingPhaseIdx])*volume
+            - (curDisplacedLiquidMass - prevDisplacedLiquidMass);
         storageResidual[nonWettingPhaseIdx] = storage[nonWettingPhaseIdx]*volume - prevStorage[nonWettingPhaseIdx]*volume;
 
         storageResidual /= this->timeLoop().timeStepSize();
