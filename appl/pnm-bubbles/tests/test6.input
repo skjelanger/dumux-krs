@@ -73,7 +73,7 @@ Temperature = 333.15
 SurfaceTension = 0.0662
 
 [Particles]
-DissolutionAtScvBoundary = false
+DissolutionSaturationLimit = 0.99
 DissolveStuckBubbles = true
 ActivateParticlesAtInlet = true
 SingleInjection = false
