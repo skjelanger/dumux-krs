@@ -1,7 +1,7 @@
 [TimeLoop]
 DtInitial = 1e-5 # [s]
 TEnd = 10.0 # [s]
-minDt = 1e-9
+minDt = 1e-11
 MaxTimeStepSize = 5e-4
 
 [Output]
@@ -10,7 +10,8 @@ LoggingTimeInterval = 5e-2
 ParticleLogging = false
 DebugFluxOutput = false
 DebugParticles = false
-DebugCoupling = true
+DebugCoupling = false
+DebugDissolution = false
 
 [SteadyState]
 Enable = true
@@ -19,12 +20,11 @@ BalanceWindowTime = 1.0    # Gas production and outlet mass are compared over th
 FluxTolerance = 0.05        # Maximum relative mismatch between gas production and outlet mass
 GasVolumeTolerance = 0.05   # Maximum relative change between time-weighted mean gas volumes in the two window halves
 FullyWettingSnTolerance = 1e-8 # Sn at or below this value is treated as Sw=1 for primary-invasion detection
-MeasurementTime = 1.0       # Criteria are revalidated while statistics are collected over this interval
-StopAfterMeasurement = true
+StopWhenReached = true     # Accept the first qualifying balance window and use it for statistics
 
 [Grid]
 UpperRight = 1.2e-3 1.2e-3 1.2e-3
-NumPores = 5 5 4
+NumPores = 5 5 5
 PoreGeometry = Cube
 ThroatCrossSectionShape = Square
 ParameterType = lognormal
@@ -42,10 +42,10 @@ ParameterRandomNumberSeed = 35
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 200.0
+gForce = 50.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
-OxygenFlux = 5.0e-10 # [kg/m^2s]
-ClSurfaceArea = 1.0 # [m^2] Total bottom area of the grid
+OxygenFlux = 2.4e-9 # corresponds to approx 2.4A/cm^2 over the (1.2e-3)^2 area  [kg/m^2s]
+ClSurfaceArea = 1 # m²
 BubbleSource = true
 
 [Component]
@@ -65,8 +65,9 @@ AddVelocity = 1
 
 [Newton]
 UseLineSearch = true
+EnableSaturationClipping = true # Only applies when UseLineSearch is true.
 MinSteps = 1
-MaxSteps = 10
+MaxSteps = 20
 TargetSteps = 4
 MaxRelativeShift = 1e-9
 Verbosity = 0
@@ -86,10 +87,10 @@ SurfaceTension = 0.0662 # N/m
 
 [Particles]
 DissolveStuckBubbles = true
-DissolutionAtScvBoundary = false
+DissolutionSaturationLimit = 0.99
 ActivateParticlesAtInlet = true
 SingleInjection = false
-TotalParticles = 10000
+TotalParticles = 5000
 
 [BubbleModel]
 SlipCondition = NoSlip
@@ -108,4 +109,4 @@ BubbleCounterFlux = true
 [ParticleCoupling]
 AbsolutePositionTolerance = 1e-9
 AbsoluteFluxTolerance = 1e-15
-MaxInnerIterations = 10
+MaxInnerIterations = 20
