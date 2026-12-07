@@ -31,7 +31,7 @@ APP_DIR = SCRIPT_DIR.parent
 REPO_ROOT = SCRIPT_DIR.parents[2]
 DATA_DIR = (APP_DIR / "data").resolve()
 
-SHOWCASE = "showcase_large"
+SHOWCASE = "showcase"
 
 # Path to your compiled DuMux executable.
 # Change this to the actual executable name/path.
@@ -42,6 +42,32 @@ BASE_INPUT = (APP_DIR / f"{SHOWCASE}.input").resolve()
 
 STEADY_RUN = True
 print("Steady run: ", STEADY_RUN)
+
+# A candidate steady state requires this full clean window without a primary
+# invasion of a previously fully wetting, non-outlet pore. Over the same
+# window, produced and exited gas mass must balance and retained gas volume
+# must remain stable. That same qualifying window supplies the statistics.
+# The window starts only at/after STEADY_MIN_TIME.
+STEADY_MIN_TIME = 0.5
+STEADY_BALANCE_WINDOW_TIME = 1.0
+STEADY_FLUX_TOLERANCE = 0.05
+STEADY_GAS_VOLUME_TOLERANCE = 0.05
+STEADY_FULLY_WETTING_SN_TOLERANCE = 1e-8
+STEADY_T_END = 10.0
+
+# Use the same Newton settings for every base showcase.
+NEWTON_OPTIONS = {
+    "UseLineSearch": "true",
+    "EnableSaturationClipping": "true",
+    "PlausibilityCheck": "true",
+    "SaturationTolerance": "1e-10",
+    "MinSteps": 1,
+    "MaxSteps": 10,
+    "TargetSteps": 4,
+    "MaxRelativeShift": "1e-9",
+    "Verbosity": 0,
+    "EnableDynamicOutput": "false",
+}
 
 SLIP_CONDITION = "NoSlip"
 print("Slip condition:", SLIP_CONDITION)
@@ -87,13 +113,13 @@ print(f"Parallel simulations: {MAX_WORKERS}")
 print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
 
 # ---------------------------------------------------------------------
-# # G RUNS adjust G (used for PNM illustartions AND plots)
-G_VALUES = [100] #[1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
+# # G RUNS adjust G (used for PNM illustrations AND plots)
+G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
 DETACHMENT_RADII = []
 MEAN_PORE_RADII = [70e-6]
 STD_PORE_RADII = [20e-6]
 DELETION_PROBABILITIES = [0.60]
-RANDOM_SEEDS = [35] # [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40] 
+RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
 MAX_DTS = [5e-5] 
 
 # # ---------------------------------------------------------------------
@@ -275,6 +301,9 @@ def deletion_probability_string(base_text: str, value: float) -> str:
 
 def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     text = base_text
+    # Remove obsolete options even when using an older base input.
+    text = remove_param(text, "SteadyState", "MeasurementTime")
+    text = remove_param(text, "SteadyState", "StopAfterMeasurement")
 
     text = set_param(text, "BubbleModel", "SlipCondition", SLIP_CONDITION)
     text = set_param(text, "Problem", "gForce", case["g_force"])
@@ -292,10 +321,21 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
     text = set_param(text, "Grid", "DeletionRandomNumberSeed", case["random_seed"])
     text = set_param(text, "Grid", "ParameterRandomNumberSeed", case["random_seed"])
 
-    text = set_param(text, "Output", "ParticleLogging", "false")
-    text = set_param(text, "Output", "DebugFluxOutput", "false")
-    text = set_param(text, "Output", "DebugParticles", "false")
-    text = set_param(text, "Output", "DebugCoupling", "false")
+    for key, value in NEWTON_OPTIONS.items():
+        text = set_param(text, "Newton", key, value, add_if_missing=True)
+
+    for key in (
+        "ParticleLogging",
+        "DebugFluxOutput",
+        "DebugParticles",
+        "DebugCoupling",
+        "DebugDissolution",
+        "DebugDissolutionNewton",
+        "DebugNewtonFailure",
+        "DebugParticlesInjection",
+    ):
+        text = set_param(text, "Output", key, "false", add_if_missing=True)
+    text = set_param(text, "Particles", "DebugOutput", "false", add_if_missing=True)
     text = set_param(text, "InvasionState", "Verbosity", "false")
 
     text = set_param(text, "Output", "VtkTimeInterval", "1e-1")
@@ -316,14 +356,13 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
 
     if STEADY_RUN:
         text = set_param(text, "SteadyState", "Enable", "true")
-        text = set_param(text, "SteadyState", "MinTime", "0.5")
-        text = set_param(text, "SteadyState", "BalanceWindowTime", "10.0")
-        text = set_param(text, "SteadyState", "MeasurementTime", "1.0")
-        text = set_param(text, "SteadyState", "StopAfterMeasurement", "true")
-        text = set_param(text, "SteadyState", "FluxTolerance", "0.02")
-        text = set_param(text, "SteadyState", "GasVolumeTolerance", "0.02")
-        text = set_param(text, "SteadyState", "FullyWettingSnTolerance", "1e-8")
-        text = set_param(text, "TimeLoop", "TEnd", "30.0")
+        text = set_param(text, "SteadyState", "MinTime", STEADY_MIN_TIME)
+        text = set_param(text, "SteadyState", "BalanceWindowTime", STEADY_BALANCE_WINDOW_TIME)
+        text = set_param(text, "SteadyState", "StopWhenReached", "true", add_if_missing=True)
+        text = set_param(text, "SteadyState", "FluxTolerance", STEADY_FLUX_TOLERANCE)
+        text = set_param(text, "SteadyState", "GasVolumeTolerance", STEADY_GAS_VOLUME_TOLERANCE)
+        text = set_param(text, "SteadyState", "FullyWettingSnTolerance", STEADY_FULLY_WETTING_SN_TOLERANCE)
+        text = set_param(text, "TimeLoop", "TEnd", STEADY_T_END)
     else:
         text = set_param(text, "SteadyState", "Enable", "false")
         text = set_param(text, "TimeLoop", "TEnd", "2.0")
@@ -335,6 +374,12 @@ def make_modified_input(base_text: str, case: dict[str, Any]) -> str:
 # Output parsing
 # ---------------------------------------------------------------------
 
+# Exclude these obsolete columns when rewriting older campaign summaries too.
+REMOVED_STAT_FIELDS = {
+    "destination_pore_fit_failures",
+    "steady_destination_pore_fit_failures",
+}
+
 STAT_PATTERNS = {
     "exact_fixed_point_acceptances": r"Exact fixed-point acceptances:\s+([0-9]+)",
     "two_back_acceptances": r"Two-back/two-cycle acceptances:\s+([0-9]+)",
@@ -343,9 +388,11 @@ STAT_PATTERNS = {
     "bubbles_created": r"Bubbles created:\s+([0-9]+)",
     "bubbles_merged": r"Bubbles merged:\s+([0-9]+)",
     "bubbles_dissolved_invaded": r"Bubbles dissolvedInvaded:\s+([0-9]+)",
+    "bubbles_dissolved_stuck": r"Bubbles dissolvedStuck:\s+([0-9]+)",
     "bubbles_stuck": r"Bubbles stuck:\s+([0-9]+)",
     "bubbles_dissolved_too_big": r"Bubbles dissolvedTooBig:\s+([0-9]+)",
     "bubbles_predicted_too_long": r"Bubbles predictedTooLong:\s+([0-9]+)",
+    "pore_volume_exceedances": r"Pore-volume exceedances:\s+([0-9]+)",
     "bubbles_stuck_inlet": r"Bubbles stuckInlet:\s+([0-9]+)",
     "bubbles_exited": r"Bubbles exited:\s+([0-9]+)",
     "bubbles_active_final": r"Bubbles active final:\s+([0-9]+)",
@@ -385,6 +432,7 @@ STAT_PATTERNS = {
     "steady_bubbles_created": r"Steady bubbles created:\s+([0-9]+)",
     "steady_bubbles_merged": r"Steady bubbles merged:\s+([0-9]+)",
     "steady_bubbles_dissolved_invaded": r"Steady bubbles dissolvedInvaded:\s+([0-9]+)",
+    "steady_bubbles_dissolved_stuck": r"Steady bubbles dissolvedStuck:\s+([0-9]+)",
     "steady_bubbles_dissolved_too_big": r"Steady bubbles dissolvedTooBig:\s+([0-9]+)",
     "steady_bubbles_predicted_too_long": r"Steady bubbles predictedTooLong:\s+([0-9]+)",
     "steady_bubbles_dissolved_total": r"Steady bubbles dissolved total:\s+([0-9]+)",
@@ -392,6 +440,7 @@ STAT_PATTERNS = {
     "steady_bubbles_stuck_inlet": r"Steady bubbles stuckInlet:\s+([0-9]+)",
     "steady_bubbles_exited": r"Steady bubbles exited:\s+([0-9]+)",
     "steady_bubbles_active_final": r"Steady bubbles active final:\s+([0-9]+)",
+    "steady_bubbles_active_at_start": r"Steady bubbles active at start:\s+([0-9]+)",
     "steady_multi_throat_jumping_bubbles": r"Steady multi-throat jumping bubbles:\s+([0-9]+)",
 
     "steady_bubbles_created_rate": r"Steady bubbles created rate:\s+([0-9eE+\-.]+)\s+1/s",
@@ -779,7 +828,7 @@ def write_summary_csv(rows: list[dict[str, Any]], path: Path) -> None:
         "bubbles_active_final",
     }
 
-    keys = sorted({key for row in rows for key in row.keys()} | forced_keys)
+    keys = sorted(({key for row in rows for key in row.keys()} | forced_keys) - REMOVED_STAT_FIELDS)
 
     tmp_path = path.with_suffix(path.suffix + ".tmp")
 
