@@ -467,11 +467,11 @@ public:
         PoreMassSourceSummary s;
 
         auto fvGeometry = localView(this->gridGeometry());
-        const auto& gv = this->gridGeometry().gridView();
-
-        for (const auto& element : elements(gv))
+        // This is also queried when reserving dissolution capacity. Visit only
+        // incident throats rather than scanning the network for each bubble.
+        for (const auto eIdx : rankedThroatsOfPore_[poreDofIdx])
         {
-            const auto eIdx = this->gridGeometry().elementMapper().index(element);
+            const auto element = this->gridGeometry().element(eIdx);
             fvGeometry.bind(element);
 
             for (const auto& scv : scvs(fvGeometry))
@@ -489,7 +489,7 @@ public:
                 s.bubbleInjectedGasMass += bubbleInjectedGasMass_[eIdx][localDofIdx];
 
                 // Ordinary continuum source: kg/m³/s -> kg over current dt
-                if (!bubbleSource_ && isBottomBoundaryPore_(scv)) // TODO: does this have to check if bottom pore? Can we remove it altogeher?
+                if (!bubbleSource_ && isBottomBoundaryPore_(scv))
                 {
                     const Scalar m = scvSourceTerm_ * scv.volume() * currentDt_;
                     s.gasMassSource += m;
