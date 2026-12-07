@@ -66,6 +66,7 @@ private:
             case EventType::Growth:       return "growth";
             case EventType::Created:       return "created";
             case EventType::Merged:       return "merged";
+            case EventType::Dissolving:    return "dissolving";
             case EventType::Dissolved:     return "dissolved";
             case EventType::Exited:        return "exited";
             case EventType::Moving:        return "moving";
