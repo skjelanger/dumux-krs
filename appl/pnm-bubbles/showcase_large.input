@@ -65,7 +65,7 @@ AddVelocity = 1
 
 [Newton]
 UseLineSearch = true
-EnableSaturationClipping = true # Only applies when UseLineSearch is true.
+EnableSaturationClipping = true
 MinSteps = 1
 MaxSteps = 20
 TargetSteps = 4

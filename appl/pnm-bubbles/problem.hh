@@ -403,7 +403,7 @@ public:
         prevBubbleVolumeInSCV_ = bubbleVolumeInSCV_; 
     }
 
-    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const //TODO: used for vtk output.
+    Scalar bubbleVolumeInPore(std::size_t poreDofIdx) const
     {
         Scalar bubbleVolume = 0.0;
 

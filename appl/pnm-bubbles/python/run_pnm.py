@@ -174,7 +174,7 @@ MAX_DTS = [5e-5]
 # MAX_DTS = [5e-5]
 
 # Set this true if you want to overwrite previous run directories.
-OVERWRITE_EXISTING_RUNS = True
+OVERWRITE_EXISTING_RUNS = False
 RERUN_INCOMPLETE_EXISTING_RUNS = True
 
 print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)

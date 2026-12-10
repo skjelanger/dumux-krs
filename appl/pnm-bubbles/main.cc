@@ -351,6 +351,7 @@ int main(int argc, char** argv)
 
     const bool debugFluxOutput = getParam<bool>("Output.DebugFluxOutput");
     const bool debugCoupling = getParam<bool>("Output.DebugCoupling");
+    const bool debugDissolution = getParam<bool>("Output.DebugDissolution", debugCoupling);
 
     // check if we are about to restart a previously interrupted simulation
     Scalar restartTime = 0;
@@ -1756,14 +1757,15 @@ auto gasVolumeSatisfied =
                             << particleAlgorithm->bubbleRadius(pd) << " m, dissolving=" << pd.dissolving << "}";
                     });
 
-                    std::cout << "WARNING: bubbleVolumeExceedsPoreVolume after accepted timestep "
-                        << timeLoop->timeStepIndex() + 1 << ", time=" << tEndStep
-                        << " s, pore=" << dof << ", bubbleVolume=" << bubbleVolumeField[dof]
-                        << " m^3, poreVolume=" << poreVolume[dof]
-                        << " m^3, excess=" << bubbleVolumeField[dof] - poreVolume[dof]
-                        << " m^3, cumulativeCount=" << poreVolumeExceedances
-                        << ", bubbleCount=" << bubbleCount << ", bubbles=[" << bubbleDetails.str()
-                        << "]\n" << std::flush;
+                    if (debugDissolution)
+                        std::cout << "WARNING: bubbleVolumeExceedsPoreVolume after accepted timestep "
+                            << timeLoop->timeStepIndex() + 1 << ", time=" << tEndStep
+                            << " s, pore=" << dof << ", bubbleVolume=" << bubbleVolumeField[dof]
+                            << " m^3, poreVolume=" << poreVolume[dof]
+                            << " m^3, excess=" << bubbleVolumeField[dof] - poreVolume[dof]
+                            << " m^3, cumulativeCount=" << poreVolumeExceedances
+                            << ", bubbleCount=" << bubbleCount << ", bubbles=[" << bubbleDetails.str()
+                            << "]\n" << std::flush;
                 }
             }
         }

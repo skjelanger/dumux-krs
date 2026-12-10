@@ -15,14 +15,64 @@
 #ifndef DUMUX_PNM_NEWTON_SOLVER_KRS_HH
 #define DUMUX_PNM_NEWTON_SOLVER_KRS_HH
 
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 #include <dumux/nonlinear/newtonsolver.hh>
 #include <dumux/porenetwork/2p/newtonconsistencychecks.hh>
 
 namespace Dumux::PoreNetwork {
+
+namespace Detail {
+
+template<class Scalar>
+Scalar getSaturationTolerance(const std::string& paramGroup)
+{
+    const auto tolerance = getParamFromGroup<Scalar>(paramGroup, "Newton.SaturationTolerance", 1e-12);
+    if (!(tolerance >= 0.0))
+        DUNE_THROW(Dune::InvalidStateException, "Newton.SaturationTolerance must be non-negative");
+    return tolerance;
+}
+
+} // namespace Detail
+
+// Use the same saturation tolerance for trial clipping and convergence checks.
+// Stock DuMux rejects any saturation outside [0, 1], including roundoff.
+template<class GridVariables, class SolutionVector>
+class TwoPNewtonConsistencyChecksKRS : public TwoPNewtonConsistencyChecks<GridVariables, SolutionVector>
+{
+public:
+    void performChecks(const GridVariables& gridVariables,
+                       const SolutionVector& current,
+                       const SolutionVector& previous) const
+    {
+        this->checkRelativeSaturationShift(gridVariables, current, previous);
+        checkSaturationBounds_(gridVariables, current);
+        this->checkIfCapillaryPressureIsCloseToEntryPressure(gridVariables, current);
+    }
+
+private:
+    void checkSaturationBounds_(const GridVariables& gridVariables, const SolutionVector& solution) const
+    {
+        using Scalar = typename SolutionVector::block_type::value_type;
+        using Indices = typename GridVariables::VolumeVariables::Indices;
+        const auto& group = gridVariables.curGridVolVars().problem().paramGroup();
+        if (!getParamFromGroup<bool>(group, "Newton.PlausibilityCheck", false))
+            return;
+
+        const auto tolerance = Detail::getSaturationTolerance<Scalar>(group);
+        for (std::size_t pore = 0; pore < solution.size(); ++pore)
+        {
+            const auto sn = solution[pore][Indices::saturationIdx];
+            if (!(sn >= -tolerance && sn <= 1.0 + tolerance))
+                DUNE_THROW(NumericalProblem, "Non-wetting saturation " << sn << " at pore " << pore
+                    << " is outside the permitted range [" << -tolerance << ", " << 1.0 + tolerance << "]");
+        }
+    }
+};
 
 /*!
  * \ingroup PNMTwoPModel
@@ -37,7 +87,7 @@ namespace Dumux::PoreNetwork {
  * updated, advanced, and reset explicitly.
  */
 template<class Assembler, class LinearSolver,
-         template<class, class> class NewtonConsistencyChecks = TwoPNewtonConsistencyChecks>
+         template<class, class> class NewtonConsistencyChecks = TwoPNewtonConsistencyChecksKRS>
 class TwoPNewtonSolverKRS
 : public Dumux::NewtonSolver<Assembler, LinearSolver>
 {
@@ -123,6 +173,9 @@ public:
     void newtonEndStep(SolutionVector& uCurrentIter,
                        const SolutionVector& uLastIter) final
     {
+        if (saturationClipped_)
+            this->endIterMsgStream_ << ", saturation clipped";
+
         // call the method of the base class
         ParentType::newtonEndStep(uCurrentIter, uLastIter);
 
@@ -271,38 +324,23 @@ public:
     }
 
 protected:
+    void solutionChanged_(Variables& vars, const SolutionVector& trial) final
+    {
+        applyTrial_(vars, trial);
+    }
+
     void lineSearchUpdate_(Variables& vars, const SolutionVector& previous,
                            const ResidualVector& delta) final
     {
         using Scalar = typename SolutionVector::block_type::value_type;
-        using Indices = typename Assembler::GridVariables::VolumeVariables::Indices;
         const auto& problem = this->assembler().gridVariables().curGridVolVars().problem();
-        const auto& group = problem.paramGroup();
-        const bool enableSaturationClipping = getParamFromGroup<bool>(group, "Newton.EnableSaturationClipping", true);
-        const Scalar tolerance = getParamFromGroup<Scalar>(group, "Newton.SaturationTolerance", 1e-12);
-        const Scalar minLambda = getParamFromGroup<Scalar>(group, "Newton.LineSearchMinRelaxationFactor", 0.125);
+        const Scalar minLambda = getParamFromGroup<Scalar>(problem.paramGroup(), "Newton.LineSearchMinRelaxationFactor", 0.125);
         Scalar lambda = 1.0;
         while (true)
         {
             auto trial = previous;
             trial.axpy(-lambda, delta);
-            saturationClipped_ = false;
-            if (enableSaturationClipping)
-            {
-                for (std::size_t pore = 0; pore < trial.size(); ++pore)
-                {
-                    auto& sn = trial[pore][Indices::saturationIdx];
-                    if (sn < -tolerance || sn > 1.0 + tolerance)
-                    {
-                        sn = std::clamp(sn, Scalar(0.0), Scalar(1.0));
-                        saturationClipped_ = true;
-                    }
-                }
-                const auto& comm = problem.gridGeometry().gridView().comm();
-                if (comm.size() > 1)
-                    saturationClipped_ = comm.max(static_cast<int>(saturationClipped_)) != 0;
-            }
-            this->solutionChanged_(vars, trial);
+            applyTrial_(vars, std::move(trial));
             this->computeResidualReduction_(vars);
             if (this->reduction_ < this->lastReduction_ || lambda <= minLambda)
             {
@@ -314,6 +352,33 @@ protected:
     }
 
 private:
+    void applyTrial_(Variables& vars, SolutionVector trial)
+    {
+        using Scalar = typename SolutionVector::block_type::value_type;
+        using Indices = typename Assembler::GridVariables::VolumeVariables::Indices;
+        const auto& problem = this->assembler().gridVariables().curGridVolVars().problem();
+        const auto& group = problem.paramGroup();
+
+        saturationClipped_ = false;
+        if (getParamFromGroup<bool>(group, "Newton.EnableSaturationClipping", true))
+        {
+            const auto tolerance = Detail::getSaturationTolerance<Scalar>(group);
+            for (auto& primaryVariables : trial)
+            {
+                auto& sn = primaryVariables[Indices::saturationIdx];
+                if (sn < -tolerance || sn > 1.0 + tolerance)
+                {
+                    sn = std::clamp(sn, Scalar(0.0), Scalar(1.0));
+                    saturationClipped_ = true;
+                }
+            }
+            const auto& comm = problem.gridGeometry().gridView().comm();
+            if (comm.size() > 1)
+                saturationClipped_ = comm.max(static_cast<int>(saturationClipped_)) != 0;
+        }
+        ParentType::solutionChanged_(vars, trial);
+    }
+
     std::vector<std::size_t> dissolutionDiagnosticPores_;
     std::size_t dissolutionDiagnosticUpdate_ = 0;
     bool automaticInvasionUpdates_{true};
