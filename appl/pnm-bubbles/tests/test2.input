@@ -96,5 +96,5 @@ BubbleCounterFlux = true
 
 [ParticleCoupling]
 AbsolutePositionTolerance = 1e-9
-AbsoluteFluxTolerance = 1e-19
+AbsoluteFluxTolerance = 1e-15
 MaxInnerIterations = 10

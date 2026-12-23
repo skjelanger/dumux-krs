@@ -20,9 +20,20 @@ dumux_add_test(NAME pnm_bubbles_test1
                LABELS pnm smoke
                TIMEOUT 60)
 
+if(Python3_Interpreter_FOUND)
+    dumux_add_test(NAME pnm_bubbles_event_coupling
+                   TARGET pnm_bubbles
+                   COMMAND ${Python3_EXECUTABLE}
+                   CMD_ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_event_coupling.py $<TARGET_FILE:pnm_bubbles>
+                   LABELS pnm
+                   TIMEOUT 60)
+endif()
+
 dune_symlink_to_source_files(FILES
     calculate_permeability.input
     gdl_T40_cube_square.dgf
+    PTL1.dgf
+    PTL2.dgf
     showcase.input
     showcase_large.input
     showcase_larger.input

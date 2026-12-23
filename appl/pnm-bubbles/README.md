@@ -54,8 +54,10 @@ increasing network sizes. The main groups of settings control:
 Gas production is distributed in proportion to inlet pore volume. In a wetting
 source pore, gas grows an attached bubble until it reaches the detachment
 radius and satisfies the inlet throat's entry conditions. A bubble blocked at
-the inlet can remain attached and continue growing. When the source pore is
-connected to an invaded throat, newly produced gas enters the continuum phase.
+the inlet can remain attached and continue growing. New gas goes directly
+into the continuum when the inlet pore has positive trial gas saturation,
+a connected throat is invaded, or the specified detachment radius reaches
+or exceeds the inlet pore radius.
 
 ### Movement, merging, and exit
 
@@ -76,22 +78,45 @@ present but remains provisional.
 
 ### Dissolution
 
-Ordinary dissolution converts at most the receiving pore's available continuum
-gas capacity, accounting for accepted saturation and gas already queued this step.
+When a bubble reaches an interior pore centre or reconsiders a blocked
+throat there, the tracker predicts dissolution if the bubble's equivalent
+spherical radius reaches or exceeds the pore's inscribed radius. For smaller
+bubbles, the tracker also predicts dissolution if the pore's gas saturation
+at the start of the timestep exceeds `Newton.SaturationTolerance`. This
+accepted saturation stays fixed across coupling iterations and retries,
+so gas added by a trial dissolution cannot trigger this check on replay.
+Crossing the throat midpoint transfers volume between pores without
+triggering this saturation check. A bubble
+in an invaded throat can still dissolve before reaching the pore centre.
+Inlet injection retains its separate check for positive gas saturation
+in the latest PNM iterate.
+
+The tracker computes dissolution capacity from the latest PNM iterate for
+each receiving pore. Its saturation already includes gas supplied by the last
+PNM solve in this timestep. To avoid counting that gas twice, the tracker adds
+the corresponding volume back to the available capacity and subtracts the gas
+already queued in the current pass. This retains the effect of gas flowing
+into or out of the pore. Each new timestep or retry clears the source history.
 Surplus gas stays in a stationary bubble, marked `bubbleDissolving` in particle
 VTK output. Its position identifies the receiving SCV, and the existing
 `Dissolve` event continues conversion into that SCV on subsequent timesteps.
 Completion still requires enough space: a remainder smaller than the pore
 volume may have to wait for continuum gas to flow out. The remainder cannot
-grow or merge. Discrete bubble volume may still exceed pore volume. Partial
-conversions are logged as `dissolving` and completion as `dissolved`; the dissolved
-bubble counter increments only when the last portion has been converted.
+grow or merge. Partial conversions are logged as `dissolving` and completion as
+`dissolved`. The dissolved bubble counter increments when the last portion has
+been converted.
 
-An overlong bubble (`too-long`) converts equal volumes into the two pores of
-its throat. Each share is limited by both pores' available capacity, preserving
-the 50/50 split during an overlong conversion. On later timesteps, the stationary
-remainder continues this split only while it is still overlong. Once it fits,
-it continues ordinary dissolution into the pore owning its remaining volume.
+The tracker predicts an overlong-bubble dissolution (`too-long`) when the
+bubble length exceeds the wall-to-wall throat length by more than `1e-15 m`.
+This tolerance prevents roundoff from triggering dissolution at equal lengths.
+The tracker checks detached bubbles during motion and the final survivor
+of a series of merges.
+
+An accepted `too-long` event converts equal volumes into the two connected
+pores. The pore with less capacity limits both shares of the 50/50 split.
+On later timesteps, the stationary remainder continues this split while
+its length is at least the throat length. Once shorter, it dissolves only
+into the pore owning its remaining volume.
 The share transferred to the opposite pore records the corresponding liquid
 counterflux; local conversion does not.
 The event CSV records one conversion row per receiving pore, while the dissolved
@@ -107,12 +132,20 @@ The continuum solve accounts for discrete bubble volume and continuum gas
 separately. Liquid storage uses `Sw*poreVolume - bubbleVolume`, while continuum
 gas storage uses `Sn*poreVolume`.
 
-With `Newton.UseLineSearch=true`,
+The dissolution capacity limits conversion into continuum gas. It does
+not constrain the total discrete volume assigned to a pore by growth,
+motion or merging. After each accepted step, the solver counts every pore
+where the assigned bubble volume alone exceeds the pore volume. It reports
+the cumulative count at the end of the run. Individual warnings appear only
+when `Output.DebugDissolution` is enabled. For these warnings, that setting
+defaults to `Output.DebugCoupling` if omitted. Exceedances do not trigger
+a timestep retry.
+
 `Newton.EnableSaturationClipping` controls whether trial saturations outside
 the physical bounds (beyond `Newton.SaturationTolerance`) are projected into
-`[0,1]`. Clipping defaults to `true`; setting it to `false` uses the standard
-DuMux line search without projection. A projected trial requires further Newton
-iterations before convergence can be accepted. `Newton.PlausibilityCheck`
+`[0,1]`. Clipping defaults to `true` for both full Newton steps and line-search
+trials. A projected trial requires further Newton iterations before
+convergence can be accepted. `Newton.PlausibilityCheck`
 remains independent of this option. A terminal retry failure prints the worst
 saturation and pressure changes, physical time, and timestep.
 `Output.DebugNewtonFailure=true` also logs each recoverable Newton failure.
@@ -168,12 +201,26 @@ The solver can also accept a repeatable two-cycle: iterate `m` must match
 can differ. The state predicting more destructive events is preferred, with
 normalized event ordering providing a deterministic tie-break.
 
-Inner convergence is followed by an outer event check. The selected and
-predicted event sets must agree, and all selected events must be resolved.
-Changed event selection or an invasion-state change triggers another replay
-from the beginning-of-step particle state. An unresolved selected event raises
-the dedicated event-mismatch error. A timestep is accepted only after these
-checks; the exact and two-cycle acceptance counters distinguish the two paths.
+The outer loop holds a candidate set of destructive events fixed during an
+inner solve. Each inner iteration restores the beginning-of-step cloud and
+sources, recomputes motion with the current flow field and predicts events
+again. It applies only candidates predicted on that pass. Same-throat merges
+run first, followed by cross-throat merges, then dissolution, exit and trapping.
+
+After inner convergence, the outer loop replaces a changed candidate set
+with the new predictions and repeats the solve. For example, gas from a
+trial dissolution can redirect inlet production. A previously predicted
+merge may then disappear, and the two bubbles may dissolve separately.
+Ordinary dissolution reasons are equivalent for the same bubble, throat
+and receiving pore. Overlong dissolution is distinct because it can split
+gas between pores. All use the same selection procedure.
+
+Once predictions match the candidates, the solver checks that the events
+were resolved. Dissolution or exit can supersede another event involving
+the same bubble. An unresolved selection triggers a smaller timestep.
+The outer loop updates invasion only after event agreement.
+A change in invasion restarts the inner solve. Acceptance requires stable
+invasion. The two-cycle criterion applies only within an inner solve.
 
 ### Timestep retries
 
@@ -241,9 +288,10 @@ output; run the corresponding simulation before opening them.
 
 ## Validation cases
 
-The `tests` directory contains eight focused input cases covering fixed bubble
+The `tests` directory contains nine focused input cases covering fixed bubble
 velocity, growth and detachment, advection, viscous pressure loss, merging,
-continuous injection, trapping, and throat constriction. For example:
+continuous injection, trapping, throat constriction and partial dissolution.
+For example, run the first case and inspect the result with the following commands.
 
 ```bash
 cd build-cmake/appl/pnm-bubbles
@@ -255,12 +303,13 @@ python3 plot_test1.py
 Each `plot_test*.py` script reconstructs relevant balances or model values
 from the CSV logs and reports the largest deviation.
 
-The short `tests/test1.input` case is also registered as the CTest smoke test
-`pnm_bubbles_test1`. After building the module, run it from the repository
-root with:
+The CTest smoke test runs `tests/test1.input`. The event coupling test checks
+that a merge can survive or disappear during coupling and verifies full and
+partial 50/50 dissolution, including local conversion of a smaller remainder.
+Run both tests from the repository root after building the module.
 
 ```bash
-ctest --test-dir build-cmake -R pnm_bubbles_test1 --output-on-failure
+ctest --test-dir build-cmake -R '^pnm_bubbles_(test1|event_coupling)$' --output-on-failure
 ```
 
 ## Campaigns and plots
@@ -279,6 +328,19 @@ The runner requires the compiled `pnm_bubbles` executable. It expands the
 selected arrays into independent cases, runs them in parallel, writes each
 case under [`data/`](data/README.md), and maintains resumable
 `campaign_summary.csv` and `campaign_summary_partial.csv` files.
+
+To refresh the summary CSVs from saved simulation output, run this from the
+repository root:
+
+```bash
+python3 appl/pnm-bubbles/python/run_pnm.py --summary-only appl/pnm-bubbles/data/campaign_steady_runs_noslip
+```
+
+The command reads each saved `case.json`, the run logs, and the final row of
+`gas_exit_timeseries.csv` when present. It preserves existing summary rows
+for archived runs and leaves the run files untouched. `--summary-only` with
+no directory uses the configured campaign. The same operation is available
+in Python as `run_pnm.refresh_campaign_summary(campaign_dir)`.
 
 The `python/plot_steady_runs_byG.py`,
 `python/plot_steady_runs_byP.py`, `python/plot_steady_runs_byRd.py`, and
