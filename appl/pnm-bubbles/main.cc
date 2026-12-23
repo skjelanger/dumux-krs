@@ -32,6 +32,7 @@
 #include <dumux/common/parameters.hh>
 #include <dumux/common/dumuxmessage.hh>
 #include <dumux/io/grid/porenetwork/gridmanager.hh>
+#include <dumux/io/particles/writer.hh>
 #include <dumux/linear/istlsolvers.hh>
 #include <dumux/linear/linearsolvertraits.hh>
 #include <dumux/linear/linearalgebratraits.hh>
@@ -376,8 +377,22 @@ int main(int argc, char** argv)
         const auto dof = gridGeometry->vertexMapper().index(v);
         const auto& xg = v.geometry().center();
         gravityField[dof] = problem->spatialParams().gravity(xg);
-        bubbleVolumeField[dof] = problem->bubbleVolumeInPore(dof);
     }
+
+    // Sum SCV contributions once per accepted state for gas accounting and output.
+    const auto updateBubbleVolumeField = [&]()
+    {
+        std::fill(bubbleVolumeField.begin(), bubbleVolumeField.end(), Scalar(0.0));
+        auto volumeGeometry = localView(*gridGeometry);
+        for (const auto& element : elements(leafGridView))
+        {
+            const auto throatIdx = gridGeometry->elementMapper().index(element);
+            volumeGeometry.bind(element);
+            for (const auto& scv : scvs(volumeGeometry))
+                bubbleVolumeField[scv.dofIndex()] += problem->bubbleVolumeInSCV(throatIdx, scv.localDofIndex());
+        }
+    };
+    updateBubbleVolumeField();
 
     std::vector<Scalar> poreInvadedField(gridGeometry->numDofs(), 0.0);
     vtkWriter.addField(poreInvadedField, "poreInvaded", Dumux::Vtk::FieldType::vertex);
@@ -1002,7 +1017,7 @@ int main(int argc, char** argv)
         {
             const Scalar sn = std::clamp<Scalar>(x[poreIdx][Indices::saturationIdx], 0.0, 1.0);
             volume.continuum += sn * poreVolume[poreIdx];
-            volume.bubbles += problem->bubbleVolumeInPore(poreIdx);
+            volume.bubbles += bubbleVolumeField[poreIdx];
         }
 
         return volume;
@@ -1682,19 +1697,7 @@ auto gasVolumeSatisfied =
         newtonDtRetry = 0;
         particleAlgorithm->printDissolutionDiagnostics(tEndStep);
 
-        // Refresh the volume fields every accepted timestep, independently of
-        // logging and VTK intervals. Sum SCV contributions in one network pass.
-        std::fill(bubbleVolumeField.begin(), bubbleVolumeField.end(), Scalar(0.0));
-        {
-            auto volumeGeometry = localView(*gridGeometry);
-            for (const auto& element : elements(leafGridView))
-            {
-                const auto throatIdx = gridGeometry->elementMapper().index(element);
-                volumeGeometry.bind(element);
-                for (const auto& scv : scvs(volumeGeometry))
-                    bubbleVolumeField[scv.dofIndex()] += problem->bubbleVolumeInSCV(throatIdx, scv.localDofIndex());
-            }
-        }
+        updateBubbleVolumeField();
 
         for (std::size_t dof = 0; dof < bubbleVolumeField.size(); ++dof)
         {
@@ -1960,7 +1963,7 @@ auto gasVolumeSatisfied =
 
                     const Scalar z = pos[2];
                     const Scalar pW = x[poreDofIdx][Indices::pressureIdx];
-                    const Scalar bubbleVolume = problem->bubbleVolumeInPore(poreDofIdx);
+                    const Scalar bubbleVolume = bubbleVolumeField[poreDofIdx];
                     const auto sourceSummary = problem->poreMassSourceSummary(poreDofIdx);
 
                     poreBodyLog.writeRow(

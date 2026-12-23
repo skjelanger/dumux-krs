@@ -22,7 +22,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
-#include <random>
 #include <limits>
 #include <optional>
 #include <sstream>
@@ -30,11 +29,8 @@
 #include <tuple>
 #include <vector>
 
-#include <dune/grid/common/capabilities.hh>
-
 #include <dumux/particles/particle.hh>
 #include <dumux/particles/simpleparticlecloud.hh>
-#include <dumux/io/particles/writer.hh>
 
 #include "bubblemodel.hh"
 
@@ -2273,7 +2269,7 @@ private:
         const Scalar bubbleLength = BubbleModel::length(sphericalRadius_(pd.volume), throatRadius_(throatIdx));
         const Scalar throatLength = throatLength_(throatIdx);
 
-        if (bubbleLength <= throatLength)
+        if (bubbleLength <= (throatLength + 1e-15)) // adding small numerical tolerance
             return false;
 
         const auto localDofIdx = pd.s < 0.5 ? problem_->localDofIdxS0(throatIdx) : problem_->localDofIdxS1(throatIdx);

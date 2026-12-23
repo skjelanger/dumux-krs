@@ -44,7 +44,7 @@ BubbleSource = true
 [Component]
 ReactionRatio = 0.887902331 # Ratio of produced mass per source mass
 ContactRadius = 10e-9 # m
-FixedDetachmentRadius = 65e-6 #µm
+FixedDetachmentRadius = 50e-6 # [m] 100 µm diameter matches the throat length
 
 [1.Component]
 LiquidDensity = 983.19 # kg/m³
