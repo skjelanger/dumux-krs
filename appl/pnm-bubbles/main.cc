@@ -463,12 +463,9 @@ int main(int argc, char** argv)
         return std::make_tuple(x[dofIdx][Indices::saturationIdx], poreVolume[dofIdx]);
     });
 
-    // Dissolution capacity uses the accepted beginning-of-step state so it
-    // remains fixed while the inner coupling iterations run.
-    particleAlgorithm->setGetAcceptedPoreGasInfoCallback([&](std::size_t throatIdx, std::size_t localDofIdx)
+    particleAlgorithm->setAcceptedPoreSaturationCallback([&xOld](std::size_t poreDofIdx)
     {
-        const auto dofIdx = globalDofForLocal[throatIdx][localDofIdx];
-        return std::make_tuple(xOld[dofIdx][Indices::saturationIdx], poreVolume[dofIdx]);
+        return xOld[poreDofIdx][Indices::saturationIdx];
     });
 
     particleAlgorithm->setThroatLengthCallback(
@@ -1392,6 +1389,7 @@ auto gasVolumeSatisfied =
 
                         break; // leave coupling-iteration loop
                     }
+                    problem->recordIterateGasSources();
                     gridVariables->update(x);
                     prepareWettingFluxForParticles(x);
 
@@ -1551,11 +1549,10 @@ auto gasVolumeSatisfied =
                 if (!couplingConverged)
                     break;
 
-                const auto predictedDestructiveEvents = particleAlgorithm->predictedDestructiveEvents();
-                const auto appliedDestructiveEvents = particleAlgorithm->appliedDestructiveEvents();
-                DestructiveEvents updatedDestructiveEvents = predictedDestructiveEvents;
+                // Compare predictions only after inner convergence. A changed
+                // trajectory or inlet state can invalidate a previous selection.
+                const auto& updatedDestructiveEvents = particleAlgorithm->predictedDestructiveEvents();
                 const bool destructiveEventSelectionChanged = updatedDestructiveEvents != selectedDestructiveEvents;
-
                 if (destructiveEventSelectionChanged)
                 {
                     if (debugCoupling)
@@ -1602,48 +1599,19 @@ auto gasVolumeSatisfied =
                             }
                         };
 
-                    printEvents("selected", selectedDestructiveEvents);
-                    printEvents("predicted", updatedDestructiveEvents);
+                        printEvents("selected", selectedDestructiveEvents);
+                        printEvents("predicted", updatedDestructiveEvents);
                     }
 
-                    selectedDestructiveEvents = std::move(updatedDestructiveEvents);
+                    selectedDestructiveEvents = updatedDestructiveEvents;
                     continue;
                 }
 
-                
-                // this branch is (believed) un-reachable when DissolveStuckBubbles=true. 
-                // it is not proven, but has not yet been observed in practice for 114 simulations.
-                // I suggest to keep this check here, but with a throw to catch if this ever happens.
+                const auto& appliedDestructiveEvents = particleAlgorithm->appliedDestructiveEvents();
                 if (!ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::destructiveEventsResolved(
-                        selectedDestructiveEvents,
-                        appliedDestructiveEvents
-                    ))
+                        selectedDestructiveEvents, appliedDestructiveEvents))
                 {
                     destructiveEventMismatch = true;
-
-                    if (debugCoupling)
-                    {
-                        std::cout << " Not all selected destructive events were resolved.\n";
-
-                        const auto printEvents = [&](const char* label, const auto& events)
-                        {
-                            std::cout << "  " << label << ":\n";
-                            for (const auto& event : events)
-                            {
-                                std::cout << "   " << ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::destructiveEventName(event.type);
-                                if (event.type == ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::DestructiveEventType::Dissolve)
-                                    std::cout << " reason=" << ParticleAlgorithm<GridGeometry, SpatialParams, Problem>::dissolutionReasonName(event.dissolutionReason);
-                                std::cout << " bubbles=(" << event.bubbleId << "," << event.otherBubbleId << ")"
-                                    << " throat=" << event.throatIdx
-                                    << " localDof=" << event.localDofIdx << "\n";
-                            }
-                        };
-
-                        printEvents("selected", selectedDestructiveEvents);
-                        printEvents("applied", appliedDestructiveEvents);
-                        printEvents("predicted", predictedDestructiveEvents);
-                    }
-                    throw std::runtime_error("Destructive event mismatch detected. Please inform the developers :) You can remove the throw in main.cc (uncomment it and let it reach the break) and rebuild the code if you want to bypass this check.");
                     break;
                 }
 
@@ -1675,7 +1643,7 @@ auto gasVolumeSatisfied =
                 const Scalar reducedDt = std::max(minDt, dtReduction * dtStep);
 
                 if (destructiveEventMismatch)
-                    std::cout << "\n WARNING: destructive event predictions changed during outer coupling\n";
+                    std::cout << "\n WARNING: selected destructive events could not be reproduced. Retrying timestep.\n";
                 else if (debugCoupling)
                     std::cout << (newtonSolveFailed ? "Newton solve" : "Particle/event coupling") << " did not converge. "
                         << "Reducing dt: " << dtStep << " -> " << reducedDt

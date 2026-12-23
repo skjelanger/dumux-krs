@@ -2,11 +2,11 @@
 DtInitial = 1e-5 # [s]
 TEnd = 10.0 # [s]
 minDt = 1e-11
-MaxTimeStepSize = 1e-5
+MaxTimeStepSize = 5e-5
 
 [Output]
-VtkTimeInterval = 5e-2
-LoggingTimeInterval = 5e-2
+VtkTimeInterval = 1e-3
+LoggingTimeInterval = 1e-3
 ParticleLogging = false
 DebugFluxOutput = false
 DebugParticles = false
@@ -35,14 +35,14 @@ PriorityList = 4 5 2 3 0 1   # zMin,zMax,yMin,yMax,xMin,xMax
 MinThroatLength = 1e-9
 DeletionProbability = 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60 0.60
 Sanitize = true
-DeletionRandomNumberSeed = 31
-ParameterRandomNumberSeed = 31
+DeletionRandomNumberSeed = 34
+ParameterRandomNumberSeed = 34
 
 [Problem]
 Name = pnm_bubbles
 VtpOutputFrequency = -1 # Write every n-th time step. 0 only writes a file if an invasion / snap-off occurred. -1 writes every step
 EnableGravity = true
-gForce = 100.0
+gForce = 300.0
 PressureGradient = 0.0 # [Pa], set value at bottom of pore-network
 OxygenFlux = 2.4e-9 # corresponds to approx 2.4A/cm^2 over the (1.2e-3)^2 area  [kg/m^2s]
 ClSurfaceArea = 1 # m²
@@ -69,11 +69,12 @@ EnableSaturationClipping = true
 MinSteps = 1
 MaxSteps = 40
 TargetSteps = 4
+MaxTimeStepDivisions = 20
 MaxRelativeShift = 1e-9
 Verbosity = 0
 EnableDynamicOutput = false
 PlausibilityCheck = true
-SaturationTolerance = 1e-10 # Accept only negligible saturation-bound roundoff after Newton convergence
+SaturationTolerance = 1e-9 # Accept only negligible saturation-bound roundoff after Newton convergence
 
 [InvasionState]
 Verbosity = false

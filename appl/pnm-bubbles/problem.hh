@@ -278,12 +278,20 @@ public:
     {
         if (debugOutput_)
             std::cout << "Resetting bubble sources.\n";
+        iterateGasSource_.clear();
         for (auto& entry : bubbleGasSource_)
             entry = {0.0, 0.0};
         for (auto& entry : bubbleLiquidSource_)
             entry = {0.0, 0.0};
         for (auto& entry : bubbleInjectedGasMass_)
             entry = {0.0, 0.0};
+    }
+
+    // These sources belong to the latest successful PNM solve. They survive
+    // particle restores within this attempt, including outer-loop replays.
+    void recordIterateGasSources()
+    {
+        iterateGasSource_ = bubbleGasSource_;
     }
 
     void resetMovedBubbleVolumeInThroat()
@@ -460,6 +468,7 @@ public:
         Scalar gasMassSource = 0.0;          // [kg] continuum gas source this PDE step
         Scalar liquidMassSource = 0.0;       // [kg] continuum liquid source/sink this PDE step
         Scalar bubbleInjectedGasMass = 0.0;  // [kg] gas injected as discrete bubbles this PDE step
+        Scalar gasMassInIterate = 0.0;       // [kg] continuum source already included in x
     };
 
     PoreMassSourceSummary poreMassSourceSummary(std::size_t poreDofIdx) const
@@ -483,6 +492,8 @@ public:
 
                 // Bubble/dissolution continuum sources are already stored as kg
                 s.gasMassSource += bubbleGasSource_[eIdx][localDofIdx];
+                if (!iterateGasSource_.empty())
+                    s.gasMassInIterate += iterateGasSource_[eIdx][localDofIdx];
                 s.liquidMassSource += bubbleLiquidSource_[eIdx][localDofIdx];
 
                 // Bubble injection accumulator, also kg
@@ -493,6 +504,8 @@ public:
                 {
                     const Scalar m = scvSourceTerm_ * scv.volume() * currentDt_;
                     s.gasMassSource += m;
+                    if (!iterateGasSource_.empty())
+                        s.gasMassInIterate += m;
                     s.liquidMassSource -= m;
                 }
             }
@@ -846,6 +859,7 @@ private:
     Scalar scvSourceTerm_ = 0.0;
     Scalar totalSourceTerm_ = 0.0;
     GasStatistics gasStats_;
+    std::vector<std::array<Scalar, 2>> iterateGasSource_;
     mutable std::vector<std::array<Scalar, 2>> bubbleGasSource_, bubbleLiquidSource_, bubbleInjectedGasMass_; // [kg] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> bubbleVolumeInSCV_; // [m^3] per scv (eIdx & localDofIdx)
     mutable std::vector<std::array<Scalar, 2>> prevBubbleVolumeInSCV_; // [m^3] scv (eIdx & localDofIdx)

@@ -10,6 +10,8 @@ executed in parallel, and parsed into resumable campaign summary files.
 
 from __future__ import annotations
 
+import argparse
+import csv
 import itertools
 import json
 import os
@@ -19,8 +21,8 @@ import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
-import csv
 
 # ---------------------------------------------------------------------
 # User settings
@@ -41,7 +43,6 @@ EXECUTABLE = (REPO_ROOT / "build-cmake/appl/pnm-bubbles/pnm_bubbles").resolve()
 BASE_INPUT = (APP_DIR / f"{SHOWCASE}.input").resolve()
 
 STEADY_RUN = True
-print("Steady run: ", STEADY_RUN)
 
 # A candidate steady state requires this full clean window without a primary
 # invasion of a previously fully wetting, non-outlet pore. Over the same
@@ -60,9 +61,9 @@ NEWTON_OPTIONS = {
     "UseLineSearch": "true",
     "EnableSaturationClipping": "true",
     "PlausibilityCheck": "true",
-    "SaturationTolerance": "1e-10",
+    "SaturationTolerance": "1e-9",
     "MinSteps": 1,
-    "MaxSteps": 10,
+    "MaxSteps": 40,
     "TargetSteps": 4,
     "MaxRelativeShift": "1e-9",
     "Verbosity": 0,
@@ -70,7 +71,6 @@ NEWTON_OPTIONS = {
 }
 
 SLIP_CONDITION = "NoSlip"
-print("Slip condition:", SLIP_CONDITION)
 
 # Where all batch runs are written.
 if STEADY_RUN:
@@ -109,12 +109,9 @@ ENV_OVERRIDES = {
     "BLIS_NUM_THREADS": "1",
 }
 
-print(f"Parallel simulations: {MAX_WORKERS}")
-print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
-
 # ---------------------------------------------------------------------
 # # G RUNS adjust G (used for PNM illustrations AND plots)
-G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
+G_VALUES = [100, 150, 200, 300] # [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
 DETACHMENT_RADII = []
 MEAN_PORE_RADII = [70e-6]
 STD_PORE_RADII = [20e-6]
@@ -176,10 +173,6 @@ MAX_DTS = [5e-5]
 # Set this true if you want to overwrite previous run directories.
 OVERWRITE_EXISTING_RUNS = False
 RERUN_INCOMPLETE_EXISTING_RUNS = True
-
-print("Overwrite all existing runs: ", OVERWRITE_EXISTING_RUNS)
-print("Rerun incomplete existing runs: ", RERUN_INCOMPLETE_EXISTING_RUNS)
-print("Showcase: ", SHOWCASE)
 
 # Per-worker cache for the base input text.
 _BASE_INPUT_TEXT_CACHE: str | None = None
@@ -830,32 +823,114 @@ def write_summary_csv(rows: list[dict[str, Any]], path: Path) -> None:
 
     keys = sorted(({key for row in rows for key in row.keys()} | forced_keys) - REMOVED_STAT_FIELDS)
 
-    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    with TemporaryDirectory(dir=path.parent) as tmp_dir:
+        tmp_path = Path(tmp_dir) / path.name
+        with tmp_path.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=keys)
+            writer.writeheader()
 
-    with tmp_path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=keys)
-        writer.writeheader()
+            for row in rows:
+                cleaned_row = {}
 
-        for row in rows:
-            cleaned_row = {}
+                for key in keys:
+                    value = row.get(key, "")
 
-            for key in keys:
-                value = row.get(key, "")
+                    if value is None:
+                        value = ""
 
-                if value is None:
-                    value = ""
+                    value_str = str(value)
+                    value_str = value_str.replace("\r", " ").replace("\n", " ")
 
-                value_str = str(value)
-                value_str = value_str.replace("\r", " ").replace("\n", " ")
+                    cleaned_row[key] = value_str
 
-                cleaned_row[key] = value_str
+                writer.writerow(cleaned_row)
 
-            writer.writerow(cleaned_row)
+        tmp_path.replace(path)
 
-    tmp_path.replace(path)
+
+def summarize_saved_run(case: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:
+    run_dir = Path(case["run_dir"])
+    stdout_path = run_dir / "stdout.log"
+    stderr_path = run_dir / "stderr.log"
+    stdout_text = stdout_path.read_text(errors="replace") if stdout_path.is_file() else ""
+    parsed = parse_stdout(stdout_text)
+
+    error_tail = ""
+    if existing_run_is_complete(parsed):
+        status = "existing_parsed"
+        same_run = previous.get("status") == "ok" and all(
+            previous.get(field) == str(parsed[field])
+            for field in ("reported_runtime_s", "final_simulation_time_s", "gas_produced_total_kg")
+        )
+    else:
+        status = "existing_incomplete_or_failed"
+        stderr_text = stderr_path.read_text(errors="replace") if stderr_path.is_file() else ""
+        error_tail = "\n".join((stdout_text + "\n" + stderr_text).splitlines()[-40:])
+        same_run = (
+            previous.get("status") == "failed"
+            and bool(error_tail.strip())
+            and previous.get("error_tail") == error_tail.replace("\n", " ")
+        )
+
+    # Only the original runner recorded the process return code and wall time.
+    if same_run:
+        status = previous["status"]
+    wall_runtime_s = previous.get("wall_runtime_s") if same_run else None
+    runtime_s = parsed["reported_runtime_s"]
+    if runtime_s is None:
+        runtime_s = wall_runtime_s
+
+    return {
+        **case,
+        **parsed,
+        **parse_last_gas_exit_row(run_dir),
+        "status": status,
+        "returncode": previous.get("returncode") if same_run else None,
+        "wall_runtime_s": wall_runtime_s,
+        "runtime_s": runtime_s,
+        "stdout_log": str(stdout_path),
+        "stderr_log": str(stderr_path),
+        "error_tail": error_tail,
+    }
+
+
+def refresh_campaign_summary(campaign_dir: str | Path = CAMPAIGN_DIR) -> Path:
+    """Refresh the campaign CSVs from saved cases and return the main summary path."""
+    campaign_dir = Path(campaign_dir).resolve()
+    case_paths = sorted(campaign_dir.glob("*/case.json"))
+    if not case_paths:
+        raise FileNotFoundError(f"No saved cases with case.json in {campaign_dir}")
+
+    summary_path = campaign_dir / "campaign_summary.csv"
+    partial_summary_path = campaign_dir / "campaign_summary_partial.csv"
+    previous_rows = merge_summary_rows(
+        read_summary_csv(summary_path),
+        read_summary_csv(partial_summary_path),
+    )
+    previous_by_name = {row_key(row): row for row in previous_rows}
+
+    refreshed_rows = []
+    for case_path in case_paths:
+        case = json.loads(case_path.read_text())
+        case["run_name"] = case.get("run_name") or case_path.parent.name
+        case["run_dir"] = str(case_path.parent)
+        refreshed_rows.append(summarize_saved_run(case, previous_by_name.get(case["run_name"], {})))
+
+    rows = merge_summary_rows(previous_rows, refreshed_rows)
+    write_summary_csv(rows, partial_summary_path)
+    write_summary_csv(rows, summary_path)
+    return summary_path
 
 
 def main() -> None:
+    print(f"Steady run: {STEADY_RUN}")
+    print(f"Slip condition: {SLIP_CONDITION}")
+    print(f"Parallel simulations: {MAX_WORKERS}")
+    print(f"Threads per simulation: {ENV_OVERRIDES['DUMUX_NUM_THREADS']}")
+    print(f"Overwrite all existing runs: {OVERWRITE_EXISTING_RUNS}")
+    print(f"Rerun incomplete existing runs: {RERUN_INCOMPLETE_EXISTING_RUNS}")
+    print(f"Showcase: {SHOWCASE}")
+
     if not EXECUTABLE.exists():
         raise FileNotFoundError(f"Executable not found: {EXECUTABLE}")
 
@@ -966,4 +1041,21 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--summary-only",
+        metavar="CAMPAIGN_DIR",
+        nargs="?",
+        const=CAMPAIGN_DIR,
+        type=Path,
+        help="refresh summary CSVs from saved runs in CAMPAIGN_DIR (default: configured campaign)",
+    )
+    args = parser.parse_args()
+    if args.summary_only is None:
+        main()
+    else:
+        try:
+            summary_path = refresh_campaign_summary(args.summary_only)
+        except OSError as error:
+            parser.exit(1, f"{error}\n")
+        print(f"Summary updated: {summary_path}")
