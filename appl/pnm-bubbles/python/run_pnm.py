@@ -111,24 +111,23 @@ ENV_OVERRIDES = {
 
 # ---------------------------------------------------------------------
 # # G RUNS adjust G (used for PNM illustrations AND plots)
-G_VALUES = [100, 150, 200, 300] # [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
-DETACHMENT_RADII = []
-MEAN_PORE_RADII = [70e-6]
-STD_PORE_RADII = [20e-6]
-DELETION_PROBABILITIES = [0.60]
-RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
-MAX_DTS = [5e-5] 
+# G_VALUES = [1, 5, 10, 20, 40, 60, 80, 100, 150, 200, 300]
+# DETACHMENT_RADII = []
+# MEAN_PORE_RADII = [70e-6]
+# STD_PORE_RADII = [20e-6]
+# DELETION_PROBABILITIES = [0.60]
+# RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+# MAX_DTS = [5e-5] 
 
 # # ---------------------------------------------------------------------
 # T RUNS - adjust max dt (used for PNM illustartions)
-# G_VALUES = [110]
+# G_VALUES = [100]
 # DETACHMENT_RADII = []
 # MEAN_PORE_RADII = [70e-6]
 # STD_PORE_RADII = [20e-6]
 # DELETION_PROBABILITIES = [0.60]
 # RANDOM_SEEDS = [31] 
 # MAX_DTS = [1e-5, 2e-5, 3e-5, 4e-5, 7e-5, 1e-4, 2e-4, 3e-4, 4e-4, 5e-4, 8e-4] 
-# MAX_DTS = [5e-4]
 
 # # ---------------------------------------------------------------------
 # # P RUNS - adjust pore sizes (used for plot)
@@ -152,13 +151,13 @@ MAX_DTS = [5e-5]
 
 # # ---------------------------------------------------------------------
 # # S RUNS - adjust seed number (used for PNM illustartions)
-# G_VALUES = [100] 
-# DETACHMENT_RADII = []
-# MEAN_PORE_RADII = [70e-6]
-# STD_PORE_RADII = [20e-6]
-# DELETION_PROBABILITIES = [0.60]
-# RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
-# MAX_DTS = [5e-5]
+G_VALUES = [100] 
+DETACHMENT_RADII = []
+MEAN_PORE_RADII = [70e-6]
+STD_PORE_RADII = [20e-6]
+DELETION_PROBABILITIES = [0.60]
+RANDOM_SEEDS = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+MAX_DTS = [5e-5]
 
 # # ---------------------------------------------------------------------
 # # Large RUNS

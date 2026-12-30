@@ -1,9 +1,0 @@
-<?xml version="1.0"?> 
-<VTKFile type="Collection" version="0.1" byte_order="LittleEndian"> 
-<Collection> 
-<DataSet timestep="0" group="" part="0" name="" file="pnm_bubbles-00000.vtp"/> 
-<DataSet timestep="0.100024" group="" part="0" name="" file="pnm_bubbles-00001.vtp"/> 
-<DataSet timestep="0.200024" group="" part="0" name="" file="pnm_bubbles-00002.vtp"/> 
-<DataSet timestep="0.300024" group="" part="0" name="" file="pnm_bubbles-00003.vtp"/> 
-</Collection> 
-</VTKFile> 

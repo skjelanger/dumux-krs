@@ -71,9 +71,8 @@ MEAN_PORE_RADIUS_M = 70e-6
 # "gravity_derived" keeps runs where Component.FixedDetachmentRadius was not set.
 # Set to "all" in wrappers that apply their own detachment-radius selection.
 DETACHMENT_RADIUS_SELECTION = "gravity_derived"
-COMBINED_GAS_RATES_LEGEND_LOC = "lower right"
 
-# Wrappers for fixed-radius campaigns can set this to add companion gas-rate
+# Wrappers for fixed-radius campaigns can set this to add companion gas-fraction
 # plots with the mismatch from the gravity-derived detachment radius below.
 DETACHMENT_DEVIATION_REFERENCE_RADIUS_M = None
 
@@ -149,7 +148,9 @@ METRIC_COLUMNS = [
 
     # Existing quantities
     "bubble_exit_ratio",
+    "continuum_exit_ratio",
     "bubble_production_ratio",
+    "continuum_production_ratio",
     "steady_bubbles_created_rate_for_plot",
     "steady_bubbles_merged_rate_for_plot",
     "steady_bubbles_exited_rate_for_plot",
@@ -808,11 +809,13 @@ def load_data() -> pd.DataFrame:
         df["steady_bubble_gas_exited_top_kg"],
         df["steady_total_gas_exited_top_kg"],
     )
+    df["continuum_exit_ratio"] = 1.0 - df["bubble_exit_ratio"]
 
     df["bubble_production_ratio"] = safe_divide(
         df["steady_gas_produced_as_bubbles_kg"],
         df["steady_gas_produced_total_kg"],
     )
+    df["continuum_production_ratio"] = 1.0 - df["bubble_production_ratio"]
 
     # Coupling quantities
     df["coupling_acceptances_total"] = (
@@ -1615,7 +1618,7 @@ def save_runtime_vs_timestep(
 
     print(f"Wrote {output_path}")
 
-def save_combined_gas_rates_vs_detachment_ratio(
+def save_combined_gas_fractions_vs_detachment_ratio(
     df: pd.DataFrame,
     metrics: list[tuple[str, str]],
     ylabel: str,
@@ -1636,10 +1639,6 @@ def save_combined_gas_rates_vs_detachment_ratio(
         },
         "Continuum": {
             "marker": "s",
-            "linestyle": "none",
-        },
-        "Total": {
-            "marker": "^",
             "linestyle": "none",
         },
     }
@@ -1742,13 +1741,13 @@ def save_combined_gas_rates_vs_detachment_ratio(
 
     if not plotted:
         plt.close(fig)
-        print(f"Skipping {filename}: no valid gas-rate data.")
+        print(f"Skipping {filename}: no valid gas-fraction data.")
         return
 
     ax.set_xlabel(r"Relative detachment radius $r_{d}/\overline{r}_{p}$ [-]")
 
     ax.set_ylabel(ylabel)
-    ax.set_ylim(0.0, 5.5e-11)
+    ax.set_ylim(-0.03, 1.03)  # Leave room for markers at 0 and 1.
     style_axes(ax)
 
     handles, labels = ax.get_legend_handles_labels()
@@ -1756,8 +1755,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
     ax.legend(
         handles[::-1],
         labels[::-1],
-        loc="lower right",
-        bbox_to_anchor=(0.98, 0.05),
+        loc="center left" if overlay_xy[0] > 0.5 else "center right",
     )
 
     if overlay_path is not None:
@@ -1772,6 +1770,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
         )
 
     apply_fixed_figure_layout(fig)
+    fig.subplots_adjust(left=0.127, bottom=0.15)
 
     output_path = OUT_DIR / filename
 
@@ -1784,7 +1783,7 @@ def save_combined_gas_rates_vs_detachment_ratio(
 
     print(f"Wrote {output_path}")
 
-def save_combined_gas_rates(
+def save_combined_gas_fractions(
     df: pd.DataFrame,
     metrics: list[tuple[str, str]],
     ylabel: str,
@@ -1806,10 +1805,6 @@ def save_combined_gas_rates(
         },
         "Continuum": {
             "marker": "s",
-            "linestyle": "none",
-        },
-        "Total": {
-            "marker": "^",
             "linestyle": "none",
         },
     }
@@ -1894,7 +1889,7 @@ def save_combined_gas_rates(
 
     if not plotted:
         plt.close(fig)
-        print(f"Skipping {filename}: no valid gas-rate data.")
+        print(f"Skipping {filename}: no valid gas-fraction data.")
         return
 
     if deviation_ax is None:
@@ -1952,13 +1947,13 @@ def save_combined_gas_rates(
 
     ax.set_xticks(gravity_tick_values(df["g_force"]))
 
-    ax.set_ylim(0.0, 5.5e-11)
+    ax.set_ylim(-0.03, 1.03)  # Leave room for markers at 0 and 1.
     style_axes(ax)
     handles, labels = ax.get_legend_handles_labels()
     ax.legend(
         handles[::-1],
         labels[::-1],
-        loc=COMBINED_GAS_RATES_LEGEND_LOC,
+        loc="center left" if overlay_xy[0] > 0.5 else "center right",
     )
 
     if overlay_path is not None:
@@ -1973,12 +1968,7 @@ def save_combined_gas_rates(
         )
 
     apply_fixed_figure_layout(fig)
-
-    if deviation_ax is not None:
-        fig.subplots_adjust(
-            left=0.127,
-            hspace=0.08,
-        )
+    fig.subplots_adjust(left=0.127, bottom=0.15)
 
     output_path = (OUT_DIR / filename)
 
@@ -2382,15 +2372,14 @@ def main() -> None:
         ylim=(0.0, 1.0),
     )
 
-    save_combined_gas_rates(
+    save_combined_gas_fractions(
         df=gravity_df,
         raw_df=filtered_df,
         metrics=[
-            ("bubble_gas_exit_rate", "Bubble"),
-            ("continuum_gas_exit_rate", "Continuum"),
-            ("total_gas_exit_rate", "Total"),
+            ("bubble_exit_ratio", "Bubble"),
+            ("continuum_exit_ratio", "Continuum"),
         ],
-        ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+        ylabel="Fraction of exiting gas [-]",
         filename="01b_steady_gas_exit_rates_vs_g.png",
         overlay_path=PNM_OUTLET_IMAGE,
         overlay_caption="Outlet pores",
@@ -2400,15 +2389,14 @@ def main() -> None:
     )
 
     if DETACHMENT_DEVIATION_REFERENCE_RADIUS_M is not None:
-        save_combined_gas_rates(
+        save_combined_gas_fractions(
             df=gravity_df,
             raw_df=filtered_df,
             metrics=[
-                ("bubble_gas_exit_rate", "Bubble"),
-                ("continuum_gas_exit_rate", "Continuum"),
-                ("total_gas_exit_rate", "Total"),
+                ("bubble_exit_ratio", "Bubble"),
+                ("continuum_exit_ratio", "Continuum"),
             ],
-            ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+            ylabel="Fraction of exiting gas [-]",
             filename=(
                 "01d_steady_gas_exit_rates_with_"
                 "detachment_radius_deviation_vs_g.png"
@@ -2423,15 +2411,14 @@ def main() -> None:
             ),
         )
 
-    save_combined_gas_rates_vs_detachment_ratio(
+    save_combined_gas_fractions_vs_detachment_ratio(
         df=gravity_df,
         raw_df=filtered_df,
         metrics=[
-            ("bubble_gas_exit_rate", "Bubble"),
-            ("continuum_gas_exit_rate", "Continuum"),
-            ("total_gas_exit_rate", "Total"),
+            ("bubble_exit_ratio", "Bubble"),
+            ("continuum_exit_ratio", "Continuum"),
         ],
-        ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+        ylabel="Fraction of exiting gas [-]",
         filename=(
             "01c_steady_gas_exit_rates"
             "_vs_detachment_radius_ratio.png"
@@ -2443,15 +2430,14 @@ def main() -> None:
         overlay_caption_offset_y=0.12,
     )
 
-    save_combined_gas_rates(
+    save_combined_gas_fractions(
         df=gravity_df,
         raw_df=filtered_df,
         metrics=[
-            ("bubble_gas_production_rate", "Bubble"),
-            ("continuum_gas_production_rate", "Continuum"),
-            ("total_gas_production_rate", "Total"),
+            ("bubble_production_ratio", "Bubble"),
+            ("continuum_production_ratio", "Continuum"),
         ],
-        ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+        ylabel="Fraction of produced gas [-]",
         filename="02b_steady_gas_production_rates_vs_g.png",
         overlay_path=PNM_INLET_IMAGE,
         overlay_caption="Source pores",
@@ -2461,15 +2447,14 @@ def main() -> None:
     )
 
     if DETACHMENT_DEVIATION_REFERENCE_RADIUS_M is not None:
-        save_combined_gas_rates(
+        save_combined_gas_fractions(
             df=gravity_df,
             raw_df=filtered_df,
             metrics=[
-                ("bubble_gas_production_rate", "Bubble"),
-                ("continuum_gas_production_rate", "Continuum"),
-                ("total_gas_production_rate", "Total"),
+                ("bubble_production_ratio", "Bubble"),
+                ("continuum_production_ratio", "Continuum"),
             ],
-            ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+            ylabel="Fraction of produced gas [-]",
             filename=(
                 "02d_steady_gas_production_rates_with_"
                 "detachment_radius_deviation_vs_g.png"
@@ -2484,15 +2469,14 @@ def main() -> None:
             ),
         )
 
-    save_combined_gas_rates_vs_detachment_ratio(
+    save_combined_gas_fractions_vs_detachment_ratio(
         df=gravity_df,
         raw_df=filtered_df,
         metrics=[
-            ("bubble_gas_production_rate", "Bubble"),
-            ("continuum_gas_production_rate", "Continuum"),
-            ("total_gas_production_rate", "Total"),
+            ("bubble_production_ratio", "Bubble"),
+            ("continuum_production_ratio", "Continuum"),
         ],
-        ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+        ylabel="Fraction of produced gas [-]",
         filename=(
             "02c_steady_gas_production_rates"
             "_vs_detachment_radius_ratio.png"

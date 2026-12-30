@@ -1,8 +1,0 @@
-<?xml version="1.0"?>
-<VTKFile type="Collection" version="1.0">
-  <Collection>
-    <DataSet timestep="0.000000" group="" part="0" name="" file="bubbles-00000.vtp"/>
-    <DataSet timestep="0.100024" group="" part="0" name="" file="bubbles-00001.vtp"/>
-    <DataSet timestep="0.200039" group="" part="0" name="" file="bubbles-00002.vtp"/>
-  </Collection>
-</VTKFile>

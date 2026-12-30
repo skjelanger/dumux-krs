@@ -149,6 +149,7 @@ METRIC_COLUMNS = [
     "continuum_gas_exit_rate",
     "total_gas_exit_rate",
     "bubble_exit_ratio",
+    "continuum_exit_ratio",
 
     # -------------------------------------------------------------
     # Gas production
@@ -157,6 +158,7 @@ METRIC_COLUMNS = [
     "continuum_gas_production_rate",
     "total_gas_production_rate",
     "bubble_production_ratio",
+    "continuum_production_ratio",
 
     # -------------------------------------------------------------
     # Gas balance
@@ -1132,6 +1134,7 @@ def calculate_derived_metrics(
         df["steady_bubble_gas_exited_top_kg"],
         df["steady_total_gas_exited_top_kg"],
     )
+    df["continuum_exit_ratio"] = 1.0 - df["bubble_exit_ratio"]
 
     # -------------------------------------------------------------
     # Gas production fractions
@@ -1141,6 +1144,7 @@ def calculate_derived_metrics(
         df["steady_gas_produced_as_bubbles_kg"],
         df["steady_gas_produced_total_kg"],
     )
+    df["continuum_production_ratio"] = 1.0 - df["bubble_production_ratio"]
 
     # -------------------------------------------------------------
     # Gas exit rates
@@ -2258,35 +2262,30 @@ def main() -> None:
     )
 
     # =============================================================
-    # 1b. Gas exit rates
+    # 1b. Gas exit fractions
     # =============================================================
 
     save_combined_metrics_vs_timestep(
         df=timestep_df,
         metrics=[
             (
-                "bubble_gas_exit_rate",
+                "bubble_exit_ratio",
                 "Bubble",
                 "o",
             ),
             (
-                "continuum_gas_exit_rate",
+                "continuum_exit_ratio",
                 "Continuum",
                 "s",
             ),
-            (
-                "total_gas_exit_rate",
-                "Total",
-                "^",
-            ),
         ],
-        ylabel=r"Gas exit rate [$\mathrm{kg/s}$]",
+        ylabel="Fraction of exiting gas [-]",
         filename=(
             "01b_gas_exit_rates"
             "_vs_max_timestep.png"
         ),
-        ylim=(0.0, None),
-        legend_location="best",
+        ylim=(-0.03, 1.03),
+        legend_location="center right",
     )
 
     # =============================================================
@@ -2305,35 +2304,30 @@ def main() -> None:
     )
 
     # =============================================================
-    # 2b. Gas production rates
+    # 2b. Gas production fractions
     # =============================================================
 
     save_combined_metrics_vs_timestep(
         df=timestep_df,
         metrics=[
             (
-                "bubble_gas_production_rate",
+                "bubble_production_ratio",
                 "Bubble",
                 "o",
             ),
             (
-                "continuum_gas_production_rate",
+                "continuum_production_ratio",
                 "Continuum",
                 "s",
             ),
-            (
-                "total_gas_production_rate",
-                "Total",
-                "^",
-            ),
         ],
-        ylabel=r"Gas production rate [$\mathrm{kg/s}$]",
+        ylabel="Fraction of produced gas [-]",
         filename=(
             "02b_gas_production_rates"
             "_vs_max_timestep.png"
         ),
-        ylim=(0.0, None),
-        legend_location="best",
+        ylim=(-0.03, 1.03),
+        legend_location="center right",
     )
 
     # =============================================================
