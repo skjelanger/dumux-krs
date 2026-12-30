@@ -5,6 +5,14 @@ production and transport of discrete gas bubbles. It couples two-phase flow
 in a pore network to particle tracking with bubble growth, detachment,
 advection, buoyancy, merging, trapping, dissolution, and exit events.
 
+<p align="center">
+  <img src="docs/gifs/PNM10_100G_github.gif"
+       alt="Animated pore-network bubble simulation"
+       width="600">
+</p>
+
+<p align="center"><em>Example pore-network bubble simulation.</em></p>
+
 The repository also contains the resolved single-bubble simulations used to
 develop the pore-network closure relations. Most users can run the PNM model
 and use the published data without rebuilding those closures or generating
